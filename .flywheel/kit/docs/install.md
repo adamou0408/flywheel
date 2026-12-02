@@ -2,6 +2,8 @@
 
 > 類型：程序｜讀者：設定環境的人或 agent｜結論：所有東西都放在 `.flywheel/`；對專案既有檔案只做三件可還原的事；`fly uninstall` 會還原。
 
+這些指令可以自己執行，也可以對 agent 說「安裝 flywheel」「卸載 flywheel」「換成完整版」，由它照這份文件做並先讓你確認。
+
 `fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`（Windows 上可能是 `python`）。只需要 Python 3.8 以上，不需要安裝任何套件。
 
 ## fly 會動到什麼
@@ -32,16 +34,16 @@ flowchart LR
     C -- 對 --> D[fly install]
     C -- 有衝突 --> E[調整 profile 或 disabled] --> B
     D --> F[fly doctor]
-    F --> G[請 agent 執行 onboard]
+    F --> G[開新的對話<br/>agent 主動帶上手]
     G --> H[確認 project.json]
     H --> I[開始使用]
 ```
 
-1. 把 `.flywheel/` 放進專案根目錄（解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立）。這一步不影響任何既有檔案。
+1. 把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
-5. 開新的 session，對 agent 說「執行 onboard」。它會先盤點專案（adopt）、請你確認 `project.json` 的設定，再帶你做六個上手練習。開發者要知道的事見 `onboarding.md`。
+5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做六個上手練習。
 
 ## Profile
 
@@ -82,6 +84,8 @@ flowchart LR
 
 ## 日常指令
 
+自己執行，或用說的請 agent 執行並轉述。
+
 | 指令 | 用途 |
 | --- | --- |
 | `fly next` | 依目前狀態建議下一步，以及該對 agent 說的那句話 |
@@ -94,7 +98,7 @@ flowchart LR
 
 ## 升級
 
-用新版的 `.flywheel/kit/` 與 `.flywheel/bin/` 取代舊的，執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
+從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
 
 ## 卸載
 
@@ -116,7 +120,7 @@ flowchart LR
 
 - [ ] `fly doctor` 沒有 ✗
 - [ ] `fly status` 顯示正確的 profile
-- [ ] 新的 session 一開始就回報現況
+- [ ] 新的對話裡，使用者隨便說一句話，agent 就回報現況並主動提議上手
 - [ ] 說一句隨口的需求，它先記進 `INBOX.md`
 - [ ] 請它做 handoff，關掉再開，能接著做
 - [ ] `fly uninstall --dry-run` 列出的項目符合預期

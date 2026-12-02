@@ -77,8 +77,9 @@ check "purge 後目錄為空" "[ -z \"\$(ls -A)\" ]"
 
 echo "== T4 檢查指令、hook、狀態、看板、下一步、local skill"
 mkproj; check "next：未安裝時提示安裝" "python3 .flywheel/bin/flywheel.py next | grep -q '尚未安裝'"
+check "規則區塊在 60 行以內且含唯一入口" "[ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ] && grep -q '唯一入口是對話' .flywheel/kit/agents-block.md && grep -q '不知所措' .flywheel/kit/agents-block.md"
 fly install --profile core >/dev/null
-check "next：未設定檢查指令時提示 onboard" "python3 .flywheel/bin/flywheel.py next | grep -q '1. 對 agent 說「執行 onboard」'"
+check "next：未設定檢查指令時提示 onboard" "python3 .flywheel/bin/flywheel.py next | grep -q '1. 上手還沒開始：主動問使用者'"
 check "check 未設定時回報無法執行（非 0）" "! python3 .flywheel/bin/flywheel.py check"
 check "post-edit 未設定時不擋" "echo '{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 python3 - <<'P'
@@ -108,7 +109,7 @@ check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練�
 check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
 sed -i 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md
 fly next > /tmp/nx2.txt
-check "next：練習做完後不再提示 onboard" "! grep -q onboard /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
+check "next：練習做完後不再提示上手" "! grep -q '上手' /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
 check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start | grep -q '建議的下一步'"
 fly board >/dev/null
 check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
@@ -121,6 +122,16 @@ fly sync >/dev/null
 check "local skill 以 flyl- 前綴投影" "grep -q '^name: flyl-release-note' .claude/skills/flyl-release-note/SKILL.md"
 check "disabled 的 skill 被移除" "[ ! -d .claude/skills/fly-brief ] && [ -d .claude/skills/fly-resume ]"
 check "安裝不覆蓋既有的狀態檔與設定" "grep -q 'OQ-001' .flywheel/state/OQ.md && grep -q py_compile .flywheel/project.json"
+
+echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
+python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
+check "bootstrap 只新增 .flywheel" "[ \"\$(ls -A | sort | tr '\n' ' ')\" = '.flywheel mine.txt ' ] && grep -q '尚未安裝' /tmp/bs.txt"
+check "bootstrap 後 kit 完整且可安裝" "python3 .flywheel/bin/flywheel.py doctor | grep -q 'kit 檔案完整' && python3 .flywheel/bin/flywheel.py install >/dev/null && [ -f AGENTS.md ]"
+echo "- 專案知識" >> .flywheel/state/KNOWHOW.md; echo "0.0.1" > .flywheel/kit/VERSION; mkdir -p .flywheel/local/skills/x; echo x > .flywheel/local/skills/x/SKILL.md
+python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs2.txt
+check "升級：取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' /tmp/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
+check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
