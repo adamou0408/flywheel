@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.5.0
+version: 0.5.1
 updated: 2026-12-02
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.5.0 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.5.1 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `345a3d89b8b571ebc362eb72d253a12b86331a03d4a928a21e18cff730800603`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8175edcbfaddaea47403f4e0fcd8f33fcaa1a1ad37a6b6d3ed32e53e54a39a0e`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -167,6 +167,7 @@ fly uninstall           移除（保留 .flywheel/）
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
+  bootstrap <專案目錄>  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態）
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
@@ -470,6 +471,39 @@ def prune_dirs(d: Path):
     while d not in stop and d.is_dir() and not any(d.iterdir()):
         d.rmdir()
         d = d.parent
+
+
+def cmd_bootstrap(a):
+    """從 clone 下來的 repo 執行：把 .flywheel/ 放進目標專案。不動目標專案的其他檔案。"""
+    target = Path(a.target).expanduser().resolve()
+    if not target.is_dir():
+        say(f"找不到目錄：{target}")
+        return 1
+    dst = target / ".flywheel"
+    if dst.resolve() == FW.resolve():
+        say("來源與目標是同一個目錄。請從 clone 下來的 flywheel repo 執行這個指令。")
+        return 1
+    fresh = not dst.exists()
+    old = read(dst / "kit/VERSION").strip()
+    for part in ("kit", "bin"):
+        if (dst / part).exists():
+            shutil.rmtree(dst / part)
+        shutil.copytree(FW / part, dst / part, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(FW / "README.md", dst / "README.md")
+    (dst / "local/skills").mkdir(parents=True, exist_ok=True)
+    readme = FW / "local/skills/README.md"
+    if readme.exists() and not (dst / "local/skills/README.md").exists():
+        shutil.copy2(readme, dst / "local/skills/README.md")
+    py = py_cmd()
+    if fresh:
+        say(f"已把 flywheel {version()} 放進 {dst}（尚未安裝，專案其他檔案未變動）。")
+        say(f"下一步，在 {target} 執行：")
+        say(f"  {py} .flywheel/bin/flywheel.py install --dry-run   # 把清單轉述給使用者，等他確認")
+        say(f"  {py} .flywheel/bin/flywheel.py install")
+    else:
+        say(f"已升級 kit 與工具：{old or '?'} → {version()}。狀態檔、project.json、local skill 未變動。")
+        say(f"下一步，在 {target} 執行：{py} .flywheel/bin/flywheel.py sync")
+    return 0
 
 
 # -------------------------------------------------------------- uninstall
@@ -862,6 +896,9 @@ def main():
     p.add_argument("--no-hooks", action="store_true")
     p.add_argument("--no-perms", action="store_true")
     p.set_defaults(fn=cmd_install)
+    p = sub.add_parser("bootstrap")
+    p.add_argument("target")
+    p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
     p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
     p = sub.add_parser("uninstall")
@@ -893,7 +930,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.5.0
+0.5.1
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1299,7 +1336,7 @@ flowchart LR
     H --> I[開始使用]
 ```
 
-1. 把 `.flywheel/` 放進專案根目錄（解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立）。這一步不影響任何既有檔案。
+1. 把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
@@ -1358,7 +1395,7 @@ flowchart LR
 
 ## 升級
 
-用新版的 `.flywheel/kit/` 與 `.flywheel/bin/` 取代舊的，執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
+從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
 
 ## 卸載
 
@@ -3654,7 +3691,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
-a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8  kit/VERSION
+aba951626c8690ce493cbc8f018205bb468003f61fbf00fd3d3c71cebabc0177  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -3663,7 +3700,7 @@ b60ef258278f7c071b3a26eb74619317960bf937bc868e42ec8c104b71d986cc  kit/agents-blo
 b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-8e6e6947947c9af6a266f9be2065f0a873764321e25219db1d5e381ecb211e7b  kit/docs/install.md
+fc4ee60ed0d0cbb028d0eb08e881cd4e735497d765b6f406b650f8f5645ee7e0  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
 97dd32a8bcd71b88483f4682259f8cd3ff5e387a7db4d3df3c2358312d2f9a2d  kit/docs/permissions.md

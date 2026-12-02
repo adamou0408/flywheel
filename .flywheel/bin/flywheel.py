@@ -6,6 +6,7 @@
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
+  bootstrap <專案目錄>  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態）
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
@@ -309,6 +310,39 @@ def prune_dirs(d: Path):
     while d not in stop and d.is_dir() and not any(d.iterdir()):
         d.rmdir()
         d = d.parent
+
+
+def cmd_bootstrap(a):
+    """從 clone 下來的 repo 執行：把 .flywheel/ 放進目標專案。不動目標專案的其他檔案。"""
+    target = Path(a.target).expanduser().resolve()
+    if not target.is_dir():
+        say(f"找不到目錄：{target}")
+        return 1
+    dst = target / ".flywheel"
+    if dst.resolve() == FW.resolve():
+        say("來源與目標是同一個目錄。請從 clone 下來的 flywheel repo 執行這個指令。")
+        return 1
+    fresh = not dst.exists()
+    old = read(dst / "kit/VERSION").strip()
+    for part in ("kit", "bin"):
+        if (dst / part).exists():
+            shutil.rmtree(dst / part)
+        shutil.copytree(FW / part, dst / part, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copy2(FW / "README.md", dst / "README.md")
+    (dst / "local/skills").mkdir(parents=True, exist_ok=True)
+    readme = FW / "local/skills/README.md"
+    if readme.exists() and not (dst / "local/skills/README.md").exists():
+        shutil.copy2(readme, dst / "local/skills/README.md")
+    py = py_cmd()
+    if fresh:
+        say(f"已把 flywheel {version()} 放進 {dst}（尚未安裝，專案其他檔案未變動）。")
+        say(f"下一步，在 {target} 執行：")
+        say(f"  {py} .flywheel/bin/flywheel.py install --dry-run   # 把清單轉述給使用者，等他確認")
+        say(f"  {py} .flywheel/bin/flywheel.py install")
+    else:
+        say(f"已升級 kit 與工具：{old or '?'} → {version()}。狀態檔、project.json、local skill 未變動。")
+        say(f"下一步，在 {target} 執行：{py} .flywheel/bin/flywheel.py sync")
+    return 0
 
 
 # -------------------------------------------------------------- uninstall
@@ -701,6 +735,9 @@ def main():
     p.add_argument("--no-hooks", action="store_true")
     p.add_argument("--no-perms", action="store_true")
     p.set_defaults(fn=cmd_install)
+    p = sub.add_parser("bootstrap")
+    p.add_argument("target")
+    p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
     p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
     p = sub.add_parser("uninstall")

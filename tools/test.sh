@@ -123,6 +123,16 @@ check "local skill 以 flyl- 前綴投影" "grep -q '^name: flyl-release-note' .
 check "disabled 的 skill 被移除" "[ ! -d .claude/skills/fly-brief ] && [ -d .claude/skills/fly-resume ]"
 check "安裝不覆蓋既有的狀態檔與設定" "grep -q 'OQ-001' .flywheel/state/OQ.md && grep -q py_compile .flywheel/project.json"
 
+echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
+python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
+check "bootstrap 只新增 .flywheel" "[ \"\$(ls -A | sort | tr '\n' ' ')\" = '.flywheel mine.txt ' ] && grep -q '尚未安裝' /tmp/bs.txt"
+check "bootstrap 後 kit 完整且可安裝" "python3 .flywheel/bin/flywheel.py doctor | grep -q 'kit 檔案完整' && python3 .flywheel/bin/flywheel.py install >/dev/null && [ -f AGENTS.md ]"
+echo "- 專案知識" >> .flywheel/state/KNOWHOW.md; echo "0.0.1" > .flywheel/kit/VERSION; mkdir -p .flywheel/local/skills/x; echo x > .flywheel/local/skills/x/SKILL.md
+python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs2.txt
+check "升級：取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' /tmp/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
+check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
