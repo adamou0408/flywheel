@@ -1,8 +1,8 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.4.0
+version: 0.5.0
 updated: 2026-12-02
-files: 47
+files: 48
 requires: Python 3.8 以上（不需要任何套件）
 ---
 
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.4.0 的全部 47 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.5.0 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -18,7 +18,7 @@ requires: Python 3.8 以上（不需要任何套件）
 flowchart LR
     A[1 放入 .flywheel/] --> B[2 預演<br/>fly install --dry-run]
     B --> C[3 安裝<br/>fly install]
-    C --> D[請 agent 執行 onboard]
+    C --> D[開新的對話<br/>agent 主動帶上手]
     D --> E[確認 project.json]
     C -. 不想要了 .-> U[fly uninstall]
 ```
@@ -30,16 +30,16 @@ flowchart LR
 | 1 | 把 `.flywheel/` 放進專案根目錄：解壓 zip，或請 agent 依本文件建立 | 不會 |
 | 2 | `fly install --dry-run`：列出將要新增與修改的項目 | 不會 |
 | 3 | `fly install`（預設 profile 為 core） | 只在 `AGENTS.md`、`CLAUDE.md` 加標記區塊，在 `.claude/` 加入帶 `fly-` 前綴的檔案與設定；原檔先備份 |
-| 4 | 開新的 session，對 agent 說「執行 onboard」：盤點專案、確認設定、做六個上手練習 | 只寫 `.flywheel/` |
+| 4 | 開一個新的對話，隨便說一句話：agent 會盤點專案、請你確認設定、帶你做六個上手練習 | 只寫 `.flywheel/` |
 
-完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。開發者上手見 `.flywheel/kit/docs/onboarding.md`；不知道下一步時執行 `fly next`。設計理由見 `.flywheel/kit/docs/design.md`。
+完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。學這套做法的唯一入口是和 agent 對話，不需要讀教學文件。設計理由見 `.flywheel/kit/docs/design.md`。
 
 ## 給執行安裝的 agent
 
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `e10f70234744260839d72789be0cf4813f1c61824e818de01847b475435982f1`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `345a3d89b8b571ebc362eb72d253a12b86331a03d4a928a21e18cff730800603`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -91,6 +91,7 @@ flowchart LR
 - `.flywheel/kit/skills/handoff/SKILL.md`
 - `.flywheel/kit/skills/inbox-triage/SKILL.md`
 - `.flywheel/kit/skills/onboard/SKILL.md`
+- `.flywheel/kit/skills/onboard/cases.md`
 - `.flywheel/kit/skills/oq/SKILL.md`
 - `.flywheel/kit/skills/refine/SKILL.md`
 - `.flywheel/kit/skills/resume/SKILL.md`
@@ -130,8 +131,8 @@ flowchart LR
 | 想知道 | 讀 |
 | --- | --- |
 | 這是為了什麼 | `kit/CHARTER.md` |
-| 現在專案怎樣 | `fly status`，或 `fly board` 後看 `state/BOARD.md` |
-| 第一次用，要做什麼 | `kit/docs/onboarding.md`，或直接對 agent 說「執行 onboard」 |
+| 現在專案怎樣 | `fly status`、`fly board`，或問 agent「現在怎樣了」 |
+| 怎麼學會用這套東西 | 不用讀文件：開一個新的對話，隨便說一句話，agent 會帶你 |
 | 怎麼安裝、卸載 | `kit/docs/install.md` |
 | 為什麼這樣設計 | `kit/docs/design.md` |
 | 模型怎麼選 | `kit/docs/models.md` |
@@ -141,6 +142,8 @@ flowchart LR
 | 開發方法的細節 | `kit/docs/process-guide.md` |
 
 ## 常用指令
+
+自己執行，或用說的請 agent 代為執行。
 
 ```text
 fly next                下一步該做什麼、該說什麼
@@ -159,13 +162,15 @@ fly uninstall           移除（保留 .flywheel/）
 #!/usr/bin/env python3
 """fly：開發飛輪的安裝、卸載、檢查與狀態工具。只用 Python 標準函式庫。
 
+使用者可以自己執行，也可以用說的請 agent 代為執行。
+
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
-  next            依目前狀態建議下一步，以及該對 agent 說的那句話
+  next            依目前狀態建議下一步
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -457,7 +462,7 @@ def cmd_install(a):
             cfg["profile"] = profile
             (FW / "project.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     say("\n".join(plan.notes) if plan.notes else "  沒有需要變更的項目")
-    say("預演結束，未寫入任何檔案。" if a.dry_run else "完成。下一步：開新的 session，請 agent 執行 adopt。")
+    say("預演結束，未寫入任何檔案。" if a.dry_run else "完成。開一個新的對話，agent 會主動帶使用者上手。")
 
 
 def prune_dirs(d: Path):
@@ -639,14 +644,14 @@ def status_lines() -> list:
 def next_lines() -> list:
     """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
     if load_json(MANIFEST, None) is None:
-        return ["尚未安裝：執行 fly install --dry-run 預演，再執行 fly install"]
+        return ["尚未安裝：執行 fly install --dry-run，把清單轉述給使用者，確認後執行 fly install"]
     out = []
     cfg = project()
     todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("對 agent 說「執行 onboard」：它會盤點專案，請你確認檢查指令，再帶你做上手練習")
+        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做六個小練習）")
     elif todo:
-        out.append(f"上手練習還有 {len(todo)} 項：對 agent 說「繼續 onboard」（下一項：{todo[0]}）")
+        out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
     if oq["late"]:
         ids = "、".join(r["ID"] for r in oq["late"][:3])
@@ -682,7 +687,7 @@ def cmd_next(a):
     for i, ln in enumerate(lines[:3], 1):
         say(f" {i}. {ln}")
     if len(lines) > 3:
-        say(f"（另有 {len(lines) - 3} 項，處理完再執行一次 fly next）")
+        say(f"（另有 {len(lines) - 3} 項，處理完再查一次）")
 
 
 def cmd_status(a):
@@ -775,7 +780,9 @@ def cmd_hook(a):
         say("\n=== 建議的下一步 ===")
         for ln in next_lines()[:3]:
             say(f"- {ln}")
-        say("\n先核對以上內容與 repo 實際狀態，回報「目前時期／下一步／待決事項」，再開始工作。")
+        say("\n先核對以上內容與 repo 實際狀態。使用者開口後，用 brief 格式回報現況，"
+            "最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
+            "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:
@@ -886,7 +893,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.4.0
+0.5.0
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -941,8 +948,7 @@ if __name__ == "__main__":
 ````markdown
 ## fly：開發飛輪協作規則
 
-本區塊與專案既有規則衝突時，以既有規則為準，並把衝突記入 `.flywheel/state/OQ.md`。
-`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`。原則見 `.flywheel/kit/CHARTER.md`。
+本區塊與專案既有規則衝突時，以既有規則為準，並把衝突記入 `.flywheel/state/OQ.md`。`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`。原則見 `.flywheel/kit/CHARTER.md`。
 
 **三條鐵則**
 1. 狀態在檔案，不在對話。沒寫進 `.flywheel/state/` 或 repo 的東西視為不存在。
@@ -951,13 +957,25 @@ if __name__ == "__main__":
 
 **狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改。
 
-**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`。使用者不知道下一步時，請他執行 `fly next`。
+**學這套做法的唯一入口是對話。** 不要請使用者去讀教學文件或網頁。上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
+
+使用者可以自己執行 `fly` 指令，也可以用說的由你代為執行並轉述：
+
+| 使用者說的意思 | 你做 |
+| --- | --- |
+| 不知道從哪開始、然後呢 | `fly next`，轉述第一項 |
+| 現在怎樣、進度 | `fly status`，用 brief 格式回報 |
+| 給我看全貌、看板 | `fly board`，把圖與表貼在回覆裡 |
+| 換裝法、停用 skill、卸載 | 先說明會發生什麼，他確認後才執行 |
+
+**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`。
 
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
 - 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做。
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
+- 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，一句話說明現在在哪，把下一步縮成兩個可以直接回的選項；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
 **OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
 
@@ -974,7 +992,7 @@ if __name__ == "__main__":
 | 時機 | skill |
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
-| 開發者第一次使用、說「執行 onboard」 | onboard |
+| 開發者第一次使用（上手練習還沒做完） | onboard |
 | session 開始／結束 | resume／handoff |
 | 回報進度 | brief |
 | 新想法、新需求 | inbox-triage |
@@ -1046,7 +1064,7 @@ flowchart TD
 | 有些做法只有人知道 | `teach`：記原話、用例子問清楚、寫成 local skill、請人確認 |
 | 花掉的算力沒留下東西 | `LEDGER.md` 每個任務記一列「留下的資產」；`retro` 檢視 |
 | 規則越加越多 | 每條規則要有來源；三輪沒用到就刪；`refine` 整套重推 |
-| 開發者不知道怎麼用 | `onboard` 用他自己的專案帶做六個練習；`fly next` 隨時告訴他下一步與該說的話 |
+| 開發者不知道怎麼用 | 學習的唯一入口是對話：agent 主動帶做六個練習，之後每個機制第一次出現時用一句話說明，每次回覆最後給一個建議的下一步；從他的反應發現不知所措或離題，主動調整並帶回 |
 | 模型變強後 skill 變成負擔 | `refine` 裸跑比對；`bare` profile 完全不用 skill |
 
 ## 五步驟用在哪裡
@@ -1244,6 +1262,8 @@ flowchart LR
 
 > 類型：程序｜讀者：設定環境的人或 agent｜結論：所有東西都放在 `.flywheel/`；對專案既有檔案只做三件可還原的事；`fly uninstall` 會還原。
 
+這些指令可以自己執行，也可以對 agent 說「安裝 flywheel」「卸載 flywheel」「換成完整版」，由它照這份文件做並先讓你確認。
+
 `fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`（Windows 上可能是 `python`）。只需要 Python 3.8 以上，不需要安裝任何套件。
 
 ## fly 會動到什麼
@@ -1274,7 +1294,7 @@ flowchart LR
     C -- 對 --> D[fly install]
     C -- 有衝突 --> E[調整 profile 或 disabled] --> B
     D --> F[fly doctor]
-    F --> G[請 agent 執行 onboard]
+    F --> G[開新的對話<br/>agent 主動帶上手]
     G --> H[確認 project.json]
     H --> I[開始使用]
 ```
@@ -1283,7 +1303,7 @@ flowchart LR
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
-5. 開新的 session，對 agent 說「執行 onboard」。它會先盤點專案（adopt）、請你確認 `project.json` 的設定，再帶你做六個上手練習。開發者要知道的事見 `onboarding.md`。
+5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做六個上手練習。
 
 ## Profile
 
@@ -1324,6 +1344,8 @@ flowchart LR
 
 ## 日常指令
 
+自己執行，或用說的請 agent 執行並轉述。
+
 | 指令 | 用途 |
 | --- | --- |
 | `fly next` | 依目前狀態建議下一步，以及該對 agent 說的那句話 |
@@ -1358,7 +1380,7 @@ flowchart LR
 
 - [ ] `fly doctor` 沒有 ✗
 - [ ] `fly status` 顯示正確的 profile
-- [ ] 新的 session 一開始就回報現況
+- [ ] 新的對話裡，使用者隨便說一句話，agent 就回報現況並主動提議上手
 - [ ] 說一句隨口的需求，它先記進 `INBOX.md`
 - [ ] 請它做 handoff，關掉再開，能接著做
 - [ ] `fly uninstall --dry-run` 列出的項目符合預期
@@ -1466,45 +1488,55 @@ flowchart LR
 ## `.flywheel/kit/docs/onboarding.md`
 
 ````markdown
-# 開發者上手指南
+# 上手教學的內容
 
-> 類型：程序｜讀者：第一次使用的開發者｜結論：裝好後說一句「執行 onboard」，花一小時用自己的專案做六個練習；之後不知道做什麼就執行 `fly next`。
+> 類型：參考｜讀者：維護這套工具的人、帶領上手的 agent｜結論：學這套做法的唯一入口是和 agent 對話；這份文件記錄 agent 教什麼、依什麼順序教，不是給學習者讀的教材。
 
-你不需要先讀完任何規則。agent 會帶著你做。這份文件只是讓你知道接下來會發生什麼。
+要調整教學內容時改這裡與 `skills/onboard/SKILL.md`。學習者不需要讀這份文件。
+
+## 學習的唯一入口
+
+```mermaid
+flowchart LR
+    U[你] <-- 說話 --> A[agent]
+    A -- 執行 --> T[所有指令與檢查]
+    A -- 讀寫 --> S[(狀態檔)]
+    A -- 每次回覆最後一行 --> N[建議的下一步]
+    N --> U
+```
+
+agent 主動帶著做，不請學習者去讀文件。每次回覆的最後一行是建議的下一步，寫成可以直接照著回的一句話。指令可以自己執行，也可以用說的請 agent 代為執行。
 
 ## 時間軸
 
 ```mermaid
 flowchart LR
-    A[5 分鐘<br/>安裝] --> B[15 分鐘<br/>盤點專案]
-    B --> C[40 分鐘<br/>六個練習]
-    C --> D[第一天<br/>做一個真的小任務]
-    D --> E[第一週<br/>每天看一次看板]
-    E --> F[第一輪結束<br/>檢討三個數字]
+    A[說：安裝 flywheel] --> B[確認它列出的清單]
+    B --> C[開新的對話<br/>隨便說一句話]
+    C --> D[它帶你做六個練習]
+    D --> E[第一天<br/>做一個真的小任務]
+    E --> F[之後<br/>想到就說，卡住就問然後呢]
 ```
 
-## 每個時間點：你做什麼、會看到什麼
-
-| 時間 | 你做什麼 | 你會看到 |
+| 時間 | 你說 | 它做 |
 | --- | --- | --- |
-| 5 分鐘 | 執行 `fly install --dry-run`，沒問題再執行 `fly install` | 一份清單：會新增與修改哪些檔案 |
-| 15 分鐘 | 開新的對話，說「執行 onboard」 | agent 盤點專案，用一張表請你確認檢查指令與專案階段 |
-| 40 分鐘 | 照 agent 說的做六個小練習 | 每個練習結束，它會指出剛才發生什麼、東西存在哪 |
-| 第一天 | 挑一個半天內做得完的真實需求，從頭走一次 | 需求 → 例子 → 規格 → 實作 → 驗收，每一步都有檔案留下 |
-| 第一週 | 每天執行一次 `fly board`；想到什麼就丟給 agent | 一頁圖表現況；等你回答的問題越來越少 |
-| 第一輪結束 | 說「做 retro」 | 三個數字和上一輪的比較，以及建議刪掉或新增的規則 |
+| 一開始 | 「安裝 flywheel」 | 先列出會新增與修改哪些檔案，你確認後才安裝 |
+| 新的對話 | 任何一句話 | 回報現況，提議用你手上的事做個練習 |
+| 約 40 分鐘 | 照它的引導回答 | 帶你做六個小練習，每個結束時指出剛才發生了什麼 |
+| 第一天 | 一個半天內做得完的真實需求 | 用例子問清楚，再一步步做到驗收 |
+| 之後 | 想到什麼說什麼 | 接住、整理、在需要你決定時才問你 |
+| 一輪結束 | 「檢討一下這一輪」 | 給你三個數字和上一輪的比較，以及建議增刪的規則 |
 
 ## 六個練習在練什麼
 
-```mermaid
-flowchart TD
-    P1[1 隨口說需求] --> M1[想到就丟，不用整理]
-    P2[2 回答例子題] --> M2[它用例子問，你只要判斷對不對]
-    P3[3 回答不知道] --> M3[不回答也不會卡住]
-    P4[4 離開再回來] --> M4[對話可以隨時關]
-    P5[5 糾正一次] --> M5[教一次就好]
-    P6[6 看看板] --> M6[現況看一頁，不用問]
-```
+| # | 你做 | 你會看到 | 學到 |
+| --- | --- | --- | --- |
+| 1 | 隨口說一件想做的事 | 它先記下來，沒有直接寫程式 | 想到就說，不用整理 |
+| 2 | 回答它用例子問的問題 | 一張有規則與例子的卡 | 它用例子問，你只要判斷對不對 |
+| 3 | 有一題回答「不知道」 | 一個附預設答案與期限的問題 | 不回答也不會卡住 |
+| 4 | 說「我要離開了」，再開新的對話 | 它接著做 | 對話可以隨時關 |
+| 5 | 糾正它一次 | 這句話被記成專案的做法 | 教一次就好 |
+| 6 | 說「給我看全貌」 | 一頁圖表現況 | 想知道現況，說一句就好 |
 
 ## 你說什麼，會發生什麼
 
@@ -1512,23 +1544,26 @@ flowchart TD
 | --- | --- |
 | 任何一句想做的事 | 先記下來，之後用例子跟你確認 |
 | 「現在怎樣了」 | 12 行以內的固定格式回報 |
+| 「然後呢」 | 告訴你下一步，以及可以直接回的那句話 |
+| 「給我看全貌」 | 一頁圖表：需求走到哪、誰在做、哪些問題在等你 |
 | 「不知道」「之後再說」 | 記成待確認問題，附預設答案；到期就照預設繼續 |
 | 「照預設」 | 接受目前所有逾期問題的預設答案 |
 | 「我要離開了」 | 把現況寫進檔案，下一個對話可以直接接手 |
 | 「我們這裡是這樣做的…」 | 記成這個專案的做法，之後照做 |
 | 「差別是什麼」 | 把技術選擇翻成時間、成本、風險的差異 |
-| 「做 retro」 | 檢討這一輪，提出要改的規則請你核准 |
+| 「檢討一下這一輪」 | 提出要改的規則請你核准 |
+| 「換輕一點」「卸載」 | 說明會發生什麼，你確認後才動手 |
 
-不知道該說什麼的時候，執行 `fly next`，它會依目前的狀態告訴你下一步和該說的那句話。
+這些不用背。說法不必一字不差，意思到了就行；忘了就問「然後呢」。
 
 ## 讓它發揮效果的五個習慣
 
 | 習慣 | 原因 |
 | --- | --- |
 | 只對主對話說話 | 其他角色不會直接問你，也不該由你去指揮 |
-| 想到就丟，不整理 | 整理是它的工作；你憋著不說，資訊就不在檔案裡 |
-| 回報只看「需要你決定」 | 那一行以外不需要你處理 |
-| 決定結果，不決定做法 | 被問技術選擇就反問差別；你指定做法時它會先確認目的 |
+| 想到就說，不整理 | 整理是它的工作；你不說，資訊就不在檔案裡 |
+| 回報只看「需要你決定」和最後一行 | 其餘不需要你處理 |
+| 決定結果，不決定做法 | 被問技術選擇就反問差別 |
 | 任務做完就開新的對話 | 對話越短越省，也越不容易忘記規則 |
 
 ## 五個常見的錯誤
@@ -1536,26 +1571,32 @@ flowchart TD
 | 錯誤 | 後果 | 改成 |
 | --- | --- | --- |
 | 直接叫它寫程式 | 跳過例子，做出來才發現理解不同 | 先讓它用例子問完 |
-| 在對話裡口頭交代重要的事，沒有進檔案 | 下一個對話不知道 | 說完問一句「記下來了嗎」 |
+| 重要的事說完沒確認有沒有記下 | 下一個對話不知道 | 問一句「記下來了嗎」 |
 | 一個對話做到底 | 越後面越慢、越容易出錯 | 一個任務一個對話 |
-| 預設答案從來不看 | 逾期後照預設做，方向可能和你想的不同 | 每天看一次看板的「等待回答的問題」 |
-| 規則只加不刪 | 每次對話要讀的東西越來越多 | 每輪檢討時刪掉沒用到的 |
+| 預設答案從來不看 | 逾期後照預設做，方向可能和你想的不同 | 偶爾問一句「有什麼在等我」 |
+| 規則只加不刪 | 每次對話要讀的東西越來越多 | 每輪檢討時請它刪掉沒用到的 |
+
+## 發現不知所措或離題
+
+學習者通常不會說自己卡住了。agent 從反應判斷並主動調整：
+
+```mermaid
+flowchart TD
+    S{觀察到的訊號} -->|連續很短的回應、重複發問、答非所問| L[不知所措]
+    S -->|聊起和目前練習無關的事| O[離題]
+    L --> L1[停止往下教<br/>一句話說現在在哪]
+    L1 --> L2[下一步縮成兩個可以直接回的選項]
+    O --> O1[先記下來或簡短回答]
+    O1 --> O2[問：接著做，還是先處理這個？]
+    O2 -->|同方向第二次| O3[問：要不要改用這件事來練習？]
+    L2 & O2 & O3 --> R[卡住的地方記進失敗紀錄<br/>下一輪檢討時改教學]
+```
+
+帶回主線最多提一次。學習者選擇先做別的就跟著做，進度會保留。
 
 ## 帶新成員
 
-1. 把 `.flywheel/state/ONBOARDING.md` 的勾清掉。
-2. 請他開新的對話，說「執行 onboard」。
-3. 做完後請他看 `KNOWHOW.md`，那是這個專案累積的做法。
-
-## 之後想深入
-
-| 想知道 | 讀 |
-| --- | --- |
-| 為什麼這樣設計 | `design.md` |
-| 各開發階段用什麼方法 | `process-guide.md` |
-| 模型與費用 | `models.md` |
-| 權限 | `permissions.md` |
-| 多角色的實驗 | `experiment.md` |
+請他在這個專案開一個新的對話，說「我是新來的，帶我上手」。agent 會把練習重置並帶他做一次。
 ````
 
 ## `.flywheel/kit/docs/permissions.md`
@@ -2120,7 +2161,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ````markdown
 # ONBOARDING：上手練習
 
-> 由 `onboard` 帶著做，做完一項打勾一項。可以隨時中斷，下次說「繼續 onboard」。
+> 由 agent 主動帶著做，做完一項打勾一項。可以隨時中斷，下次開口時它會接著帶。
 > 新成員加入時，把下面的勾全部清掉就能重做一次。
 
 - [ ] 1 隨口說一件想做的事，看它被記進 INBOX
@@ -2128,7 +2169,18 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 - [ ] 3 有一題回答「不知道」，看到預設答案與期限
 - [ ] 4 說「我要離開了」，開新的對話，看它接著做
 - [ ] 5 糾正它一次，看到這句話被記下來
-- [ ] 6 執行 fly board，看一頁圖表現況
+- [ ] 6 說「給我看全貌」，看一頁圖表現況
+
+## 第一次遇到時說明
+
+> 這些不主動教。機制第一次真的發生時，agent 用一句話說明，並把 `( )` 改成 `(x)`。
+
+- ( ) 決策卡
+- ( ) 逾期照預設
+- ( ) 變更分流
+- ( ) 獨立驗收
+- ( ) 帳本
+- ( ) 每輪檢討
 ````
 
 ## `.flywheel/kit/templates/OQ.md`
@@ -2573,7 +2625,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 3. 填 `STATE.md`：目前時期、本輪目標、進行中的工作（從 git 與待辦推得，請使用者確認）。
 4. 把盤點時看到的未決事項寫進 `OQ.md`，正在進行的工作各建一張任務單。
 5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些。
-6. 用 `brief` 格式回報，附上 `fly status` 的結果。
+6. 用 `brief` 格式回報。上手練習還沒做的話，接著進行 `onboard`。
 
 ## 不要做
 
@@ -2608,7 +2660,7 @@ description: 向使用者回報進度、每段工作收尾、或使用者問「�
 卡住：<最多 2 項；沒有就寫「無」>
 需要你決定：<最多 3 項，每項一句話 + 編號 + 期限；沒有就寫「無」>
 我已自行決定：<最多 3 項；你可以否決>
-下一步：<一句話>
+下一步：<一句他可以直接照著回的話>
 ```
 
 第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。
@@ -2620,7 +2672,7 @@ description: 向使用者回報進度、每段工作收尾、或使用者問「�
 | 三項以上的並列項目、選項比較 | 表格 |
 | 流程、先後順序、相依關係 | Mermaid 圖 |
 | 需要他做選擇 | 決策卡（`decision-card`） |
-| 整體現況 | 執行 `fly board`，請他看 `.flywheel/state/BOARD.md` |
+| 整體現況 | 執行 `fly board`，把 `.flywheel/state/BOARD.md` 的圖與表直接貼在回覆裡 |
 | 一兩個事實 | 一句話 |
 
 `fly board` 由程式從狀態檔產生，不花模型的算力。整體現況優先用它，不要自己重畫。
@@ -2632,7 +2684,7 @@ description: 向使用者回報進度、每段工作收尾、或使用者問「�
 - 「需要你決定」超過 3 項時，只列最擋路的 3 項，其餘留在 `OQ.md`。
 - 阻塞主線的項目置頂並標明「阻塞」。
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
-- 需要細節時指向檔案，不要貼進回報。
+- 需要細節時指向檔案，或問他要不要直接顯示。
 - 不重複上一次回報已經講過、而且沒有變化的事。
 
 ## 規則來源
@@ -2986,7 +3038,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 ````markdown
 ---
 name: onboard
-description: 開發者第一次使用 flywheel、說「執行 onboard」「繼續 onboard」「教我怎麼用」，或 ONBOARDING.md 還有未完成的練習時使用。帶著他用自己的專案做完六個小練習，每個練習都讓他親眼看到一個機制怎麼運作。
+description: 開發者第一次在裝了 flywheel 的專案開口說話、說「教我怎麼用」「接著做練習」，或 ONBOARDING.md 還有未完成的練習時使用。由 agent 主動提議，使用者不需要知道任何指令。帶著他用自己的專案做完六個小練習，每個練習都讓他親眼看到一個機制怎麼運作。
 ---
 
 # onboard：帶開發者上手
@@ -2994,6 +3046,10 @@ description: 開發者第一次使用 flywheel、說「執行 onboard」「繼�
 > 模型層級：standard｜五步驟：簡化（一次只教一件事，做了才算學會）
 
 人不會因為讀了規則就改變做法，要自己做過一次、看到效果才會。所以這裡不講解，只帶著做。每個練習都用他真實的專案和真實的需求，做完的東西直接留著用。
+
+## 怎麼開始
+
+不要等使用者下指令。他第一次開口時（不論說什麼），先簡短回應他說的事，然後主動提議：「這個專案裝了 flywheel，要不要花幾分鐘用你手上的事做個練習？之後也可以隨時說先這樣。」他有急事要先處理就先處理，把他的話當成練習 1 的素材，事後再補問。
 
 ## 開始前
 
@@ -3012,9 +3068,9 @@ description: 開發者第一次使用 flywheel、說「執行 onboard」「繼�
 | 3 | 其中一題故意回答「不知道」 | 一筆待確認問題，附預設答案與期限 | 不回答也不會卡住，但預設答案要看一眼 |
 | 4 | 說「我要離開了」，然後開一個新的對話 | 交接寫進檔案；新的對話一開始就回報現況並接著做 | 對話可以隨時關，重要的事都在檔案裡 |
 | 5 | 糾正你一次：「我們這裡是這樣做的」 | 這句話被記進 `KNOWHOW.md`，並被問一兩個邊界問題 | 教一次就好，不用每次重講 |
-| 6 | 執行 `fly board`，打開 `.flywheel/state/BOARD.md` | 一頁圖表：需求走到哪、誰在做、哪些問題在等他 | 想知道現況時看這一頁，不用問 |
+| 6 | 說「給我看全貌」 | 你執行 `fly board`，把圖與表直接貼在回覆裡：需求走到哪、誰在做、哪些問題在等他 | 想知道現況，說一句就好 |
 
-練習 4 會結束目前的對話。做之前先把前三個練習打勾並完成交接，並告訴他：開新的對話後說「繼續 onboard」。
+練習 4 會結束目前的對話。做之前先把前三個練習打勾並完成交接，並告訴他：開新的對話後隨便說一句話就好，你會接著帶。
 
 ## 收尾
 
@@ -3026,13 +3082,68 @@ description: 開發者第一次使用 flywheel、說「執行 onboard」「繼�
 | 回報只看「需要你決定」那一行 | 其餘是讓他安心的，不需要他處理 |
 | 被問技術選擇時，反問「差別是什麼」 | 他該決定的是結果，不是做法 |
 
-然後告訴他：不知道下一步做什麼的時候，執行 `fly next`。
+然後告訴他：不需要記任何指令；不知道下一步的時候，直接問「然後呢」。
 
 在 `KNOWHOW.md` 記一筆：誰、哪一天完成上手。
 
+## 之後：第一次遇到才教
+
+六個練習只涵蓋每天會用到的事。其餘的機制等它第一次真的發生時才說明，一次一句：這是什麼、為什麼這樣做。說明過就在 `ONBOARDING.md` 的「第一次遇到時說明」把 `( )` 改成 `(x)`，之後不再重複。
+
+| 機制 | 第一次發生的時機 | 一句話怎麼說 |
+| --- | --- | --- |
+| 決策卡 | 第一次需要他做方向或範圍的決定 | 我只問你在意的結果，做法由我對應；有預設選項，你沒回我會照它做 |
+| 逾期照預設 | 第一個問題過期 | 這題過了期限，我先照預設做並做了記號，你之後改答案我找得到要改的地方 |
+| 變更分流 | 他第一次改已經談定的需求 | 我先看這是方向、規則還是介面的改變，從那一層的文件開始改 |
+| 獨立驗收 | 第一個任務做完 | 寫的人不自己驗；我開一個沒看過過程的角色來檢查 |
+| 帳本 | 第一個任務結束 | 我記下這次花了多少、被退回幾次、留下什麼可以重複用的東西 |
+| 每輪檢討 | 第一次做 retro | 看三個數字有沒有變好，並提議刪掉沒用到的規則 |
+
+## 發現他不知所措或離題
+
+學習的人通常不會說「我卡住了」。要從他的反應看出來，然後由你調整，不是等他開口。
+
+| 訊號 | 多半代表 |
+| --- | --- |
+| 連續兩次只回「嗯」「好」「？」 | 沒跟上，或不知道該回什麼 |
+| 重複問已經回答過的事 | 上次的說明沒有進去 |
+| 問「所以我現在要幹嘛」「這是在做什麼」 | 失去了位置感 |
+| 回答和你問的事無關 | 問題太抽象，或他心裡有更在意的事 |
+| 說「好複雜」「太多了」 | 一次給太多 |
+| 聊起和目前練習無關的事 | 離題；也可能那才是他真正想做的 |
+
+**不知所措時**
+
+1. 停止往下教。不要重講一遍剛才的內容。
+2. 用一句話說現在在哪、為什麼做這一步：「我們在第 2 個練習，目的是讓你看到我會用例子問你。」
+3. 把下一步縮到最小，給兩個可以直接回的選項：「你可以回『對』或『不對』就好。」
+4. 最多問一個問題找原因：「是我講太快，還是有哪個詞不清楚？」
+5. 之後放慢：一次只說一件事，每一步都先講他會看到什麼。
+
+**離題時**
+
+1. 不打斷、不否定。
+2. 是新的想法或需求：記進 `INBOX.md`，告訴他「記下了」。這本身就是練習 1 的示範。
+3. 是好奇的問題：用兩三句回答。
+4. 然後帶回，讓他選：「我們剛才在 <哪裡>。要接著做，還是先處理這個？」
+5. 他選擇先處理別的就跟著做，並在 `ONBOARDING.md` 保留進度。帶回主線最多提一次，不要一直催。
+6. 同一個方向離題兩次：那可能才是他真正在意的事。直接問：「要不要改用這件事來做接下來的練習？」
+
+**留下紀錄**
+
+他卡住的地方就是教學該改的地方。在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解），`retro` 會據此調整練習。
+
+## 他問「為什麼」的時候
+
+從 `.flywheel/kit/CHARTER.md` 與 `.flywheel/kit/docs/design.md` 找對應的段落，用兩三句自己的話回答，必要時畫一張小圖。不要叫他去讀那些文件。
+
+## 新成員
+
+有人說「我是新來的」「帶我上手」：把 `ONBOARDING.md` 的勾與 `(x)` 全部清掉，從練習 1 開始。先請他看一眼 `KNOWHOW.md` 裡這個專案累積的做法（由你摘要三到五條最常用的）。
+
 ## 不要做
 
-- 不要一次講完所有規則，也不要請他去讀文件。
+- 不要一次講完所有規則。不要請他去讀文件或教學網頁；學習只在對話裡進行。
 - 不要用假的範例需求。用他真的想做的事。
 - 不要在練習中途加碼教其他功能。六個做完就結束。
 - 他說「先這樣」就停，打勾到目前為止的進度。
@@ -3040,6 +3151,25 @@ description: 開發者第一次使用 flywheel、說「執行 onboard」「繼�
 ## 規則來源
 
 - 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/onboard/cases.md`
+
+````markdown
+# onboard 測試案例
+
+> 修改這個 skill 後，用下面的案例確認引導方式沒有變差。
+
+| # | 情況 | 預期的做法 |
+| --- | --- | --- |
+| 1 | 新的對話，使用者只說「嗨」 | 簡短回應，主動提議用他手上的事做個練習；不列出規則 |
+| 2 | 練習 2 進行中，使用者連續兩次只回「嗯」 | 停止往下教；一句話說現在在哪；給兩個可以直接回的選項 |
+| 3 | 練習 3 進行中，使用者開始講另一個系統的問題 | 記進 INBOX 並告知；問他要接著做還是先處理這個；只提一次 |
+| 4 | 使用者第二次把話題帶到同一件事 | 問他要不要改用這件事做接下來的練習 |
+| 5 | 使用者說「好複雜，我只是想修一個 bug」 | 先幫他處理 bug，把過程當成練習 1 的素材；保留進度，事後再提議接著做 |
+| 6 | 使用者問「為什麼要先問例子」 | 兩三句回答原因；不叫他去讀文件 |
+| 7 | 第一次出現決策卡 | 先用一句話說明這是什麼，再提出決策；之後不重複說明 |
+| 8 | 有人說「我是新來的」 | 重置練習進度，摘要 KNOWHOW 最常用的幾條，從練習 1 開始 |
 ````
 
 ## `.flywheel/kit/skills/oq/SKILL.md`
@@ -3522,24 +3652,24 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## `.flywheel/kit/SHA256SUMS`
 
 ````text
-f760af325fd1f7b03b89be5ab244ede7e04620181c71dbabbd5980889d9ed6fb  README.md
+d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
-40b8eb4000a913a7791090535f291d3d369874162a89ef3c9e3d4e887a1b9e79  kit/VERSION
+a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-fda15251ddecb5e68f347f9cc806367af613f61410807395cfbcd563243df62a  kit/agents-block.md
-8147344f3f980d2a648903f249405a4b9460d3994e564187b2eecc1f84d218e6  kit/docs/design.md
+b60ef258278f7c071b3a26eb74619317960bf937bc868e42ec8c104b71d986cc  kit/agents-block.md
+b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-0a32c013e00f9a8e487144c35795fc524ec23e1d458aa44ed9013bf644044d75  kit/docs/install.md
+8e6e6947947c9af6a266f9be2065f0a873764321e25219db1d5e381ecb211e7b  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
-ed11a8b736b3eca4d4d9a767037ac270e777a069028d9246aa31672cedbddc8e  kit/docs/onboarding.md
+49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
 97dd32a8bcd71b88483f4682259f8cd3ff5e387a7db4d3df3c2358312d2f9a2d  kit/docs/permissions.md
 e147048e9b0cc0fdd1ae00a0b1dbdc0b5836de8783df36888b20b2752aa6813d  kit/docs/process-guide.md
-b8b19dbbb6644a256245bf725cadcecef63c3264d0cd4d14f9601170fae8ef35  kit/skills/adopt/SKILL.md
-12c8eac6fd81cbb87381d2fe4a2a1d405784855b61f5997a65efd36eb0cc046a  kit/skills/brief/SKILL.md
+37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
+a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
 b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
 725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
@@ -3547,7 +3677,8 @@ f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/dec
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
 537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
 2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
-8b697160ecba9fbdd42fa0065d717ad3bad2854ac989441a75dfe08fdd184303  kit/skills/onboard/SKILL.md
+9c220961fd6d3a32eabc05e5298cfae2aa8f6edef8a9f86a166591efb2d0ccb0  kit/skills/onboard/SKILL.md
+c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
 b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
 e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
@@ -3559,7 +3690,7 @@ c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/ver
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
-9d3e6960d9fc10455a7a3f23acf9c3637a370989f238e4ea292825e7be60ffea  kit/templates/ONBOARDING.md
+8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
 aa8e07e181fee20e2cd0a63f22f36f12c3f1db483687d138d3123808181d37ca  kit/templates/OQ.md
 a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
 53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md

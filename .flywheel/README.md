@@ -20,8 +20,8 @@
 | 想知道 | 讀 |
 | --- | --- |
 | 這是為了什麼 | `kit/CHARTER.md` |
-| 現在專案怎樣 | `fly status`，或 `fly board` 後看 `state/BOARD.md` |
-| 第一次用，要做什麼 | `kit/docs/onboarding.md`，或直接對 agent 說「執行 onboard」 |
+| 現在專案怎樣 | `fly status`、`fly board`，或問 agent「現在怎樣了」 |
+| 怎麼學會用這套東西 | 不用讀文件：開一個新的對話，隨便說一句話，agent 會帶你 |
 | 怎麼安裝、卸載 | `kit/docs/install.md` |
 | 為什麼這樣設計 | `kit/docs/design.md` |
 | 模型怎麼選 | `kit/docs/models.md` |
@@ -31,6 +31,8 @@
 | 開發方法的細節 | `kit/docs/process-guide.md` |
 
 ## 常用指令
+
+自己執行，或用說的請 agent 代為執行。
 
 ```text
 fly next                下一步該做什麼、該說什麼

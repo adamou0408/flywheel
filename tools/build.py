@@ -58,7 +58,7 @@ requires: Python 3.8 以上（不需要任何套件）
 flowchart LR
     A[1 放入 .flywheel/] --> B[2 預演<br/>fly install --dry-run]
     B --> C[3 安裝<br/>fly install]
-    C --> D[請 agent 執行 onboard]
+    C --> D[開新的對話<br/>agent 主動帶上手]
     D --> E[確認 project.json]
     C -. 不想要了 .-> U[fly uninstall]
 ```
@@ -70,9 +70,9 @@ flowchart LR
 | 1 | 把 `.flywheel/` 放進專案根目錄：解壓 zip，或請 agent 依本文件建立 | 不會 |
 | 2 | `fly install --dry-run`：列出將要新增與修改的項目 | 不會 |
 | 3 | `fly install`（預設 profile 為 core） | 只在 `AGENTS.md`、`CLAUDE.md` 加標記區塊，在 `.claude/` 加入帶 `fly-` 前綴的檔案與設定；原檔先備份 |
-| 4 | 開新的 session，對 agent 說「執行 onboard」：盤點專案、確認設定、做六個上手練習 | 只寫 `.flywheel/` |
+| 4 | 開一個新的對話，隨便說一句話：agent 會盤點專案、請你確認設定、帶你做六個上手練習 | 只寫 `.flywheel/` |
 
-完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。開發者上手見 `.flywheel/kit/docs/onboarding.md`；不知道下一步時執行 `fly next`。設計理由見 `.flywheel/kit/docs/design.md`。
+完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。學這套做法的唯一入口是和 agent 對話，不需要讀教學文件。設計理由見 `.flywheel/kit/docs/design.md`。
 
 ## 給執行安裝的 agent
 

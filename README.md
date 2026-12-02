@@ -14,7 +14,7 @@ python3 .flywheel/bin/flywheel.py install --dry-run   # 先看會動到什麼
 python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 ```
 
-然後開一個新的 agent 對話，說「執行 onboard」。
+然後開一個新的 agent 對話，隨便說一句話。agent 會主動帶你上手；學這套做法不需要讀任何文件。
 卸載：`python3 .flywheel/bin/flywheel.py uninstall`（加 `--purge --yes` 連 `.flywheel/` 一起刪）。
 
 只需要 Python 3.8 以上，不需要安裝任何套件。
@@ -27,7 +27,7 @@ python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 | `.flywheel/kit/CHARTER.md` | 原則：目的與六個事實 |
 | `.flywheel/kit/docs/` | 上手、安裝、設計、模型、權限、文件格式、多角色實驗 |
 | `BOOTSTRAP.md` | 單一文件版，給 agent 照著建立（由 `tools/build.py` 產生） |
-| `site/` | 手機可看的圖解：總覽與上手指南 |
+| `site/` | 手機可看的圖解總覽 |
 | `tools/test.sh` | 安裝與卸載的情境測試 |
 | `tools/build.py` | 產生雜湊清單、`BOOTSTRAP.md` 與 zip |
 
@@ -35,7 +35,7 @@ python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 
 | 想知道 | 讀 |
 | --- | --- |
-| 第一次用要做什麼 | `.flywheel/kit/docs/onboarding.md` |
+| 怎麼學會用 | 不用讀：和 agent 對話，它會帶你 |
 | 安裝、後裝、升級、卸載 | `.flywheel/kit/docs/install.md` |
 | 為什麼這樣設計 | `.flywheel/kit/docs/design.md` |
 

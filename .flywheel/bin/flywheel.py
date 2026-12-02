@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """fly：開發飛輪的安裝、卸載、檢查與狀態工具。只用 Python 標準函式庫。
 
+使用者可以自己執行，也可以用說的請 agent 代為執行。
+
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
-  next            依目前狀態建議下一步，以及該對 agent 說的那句話
+  next            依目前狀態建議下一步
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -299,7 +301,7 @@ def cmd_install(a):
             cfg["profile"] = profile
             (FW / "project.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     say("\n".join(plan.notes) if plan.notes else "  沒有需要變更的項目")
-    say("預演結束，未寫入任何檔案。" if a.dry_run else "完成。下一步：開新的 session，請 agent 執行 adopt。")
+    say("預演結束，未寫入任何檔案。" if a.dry_run else "完成。開一個新的對話，agent 會主動帶使用者上手。")
 
 
 def prune_dirs(d: Path):
@@ -481,14 +483,14 @@ def status_lines() -> list:
 def next_lines() -> list:
     """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
     if load_json(MANIFEST, None) is None:
-        return ["尚未安裝：執行 fly install --dry-run 預演，再執行 fly install"]
+        return ["尚未安裝：執行 fly install --dry-run，把清單轉述給使用者，確認後執行 fly install"]
     out = []
     cfg = project()
     todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("對 agent 說「執行 onboard」：它會盤點專案，請你確認檢查指令，再帶你做上手練習")
+        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做六個小練習）")
     elif todo:
-        out.append(f"上手練習還有 {len(todo)} 項：對 agent 說「繼續 onboard」（下一項：{todo[0]}）")
+        out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
     if oq["late"]:
         ids = "、".join(r["ID"] for r in oq["late"][:3])
@@ -524,7 +526,7 @@ def cmd_next(a):
     for i, ln in enumerate(lines[:3], 1):
         say(f" {i}. {ln}")
     if len(lines) > 3:
-        say(f"（另有 {len(lines) - 3} 項，處理完再執行一次 fly next）")
+        say(f"（另有 {len(lines) - 3} 項，處理完再查一次）")
 
 
 def cmd_status(a):
@@ -617,7 +619,9 @@ def cmd_hook(a):
         say("\n=== 建議的下一步 ===")
         for ln in next_lines()[:3]:
             say(f"- {ln}")
-        say("\n先核對以上內容與 repo 實際狀態，回報「目前時期／下一步／待決事項」，再開始工作。")
+        say("\n先核對以上內容與 repo 實際狀態。使用者開口後，用 brief 格式回報現況，"
+            "最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
+            "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:
