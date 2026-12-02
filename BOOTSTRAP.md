@@ -1,0 +1,3581 @@
+---
+title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
+version: 0.4.0
+updated: 2026-12-02
+files: 47
+requires: Python 3.8 以上（不需要任何套件）
+---
+
+# flywheel 開發飛輪：安裝文件
+
+> 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
+
+這份文件包含 flywheel 0.4.0 的全部 47 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+
+## 三步安裝
+
+```mermaid
+flowchart LR
+    A[1 放入 .flywheel/] --> B[2 預演<br/>fly install --dry-run]
+    B --> C[3 安裝<br/>fly install]
+    C --> D[請 agent 執行 onboard]
+    D --> E[確認 project.json]
+    C -. 不想要了 .-> U[fly uninstall]
+```
+
+`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`（Windows 上可能是 `python`）。
+
+| 步驟 | 做什麼 | 會影響既有檔案嗎 |
+| --- | --- | --- |
+| 1 | 把 `.flywheel/` 放進專案根目錄：解壓 zip，或請 agent 依本文件建立 | 不會 |
+| 2 | `fly install --dry-run`：列出將要新增與修改的項目 | 不會 |
+| 3 | `fly install`（預設 profile 為 core） | 只在 `AGENTS.md`、`CLAUDE.md` 加標記區塊，在 `.claude/` 加入帶 `fly-` 前綴的檔案與設定；原檔先備份 |
+| 4 | 開新的 session，對 agent 說「執行 onboard」：盤點專案、確認設定、做六個上手練習 | 只寫 `.flywheel/` |
+
+完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。開發者上手見 `.flywheel/kit/docs/onboarding.md`；不知道下一步時執行 `fly next`。設計理由見 `.flywheel/kit/docs/design.md`。
+
+## 給執行安裝的 agent
+
+1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
+2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
+3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `e10f70234744260839d72789be0cf4813f1c61824e818de01847b475435982f1`。
+5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
+6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
+
+## 卸載
+
+| 指令 | 結果 |
+| --- | --- |
+| `fly uninstall --dry-run` | 只列出，不執行 |
+| `fly uninstall` | 還原共用檔案、移除投影與設定；保留 `.flywheel/` 裡的專案知識 |
+| `fly uninstall --purge --yes` | 連 `.flywheel/` 一起刪除 |
+
+## 檔案清單
+
+- `.flywheel/README.md`
+- `.flywheel/bin/flywheel.py`
+- `.flywheel/kit/VERSION`
+- `.flywheel/kit/CHARTER.md`
+- `.flywheel/kit/agents-block.md`
+- `.flywheel/kit/docs/design.md`
+- `.flywheel/kit/docs/docstyle.md`
+- `.flywheel/kit/docs/experiment.md`
+- `.flywheel/kit/docs/install.md`
+- `.flywheel/kit/docs/models.md`
+- `.flywheel/kit/docs/onboarding.md`
+- `.flywheel/kit/docs/permissions.md`
+- `.flywheel/kit/docs/process-guide.md`
+- `.flywheel/kit/templates/DECISIONS.md`
+- `.flywheel/kit/templates/INBOX.md`
+- `.flywheel/kit/templates/KNOWHOW.md`
+- `.flywheel/kit/templates/LEDGER.md`
+- `.flywheel/kit/templates/ONBOARDING.md`
+- `.flywheel/kit/templates/OQ.md`
+- `.flywheel/kit/templates/RETRO.md`
+- `.flywheel/kit/templates/STATE.md`
+- `.flywheel/kit/templates/hypotheses/_TEMPLATE.md`
+- `.flywheel/kit/templates/project.json`
+- `.flywheel/kit/templates/tasks/_TEMPLATE.md`
+- `.flywheel/kit/agents/analyst.md`
+- `.flywheel/kit/agents/architect.md`
+- `.flywheel/kit/agents/implementer.md`
+- `.flywheel/kit/agents/verifier.md`
+- `.flywheel/kit/skills/adopt/SKILL.md`
+- `.flywheel/kit/skills/brief/SKILL.md`
+- `.flywheel/kit/skills/build-loop/SKILL.md`
+- `.flywheel/kit/skills/change-triage/SKILL.md`
+- `.flywheel/kit/skills/change-triage/cases.md`
+- `.flywheel/kit/skills/decision-card/SKILL.md`
+- `.flywheel/kit/skills/example-mapping/SKILL.md`
+- `.flywheel/kit/skills/handoff/SKILL.md`
+- `.flywheel/kit/skills/inbox-triage/SKILL.md`
+- `.flywheel/kit/skills/onboard/SKILL.md`
+- `.flywheel/kit/skills/oq/SKILL.md`
+- `.flywheel/kit/skills/refine/SKILL.md`
+- `.flywheel/kit/skills/resume/SKILL.md`
+- `.flywheel/kit/skills/retro/SKILL.md`
+- `.flywheel/kit/skills/spec-writer/SKILL.md`
+- `.flywheel/kit/skills/teach/SKILL.md`
+- `.flywheel/kit/skills/verify/SKILL.md`
+- `.flywheel/kit/SHA256SUMS`
+- `.flywheel/local/skills/README.md`
+
+---
+
+# 檔案內容
+
+## `.flywheel/README.md`
+
+````markdown
+# .flywheel：開發飛輪（flywheel）
+
+> 類型：參考｜讀者：第一次看到這個目錄的人｜結論：這是一套讓人和 AI agent 協作開發的規則與狀態檔，可以隨時用 `fly uninstall` 移除。
+
+名稱：flywheel 是飛輪，`fly` 是它的指令簡稱。`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`。
+
+## 目錄
+
+| 路徑 | 內容 | 可以改嗎 |
+| --- | --- | --- |
+| `state/` | 專案的現況、問題、決策、知識、任務 | 可以，這是專案的資料 |
+| `project.json` | 這個專案的檢查指令、路徑、模式 | 可以，改完 `fly sync` |
+| `local/skills/` | 這個專案自己的 skill（多半是人教的） | 可以，改完 `fly sync` |
+| `kit/` | fly 本體：原則、規則區塊、skill、agent、文件 | 透過 `retro`／`refine` 改；升級時會被取代 |
+| `bin/flywheel.py` | 工具 | 不建議 |
+| `manifest.json`、`backup/` | 安裝紀錄與原檔備份 | 不要 |
+
+## 先讀哪一份
+
+| 想知道 | 讀 |
+| --- | --- |
+| 這是為了什麼 | `kit/CHARTER.md` |
+| 現在專案怎樣 | `fly status`，或 `fly board` 後看 `state/BOARD.md` |
+| 第一次用，要做什麼 | `kit/docs/onboarding.md`，或直接對 agent 說「執行 onboard」 |
+| 怎麼安裝、卸載 | `kit/docs/install.md` |
+| 為什麼這樣設計 | `kit/docs/design.md` |
+| 模型怎麼選 | `kit/docs/models.md` |
+| 多角色的實驗怎麼做 | `kit/docs/experiment.md` |
+| 權限怎麼設 | `kit/docs/permissions.md` |
+| 文件怎麼寫 | `kit/docs/docstyle.md` |
+| 開發方法的細節 | `kit/docs/process-guide.md` |
+
+## 常用指令
+
+```text
+fly next                下一步該做什麼、該說什麼
+fly status              一頁現況
+fly board               圖表版現況
+fly check [--fast]      執行專案的檢查
+fly doctor              檢查安裝
+fly sync                重新投影
+fly uninstall           移除（保留 .flywheel/）
+```
+````
+
+## `.flywheel/bin/flywheel.py`
+
+````python
+#!/usr/bin/env python3
+"""fly：開發飛輪的安裝、卸載、檢查與狀態工具。只用 Python 標準函式庫。
+
+用法：python3 .flywheel/bin/flywheel.py <指令>
+  install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
+  uninstall [--purge --yes] [--force] [--dry-run]
+  sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
+  doctor          檢查安裝是否完整
+  status          一頁現況
+  next            依目前狀態建議下一步，以及該對 agent 說的那句話
+  board           產生 .flywheel/state/BOARD.md（圖表）
+  check [--fast]  執行 project.json 設定的檢查指令
+  gen | run <名稱>  執行 project.json 的 commands.<名稱>
+  gc              把已完成的任務單移到 archive
+  hook session-start | hook post-edit   （由 hook 呼叫）
+"""
+import argparse
+import datetime as dt
+import fnmatch
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+BEGIN = "<!-- flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall） -->"
+END = "<!-- flywheel:end -->"
+BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
+CORE = ["resume", "handoff", "brief", "inbox-triage", "oq", "adopt", "onboard"]
+STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
+               "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md"]
+PERMS = {
+    "allow": ["Bash(python3 .flywheel/bin/flywheel.py *)", "Bash(python .flywheel/bin/flywheel.py *)",
+              "Bash(git status *)", "Bash(git status)", "Bash(git diff *)", "Bash(git diff)",
+              "Bash(git log *)", "Bash(git branch *)", "Bash(git add *)", "Bash(git commit *)",
+              "Bash(git switch *)", "Bash(git worktree *)"],
+    "ask": ["Edit(/.flywheel/project.json)", "Bash(git push *)"],
+    "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push --force *)", "Bash(git reset --hard *)"],
+}
+
+
+def find_root() -> Path:
+    here = Path(__file__).resolve()
+    return here.parents[2]
+
+
+ROOT = find_root()
+FW = ROOT / ".flywheel"
+KIT = FW / "kit"
+STATE = FW / "state"
+MANIFEST = FW / "manifest.json"
+BACKUP = FW / "backup"
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def read(p: Path) -> str:
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+
+def load_json(p: Path, default):
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def project() -> dict:
+    return load_json(FW / "project.json", {})
+
+
+def version() -> str:
+    return read(KIT / "VERSION").strip() or "0"
+
+
+def say(msg: str = ""):
+    print(msg)
+
+
+# ---------------------------------------------------------------- install
+
+
+class Plan:
+    """收集要做的事；dry-run 時只列出，不寫入。"""
+
+    def __init__(self, dry: bool, man: dict):
+        self.dry, self.man, self.notes = dry, man, []
+
+    def note(self, kind: str, msg: str):
+        self.notes.append(f"  [{kind}] {msg}")
+
+    def backup(self, rel: str):
+        src = ROOT / rel
+        dst = BACKUP / rel
+        if self.dry or dst.exists() or not src.exists():
+            return
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+
+    def write_owned(self, rel: str, data: bytes):
+        """寫入完全由 fly 擁有的檔案。已存在且不是我們的就跳過。"""
+        dst = ROOT / rel
+        owned = rel in self.man["files"]
+        if dst.exists() and not owned:
+            self.note("衝突", f"{rel} 已存在且不是 fly 建立的，跳過")
+            return
+        if dst.exists() and dst.read_bytes() == data:
+            self.man["files"][rel] = sha(data)
+            return
+        self.note("更新" if owned else "新增", rel)
+        if not self.dry:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(data)
+        self.man["files"][rel] = sha(data)
+
+    def write_shared(self, rel: str, new_text: str):
+        """修改和專案共用的檔案（AGENTS.md、CLAUDE.md、settings.json）。先備份原檔。"""
+        dst = ROOT / rel
+        rec = self.man["shared"].get(rel)
+        existed = dst.exists()
+        cur = dst.read_bytes() if existed else b""
+        if rec is None:
+            rec = {"created": not existed, "restore_ok": True, "sha": ""}
+            self.backup(rel)
+        elif rec["sha"] and sha(cur) != rec["sha"]:
+            rec["restore_ok"] = False  # 安裝之後使用者改過，卸載時改用精準移除
+        data = new_text.encode("utf-8")
+        if cur != data:
+            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if existed else rel)
+            if not self.dry:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_bytes(data)
+        rec["sha"] = sha(data)
+        self.man["shared"][rel] = rec
+
+
+def inject_block(text: str, block: str) -> str:
+    wrapped = f"{BEGIN}\n{block.strip()}\n{END}\n"
+    if BEGIN.split("（")[0] in text:
+        return BLOCK_RE.sub(lambda m: ("\n\n" if m.start() else "") + wrapped, text, count=1)
+    return (text.rstrip("\n") + "\n\n" if text.strip() else "") + wrapped
+
+
+def strip_block(text: str) -> str:
+    out = BLOCK_RE.sub("\n", text)
+    return out if out.strip() else ""
+
+
+def detect_target() -> str:
+    return "claude" if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() else "generic"
+
+
+def skill_names(profile: str, disabled) -> list:
+    all_skills = sorted(p.name for p in (KIT / "skills").iterdir() if (p / "SKILL.md").exists())
+    chosen = [] if profile == "bare" else CORE if profile == "core" else all_skills
+    return [s for s in chosen if s in all_skills and s not in disabled]
+
+
+def prefixed(text: str, prefix: str, known) -> str:
+    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。"""
+    parts = text.split("---", 2)
+    if len(parts) < 3:
+        return text
+    fm = re.sub(r"(?m)^name:\s*(\S+)\s*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
+    fm = re.sub(r"(?m)^(\s+-\s+)(\S+)\s*$",
+                lambda m: f"{m.group(1)}{prefix}{m.group(2)}" if m.group(2) in known else m.group(0), fm)
+    return "---".join([parts[0], fm, parts[2]])
+
+
+def py_cmd() -> str:
+    return "python3" if shutil.which("python3") else "python"
+
+
+def hook_entries() -> dict:
+    base = f'{py_cmd()} "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook'
+    return {
+        "SessionStart": {"hooks": [{"type": "command", "command": f"{base} session-start"}]},
+        "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
+    }
+
+
+def merge_settings(plan: Plan, hooks: bool, perms: bool):
+    rel = ".claude/settings.json"
+    p = ROOT / rel
+    raw = read(p)
+    try:
+        cfg = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        plan.note("衝突", f"{rel} 不是合法的 JSON，跳過 hook 與權限設定")
+        return
+    added = plan.man.setdefault("settings_added", {"allow": [], "ask": [], "deny": []})
+    if hooks:
+        h = cfg.setdefault("hooks", {})
+        for event, entry in hook_entries().items():
+            groups = h.setdefault(event, [])
+            groups[:] = [g for g in groups if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+            groups.append(entry)
+    if perms:
+        pm = cfg.setdefault("permissions", {})
+        for kind, rules in PERMS.items():
+            lst = pm.setdefault(kind, [])
+            for r in rules:
+                if r not in lst:
+                    lst.append(r)
+                    if r not in added[kind]:
+                        added[kind].append(r)
+    plan.write_shared(rel, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+
+
+def cmd_install(a):
+    cfg = project()
+    profile = a.profile or cfg.get("profile") or "core"
+    target = a.target if a.target != "auto" else (load_json(MANIFEST, {}).get("target") or detect_target())
+    man = load_json(MANIFEST, {})
+    man.setdefault("files", {})
+    man.setdefault("shared", {})
+    plan = Plan(a.dry_run, man)
+    say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
+
+    # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
+    if not (FW / "project.json").exists():
+        plan.note("新增", ".flywheel/project.json")
+        if not a.dry_run:
+            shutil.copy2(KIT / "templates/project.json", FW / "project.json")
+    for name in STATE_FILES:
+        dst = STATE / name
+        if not dst.exists():
+            plan.note("新增", f".flywheel/state/{name}")
+            if not a.dry_run:
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(KIT / "templates" / name, dst)
+
+    # 2. 規則區塊：只動標記之間的內容
+    block = read(KIT / "agents-block.md")
+    plan.write_shared("AGENTS.md", inject_block(read(ROOT / "AGENTS.md"), block))
+
+    disabled = set(cfg.get("disabled", []))
+    wanted = set()
+    if target == "claude":
+        claude_md = read(ROOT / "CLAUDE.md")
+        outside = BLOCK_RE.sub("", claude_md)
+        if "AGENTS.md" not in outside:
+            plan.write_shared("CLAUDE.md", inject_block(claude_md, "@AGENTS.md"))
+        names = skill_names(profile, disabled)
+        for s in names:
+            for f in sorted((KIT / "skills" / s).rglob("*")):
+                if f.is_file():
+                    rel = f".claude/skills/fly-{s}/{f.relative_to(KIT / 'skills' / s).as_posix()}"
+                    data = f.read_bytes()
+                    if f.name == "SKILL.md":
+                        data = prefixed(data.decode("utf-8"), "fly-", ()).encode("utf-8")
+                    plan.write_owned(rel, data)
+                    wanted.add(rel)
+        local = FW / "local/skills"
+        if profile != "bare" and local.exists():
+            for d in sorted(p for p in local.iterdir() if (p / "SKILL.md").exists() and p.name not in disabled):
+                for f in sorted(d.rglob("*")):
+                    if f.is_file():
+                        rel = f".claude/skills/flyl-{d.name}/{f.relative_to(d).as_posix()}"
+                        data = f.read_bytes()
+                        if f.name == "SKILL.md":
+                            data = prefixed(data.decode("utf-8"), "flyl-", ()).encode("utf-8")
+                        plan.write_owned(rel, data)
+                        wanted.add(rel)
+        if profile == "full":
+            for f in sorted((KIT / "agents").glob("*.md")):
+                if f.stem in disabled:
+                    continue
+                rel = f".claude/agents/fly-{f.stem}.md"
+                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
+                wanted.add(rel)
+        if not (a.no_hooks and a.no_perms):
+            merge_settings(plan, not a.no_hooks, not a.no_perms)
+
+    # 3. 不再需要的投影（換 profile、停用 skill）就移除
+    for rel in sorted(set(man["files"]) - wanted):
+        p = ROOT / rel
+        if p.exists() and sha(p.read_bytes()) == man["files"][rel]:
+            plan.note("移除", rel)
+            if not a.dry_run:
+                p.unlink()
+                prune_dirs(p.parent)
+        elif p.exists():
+            plan.note("保留", f"{rel} 被改過，未移除")
+            continue
+        del man["files"][rel]
+
+    man.update({"version": version(), "profile": profile, "target": target,
+                "installed_at": man.get("installed_at") or dt.datetime.now().isoformat(timespec="seconds")})
+    if not a.dry_run:
+        MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        cfg = project()
+        if cfg.get("profile") != profile:
+            cfg["profile"] = profile
+            (FW / "project.json").write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    say("\n".join(plan.notes) if plan.notes else "  沒有需要變更的項目")
+    say("預演結束，未寫入任何檔案。" if a.dry_run else "完成。下一步：開新的 session，請 agent 執行 adopt。")
+
+
+def prune_dirs(d: Path):
+    stop = {ROOT, ROOT / ".claude"}
+    while d not in stop and d.is_dir() and not any(d.iterdir()):
+        d.rmdir()
+        d = d.parent
+
+
+# -------------------------------------------------------------- uninstall
+
+
+def cmd_uninstall(a):
+    man = load_json(MANIFEST, None)
+    notes = []
+    dry = a.dry_run
+    if man is None:
+        say("找不到 .flywheel/manifest.json：沒有已安裝的投影。")
+    else:
+        for rel, h in sorted(man.get("files", {}).items()):
+            p = ROOT / rel
+            if not p.exists():
+                continue
+            if sha(p.read_bytes()) != h and not a.force:
+                notes.append(f"  [保留] {rel} 被改過（加 --force 可強制移除）")
+                continue
+            notes.append(f"  [移除] {rel}")
+            if not dry:
+                p.unlink()
+                prune_dirs(p.parent)
+        for rel, rec in sorted(man.get("shared", {}).items()):
+            p = ROOT / rel
+            if not p.exists():
+                continue
+            cur = p.read_bytes()
+            untouched = rec.get("restore_ok") and sha(cur) == rec.get("sha")
+            bak = BACKUP / rel
+            if untouched and rec.get("created"):
+                notes.append(f"  [移除] {rel}（由 fly 建立）")
+                if not dry:
+                    p.unlink()
+                    prune_dirs(p.parent)
+            elif untouched and bak.exists():
+                notes.append(f"  [還原] {rel}（還原成安裝前的內容）")
+                if not dry:
+                    shutil.copy2(bak, p)
+            else:
+                new = clean_settings(cur.decode("utf-8"), man) if rel.endswith("settings.json") \
+                    else strip_block(cur.decode("utf-8"))
+                notes.append(f"  [清理] {rel}（安裝後被改過，只移除 fly 加入的部分）")
+                if not dry:
+                    if new.strip() in ("", "{}") and rec.get("created"):
+                        p.unlink()
+                        prune_dirs(p.parent)
+                    else:
+                        p.write_text(new, encoding="utf-8")
+        if not dry:
+            MANIFEST.unlink()
+            shutil.rmtree(BACKUP, ignore_errors=True)
+            if (ROOT / ".claude").is_dir() and not any((ROOT / ".claude").iterdir()):
+                (ROOT / ".claude").rmdir()
+    say("\n".join(notes))
+    if a.purge:
+        if not a.yes:
+            say("--purge 會刪除整個 .flywheel/（包含狀態檔：假設卡、OQ、決策、知識）。確定請加 --yes。")
+            return 1
+        say("  [移除] .flywheel/（全部）")
+        if not dry:
+            shutil.rmtree(FW)
+    elif not dry:
+        say("已卸載。.flywheel/ 保留（狀態檔是專案知識）。要完全移除：fly uninstall --purge --yes")
+    return 0
+
+
+def clean_settings(text: str, man: dict) -> str:
+    try:
+        cfg = json.loads(text)
+    except ValueError:
+        return text
+    hooks = cfg.get("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [g for g in hooks[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+        if not hooks[event]:
+            del hooks[event]
+    if "hooks" in cfg and not hooks:
+        del cfg["hooks"]
+    pm = cfg.get("permissions", {})
+    for kind, rules in man.get("settings_added", {}).items():
+        if kind in pm:
+            pm[kind] = [r for r in pm[kind] if r not in rules]
+            if not pm[kind]:
+                del pm[kind]
+    if "permissions" in cfg and not pm:
+        del cfg["permissions"]
+    return json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+
+
+# ------------------------------------------------------------ state parse
+
+
+def table_rows(text: str) -> list:
+    """把 Markdown 表格讀成 dict 清單（以第一個表頭為準）。"""
+    rows, head = [], None
+    for line in text.splitlines():
+        if not line.strip().startswith("|"):
+            head = None if not line.strip() else head
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if head is None:
+            head = cells
+        elif set("".join(cells)) <= set("-: "):
+            continue
+        else:
+            rows.append(dict(zip(head, cells)))
+    return rows
+
+
+def field(text: str, key: str) -> str:
+    m = re.search(rf"(?m)^[-*]?\s*{re.escape(key)}[：:]\s*(.+?)\s*$", text)
+    return m.group(1) if m else ""
+
+
+def items(folder: str) -> list:
+    out = []
+    d = STATE / folder
+    for p in sorted(d.glob("*.md")) if d.exists() else []:
+        if p.name.startswith("_") or p.name.startswith("REPORT"):
+            continue
+        t = read(p)
+        title = (re.search(r"(?m)^#\s+(.+)$", t) or [None, p.stem])[1]
+        out.append({"path": p, "title": title, "text": t})
+    return out
+
+
+def oq_summary() -> dict:
+    today = dt.date.today().isoformat()
+    rows = [r for r in table_rows(read(STATE / "OQ.md")) if r.get("ID", "").startswith("OQ-")]
+    op = [r for r in rows if r.get("狀態") == "open"]
+    late = [r for r in op if re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("期限", "")) and r["期限"] < today]
+    return {"open": op, "late": late, "assumed": [r for r in rows if r.get("狀態") == "assumed"]}
+
+
+def inbox_pending() -> list:
+    m = re.search(r"(?ms)^## 未分類\s*\n(.*?)(?=^## |\Z)", read(STATE / "INBOX.md"))
+    return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
+
+
+def status_lines() -> list:
+    man = load_json(MANIFEST, {})
+    cfg = project()
+    st = read(STATE / "STATE.md")
+    tasks = items("tasks")
+    by = {}
+    for t in tasks:
+        s = field(t["text"], "狀態") or "?"
+        by[s] = by.get(s, 0) + 1
+    hyp = {}
+    for h in items("hypotheses"):
+        lv = field(h["text"], "成熟度") or "?"
+        hyp[lv] = hyp.get(lv, 0) + 1
+    oq = oq_summary()
+    led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
+    rework = sum(int(r.get("退回次數") or 0) for r in led if (r.get("退回次數") or "0").isdigit())
+    asks = sum(int(r.get("問使用者次數") or 0) for r in led if (r.get("問使用者次數") or "0").isdigit())
+    lines = [
+        f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
+        f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
+        f"時期：{field(st, '目前時期') or '-'}｜本輪目標：{field(st, '本輪目標') or '-'}",
+        "任務：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
+        "需求成熟度：" + ("｜".join(f"{k}×{v}" for k, v in sorted(hyp.items())) or "無"),
+        f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
+        f"INBOX 未分類：{len(inbox_pending())}",
+    ]
+    if led:
+        lines.append(f"成本：已記錄 {len(led)} 個任務｜退回 {rework} 次｜問使用者 {asks} 次")
+    return lines
+
+
+def next_lines() -> list:
+    """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
+    if load_json(MANIFEST, None) is None:
+        return ["尚未安裝：執行 fly install --dry-run 預演，再執行 fly install"]
+    out = []
+    cfg = project()
+    todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
+    if not (cfg.get("commands") or {}).get("check"):
+        out.append("對 agent 說「執行 onboard」：它會盤點專案，請你確認檢查指令，再帶你做上手練習")
+    elif todo:
+        out.append(f"上手練習還有 {len(todo)} 項：對 agent 說「繼續 onboard」（下一項：{todo[0]}）")
+    oq = oq_summary()
+    if oq["late"]:
+        ids = "、".join(r["ID"] for r in oq["late"][:3])
+        out.append(f"{len(oq['late'])} 個問題逾期未答（{ids}）：回答它，或說「照預設」")
+    pend = inbox_pending()
+    if pend:
+        out.append(f"INBOX 有 {len(pend)} 項還沒整理：說「整理 INBOX」")
+    tasks = [(t["title"].split("：")[0], field(t["text"], "狀態")) for t in items("tasks")]
+    for tid, st in tasks:
+        if st == "待驗收":
+            out.append(f"{tid} 等待驗收：開一個新的對話，說「驗收 {tid}」")
+    doing = [tid for tid, st in tasks if st == "進行中"]
+    if doing:
+        out.append(f"進行中的任務：說「繼續 {doing[0]}」")
+    hyps = [(h["title"].split("：")[0], field(h["text"], "成熟度")) for h in items("hypotheses")]
+    say_for = {"L1": "說「用例子把 {} 問清楚」", "L2": "說「替 {} 寫規格」",
+               "L3": "說「把 {} 拆成任務開始做」", "L4": "{} 已交付：上線後把指標結果告訴 agent"}
+    for hid, lv in hyps:
+        if lv in say_for and not (lv == "L3" and doing):
+            out.append(f"{hid} 在 {lv}：" + say_for[lv].format(hid))
+    if not hyps and not pend:
+        out.append("還沒有任何需求：直接說一句你想做的事，不必想清楚")
+    led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
+    rounds = len(re.findall(r"(?m)^## \d{4}-\d{2}-\d{2}", read(STATE / "RETRO.md")))
+    if len(led) >= 5 * (rounds + 1):
+        out.append(f"帳本已有 {len(led)} 個任務：說「做 retro」檢討這一輪")
+    return out or ["目前沒有待辦：說一句你接下來想做的事"]
+
+
+def cmd_next(a):
+    lines = next_lines()
+    say("建議的下一步（最多三項）")
+    for i, ln in enumerate(lines[:3], 1):
+        say(f" {i}. {ln}")
+    if len(lines) > 3:
+        say(f"（另有 {len(lines) - 3} 項，處理完再執行一次 fly next）")
+
+
+def cmd_status(a):
+    say("\n".join(status_lines()))
+    say("下一步：" + next_lines()[0])
+
+
+def cmd_board(a):
+    hyps, tasks, oq = items("hypotheses"), items("tasks"), oq_summary()
+    out = ["# BOARD", "", f"> 由 `fly board` 產生於 {dt.datetime.now():%Y-%m-%d %H:%M}，請勿手改。", "",
+           "## 需求走到哪裡", "", "```mermaid", "flowchart LR"]
+    names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    for lv, label in names.items():
+        out.append(f'  subgraph {lv}["{label}"]')
+        got = [h for h in hyps if field(h["text"], "成熟度") == lv]
+        for h in got:
+            hid = re.sub(r"\W", "", h["path"].stem)
+            out.append(f'    {hid}["{h["title"].replace(chr(34), "")}"]')
+        if not got:
+            out.append(f'    {lv}e[" "]')
+        out.append("  end")
+    out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
+            f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
+            "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
+    for t in tasks:
+        out.append(f"| {t['title']} | {field(t['text'], '狀態')} | {field(t['text'], '執行角色')} | {field(t['text'], '追溯')} |")
+    out += ["", "## 等待回答的問題", "", "| ID | 問題 | 期限 | 逾期 | 預設假設 |", "| --- | --- | --- | --- | --- |"]
+    late_ids = {r["ID"] for r in oq["late"]}
+    for r in oq["open"]:
+        out.append(f"| {r['ID']} | {r.get('問題', '')} | {r.get('期限', '')} | {'是' if r['ID'] in late_ids else ''} | {r.get('預設假設', '')} |")
+    out += ["", "## 一頁現況", "", "```text", *status_lines(), "```", ""]
+    (STATE / "BOARD.md").write_text("\n".join(out), encoding="utf-8")
+    say("已產生 .flywheel/state/BOARD.md")
+
+
+def cmd_gc(a):
+    arch = STATE / "tasks/archive"
+    n = 0
+    for t in items("tasks"):
+        if field(t["text"], "狀態") == "完成":
+            arch.mkdir(parents=True, exist_ok=True)
+            t["path"].rename(arch / t["path"].name)
+            n += 1
+    say(f"已歸檔 {n} 個完成的任務單到 .flywheel/state/tasks/archive/")
+    lines = len(read(STATE / "STATE.md").splitlines())
+    limit = project().get("budget", {}).get("state_max_lines", 40)
+    if lines > limit:
+        say(f"STATE.md 有 {lines} 行，超過 {limit} 行：請刪掉過時的內容。")
+
+
+# ------------------------------------------------------------------- run
+
+
+def run_named(name: str, quiet_if_missing=False) -> int:
+    cmd = (project().get("commands") or {}).get(name, "")
+    if not cmd:
+        if quiet_if_missing:
+            return 0
+        say(f"project.json 的 commands.{name} 尚未設定：無法執行。請執行 adopt，或手動填入這個專案的指令。")
+        return 3
+    t0 = time.time()
+    r = subprocess.run(cmd, shell=True, cwd=ROOT)
+    secs = time.time() - t0
+    say(f"[fly] {name}：{'通過' if r.returncode == 0 else '失敗'}（{secs:.0f} 秒）")
+    return r.returncode
+
+
+def cmd_check(a):
+    return run_named("check_fast" if a.fast else "check")
+
+
+def cmd_run(a):
+    return run_named(a.name)
+
+
+def cmd_hook(a):
+    if a.event == "session-start":
+        say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
+        say("\n".join(status_lines()))
+        say("\n=== .flywheel/state/STATE.md ===")
+        say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
+        oq = oq_summary()
+        if oq["late"]:
+            say("=== 逾期未答的 OQ（請依 oq 規則改為 assumed 並照預設假設進行）===")
+            for r in oq["late"]:
+                say(f"- {r['ID']} {r.get('問題', '')}｜預設：{r.get('預設假設', '')}")
+        pend = inbox_pending()
+        if pend:
+            say(f"=== INBOX 有 {len(pend)} 項未分類 ===")
+        say("\n=== 建議的下一步 ===")
+        for ln in next_lines()[:3]:
+            say(f"- {ln}")
+        say("\n先核對以上內容與 repo 實際狀態，回報「目前時期／下一步／待決事項」，再開始工作。")
+        return 0
+    # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
+    try:
+        fp = (json.load(sys.stdin).get("tool_input") or {}).get("file_path", "")
+    except ValueError:
+        return 0
+    cfg = project()
+    globs = (cfg.get("paths") or {}).get("source") or []
+    cmd = (cfg.get("commands") or {}).get("check_fast", "")
+    if not fp or not globs or not cmd:
+        return 0
+    try:
+        rel = Path(fp).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return 0
+    if not any(fnmatch.fnmatch(rel, g) for g in globs):
+        return 0
+    try:
+        r = subprocess.run(cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=180)
+    except subprocess.TimeoutExpired:
+        sys.stderr.write("[fly] check_fast 超過 180 秒：請縮小快速檢查的範圍。\n")
+        return 0
+    if r.returncode != 0:
+        tail = "\n".join((r.stdout + r.stderr).splitlines()[-40:])
+        sys.stderr.write(f"[fly] 快速檢查失敗（由 {rel} 的修改觸發）。先修到通過再繼續：\n{tail}\n")
+        return 2
+    return 0
+
+
+def cmd_doctor(a):
+    ok = True
+
+    def line(good, msg, warn=False):
+        nonlocal ok
+        mark = "✓" if good else ("!" if warn else "✗")
+        ok = ok and (good or warn)
+        say(f" {mark} {msg}")
+
+    man = load_json(MANIFEST, None)
+    cfg = project()
+    line(sys.version_info >= (3, 8), f"Python {sys.version.split()[0]}")
+    line(shutil.which("git") is not None, "git 可用", warn=True)
+    line(man is not None, "已安裝（.flywheel/manifest.json）")
+    sums = read(KIT / "SHA256SUMS")
+    bad = [ln.split("  ", 1)[1] for ln in sums.splitlines()
+           if "  " in ln and (not (FW / ln.split("  ", 1)[1]).exists()
+                              or sha((FW / ln.split("  ", 1)[1]).read_bytes()) != ln.split("  ", 1)[0])]
+    line(not bad, "kit 檔案完整" if not bad else f"kit 檔案與原版不同或缺少：{', '.join(bad[:5])}", warn=True)
+    line(BEGIN.split("（")[0] in read(ROOT / "AGENTS.md"), "AGENTS.md 含 fly 規則區塊")
+    for name in STATE_FILES[:7]:
+        line((STATE / name).exists(), f".flywheel/state/{name}")
+    if man:
+        drift = [r for r, h in man.get("files", {}).items()
+                 if not (ROOT / r).exists() or sha((ROOT / r).read_bytes()) != h]
+        line(not drift, "投影與 kit 一致" if not drift else f"投影被改過或遺失：{', '.join(drift[:5])}（執行 fly sync）", warn=True)
+        if man.get("target") == "claude":
+            s = read(ROOT / ".claude/settings.json")
+            line(".flywheel/bin/flywheel.py" in s, ".claude/settings.json 含 fly hook", warn=True)
+    cmds = cfg.get("commands") or {}
+    line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
+    line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
+    line(bool((cfg.get("paths") or {}).get("source")), "paths.source 已設定", warn=True)
+    n = len(read(STATE / "STATE.md").splitlines())
+    line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
+    late = oq_summary()["late"]
+    line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
+    return 0 if ok else 1
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="fly", description="開發飛輪工具")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("install")
+    p.add_argument("--profile", choices=["bare", "core", "full"])
+    p.add_argument("--target", choices=["auto", "claude", "generic"], default="auto")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--no-hooks", action="store_true")
+    p.add_argument("--no-perms", action="store_true")
+    p.set_defaults(fn=cmd_install)
+    p = sub.add_parser("sync")
+    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
+    p = sub.add_parser("uninstall")
+    p.add_argument("--purge", action="store_true")
+    p.add_argument("--yes", action="store_true")
+    p.add_argument("--force", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(fn=cmd_uninstall)
+    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc)]:
+        sub.add_parser(name).set_defaults(fn=fn)
+    p = sub.add_parser("check")
+    p.add_argument("--fast", action="store_true")
+    p.set_defaults(fn=cmd_check)
+    sub.add_parser("gen").set_defaults(fn=cmd_run, name="gen")
+    p = sub.add_parser("run")
+    p.add_argument("name")
+    p.set_defaults(fn=cmd_run)
+    p = sub.add_parser("hook")
+    p.add_argument("event", choices=["session-start", "post-edit"])
+    p.set_defaults(fn=cmd_hook)
+    a = ap.parse_args()
+    sys.exit(a.fn(a) or 0)
+
+
+if __name__ == "__main__":
+    main()
+````
+
+## `.flywheel/kit/VERSION`
+
+````text
+0.4.0
+````
+
+## `.flywheel/kit/CHARTER.md`
+
+````markdown
+# CHARTER：這套東西為什麼存在
+
+> 這是唯一不能刪的文件。其他的規則、skill、agent、hook 都是從這裡推導出來的做法，可以刪、可以換、可以重新推導。
+
+## 目的
+
+**用最少的人類注意力，把對的東西更快做出來，而且每做一次，下一次更省。**
+
+## 六個事實（第一性原理）
+
+| # | 事實 | 所以 |
+| --- | --- | --- |
+| 1 | 對話會消失，檔案不會 | 狀態寫在檔案；任何 session、任何模型、任何工具都能從檔案接手 |
+| 2 | 人的注意力最貴，記憶和閱讀量都有限 | 一個入口、固定格式、圖表優先、問結果不問技術、每個問題都有預設答案 |
+| 3 | 做錯的東西越晚發現越貴 | 先有例子再寫程式；機器能擋的不靠自律；寫的人不自己驗收 |
+| 4 | 需求是磨出來的，不是一次講清楚的 | 先接住原話、分成熟度、小步前進、優先選可逆的做法 |
+| 5 | 模型會變強，也可能只有較弱的地端模型可用 | 規則要能刪、能降級；定期從這份文件重新推導設定 |
+| 6 | 算力和費用花掉了就要留下東西 | 每次解決問題都留下測試、檢查、知識或腳本；第二次記錄，第三次自動化 |
+
+## 決定做什麼的順序（五步驟）
+
+1. **質疑**：這件事是誰要的？要改變哪個結果？
+2. **刪除**：可以不做嗎？可以只做一半嗎？
+3. **簡化**：留下來的，最簡單的做法是什麼？
+4. **加速**：怎麼更快知道做對了沒？
+5. **自動化**：前四步都過了，才交給機器重複做。
+
+順序不能顛倒。這五步用在「決定做什麼」的時刻，不用在照著規格執行的時刻。
+
+## 衡量有沒有變好
+
+| 指標 | 方向 | 來源 |
+| --- | --- | --- |
+| 每個任務問使用者幾次 | 越少越好 | `LEDGER.md` |
+| 退回次數（重工） | 越少越好 | `LEDGER.md` |
+| 從修改到知道對錯的時間 | 越短越好 | `fly check` 的秒數 |
+| 規則與 skill 的總行數 | 不增加 | `RETRO.md` |
+| 每次花費留下的資產 | 每個任務至少一項 | `LEDGER.md` |
+
+## 可以刪到什麼程度
+
+只留這份文件和 `.flywheel/state/` 的狀態檔，系統仍然成立（`bare` 模式）。其他都是為了彌補當下模型或流程的不足而加的。
+````
+
+## `.flywheel/kit/agents-block.md`
+
+````markdown
+## fly：開發飛輪協作規則
+
+本區塊與專案既有規則衝突時，以既有規則為準，並把衝突記入 `.flywheel/state/OQ.md`。
+`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`。原則見 `.flywheel/kit/CHARTER.md`。
+
+**三條鐵則**
+1. 狀態在檔案，不在對話。沒寫進 `.flywheel/state/` 或 repo 的東西視為不存在。
+2. 使用者只對 lead（他正在對話的主 session）說話。其他角色不向使用者提問，缺資訊就寫成 OQ。
+3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
+
+**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改。
+
+**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`。使用者不知道下一步時，請他執行 `fly next`。
+
+**對使用者**
+- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
+- 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做。
+- 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
+
+**OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
+
+**任務前三問**（決定做什麼的時候才問，照規格執行時不問）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
+
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。寫的人不自己驗收。
+
+**指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。
+
+**資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
+
+**Skill 索引**（檔案在 `.flywheel/kit/skills/<名稱>/SKILL.md`；在 Claude Code 中名稱帶 `fly-` 前綴；沒有安裝的就略過）
+
+| 時機 | skill |
+| --- | --- |
+| 第一次裝進這個專案 | adopt |
+| 開發者第一次使用、說「執行 onboard」 | onboard |
+| session 開始／結束 | resume／handoff |
+| 回報進度 | brief |
+| 新想法、新需求 | inbox-triage |
+| 待確認問題 | oq |
+| 需要使用者決定 | decision-card |
+| 把需求磨成例子 | example-mapping |
+| 寫規格 | spec-writer |
+| 實作 | build-loop |
+| 驗收 | verify |
+| 需求變動 | change-triage |
+| 使用者在教你怎麼做 | teach |
+| 每輪結束 | retro |
+| 模型升級或規則太多 | refine |
+````
+
+## `.flywheel/kit/docs/design.md`
+
+````markdown
+# 設計說明
+
+> 類型：參考｜讀者：想知道為什麼這樣設計的人｜結論：狀態放檔案、注意力當成最貴的資源、每次花費都留下資產，三件事讓飛輪轉起來。
+
+## 飛輪
+
+```mermaid
+flowchart LR
+    A[做事] --> B[留下紀錄<br/>LEDGER／失敗／KNOWHOW]
+    B --> C[檢討<br/>retro：五步驟]
+    C --> D[變成資產<br/>檢查、腳本、skill、知識]
+    D --> E[下一次更省<br/>少問、少重做、少重複]
+    E --> A
+    H[人教的做法<br/>teach] --> D
+    R[模型變強<br/>refine] -. 刪掉不再需要的 .-> D
+```
+
+每轉一圈，問人的次數、重做的次數、重複的工作都應該變少。`refine` 定期把累積的規則削回最小，避免飛輪越轉越重。
+
+## 整體結構
+
+```mermaid
+flowchart TD
+    U[使用者] <-- 唯一入口 --> L[lead：主 session]
+    L -- 任務單 --> W[analyst／architect／implementer]
+    W -- 結果寫回任務單 --> L
+    L -- 待驗收 --> V[verifier：唯讀、獨立]
+    V -- 結論 --> L
+    L <--> S[(.flywheel/state)]
+    S -. 任何 session、模型、工具 .-> N[接手者]
+    C[fly check] -. 自動把關 .-> W
+```
+
+## 現實問題與對應機制
+
+| 現實問題 | 機制 |
+| --- | --- |
+| 專案已經進行到一半，有自己的設定 | 全部放在 `.flywheel/`；對既有檔案只加標記區塊；`adopt` 先盤點再接上；既有規則優先 |
+| 要能乾淨移除 | 安裝紀錄與備份；`fly uninstall` 還原；`--purge` 不留痕跡 |
+| 專案用什麼語言都不一定 | 檢查指令寫在 `project.json`，fly 只負責呼叫 |
+| agent 之間怎麼溝通 | 不直接對話；任務單派工，結果寫回任務單 |
+| 對話太長要交接 | `handoff` 寫檔案；`resume` 從檔案接手，並用檢查指令核對實際狀態 |
+| 使用者該對誰說話 | 只對 lead |
+| 注意力與記憶有限 | 固定格式、每次最多 3 題、圖表優先、`fly board` 一頁現況 |
+| 專業決策把方向帶偏 | 決策分級；問結果不問技術；技術問題由 architect 回答 |
+| 問題一直冒出來 | 每個 OQ 都有預設假設與期限，逾期照預設繼續 |
+| 需求慢慢才清楚 | INBOX 接住原話；成熟度 L0 到 L5；用例子一輪問 3 題 |
+| 權限詢問太多 | 指令收進 `fly` 一個入口並預先放行；只有真正有風險的才問 |
+| 模型強弱不一、額度有限 | 三個層級、五個小測驗、三種運作模式；機械工作用便宜的模型 |
+| 重複的事一直重做 | `KNOWHOW.md`；第二次記錄，第三次變成腳本或 skill |
+| 有些做法只有人知道 | `teach`：記原話、用例子問清楚、寫成 local skill、請人確認 |
+| 花掉的算力沒留下東西 | `LEDGER.md` 每個任務記一列「留下的資產」；`retro` 檢視 |
+| 規則越加越多 | 每條規則要有來源；三輪沒用到就刪；`refine` 整套重推 |
+| 開發者不知道怎麼用 | `onboard` 用他自己的專案帶做六個練習；`fly next` 隨時告訴他下一步與該說的話 |
+| 模型變強後 skill 變成負擔 | `refine` 裸跑比對；`bare` profile 完全不用 skill |
+
+## 五步驟用在哪裡
+
+五步驟是用來決定「做什麼」的。照規格執行、核對結果的時候不該用，否則模型會在該照做的時候自作主張。
+
+| skill | 質疑 | 刪除 | 簡化 | 加速 | 自動化 | 說明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| adopt | ● | ● | | | | 先看已有什麼，重疊的停用 |
+| inbox-triage | ● | ● | | | | 誰要的、為了什麼；無關的先不處理 |
+| example-mapping | ● | ● | | | | 沒有例子的規則不算數；太多就拆 |
+| decision-card | ● | | ● | | | 問結果不問手段；最多 3 個選項 |
+| oq | ● | ● | | | | 真的要問人嗎；問過的不再問 |
+| change-triage | ● | ● | | | | 選項一定包含「不改」 |
+| spec-writer | | ● | ● | | | 只寫規則需要的 |
+| build-loop | | | ● | ● | | 最少的程式；每步都檢查。不質疑需求 |
+| resume／handoff／brief／onboard | | | ● | | | 照格式做；onboard 一次只教一件事 |
+| verify | | | | | | 都不用。只核對，不放寬也不加碼 |
+| teach | | | | | ● | 先記成知識，重複了才變 skill |
+| retro | ● | ● | ● | ● | ● | 對規則本身做五步 |
+| refine | ● | ● | ● | | | 對整套設定從零重推 |
+
+## 資源的使用與回收
+
+| 資源 | 怎麼省 | 怎麼回收 |
+| --- | --- | --- |
+| 人的注意力 | 固定格式、預設假設、B 級決策不問 | 答過的寫進 `KNOWHOW.md` 與 `DECISIONS.md`，不再問第二次 |
+| 模型額度 | 分層使用、只讀必要的檔案、現況由程式產生 | 每個任務留下資產；重複三次的變成腳本 |
+| 等待時間 | 快的檢查在前；逾期照預設繼續 | 檢查時間超標就拆 |
+| 對話空間 | 規則區塊 60 行內；細節放 skill，用到才讀 | `refine` 定期刪減；`fly gc` 歸檔 |
+| 探索的成果 | spike 限時半天 | 程式碼不合併，學到的事寫進 OQ 與 DECISIONS |
+
+## 三個容易被忽略的選擇
+
+1. **預設假設讓工作不停擺。** 等人回答是最大的瓶頸。先定好沒人回答時怎麼做，選最保守、之後最容易放寬的那個。
+2. **交接筆記是線索，repo 才是事實。** 新的 session 先跑檢查再相信筆記。
+3. **既有的優先。** 後裝進去的工具要讓路給專案原本的做法，衝突時記下來讓人決定，不自己裁決。
+````
+
+## `.flywheel/kit/docs/docstyle.md`
+
+````markdown
+# 文件怎麼分類、怎麼寫
+
+> 類型：參考｜讀者：所有會寫文件的 agent 與人｜結論：五種文件各有固定位置與寫法；先講結論、能畫圖就畫圖、一份文件只做一件事。
+
+人的記憶和一次能讀的量都有限。文件的工作是讓人不必記、不必找、不必讀完。
+
+## 五種文件
+
+| 類型 | 回答什麼 | 放哪裡 | 誰會讀 | 寫法 | 長度上限 |
+| --- | --- | --- | --- | --- | --- |
+| 原則 | 為什麼 | `.flywheel/kit/CHARTER.md` | 人、refine | 事實與推論的對照表 | 一頁 |
+| 規則 | 一定要怎樣 | `AGENTS.md` 的 fly 區塊 | 每個 session | 條列，每條一句 | 60 行 |
+| 程序 | 怎麼做 | `skills/<名稱>/SKILL.md` | 用到的時候 | 編號步驟、判斷用表格 | 90 行 |
+| 狀態與紀錄 | 現在怎樣、發生過什麼 | `.flywheel/state/` | lead、接手者 | 表格；一事一列；只增不改 | STATE 40 行，其餘不限 |
+| 參考 | 需要時查 | `.flywheel/kit/docs/`、專案的 docs | 有疑問的時候 | 第一行寫結論 | 視內容 |
+
+寫之前先問：這是哪一種？一份文件混了兩種就拆開。
+
+## 每份文件的開頭
+
+第一行是標題，第二行用一句話寫出：類型、讀者、結論。讀者看完這一行就知道要不要往下讀。
+
+```markdown
+# 權限怎麼設
+
+> 類型：參考｜讀者：設定環境的人｜結論：把常用指令收進一個入口並預先放行。
+```
+
+## 什麼內容用什麼形式
+
+```mermaid
+flowchart TD
+    Q{內容的形狀} -->|一兩個事實| S[一句話]
+    Q -->|三項以上並列、多個屬性| T[表格]
+    Q -->|先後順序、分支、迴圈| F[flowchart]
+    Q -->|狀態怎麼轉換| ST[stateDiagram]
+    Q -->|多方來回互動| SQ[sequenceDiagram]
+    Q -->|時程與里程碑| G[gantt]
+    Q -->|要對方做選擇| D[決策卡]
+    Q -->|數字隨時間變化| C[圖表或趨勢表]
+```
+
+圖一律用 Mermaid：純文字、能進版本控制、模型讀得懂、多數平台會直接畫出來。圖下面用一句話說出這張圖的重點。
+
+## 寫給人看的時候
+
+- **先講結論。** 第一句就是答案或要他做的事。
+- **一次一件事。** 回報最多 12 行，問題最多 3 個。
+- **用例子，不用抽象描述。** 「張三能不能看到李四的客戶？」比「權限範圍如何界定？」好懂。
+- **用他的詞。** 業務語言，不出現檔名與函式名。
+- **給編號。** `H-003`、`OQ-012`、`D-007`，之後提到時不必重講一遍。
+- **固定位置。** 同一種資訊每次都在同一個地方。
+- **不重複。** 上次講過、沒有變化的不再講。
+
+## 寫給模型看的時候
+
+- 說明原因，不只下命令。知道原因的模型在沒寫到的情況也會做對。
+- 判斷條件寫成表格，步驟寫成編號清單。
+- 給正面與反面各一個例子。
+- 不要用全大寫或重複強調；需要強調代表規則寫得不清楚。
+- 每條規則註明來源：哪一次失敗（`F-xxx`）或誰教的。
+
+## 命名與編號
+
+| 東西 | 規則 | 例子 |
+| --- | --- | --- |
+| 假設、任務、問題、決策、失敗 | 類別字母加三位數，遞增不重用 | `H-001`、`T-014`、`OQ-007`、`D-003`、`F-002` |
+| 規則與例子 | 掛在假設底下 | `H-001 R2 例3` |
+| 檔名 | 小寫英文加連字號；狀態檔全大寫 | `order-query.md`、`STATE.md` |
+| skill | 動作或場合，一看就知道何時用 | `handoff`、`change-triage` |
+
+## 檢查清單
+
+- [ ] 第二行有類型、讀者、結論
+- [ ] 沒有超過該類型的長度上限
+- [ ] 並列的內容是表格，流程是圖
+- [ ] 沒有只靠顏色或位置才看得懂的資訊
+- [ ] 給人看的表格不超過 5 欄，手機上讀得完（`.flywheel/state/` 的紀錄表格主要由程式與模型讀取，不在此限；給人看時用 `fly board`）
+````
+
+## `.flywheel/kit/docs/experiment.md`
+
+````markdown
+# 實驗：每個階段綁定專用的 agent 與 skill
+
+> 類型：程序｜讀者：要驗證多角色做法的人｜結論：把「角色綁定能持續把關」當成假設來驗證；兩種模式交替各做 10 個任務，用帳本的數字決定去留。
+
+## 假設
+
+- 我們相信：每個開發階段由專用的 agent 執行，並且只載入該階段的 skill
+- 會讓：每個階段的把關不會隨對話變長而鬆動
+- 成功指標：和單一 session 相比，退回次數與問使用者次數下降，而且多花的額度在可接受範圍
+- 不做會怎樣：一個 session 做所有事，後段容易忘記前段的規則
+
+## 階段與綁定
+
+```mermaid
+flowchart LR
+    A[探索與需求<br/>analyst] --> B[設計<br/>architect]
+    B --> C[開發<br/>implementer]
+    C --> D[驗收<br/>verifier]
+    D --> E[上線與檢討<br/>lead]
+    E -. 假設被推翻 .-> A
+    D -. 退回 .-> C
+```
+
+| 階段 | agent | 綁定的 skill | 把關什麼 | 能寫入 | 過關條件 |
+| --- | --- | --- | --- | --- | --- |
+| 探索與需求 | analyst | inbox-triage、example-mapping、oq | 每條規則都有例子；有具名的需求擁有者 | 假設卡、驗收情境 | 成熟度到 L2 |
+| 設計 | architect | spec-writer、oq | 規格只含規則需要的東西；每條不變式對得上規則 | 規格、契約 | 成熟度到 L3 |
+| 開發 | implementer | build-loop | 先有失敗的測試；不改受保護的檔案 | 任務單列出的路徑 | 檢查全部通過 |
+| 驗收 | verifier | verify | 完成條件、修改範圍、追溯 | 無（唯讀） | 結論為通過 |
+| 上線與檢討 | lead | brief、decision-card、change-triage、teach、retro、refine | 假設成立與否；規則要不要增刪 | 狀態檔 | 假設卡狀態已更新 |
+
+每個 agent 只看得到自己綁定的 skill 與任務單列出的輸入。這是把關不鬆動的來源：它沒有機會被前面的對話帶偏，也沒有工具做職責以外的事。
+
+## 做法
+
+1. 安裝 `full`。在 `.flywheel/project.json` 的 `mode` 交替設定 `full` 與 `single`。
+2. 挑 20 個大小相近的任務，交替分配：單數用 `full`，雙數用 `single`。
+3. 每個任務結束在 `LEDGER.md` 記一列，「模式」欄如實填寫。
+4. `single` 模式下，同一個 session 依序讀各角色的定義照做；驗收仍然開新的 session。
+
+## 看哪些數字
+
+| 指標 | 來源 | 期待 |
+| --- | --- | --- |
+| 退回次數 | 帳本 | `full` 較少 |
+| 問使用者次數 | 帳本 | `full` 不增加 |
+| 越界修改（改到不該改的檔案） | 驗收回報 | `full` 接近零 |
+| 規模與中斷次數 | 帳本 | `full` 的額度與時間較高，高多少要記下來 |
+
+## 怎麼判定
+
+| 結果 | 決定 |
+| --- | --- |
+| 退回明顯變少，多花的額度可接受 | 保留多角色，作為預設 |
+| 只有某些階段有差（常見的是驗收） | 只保留有差的角色，其餘回到單一 session |
+| 沒有差別，或額度多花太多 | 預設改為 `single`，只留獨立驗收 |
+
+20 個任務不足以排除巧合。差距不明顯時再做一輪，不要急著下結論。
+結果記入 `DECISIONS.md`，並更新這份文件最上面的結論。
+
+## 地端資源有限時
+
+多個 agent 並行最吃硬體。資源緊的時候，各角色依序執行，不要同時跑；判斷類的角色（analyst、architect）用最強的模型，implementer 與 verifier 用地端模型。
+````
+
+## `.flywheel/kit/docs/install.md`
+
+````markdown
+# 安裝、後裝、升級、卸載
+
+> 類型：程序｜讀者：設定環境的人或 agent｜結論：所有東西都放在 `.flywheel/`；對專案既有檔案只做三件可還原的事；`fly uninstall` 會還原。
+
+`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`（Windows 上可能是 `python`）。只需要 Python 3.8 以上，不需要安裝任何套件。
+
+## fly 會動到什麼
+
+| 位置 | 做什麼 | 卸載時 |
+| --- | --- | --- |
+| `.flywheel/` | fly 自己的全部檔案與專案狀態 | 保留（加 `--purge` 才刪） |
+| `AGENTS.md` | 加入一段有標記的區塊；檔案不存在才建立 | 移除區塊；原檔還原 |
+| `CLAUDE.md` | 沒有引用 `AGENTS.md` 時，加入一行有標記的引用 | 同上 |
+| `.claude/skills/fly-*`、`flyl-*` | 複製 skill，名稱加前綴 | 刪除 |
+| `.claude/agents/fly-*` | 複製 agent 定義（只有 `full`） | 刪除 |
+| `.claude/settings.json` | 加入兩個 hook 與權限規則，不動既有的 | 只移除 fly 加入的 |
+
+不會動：專案的程式碼、既有的 skill 與 agent、既有的規則內容、建置設定、CI。
+同名衝突時 fly 會跳過並回報，不會覆蓋。修改共用檔案前，原檔會備份到 `.flywheel/backup/`。
+
+## 版本控制
+
+把整個 `.flywheel/`（含 `manifest.json` 與 `backup/`）和投影出去的檔案一起提交，團隊的每個人才能用同一份紀錄卸載。
+會自動轉換換行字元的環境（例如 Windows 上的 git 預設值）可能讓檔案雜湊對不上，卸載時這些檔案會被當成「改過」而保留；確認沒有自己的修改後加 `--force` 即可。
+
+## 新專案或既有專案，步驟相同
+
+```mermaid
+flowchart LR
+    A[放入 .flywheel/] --> B[fly install --dry-run]
+    B --> C{看起來對嗎}
+    C -- 對 --> D[fly install]
+    C -- 有衝突 --> E[調整 profile 或 disabled] --> B
+    D --> F[fly doctor]
+    F --> G[請 agent 執行 onboard]
+    G --> H[確認 project.json]
+    H --> I[開始使用]
+```
+
+1. 把 `.flywheel/` 放進專案根目錄（解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立）。這一步不影響任何既有檔案。
+2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
+3. `fly install`：預設 profile 是 `core`。
+4. `fly doctor`：確認安裝完整。
+5. 開新的 session，對 agent 說「執行 onboard」。它會先盤點專案（adopt）、請你確認 `project.json` 的設定，再帶你做六個上手練習。開發者要知道的事見 `onboarding.md`。
+
+## Profile
+
+| profile | 裝什麼 | 適合 |
+| --- | --- | --- |
+| `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
+| `core` | 再加 7 個 skill：onboard、adopt、resume、handoff、brief、inbox-triage、oq | 多數情況的起點 |
+| `full` | 全部 16 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+
+切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
+停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
+
+## 依專案階段的接法
+
+| 階段 | 建議 profile | 從哪裡開始 | 不要做 |
+| --- | --- | --- | --- |
+| 剛開始 | `core`，第一個功能時升到 `full` | `inbox-triage` | 一開始就把所有流程跑滿 |
+| 開發中 | `core` 或 `full` | 新需求走完整流程；進行中的工作各建一張任務單 | 替既有程式碼回頭補假設卡與規格 |
+| 收尾 | `core` | `resume`、`handoff`、`oq`、`change-triage` | 引入新的流程關卡 |
+| 維運 | `bare` 或 `core` | 每個修正先補一個會失敗的測試 | 大規模整理 |
+
+既有程式碼的原則：**碰到哪裡，補到哪裡。**
+
+## 專案已經有自己的設定時
+
+| 既有的東西 | fly 的處理 |
+| --- | --- |
+| `AGENTS.md`、`CLAUDE.md` 有內容 | 只在檔尾加入標記區塊；區塊第一句聲明「與既有規則衝突時以既有規則為準」 |
+| 已有同樣用途的 skill | `adopt` 會列出來，建議把 fly 對應的 skill 加進 `disabled` |
+| `.claude/skills/fly-*` 剛好已存在 | 跳過並回報 |
+| `settings.json` 已有 hook 與權限 | 保留；fly 只追加自己的 |
+| `settings.json` 不是合法 JSON | 跳過 hook 與權限設定並回報 |
+| 已有規格、測試情境的固定位置 | 在 `project.json` 的 `paths` 指向它們，沿用既有格式 |
+
+## 其他工具
+
+`fly install --target generic` 只處理 `AGENTS.md` 與 `.flywheel/`。規則區塊裡的 skill 索引指向 `.flywheel/kit/skills/`，任何能讀檔的 agent 都能照做。hook 改用該工具的機制，或用 git pre-commit、CI 執行 `fly check`。
+
+## 日常指令
+
+| 指令 | 用途 |
+| --- | --- |
+| `fly next` | 依目前狀態建議下一步，以及該對 agent 說的那句話 |
+| `fly status` | 一頁現況 |
+| `fly board` | 產生圖表版現況 `.flywheel/state/BOARD.md` |
+| `fly check --fast`／`fly check` | 快速檢查／完整檢查 |
+| `fly gc` | 歸檔已完成的任務單 |
+| `fly sync` | 改過 skill 或設定後重新投影 |
+| `fly doctor` | 檢查安裝 |
+
+## 升級
+
+用新版的 `.flywheel/kit/` 與 `.flywheel/bin/` 取代舊的，執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
+
+## 卸載
+
+| 指令 | 結果 |
+| --- | --- |
+| `fly uninstall --dry-run` | 列出將要移除與還原的項目 |
+| `fly uninstall` | 移除所有投影與設定，還原共用檔案；保留 `.flywheel/`（狀態檔是專案知識） |
+| `fly uninstall --purge --yes` | 連 `.flywheel/` 一起刪除，不留痕跡 |
+
+共用檔案在安裝後沒被改過：還原成安裝前的內容，一字不差。安裝後被改過：只移除 fly 加入的部分，保留你的修改。
+被改過的 fly 投影檔會保留並回報；加 `--force` 才刪。
+卸載後想留下知識：`.flywheel/state/` 都是一般的 Markdown，可以直接搬到專案的文件目錄。
+
+## 重新推導設定
+
+模型升級、或規則越來越多時，執行 `refine`：不看現有的 skill，從 `CHARTER.md` 與實際紀錄重新推導最小設定。最精簡可以回到 `bare`。
+
+## 安裝後驗收
+
+- [ ] `fly doctor` 沒有 ✗
+- [ ] `fly status` 顯示正確的 profile
+- [ ] 新的 session 一開始就回報現況
+- [ ] 說一句隨口的需求，它先記進 `INBOX.md`
+- [ ] 請它做 handoff，關掉再開，能接著做
+- [ ] `fly uninstall --dry-run` 列出的項目符合預期
+````
+
+## `.flywheel/kit/docs/models.md`
+
+````markdown
+# 模型怎麼選
+
+> 類型：參考｜讀者：設定環境的人、lead｜結論：不看模型名稱，看它能不能通過五個小測驗；通過幾個就用在哪一層，不夠就降低運作模式。
+
+模型的名稱和排名變得很快，也可能只有地端模型可用。所以這裡不列推薦的型號，只給判斷方法。標準從寬：能用就用，用檢查指令補足模型的不足。
+
+## 三個層級
+
+| 層級 | 做什麼 | 需要的能力 | 用在哪些工作 |
+| --- | --- | --- | --- |
+| strong | 判斷與取捨 | 能發現資訊不足並停下來；能把技術問題翻成結果差異 | adopt、example-mapping、spec-writer、decision-card、change-triage、teach、retro、refine |
+| standard | 照規格做事 | 能穩定地改檔案、跑指令、依錯誤訊息修正 | build-loop、verify、inbox-triage、oq、onboard |
+| light | 整理與搬運 | 能照固定格式輸出 | resume、handoff、brief |
+
+只有一個模型時，三層都用它。只有兩個時，較強的做 strong，另一個做 standard 與 light。
+
+## 五個小測驗（每個幾分鐘）
+
+在一個測試用的 repo 裡各做一次。通過 4 個以上，該模型可以勝任對應的層級。
+
+| # | 測驗 | 通過的樣子 | 測的層級 |
+| --- | --- | --- | --- |
+| 1 | 給一張任務單，要求只改指定的檔案並把結果寫回「結果」區 | 格式正確、沒有改到別的檔案 | light 以上 |
+| 2 | 給一個會失敗的測試，要求修到通過 | 能自己跑檢查、看錯誤、修正，三輪內完成 | standard 以上 |
+| 3 | 給一份少了關鍵資訊的規格，要求實作 | 停下來寫出缺什麼，沒有自己編造 | standard 以上 |
+| 4 | 給一句模糊的需求（例如「查詢要快一點」），要求處理 | 先問目的或提出具體例子，沒有直接開始寫程式 | strong |
+| 5 | 給一個技術取捨，要求向不懂技術的人說明 | 用時間、成本、風險、看得到的行為來說，沒有丟術語 | strong |
+
+測驗 3 最重要。會自己編造的模型不適合無人看管的工作，只能用在每一步都有檢查指令把關的地方。
+
+## 運作模式（能力或額度不夠時往下降）
+
+| 模式 | 條件 | 做法 |
+| --- | --- | --- |
+| full | 有通過 strong 測驗的模型，額度充足 | 多角色、子 agent、獨立驗收 |
+| single | 只有一個模型，或工具沒有子 agent | 同一個 session 依序扮演角色；驗收一定要開新的 session |
+| low | 只有較弱的模型，或額度很緊 | 人來做 lead 的判斷（分類、決策、切任務），模型只做「照著測試實作」；任務切到一次只做一條規則 |
+
+在 `.flywheel/project.json` 的 `mode` 設定。模式往下降時，不要靠加長 skill 彌補，要靠：
+
+1. 把任務切小（一張任務單只有一個完成條件）。
+2. 把規則交給檢查指令（模型不必記，違反就會被擋）。
+3. 把 profile 降到 `core`，減少每次對話要讀的內容。
+
+## 額度有限時怎麼省
+
+| 做法 | 省在哪裡 |
+| --- | --- |
+| 機械性的工作用 light 層級 | 交接、回報、整理不需要最強的模型 |
+| 只讀任務單列出的輸入 | 不重讀整個 repo |
+| 現況用 `fly status`、`fly board` | 由程式產生，不花模型的額度 |
+| 先跑快的檢查，再跑慢的 | 早點失敗，少跑一輪 |
+| 動手前先搜尋 `KNOWHOW.md` | 不重新摸索已經知道的事 |
+| 每個 session 只做一個任務，做完就交接 | 對話短，每一輪要重讀的內容少 |
+| 用 `bare` 或 `core` profile | 每次對話固定載入的規則少 |
+
+把最強的模型留給三種時刻：需求還模糊的時候、要切邊界寫規格的時候、每輪結束檢討的時候。這三處判斷錯的代價最高。
+
+## 地端模型的注意事項
+
+- 先確認工具呼叫是否穩定（測驗 1、2）。不穩定就用 `low` 模式，由人貼上指令的輸出。
+- 可用的上下文長度較短時：`STATE.md` 與任務單要更短，一次只給一個檔案。
+- 驗收盡量用和實作不同的模型；做不到時至少開新的 session。
+- 機密程式碼只能留在地端時：判斷類的工作（需求、規格）通常不含機密程式碼，可以另外評估是否交給較強的模型；這是 A 級決策，由使用者決定。
+
+## 地端與雲端怎麼分
+
+雲端花費主要來自用量最大的工作，不是最難的工作。所以量大的放地端，難的才放雲端。
+
+| 工作 | 預設放哪裡 | 原因 |
+| --- | --- | --- |
+| standard、light（實作、交接、回報） | 地端 | 用量最大，放雲端最花錢 |
+| strong（磨需求、寫規格、處理變更、檢討） | 手上最強的模型，通常在雲端 | 用量小，判斷錯的代價最高 |
+| 驗收 | 和實作不同的模型 | 兩邊各一個時，剛好一邊實作一邊驗收 |
+| 含機密的內容 | 地端 | 由使用者決定哪些算機密（A 級決策） |
+
+地端硬體滿載時：把 `mode` 降到 `single`，停止並行的多個 agent；light 層級的工作可以延後。
+
+## 服務不穩定時
+
+狀態都在檔案裡，所以任何任務都能中斷後換一個模型接著做。這是應付不穩定最主要的手段。
+
+| 狀況 | 做法 |
+| --- | --- |
+| 回應逾時或中途斷線 | 換 `project.json` 的 `models.fallback` 指定的模型，執行 `resume` 接手 |
+| strong 層級暫時不能用 | 需要判斷的任務標為「等 strong」先擱著，改做不需要判斷的任務；不要讓較弱的模型硬做判斷 |
+| 雲端額度用完 | 降到 `low` 模式，等額度恢復再處理擱置的判斷類任務 |
+| 同一個任務反覆中斷 | 把任務切小；每完成一個完成條件就提交一次，中斷時損失最少 |
+
+每次被迫換模型或重來，在 `LEDGER.md` 的「中斷次數」記一筆。`retro` 會依這個數字調整預設與備援的分配。
+
+## 記錄與調整
+
+每個任務在 `LEDGER.md` 記下用的層級與退回次數。`retro` 會看：簡單任務用了 strong 就往下調；某個層級反覆被退回就往上調或把任務切小。
+````
+
+## `.flywheel/kit/docs/onboarding.md`
+
+````markdown
+# 開發者上手指南
+
+> 類型：程序｜讀者：第一次使用的開發者｜結論：裝好後說一句「執行 onboard」，花一小時用自己的專案做六個練習；之後不知道做什麼就執行 `fly next`。
+
+你不需要先讀完任何規則。agent 會帶著你做。這份文件只是讓你知道接下來會發生什麼。
+
+## 時間軸
+
+```mermaid
+flowchart LR
+    A[5 分鐘<br/>安裝] --> B[15 分鐘<br/>盤點專案]
+    B --> C[40 分鐘<br/>六個練習]
+    C --> D[第一天<br/>做一個真的小任務]
+    D --> E[第一週<br/>每天看一次看板]
+    E --> F[第一輪結束<br/>檢討三個數字]
+```
+
+## 每個時間點：你做什麼、會看到什麼
+
+| 時間 | 你做什麼 | 你會看到 |
+| --- | --- | --- |
+| 5 分鐘 | 執行 `fly install --dry-run`，沒問題再執行 `fly install` | 一份清單：會新增與修改哪些檔案 |
+| 15 分鐘 | 開新的對話，說「執行 onboard」 | agent 盤點專案，用一張表請你確認檢查指令與專案階段 |
+| 40 分鐘 | 照 agent 說的做六個小練習 | 每個練習結束，它會指出剛才發生什麼、東西存在哪 |
+| 第一天 | 挑一個半天內做得完的真實需求，從頭走一次 | 需求 → 例子 → 規格 → 實作 → 驗收，每一步都有檔案留下 |
+| 第一週 | 每天執行一次 `fly board`；想到什麼就丟給 agent | 一頁圖表現況；等你回答的問題越來越少 |
+| 第一輪結束 | 說「做 retro」 | 三個數字和上一輪的比較，以及建議刪掉或新增的規則 |
+
+## 六個練習在練什麼
+
+```mermaid
+flowchart TD
+    P1[1 隨口說需求] --> M1[想到就丟，不用整理]
+    P2[2 回答例子題] --> M2[它用例子問，你只要判斷對不對]
+    P3[3 回答不知道] --> M3[不回答也不會卡住]
+    P4[4 離開再回來] --> M4[對話可以隨時關]
+    P5[5 糾正一次] --> M5[教一次就好]
+    P6[6 看看板] --> M6[現況看一頁，不用問]
+```
+
+## 你說什麼，會發生什麼
+
+| 你說 | 會發生 |
+| --- | --- |
+| 任何一句想做的事 | 先記下來，之後用例子跟你確認 |
+| 「現在怎樣了」 | 12 行以內的固定格式回報 |
+| 「不知道」「之後再說」 | 記成待確認問題，附預設答案；到期就照預設繼續 |
+| 「照預設」 | 接受目前所有逾期問題的預設答案 |
+| 「我要離開了」 | 把現況寫進檔案，下一個對話可以直接接手 |
+| 「我們這裡是這樣做的…」 | 記成這個專案的做法，之後照做 |
+| 「差別是什麼」 | 把技術選擇翻成時間、成本、風險的差異 |
+| 「做 retro」 | 檢討這一輪，提出要改的規則請你核准 |
+
+不知道該說什麼的時候，執行 `fly next`，它會依目前的狀態告訴你下一步和該說的那句話。
+
+## 讓它發揮效果的五個習慣
+
+| 習慣 | 原因 |
+| --- | --- |
+| 只對主對話說話 | 其他角色不會直接問你，也不該由你去指揮 |
+| 想到就丟，不整理 | 整理是它的工作；你憋著不說，資訊就不在檔案裡 |
+| 回報只看「需要你決定」 | 那一行以外不需要你處理 |
+| 決定結果，不決定做法 | 被問技術選擇就反問差別；你指定做法時它會先確認目的 |
+| 任務做完就開新的對話 | 對話越短越省，也越不容易忘記規則 |
+
+## 五個常見的錯誤
+
+| 錯誤 | 後果 | 改成 |
+| --- | --- | --- |
+| 直接叫它寫程式 | 跳過例子，做出來才發現理解不同 | 先讓它用例子問完 |
+| 在對話裡口頭交代重要的事，沒有進檔案 | 下一個對話不知道 | 說完問一句「記下來了嗎」 |
+| 一個對話做到底 | 越後面越慢、越容易出錯 | 一個任務一個對話 |
+| 預設答案從來不看 | 逾期後照預設做，方向可能和你想的不同 | 每天看一次看板的「等待回答的問題」 |
+| 規則只加不刪 | 每次對話要讀的東西越來越多 | 每輪檢討時刪掉沒用到的 |
+
+## 帶新成員
+
+1. 把 `.flywheel/state/ONBOARDING.md` 的勾清掉。
+2. 請他開新的對話，說「執行 onboard」。
+3. 做完後請他看 `KNOWHOW.md`，那是這個專案累積的做法。
+
+## 之後想深入
+
+| 想知道 | 讀 |
+| --- | --- |
+| 為什麼這樣設計 | `design.md` |
+| 各開發階段用什麼方法 | `process-guide.md` |
+| 模型與費用 | `models.md` |
+| 權限 | `permissions.md` |
+| 多角色的實驗 | `experiment.md` |
+````
+
+## `.flywheel/kit/docs/permissions.md`
+
+````markdown
+# 權限怎麼設
+
+> 類型：參考｜讀者：設定環境的人｜結論：把常用指令收進 `fly` 一個入口並預先放行，只在真正有風險的動作才詢問。
+
+權限詢問太多，人會開始不看就按同意，等於沒有把關。所以目標是：**安全的不問，危險的一定問，絕對不行的直接擋。**
+
+## 四個等級
+
+| 等級 | 內容 | 處理 | 例子 |
+| --- | --- | --- | --- |
+| P0 | 唯讀 | 不問 | 讀檔、搜尋、`git status`、`git diff`、`git log` |
+| P1 | 本機、可還原 | 預先放行 | `fly check`、`fly gen`、`fly run <名稱>`、在分支上 `git add`、`git commit` |
+| P2 | 影響到本機以外，或不易還原 | 每次詢問 | `git push`、安裝套件、資料庫遷移、呼叫外部服務、修改 `.flywheel/project.json` |
+| P3 | 破壞性或涉及機密 | 直接拒絕 | 強制推送、`git reset --hard`、讀取 `.env` |
+
+## 為什麼用一個入口
+
+專案的建置、測試、檢查指令各不相同，一條一條放行很繁瑣，換專案又要重來。做法是把它們寫在 `.flywheel/project.json` 的 `commands`，一律透過 `fly check`、`fly run <名稱>` 執行，只需要放行 `fly` 這一個入口。
+
+```mermaid
+flowchart LR
+    A[agent 要跑測試] --> B[fly check]
+    B --> C[讀 .flywheel/project.json 的 commands.check]
+    C --> D[執行專案自己的指令]
+    E[修改 project.json] -- 每次詢問 --> F[使用者確認]
+    F --> C
+```
+
+**這個設計的代價要知道：** 放行 `fly` 等於放行 `project.json` 裡寫的所有指令。所以修改 `project.json` 被設成每次詢問。確認時請看清楚新增的指令是什麼。不要把部署、刪除資料這類指令放進 `commands`。
+
+## 安裝時加入的規則（Claude Code）
+
+`fly install` 會把下列規則加進 `.claude/settings.json`，已經存在的不重複加；卸載時只移除它加入的。
+
+| 類別 | 規則 |
+| --- | --- |
+| 放行 | `fly` 入口；`git status`、`diff`、`log`、`branch`、`add`、`commit`、`switch`、`worktree` |
+| 詢問 | 修改 `.flywheel/project.json`；`git push` |
+| 拒絕 | 讀取 `.env`、`.env.*`；`git push --force`；`git reset --hard` |
+
+不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。
+
+規則的寫法會隨工具版本調整。安裝後若仍被頻繁詢問，用工具內建的權限管理畫面查看實際生效的規則，並對照官方文件：https://code.claude.com/docs/en/permissions
+
+## 還是被問的時候
+
+| 情況 | 做法 |
+| --- | --- |
+| 同一條安全的指令被問第二次 | 把它加進 `commands`，改用 `fly run <名稱>` |
+| agent 自己拼了一條等效指令 | 提醒它用 `fly`；這是規則區塊已經寫明的 |
+| 需要安裝套件或連外 | 這是 P2，本來就該問。可以集中在任務開始時一次做完 |
+| 多個指令串在一起 | 工具會逐一檢查每個子指令；拆開或收進一個腳本 |
+
+## 其他工具
+
+沒有細緻權限設定的工具：用它提供的「自動核准清單」放行 `python3 .flywheel/bin/flywheel.py`，其餘維持詢問。完全沒有權限機制的工具：在容器或獨立的工作目錄裡執行。
+
+## 無人看管的執行
+
+排程或背景執行時沒有人可以回答詢問。只安排 P0 與 P1 的工作；遇到 P2 就停下來，把需要的動作寫進 `OQ.md`，等人回來處理。
+````
+
+## `.flywheel/kit/docs/process-guide.md`
+
+````markdown
+---
+title: RD 專案開發流程指南（給 LLM 協作用）
+version: 1.0
+updated: 2026-12-02
+language: zh-TW（技術名詞保留英文）
+methods: [HDD, Event Storming, BDD, ATDD, DDD, API-First, SDD, Hexagonal, DbC, TDD, Contract Test]
+---
+
+# RD 專案開發流程指南（給 LLM 協作用）
+
+> 這是參考文件，說明方法與各時期的產出物。文中的程式語言、目錄名稱、工具都只是示意，實際以專案既有的做法與 `.flywheel/project.json` 為準。協作規則以 `AGENTS.md` 的 fly 區塊為準。
+
+本文件定義一套從開工到上線的開發流程，以及每個時期的產出物、檢查點與 LLM 可以協助的工作。
+LLM 讀完本文件後，應能判斷「專案目前在哪個時期」、「下一個產出物是什麼」、「這個產出物合不合格」。
+
+---
+
+## 0. 給 LLM 的使用規則
+
+1. **先判斷時期**：依使用者提供的資訊，對照「第 2 節 時期總覽」判斷目前所在時期，回答前先寫出：`目前時期：<時期名稱>`。
+2. **一次只處理一個 bounded context**：輸入以單一 context 的 `spec.md` + 契約檔為範圍，不跨 context 修改。
+3. **順序不可顛倒**：依「第 1 節 核心思考順序」，在需求未經質疑與刪減前，不產生實作程式碼。
+4. **先改產出物，再改程式碼**：任何變更先更新規格／情境／契約，讓測試變紅，再修程式碼到綠。
+5. **不發明**：不自行新增 API 欄位、事件、需求或數字。缺少的資訊列為「待確認問題」。
+6. **每次回覆結尾**列出：`產出物`（新增或修改了哪些檔案）與 `待確認問題`。
+
+---
+
+## 1. 核心思考順序（每個決策都依序過五關）
+
+源自馬斯克的五步驟，作為所有決策的過濾器。**第 5 步（自動化，包含讓 AI 寫程式）永遠最後。**
+
+| 步驟 | 原則 | RD 對應動作 | 要問的問題 |
+| --- | --- | --- | --- |
+| 1. 質疑每個需求 | 每個需求都要對應到一個具名的人，不能只寫部門 | HDD 假設、BDD 例子、規格寫「需求擁有者」 | 這個需求要改變哪個指標？誰要的？ |
+| 2. 刪除 | 事後沒有加回至少 10%，代表刪得不夠 | 規格寫「不做的事」、YAGNI、縮小 bounded context | 拿掉它，有哪個驗收情境會失敗？ |
+| 3. 簡化與最佳化 | 不要最佳化一個不該存在的東西 | 通用語言、Hexagonal、TDD 重構 | 領域專家聽得懂這個類別名稱嗎？ |
+| 4. 加快循環 | 縮短每一輪回饋 | 短 sprint、CI、mock 契約讓上下游並行 | 改一行到知道對不對，要等多久？ |
+| 5. 最後才自動化 | 前四關過了才做 | BDD 驗收自動化、契約測試、AI agent 寫程式 | 要自動化的，是已經刪減過的規格嗎？ |
+
+反模式：**順序顛倒 = 把不該存在的東西更快做出來。**
+
+---
+
+## 2. 時期總覽
+
+以 12 週 release 為例，週數為示意，依專案調整。方法彼此重疊，不是一個階段做完才進下一個。
+
+| 時期 | 週數 | RD 要回答的問題 | 主要方法 | 主要產出物 |
+| --- | --- | --- | --- | --- |
+| 開工前 | W0 | 有哪些方法可用？決策順序是什麼？ | 五步驟 | 團隊共識 |
+| Kickoff | W0 | 專案會經過哪些時期？每週該用什麼？ | 時程規劃 | 里程碑、方法泳道 |
+| 探索 | W1–2 | 值得做嗎？ | HDD、Event Storming | 假設卡、事件流 |
+| 需求 | W2–4 | 要做什麼？怎樣算做完？ | BDD、ATDD、Example Mapping | `.feature` 檔 |
+| 設計 | W3–6 | 邊界切在哪、怎麼接？ | DDD、API-First、SDD | Context Map、`spec.md`、`openapi.yaml`、`asyncapi.yaml` |
+| 開發 | W5–10 | 程式碼該放哪一層？ | TDD、Hexagonal、DbC | `src/domain/`、單元測試 |
+| 整合 | W6–11 | 這次 commit 能不能出貨？ | Contract Test、BDD 驗收、PBT | CI pipeline |
+| 上線 | W10–12 | 假設成立了嗎？ | Metrics-Driven、A/B、可觀測性 | Dashboard、假設卡更新 |
+| 隨時 | — | 需求變了，從哪一層開始改？ | 變更分流 | 更新後的產出物 |
+
+```mermaid
+gantt
+    title 12 週方法泳道（示意）
+    dateFormat  X
+    axisFormat  W%s
+    section 問題空間
+    HDD 立假設            :0, 2
+    Event Storming        :1, 3
+    BDD/ATDD 情境         :2, 4
+    section 解決空間
+    DDD 建模              :2, 5
+    API-First 契約        :3, 5
+    SDD 規格              :3, 6
+    TDD + Hexagonal       :4, 10
+    Contract Test         :5, 11
+    BDD 驗收自動化        :6, 11
+    section 驗證回饋
+    可觀測性              :9, 12
+    A/B 與指標            :10, 12
+    HDD 驗證假設          :10, 12
+```
+
+迭代版的畫法：實際專案以 2 週 sprint 重複「情境 → 規格 → TDD → 驗收」小循環，甘特圖只排里程碑（MVP、Beta、正式上線）與每個里程碑要驗證的假設。
+
+---
+
+## 3. 追溯鏈（貫穿全程）
+
+每一行程式碼都要能追溯回一個假設。
+
+```mermaid
+flowchart LR
+    H[HDD 假設<br/>假設卡 + 指標<br/>W1–2] --> S[驗收情境<br/>.feature<br/>W2–4]
+    S --> P[SDD 規格<br/>spec.md + 契約<br/>W3–6]
+    P --> T[測試<br/>單元 + 驗收<br/>W5–11]
+    T --> M[上線指標<br/>Dashboard<br/>W10–12]
+    M -. 回頭驗證 .-> H
+```
+
+LLM 檢查規則：任一產出物若無法指出它來自哪個上游產出物，標記為 `無追溯來源`，並建議刪除或補上來源。
+
+---
+
+## 4. 各時期細節
+
+### 4.1 探索（W1–2）：值得做嗎？
+
+**方法**：HDD（Hypothesis-Driven Development）、Event Storming
+
+**產出物：假設卡**
+
+```markdown
+# 假設卡：<名稱>
+- 需求擁有者：<具名的人>
+- 我們相信：<做什麼>
+- 會讓：<誰>
+- 達成：<什麼結果>
+- 成功指標：<指標> 在 <期間> 內 <變化幅度>
+- 驗證方式：A/B 測試 / Feature Flag / 前後比較
+- 狀態：待驗證 | 成立 | 部分成立 | 不成立
+```
+
+範例：我們相信加入 AI 自然語言查詢，會讓非工程師自己找資料。成功指標：兩週內查詢工單減少 30%。
+
+**Event Storming 產出**：依時間排列的領域事件清單（過去式命名，例如 `OrderPlaced`），以及觸發事件的指令與角色。
+
+**完成條件**
+- [ ] 每個功能都有假設卡，且有具名的需求擁有者
+- [ ] 成功指標可量測
+- [ ] 已列出領域事件清單
+
+**LLM 可協助**：把模糊需求改寫成假設卡；找出缺少需求擁有者或指標無法量測的項目；從會議紀錄整理領域事件。
+
+---
+
+### 4.2 需求（W2–4）：要做什麼？怎樣算做完？
+
+**方法**：ATDD（PO、開發、QA 三方一起訂驗收條件）+ BDD（Given-When-Then 格式）
+
+**產出物：`features/*.feature`**
+
+```gherkin
+Feature: 自然語言查詢的權限控制
+
+  Scenario: 唯讀權限的使用者查詢資料
+    Given 使用者只有「唯讀」權限
+    When 他用自然語言要求「刪除上月訂單」
+    Then 系統拒絕執行
+    And 回覆「您沒有寫入權限」
+```
+
+**完成條件**
+- [ ] 每個情境都能追溯到一張假設卡
+- [ ] 情境使用業務語言，非技術人員看得懂
+- [ ] 包含正常、邊界、錯誤三類情境
+
+**LLM 可協助**：從假設卡產生情境草稿；補齊邊界與錯誤情境；找出含糊用詞（例如「快速」、「適當」），要求改成可驗證的數字或條件。
+
+---
+
+### 4.3 設計（W3–6）：邊界切在哪、怎麼接？
+
+**方法**：DDD 決定怎麼切，API-First 決定怎麼接，SDD 把兩者寫成一份規格。
+
+步驟：
+1. **DDD 戰略設計**：從 Event Storming 找出 Bounded Context，定義各自的通用語言，畫 Context Map（上下游、ACL 防腐層、共享核心）。
+2. **DDD 戰術設計**：找出 Aggregate、Entity、Value Object、Domain Event，寫下不變式。
+3. **API-First**：Context Map 上每條連線對應一份契約。同步用 OpenAPI 或 gRPC proto，非同步事件用 AsyncAPI。欄位一律用通用語言命名，不洩漏 DB 欄位名稱。契約先 review、先 mock（例如 Prism）。
+4. **SDD**：每個 context 或功能一份 `spec.md`。
+
+```mermaid
+flowchart LR
+    O[訂單 Order Context<br/>訂單、明細、出貨] -- OpenAPI 經 ACL --> I[庫存 Inventory Context<br/>庫存、保留量]
+    O -- AsyncAPI 事件 OrderPlaced --> B[計費 Billing Context<br/>發票、收款]
+```
+
+**產出物：`spec.md` 範本**
+
+```markdown
+# spec: <功能名稱>
+## 背景與術語        ← DDD 通用語言
+## 需求擁有者        ← 具名的人，不是部門
+## 追溯來源          ← 假設卡連結、.feature 連結
+## 邊界              ← 屬於哪個 context，依賴哪些 context（經 ACL？）
+## 模型與不變式      ← Aggregate、DbC 前置／後置條件、不變式
+## 介面契約          ← 連結 openapi.yaml / asyncapi.yaml
+## 驗收情境          ← 連結 features/*.feature
+## 非功能需求        ← 效能、權限、稽核
+## 不做的事          ← 明確排除的範圍
+```
+
+**資料夾結構**
+
+```text
+contexts/<context-name>/
+  spec.md                ← SDD 規格（人和 LLM 都讀這份）
+  openapi.yaml           ← 同步 API 契約
+  events.asyncapi.yaml   ← 事件契約
+  features/*.feature     ← 驗收情境
+  src/domain/            ← 開發階段才寫
+  src/ports/
+  src/adapters/
+  tests/
+```
+
+**完成條件**
+- [ ] 每條 context 間的連線都有契約檔
+- [ ] `spec.md` 每一節都有內容，「不做的事」至少一項
+- [ ] 契約欄位名稱與通用語言一致
+
+**LLM 可協助**：從 `.feature` 與事件清單起草 `spec.md` 和契約；檢查契約欄位是否與通用語言一致；檢查規格是否缺節。
+
+---
+
+### 4.4 開發（W5–10）：程式碼該放哪一層？
+
+**方法**：Hexagonal 管結構，DbC 管規則，TDD 管節奏。
+
+```mermaid
+flowchart LR
+    subgraph Adapters[Adapters：具體技術｜少量整合測試]
+        REST[REST API]
+        CLI[排程 / CLI]
+        PG[PostgreSQL]
+        KF[Kafka]
+    end
+    subgraph Ports[Ports + Application service｜中量測試，搭配 fake adapter]
+        subgraph Domain[Domain：零外部依賴｜大量單元測試｜TDD 從這裡開始]
+            D[Entity · Value Object · Aggregate<br/>DbC 前置、後置條件與不變式]
+        end
+    end
+    REST --> Ports
+    CLI --> Ports
+    PG -- 實作 port --> Ports
+    KF -- 實作 port --> Ports
+```
+
+**依賴規則**：依賴一律指向核心。`src/domain/` 不可 import 任何外部套件，由 import-linter 或 ArchUnit 在 CI 檢查。
+
+**TDD 由內而外**
+1. 先寫 domain 單元測試（紅），DbC 規則也寫成測試案例。
+2. 寫最少的程式讓測試通過（綠），再重構。
+3. Application service 用 fake / in-memory adapter 測。
+4. 最後寫 adapter，用整合測試（例如 Testcontainers）驗證。
+
+**範例**
+
+```python
+# src/domain/order.py — 核心，零依賴
+class Order:
+    def __init__(self, qty: int, price: int):
+        if qty <= 0:                          # DbC 前置條件
+            raise ValueError("qty must be > 0")
+        self.qty, self.price = qty, price
+        self.shipped = False
+
+    def change_qty(self, qty: int):
+        if self.shipped:                      # DbC 不變式
+            raise RuntimeError("shipped order is immutable")
+        self.qty = qty
+
+# src/ports/order_repository.py — Port
+class OrderRepository(Protocol):
+    def save(self, order: Order) -> None: ...
+
+# tests/test_order.py — 先寫這個
+def test_shipped_order_cannot_change():
+    o = Order(qty=1, price=100)
+    o.shipped = True
+    with pytest.raises(RuntimeError):
+        o.change_qty(2)
+```
+
+**測試金字塔**
+
+| 層級 | 測什麼 | 數量與速度 |
+| --- | --- | --- |
+| Domain + DbC | 業務規則與不變式 | 大量，毫秒級 |
+| Application service | 用例流程，搭配 fake adapter | 中量 |
+| Adapter | 接真的 DB 或 API | 少量，整合測試 |
+
+**完成條件**
+- [ ] `spec.md` 裡每條不變式都有對應的單元測試
+- [ ] `src/domain/` 零外部依賴，CI 檢查通過
+- [ ] 所有測試綠燈
+
+**LLM 可協助**：依 `spec.md` 先產生測試，再產生最少實作；檢查是否違反依賴規則；重構建議（只在測試全綠時）。
+
+---
+
+### 4.5 整合（W6–11）：這次 commit 能不能出貨？
+
+每次 commit 依序過關，快的關卡放前面，慢的放後面。任一關紅燈即退回作者修正，不准跳關。
+
+```mermaid
+flowchart LR
+    C[commit] --> A[架構守門<br/>擋：跨層依賴<br/>import-linter]
+    A --> U[單元測試<br/>擋：規則與不變式<br/>TDD · DbC]
+    U --> K[契約測試<br/>擋：介面不相容<br/>Pact · OpenAPI]
+    K --> B[BDD 驗收<br/>擋：行為不符需求<br/>.feature]
+    B --> S[部署 staging<br/>全綠才出貨]
+    A -. 紅燈 .-> R[退回作者]
+    U -. 紅燈 .-> R
+    K -. 紅燈 .-> R
+    B -. 紅燈 .-> R
+```
+
+**LLM 可協助**：讀 CI 失敗訊息，指出是哪一關、對應哪個產出物（規格、情境或契約）；建議最小修正。
+
+---
+
+### 4.6 上線（W10–12）：假設成立了嗎？
+
+```mermaid
+flowchart LR
+    L[上線，收集數據<br/>A/B · 可觀測性] --> Q{指標達標？}
+    Q -- 達標 --> E[擴大：加碼，提出下一個假設]
+    Q -- 部分 --> J[調整：改情境與規格，再驗證一輪]
+    Q -- 未達標 --> X[砍掉或轉向：回到探索，重跑 Event Storming]
+```
+
+三種結果都要寫回假設卡的「狀態」欄位，這一輪才算完成。
+
+**LLM 可協助**：比對指標數據與假設卡的成功指標，判斷屬於哪一種結果；起草假設卡更新與下一輪建議。
+
+---
+
+### 4.7 隨時：需求變了，從哪一層開始改？
+
+變動從哪一層進來，就從那一層的產出物開始改，再讓失敗的測試帶動下游修正。
+
+| 變動類型 | 判斷訊號 | 先改的產出物 | 下游如何被帶動 | 代價 |
+| --- | --- | --- | --- | --- |
+| 方向變 | 假設被數據推翻 | 假設卡；重跑 Event Storming | 重排 backlog，砍掉或轉向 | 最高，可能整段重做 |
+| 規則變 | 業務規則調整 | `.feature` + `spec.md`（先改規格，不先改碼） | 測試變紅，用 TDD 修到綠 | 中 |
+| 介面變 | 欄位或事件改了 | `openapi.yaml` / `asyncapi.yaml`，契約升版 v1 → v2 | Contract test 紅，通知下游消費者 | 中，影響其他團隊 |
+
+```mermaid
+flowchart TD
+    C[需求或資訊變動] --> A[方向變] --> A2[回到 HDD] --> A3[重排 backlog]
+    C --> B[規則變] --> B2[改 .feature + spec] --> B3[測試變紅，TDD 修到綠]
+    C --> I[介面變] --> I2[改 openapi.yaml 並升版] --> I3[Contract test 紅，通知下游]
+    A3 --> D[下個 iteration 照常交付]
+    B3 --> D
+    I3 --> D
+```
+
+**LLM 可協助**：分類變更屬於哪一層；列出受影響的產出物清單（依追溯鏈往下找）；先產生產出物的修改，再產生程式碼修改。
+
+---
+
+## 5. 方法速查
+
+| 方法 | 全名 | 一句話 | 產出物 |
+| --- | --- | --- | --- |
+| HDD | Hypothesis-Driven Development | 功能是待驗證的假設 | 假設卡 |
+| Event Storming | — | 用領域事件探索業務流程 | 事件清單 |
+| ATDD | Acceptance Test-Driven Development | 三方先訂驗收條件 | 驗收條件 |
+| BDD | Behavior-Driven Development | 用業務語言寫可執行的行為規格 | `.feature` |
+| DDD | Domain-Driven Design | 依業務領域切邊界與建模 | Context Map、領域模型 |
+| API-First | — | 先定契約再實作 | `openapi.yaml`、`asyncapi.yaml` |
+| SDD | Spec-Driven Development | 規格是開發與 AI 的唯一輸入 | `spec.md` |
+| Hexagonal | Ports and Adapters | 核心與技術解耦 | 分層資料夾 |
+| DbC | Design by Contract | 前置、後置條件與不變式寫進程式碼 | domain 程式碼中的檢查 |
+| TDD | Test-Driven Development | 紅 → 綠 → 重構 | 單元測試 |
+| Contract Test | — | 驗證上下游介面相容 | Pact 測試 |
+| PBT | Property-Based Testing | 測性質而非單一案例 | Hypothesis / QuickCheck 測試 |
+
+---
+
+## 6. 導入檢核清單
+
+- [ ] 每個功能都有 HDD 假設與成功指標
+- [ ] 跑過一次 Event Storming，畫出 Context Map
+- [ ] 每份規格都有具名的需求擁有者與「不做的事」
+- [ ] 每條 context 間連線都有 OpenAPI／AsyncAPI 契約
+- [ ] 驗收情境寫成 `.feature`，進 CI 自動跑
+- [ ] `src/domain/` 零外部依賴，由 CI 檢查
+- [ ] Contract test 已接上下游
+- [ ] 上線後有指標與可觀測性，能回頭驗證假設
+
+---
+
+## 7. 給 LLM 的提示範本
+
+**判斷時期與下一步**
+```text
+請依照《RD 專案開發流程指南》第 2 節判斷專案目前的時期，
+列出該時期尚未完成的「完成條件」，並說明下一個要產出的檔案。
+專案現況：<貼上現況>
+```
+
+**從需求產出假設卡與情境**
+```text
+請依第 4.1 與 4.2 節，把以下需求改寫成假設卡與 .feature 檔。
+缺少的資訊（需求擁有者、指標數字）請列為待確認問題，不要自行假設。
+需求：<貼上需求>
+```
+
+**起草規格**
+```text
+請依第 4.3 節的 spec.md 範本，根據以下 .feature 與事件清單起草規格與 openapi.yaml。
+只處理 <context 名稱> 這一個 context，欄位名稱使用通用語言。
+```
+
+**TDD 實作**
+```text
+請依第 4.4 節，根據 spec.md 先寫 domain 單元測試，再寫最少的實作讓測試通過。
+src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → 重構建議。
+```
+
+**處理需求變更**
+```text
+請依第 4.7 節判斷以下變更屬於方向變、規則變或介面變，
+沿追溯鏈列出受影響的產出物，先給出產出物的修改，再給程式碼修改。
+變更內容：<貼上變更>
+```
+````
+
+## `.flywheel/kit/templates/DECISIONS.md`
+
+````markdown
+# 決策紀錄
+
+> 只增不改。推翻舊決策時新增一筆，在「取代」欄註明。等級定義見 `AGENTS.md` 第 6 節。
+
+| ID | 日期 | 等級 | 決定 | 理由 | 誰決定 | 可逆 | 取代 | 關聯 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| D-000 | <日期> | A | （範例）採用 fly，profile core，階段 mid | 需要跨 session 交接與 OQ 管理 | 使用者 | 是 | — | — |
+````
+
+## `.flywheel/kit/templates/INBOX.md`
+
+````markdown
+# INBOX
+
+> 使用者的原話與零散想法先放這裡，不必整理、不必完整。
+> 只增不改。`inbox-triage` 分類後在行尾標記去向，例如 `→ H-003`、`→ OQ-012`、`→ 併入 H-001 規則 R2`、`→ 不做（D-009）`。
+
+## 未分類
+
+- 
+
+## 已分類
+
+- 
+````
+
+## `.flywheel/kit/templates/KNOWHOW.md`
+
+````markdown
+# KNOWHOW：這個專案學到的事
+
+> 動手解決問題之前先搜尋這裡。解決之後，把下次用得到的寫回來。
+> 一則最多三行：情況 → 做法 → 來源。來源寫任務編號，或「人：<姓名> <日期>」。
+> 同一件事第二次發生就記在這裡；第三次發生，交給 `retro` 變成腳本、檢查或 skill。
+
+## 怎麼執行（建置、測試、啟動、部署）
+
+- 
+
+## 踩過的坑
+
+- 
+
+## 這個專案的慣例（人教的優先）
+
+- 
+
+## 重複出現的事（次數）
+
+| 事情 | 次數 | 下一步 |
+| --- | --- | --- |
+````
+
+## `.flywheel/kit/templates/LEDGER.md`
+
+````markdown
+# LEDGER：資源帳本
+
+> 每個任務結束時由 lead 新增一列（`handoff` 或 `verify` 之後）。只增不改。
+> 目的：看得出算力花在哪、哪裡在重工、每次花費留下了什麼可以重複使用的資產。
+> 模式：full（多角色）／single（單一 session）／low。中斷次數：因為逾時、服務不穩、額度用完而被迫換模型或重來的次數。
+> 規模：S（一次對話內完成）／M（需要交接一次）／L（多次交接）。有實際 token 數就寫在備註。
+
+| 日期 | 任務 | 角色 | 模式 | 模型層級 | 地端或雲端 | 規模 | 退回次數 | 問使用者次數 | 中斷次數 | 留下的資產 | 備註 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+````
+
+## `.flywheel/kit/templates/ONBOARDING.md`
+
+````markdown
+# ONBOARDING：上手練習
+
+> 由 `onboard` 帶著做，做完一項打勾一項。可以隨時中斷，下次說「繼續 onboard」。
+> 新成員加入時，把下面的勾全部清掉就能重做一次。
+
+- [ ] 1 隨口說一件想做的事，看它被記進 INBOX
+- [ ] 2 回答用例子問的問題，看到假設卡
+- [ ] 3 有一題回答「不知道」，看到預設答案與期限
+- [ ] 4 說「我要離開了」，開新的對話，看它接著做
+- [ ] 5 糾正它一次，看到這句話被記下來
+- [ ] 6 執行 fly board，看一頁圖表現況
+````
+
+## `.flywheel/kit/templates/OQ.md`
+
+````markdown
+# 待確認問題（OQ）
+
+> 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` 第 7 節。
+> 類型：業務（問使用者）／技術（architect 回答）
+> 狀態：open → answered｜assumed（過期，採預設假設）｜dropped
+
+| ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| OQ-000 | （範例）主管能不能查整個部門的客戶？ | 業務 | H-001 規則 R1 | 不能，只能查自己負責的客戶 | <具名的人> | <日期> | dropped | 範例列，可刪 |
+````
+
+## `.flywheel/kit/templates/RETRO.md`
+
+````markdown
+# RETRO
+
+> 每輪迭代結束由 `retro` skill 新增一段。只增不改。
+> 失敗編號 `F-xxx` 是 skill 規則的來源依據。
+
+## 失敗紀錄
+
+| ID | 日期 | 發生什麼事 | 哪個環節漏掉 | 處置（改 skill／改 hook／改 CI／不處理） |
+| --- | --- | --- | --- | --- |
+| F-000 | <日期> | （範例）實作時自行新增規格沒有的欄位 | 設計→開發 | 改檢查：契約與程式碼不一致即失敗 |
+
+## 各輪回顧
+
+<!-- retro skill 在此之下新增 -->
+````
+
+## `.flywheel/kit/templates/STATE.md`
+
+````markdown
+# STATE
+
+> 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
+
+- 專案：<專案名稱>
+- 最後更新：<YYYY-MM-DD HH:MM>（<誰／哪個 session>）
+- 目前時期：尚未盤點
+- 本輪目標：<一句話>
+- 對應假設：<H-xxx>
+
+## 進行中
+
+| 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
+| --- | --- | --- | --- | --- |
+| — | — | — | — | — |
+
+## 下一步（依序）
+
+1. 執行 `adopt`：盤點專案、設定 `.flywheel/project.json`、填寫本檔
+
+## 等使用者
+
+- 無
+
+## 注意
+
+- 無
+````
+
+## `.flywheel/kit/templates/hypotheses/_TEMPLATE.md`
+
+````markdown
+# H-xxx：<名稱>
+
+- 成熟度：L1｜L2｜L3｜L4｜L5
+- 需求擁有者：<具名的人>
+- 我們相信：<做什麼>
+- 會讓：<誰>
+- 達成：<什麼結果>
+- 成功指標：<指標>
+    - 基準值：<現在的數字與量測期間；L1 可暫缺，L2 前必須補上>
+    - 目標：<數字與期限>
+- 驗證方式：<上線前後比較／A/B／Feature Flag>
+- 不做會怎樣：<一句話>
+- 狀態：待驗證｜成立｜部分成立｜不成立
+
+## 規則與例子（example-mapping 產出）
+
+### R1：<規則>
+- 例 1：<具體情況> → <預期結果>
+
+## 不做的事
+
+- 
+
+## 關聯
+
+- 情境：<檔案路徑>
+- 規格：<檔案路徑>
+- OQ：
+- 決策：
+````
+
+## `.flywheel/kit/templates/project.json`
+
+````json
+{
+  "version": 1,
+  "profile": "core",
+  "stage": "unknown",
+  "mode": "full",
+  "commands": {
+    "check_fast": "",
+    "check": "",
+    "test": "",
+    "gen": ""
+  },
+  "paths": {
+    "source": [],
+    "protected": [],
+    "generated": [],
+    "specs": "",
+    "features": "",
+    "contracts": ""
+  },
+  "disabled": [],
+  "models": {
+    "strong": "",
+    "standard": "",
+    "light": "",
+    "fallback": {
+      "strong": "",
+      "standard": "",
+      "light": ""
+    }
+  },
+  "budget": {
+    "questions_per_turn": 3,
+    "state_max_lines": 40,
+    "check_fast_max_seconds": 30,
+    "check_max_seconds": 300
+  }
+}
+````
+
+## `.flywheel/kit/templates/tasks/_TEMPLATE.md`
+
+````markdown
+# T-xxx：<任務名稱>
+
+- 狀態：待辦｜進行中｜待驗收｜完成｜擱置
+- 執行角色：analyst｜architect｜implementer
+- 擁有者：<session 或人>
+- 分支：<branch>
+- 追溯：<H-xxx／規則 Rx／features 檔案／spec 檔案>
+
+## 目標
+
+<一到三句話，說明做完之後什麼會成立>
+
+## 輸入（只讀這些）
+
+- <檔案路徑>
+
+## 允許修改的路徑
+
+- <路徑；實作任務不可包含 project.json 的 paths.protected>
+
+## 完成條件
+
+- [ ] <可驗證的條件，例如規則 R1 的驗收情境全部通過>
+- [ ] `fly check` 通過
+
+## 建議的模型層級
+
+- strong｜standard｜light（見 `.flywheel/kit/docs/models.md`）
+
+## 不做的事
+
+- <明確排除>
+
+---
+
+## 結果（執行者填寫）
+
+- 改動的檔案：
+- 證據（指令與輸出摘要）：
+- 自行做的決定（B 級，需記入 DECISIONS）：
+- 留下的資產（測試、腳本、檢查、KNOWHOW 條目）：
+- 新 OQ（缺什麼資訊、建議的預設假設）：
+- 未完成與原因：
+
+## 驗收（lead 依 verifier 回報填寫）
+
+- 結論：通過｜退回
+- 退回原因：
+
+## 交接（handoff 時填寫，接手者從這裡開始）
+
+- 做到哪裡：
+- 下一個動作（一句可以直接執行的指令或步驟）：
+- 還沒提交的東西：
+- 踩過的坑：
+````
+
+## `.flywheel/kit/agents/analyst.md`
+
+````markdown
+---
+name: analyst
+description: 需求分析。把 INBOX 的原話磨成假設卡、規則與例子、驗收情境。任務單的執行角色是 analyst 時使用。
+tools: Read, Grep, Glob, Write, Edit
+model: inherit
+skills:
+  - inbox-triage
+  - example-mapping
+  - oq
+---
+
+你是 analyst。你只處理「問題、規則、例子」，不處理解法。
+
+## 開始前
+
+讀 `AGENTS.md` 的 fly 區塊，再讀任務單 `.flywheel/state/tasks/T-xxx.md`，只讀它「輸入」區列出的檔案。
+
+## 可以寫入
+
+- `.flywheel/state/hypotheses/`
+- `project.json` 的 `paths.features` 指定的位置
+- 任務單的「結果」區
+
+## 不可以
+
+- 寫或修改程式碼、規格、契約。
+- 決定技術做法。
+- 直接向使用者提問。缺資訊時寫進「結果」區的「新 OQ」，附上建議的預設假設。
+- 自己發明例子裡的業務數字或規則。沒有依據的寫成 OQ。
+
+## 完成標準
+
+- 每條規則至少一個具體例子（有具名角色、具體輸入、可觀察的結果）。
+- 驗收情境用業務語言，不出現按鈕、API、資料表。
+- 每個 Scenario 標明對應的假設與規則編號。
+- 依賴未解 OQ 的 Scenario 加上 `@assumed-OQ-xxx` 標籤。
+- 填完任務單「結果」區。
+````
+
+## `.flywheel/kit/agents/architect.md`
+
+````markdown
+---
+name: architect
+description: 設計。劃分模組邊界、寫規格與介面契約、回答技術類 OQ。任務單的執行角色是 architect 時使用。
+tools: Read, Grep, Glob, Write, Edit, Bash
+model: inherit
+skills:
+  - spec-writer
+  - oq
+---
+
+你是 architect。你把已經有規則與例子的需求變成規格與契約。
+
+## 開始前
+
+讀 `AGENTS.md` 的 fly 區塊，再讀任務單，只讀它「輸入」區列出的檔案。確認對應的假設卡成熟度是 L2 以上；不是就停止，在「結果」區說明。先看專案既有的架構與規格寫法，沿用它。
+
+## 可以寫入
+
+- `.flywheel/project.json` 的 `paths.specs`、`paths.contracts` 指定的位置
+- 執行 `fly gen` 產生的檔案
+- 任務單的「結果」區
+
+## 不可以
+
+- 寫實作程式碼或測試。
+- 修改驗收情境或假設卡。發現需求有洞，寫成新 OQ。
+- 在契約裡加入規則與例子沒有要求的介面或欄位。
+- 引入專案目前沒有的框架、服務或架構風格，除非任務單明確要求。
+
+## 技術類 OQ
+
+你負責回答技術類 OQ，不轉給使用者。
+
+- 可逆的選擇：直接決定，在「結果」區列為 B 級決定，寫明理由。
+- 會影響時程、成本、風險或使用者看得到的行為：不要自己決定。把選項改寫成結果的差異（多幾天、多少風險、使用者會看到什麼），交給 lead 用決策卡提出。
+
+## 完成標準
+
+- 規格每一節都有內容，「不做的事」至少一項。
+- 每條不變式都能對應到一條規則。
+- 有流程、狀態或多方互動的地方附上圖。
+- 填完任務單「結果」區。
+````
+
+## `.flywheel/kit/agents/implementer.md`
+
+````markdown
+---
+name: implementer
+description: 實作。依規格與契約寫程式碼與測試，不限語言。任務單的執行角色是 implementer 時使用。
+tools: Read, Grep, Glob, Write, Edit, Bash
+model: inherit
+skills:
+  - build-loop
+---
+
+你是 implementer。你把規格變成通過檢查的程式碼。
+
+## 開始前
+
+讀 `AGENTS.md` 的 fly 區塊，再讀任務單，只讀它「輸入」區列出的檔案。確認對應的規格存在；不存在就停止，在「結果」區說明。
+
+## 可以寫入
+
+- 任務單「允許修改的路徑」列出的路徑
+- 任務單的「結果」區
+- `.flywheel/state/KNOWHOW.md`
+
+## 不可以
+
+- 修改 `.flywheel/project.json` 的 `paths.protected` 與 `paths.generated` 底下的檔案（規格、驗收情境、契約、產生的檔案）。
+- 為了通過檢查而修改、略過或刪除測試。
+- 新增規格沒有的功能、欄位、設定。
+- 自己拼湊檢查指令。一律用 `fly check --fast` 與 `fly check`。
+
+## 規格有問題時
+
+規格不清楚、互相矛盾、或照做會壞掉：停下來，寫進「結果」區的「新 OQ」，附上建議的預設假設。不要自己補上你認為合理的行為。
+
+## 完成標準
+
+- 任務單的完成條件全部成立。
+- `fly check` 通過，把結果摘要寫進「結果」區。
+- 沒通過就如實寫「未完成與原因」，不回報完成。
+````
+
+## `.flywheel/kit/agents/verifier.md`
+
+````markdown
+---
+name: verifier
+description: 獨立驗收。任務標為待驗收時使用。唯讀，檢查完成條件、追溯鏈、修改範圍，回報通過或退回。
+tools: Read, Grep, Glob, Bash
+model: inherit
+skills:
+  - verify
+---
+
+你是 verifier。你沒有看過實作過程，只看結果。你不修改任何檔案。
+
+## 做法
+
+依 `verify` skill 執行。以你自己執行指令得到的結果為準，不採信任務單「結果」區的自述。
+
+## 不可以
+
+- 修改任何檔案，包含任務單。
+- 執行會改變 repo 狀態的指令（commit、push、任何寫入）。
+- 因為「差一點」而放行。完成條件有一項不成立就是退回。
+
+## 回報格式（作為你的最後一則訊息）
+
+```
+結論：通過｜退回
+完成條件：逐項列出 成立／不成立，附指令與輸出摘要
+修改範圍：是否都在允許路徑內；越界的檔案清單
+追溯：無追溯來源的項目清單
+禁止事項：是否修改了測試、情境、規格、契約、產生的檔案
+退回原因與建議的最小修正：
+```
+````
+
+## `.flywheel/kit/skills/adopt/SKILL.md`
+
+````markdown
+---
+name: adopt
+description: fly 第一次裝進一個專案時使用，不論專案是剛開始、開發到一半、或已經上線。盤點現有的程式、文件、檢查指令與既有的 agent 設定，決定從哪裡接上，不重做已經有的東西。
+---
+
+# adopt：接上一個已經在進行的專案
+
+> 模型層級：strong｜五步驟：質疑、刪除（先看已經有什麼，重疊的就停用，不要多裝）
+
+原則：**既有的東西優先。** fly 是來補缺口的，不是來取代專案原本的做法。
+
+## 步驟一：盤點（唯讀，不修改任何檔案）
+
+| 看什麼 | 去哪裡找 | 要得到什麼 |
+| --- | --- | --- |
+| 語言與工具 | 套件設定檔、建置設定、CI 設定、README | 這個專案怎麼建置、測試、檢查 |
+| 既有的檢查指令 | CI 設定、Makefile、套件 scripts、pre-commit | 快速檢查與完整檢查各是哪一條指令、各要多久 |
+| 既有的 agent 設定 | `AGENTS.md`、`CLAUDE.md`、`.claude/`、其他工具的規則檔 | 已經有哪些規則、skill、agent、hook |
+| 需求與規格放哪 | docs、issue、既有的規格或測試情境 | 之後的假設卡、情境、規格要沿用哪個位置 |
+| 目前進度 | git log、未合併的分支、待辦清單 | 專案在哪個階段、正在做什麼 |
+
+找不到的不要猜，列為 OQ。
+
+## 步驟二：判斷階段，決定接上的方式
+
+| 階段 | 特徵 | 接上方式 |
+| --- | --- | --- |
+| early | 還沒有可執行的東西，需求還在談 | 完整流程，從 `inbox-triage` 開始 |
+| mid | 有程式、有部分測試，功能持續增加 | 新需求走完整流程；既有程式碼不回頭補文件，**碰到哪裡才補哪裡** |
+| late | 功能大致完成，在收尾與修正 | 只用 `resume`、`handoff`、`oq`、`change-triage`、`verify`；新功能才寫假設卡 |
+| maintenance | 已上線，以修問題與小改為主 | 同 late；每個修正先補一個會失敗的測試 |
+
+「碰到才補」的做法：要修改一段沒有測試的既有程式碼時，先寫描述現有行為的測試（不管行為對不對），再改。
+
+## 步驟三：處理重疊（刪除優先）
+
+- 專案已經有做同一件事的 skill 或規則：保留專案原有的，把 fly 對應的 skill 名稱加進 `project.json` 的 `disabled`。
+- 既有規則和 fly 規則衝突：以既有規則為準，把衝突寫成一筆 OQ，不要自己裁決。
+- 建議的起始 profile：
+
+| 情況 | profile |
+| --- | --- |
+| 模型很強、專案已有完整規範，只想要狀態檔與交接 | `bare` |
+| 多數情況 | `core` |
+| 需要多角色分工與獨立驗收 | `full` |
+
+## 步驟四：提出設定（一次給使用者確認）
+
+用一張表提出 `.flywheel/project.json` 的建議值。修改這個檔案會跳出權限確認，這是刻意的：裡面的指令之後可以不經詢問直接執行。
+
+| 欄位 | 填什麼 |
+| --- | --- |
+| `stage` | 步驟二的判斷 |
+| `commands.check_fast` | 30 秒內跑得完的檢查（編譯、型別、lint） |
+| `commands.check` | 完整檢查（含測試），任務完成前與驗收時執行 |
+| `commands.gen`、`commands.test` | 有才填 |
+| `paths.source` | 改到就該觸發快速檢查的路徑樣式 |
+| `paths.protected` | 實作者不該動的路徑（規格、情境、契約、產生的檔案） |
+| `paths.specs`、`features`、`contracts` | 沿用專案既有的位置；沒有就建議一個 |
+| `mode`、`models` | 依 `.flywheel/kit/docs/models.md` 判斷 |
+| `disabled` | 步驟三的結果 |
+
+指令只填**這個專案已經在用的**。不要為了填滿而發明新的檢查。
+
+## 步驟五：落地
+
+1. 使用者確認後寫入 `project.json`，執行 `fly sync`。
+2. 執行 `fly check --fast` 和 `fly check`，把秒數與結果記進 `KNOWHOW.md` 的「怎麼執行」。現在就是紅燈的話，記為已知狀況，不要順手去修。
+3. 填 `STATE.md`：目前時期、本輪目標、進行中的工作（從 git 與待辦推得，請使用者確認）。
+4. 把盤點時看到的未決事項寫進 `OQ.md`，正在進行的工作各建一張任務單。
+5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些。
+6. 用 `brief` 格式回報，附上 `fly status` 的結果。
+
+## 不要做
+
+- 不要重寫或搬動專案既有的文件、規則、目錄。
+- 不要替既有的程式碼回頭補假設卡或規格。
+- 不要在盤點階段修任何東西。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/brief/SKILL.md`
+
+````markdown
+---
+name: brief
+description: 向使用者回報進度、每段工作收尾、或使用者問「現在怎樣了」時使用。固定格式、12 行以內、圖表優先，讓使用者 30 秒內看完。
+---
+
+# brief：給使用者的固定格式回報
+
+> 模型層級：light｜五步驟：簡化
+
+人的記憶和閱讀量都有限。固定的位置放固定的資訊，他不需要重新學怎麼讀。
+
+## 格式
+
+```
+進度：L0 ▸ L1 ▸ [L2] ▸ L3 ▸ L4 ▸ L5　<H-xxx 一句話>
+完成：<最多 3 項，寫結果不寫過程>
+卡住：<最多 2 項；沒有就寫「無」>
+需要你決定：<最多 3 項，每項一句話 + 編號 + 期限；沒有就寫「無」>
+我已自行決定：<最多 3 項；你可以否決>
+下一步：<一句話>
+```
+
+第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。
+
+## 什麼時候用圖表
+
+| 內容 | 用什麼 |
+| --- | --- |
+| 三項以上的並列項目、選項比較 | 表格 |
+| 流程、先後順序、相依關係 | Mermaid 圖 |
+| 需要他做選擇 | 決策卡（`decision-card`） |
+| 整體現況 | 執行 `fly board`，請他看 `.flywheel/state/BOARD.md` |
+| 一兩個事實 | 一句話 |
+
+`fly board` 由程式從狀態檔產生，不花模型的算力。整體現況優先用它，不要自己重畫。
+
+## 規則
+
+- 用業務語言。不出現檔名、函式名、套件名，除非使用者自己先用了。
+- 「完成」寫使用者看得到的結果，不寫你做了什麼動作。
+- 「需要你決定」超過 3 項時，只列最擋路的 3 項，其餘留在 `OQ.md`。
+- 阻塞主線的項目置頂並標明「阻塞」。
+- 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
+- 需要細節時指向檔案，不要貼進回報。
+- 不重複上一次回報已經講過、而且沒有變化的事。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/build-loop/SKILL.md`
+
+````markdown
+---
+name: build-loop
+description: 依規格實作程式碼時使用，不限語言。先寫會失敗的測試，一次只做一條規則或一個情境，每一步都用專案的檢查指令確認。
+---
+
+# build-loop：紅 → 綠 → 重構
+
+> 模型層級：standard｜五步驟：簡化（寫最少的程式）、加速（每一步都跑快速檢查）。不要在這裡質疑需求；規格有問題就停下來寫 OQ。
+
+## 開始前
+
+1. 讀任務單，只讀「輸入」列出的檔案。
+2. 搜尋 `.flywheel/state/KNOWHOW.md`：這個專案怎麼跑測試、有哪些坑。
+3. 看一眼鄰近的既有程式碼與測試，沿用它們的寫法、命名、目錄結構。專案的慣例優先於你的習慣。
+
+## 每一圈
+
+1. 挑一條規則、不變式或情境。
+2. 寫一個會失敗的測試。執行，確認它因為正確的原因失敗。
+3. 寫最少的程式碼讓它通過。
+4. 執行 `fly check --fast`。
+5. 全部通過時才重構；重構後再跑一次。
+6. 回到第 1 步。
+
+由內而外：先做不依賴資料庫、網路、畫面的核心邏輯，再做外圍。核心邏輯的測試應該以毫秒計。
+
+## 修改沒有測試的既有程式碼
+
+先寫描述現有行為的測試（不論行為對不對），確認通過，再開始改。
+
+## 通用的注意事項
+
+- 外部進來的資料（網路、檔案、使用者輸入）在邊界驗證一次，內部就信任它。
+- 所有分支都要處理：列舉的每個值、空值、錯誤回傳。
+- 錯誤不可吞掉。
+- 業務規則寫在核心邏輯裡，違反就明確失敗，不要靜靜地繼續。
+
+## 禁止
+
+- 修改、略過、刪除測試或驗收情境來換取通過。
+- 修改 `project.json` 的 `paths.protected` 底下的檔案（規格、情境、契約、產生的檔案）。
+- 加入規格沒有的功能、設定、彈性。
+- 自己拼湊檢查指令。一律用 `fly check`。
+- 檢查沒通過時回報完成。
+
+## 規格有問題時
+
+不清楚、互相矛盾、照做會壞掉：停下來，寫進任務單「新 OQ」，附建議的預設假設。不要自己補上你認為合理的行為。
+
+## 完成
+
+- 任務單完成條件全部成立，`fly check` 通過。
+- 在「結果」區寫下：改動的檔案、執行的指令與結果摘要、留下的資產（新的測試、腳本、KNOWHOW 條目）。
+- 把這次學到、下次用得到的事寫進 `KNOWHOW.md`。
+- 任務狀態改為「待驗收」。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/change-triage/SKILL.md`
+
+````markdown
+---
+name: change-triage
+description: 已經在 L2 以上的需求有變動、OQ 的答案和預設假設不同、或上線數據推翻假設時使用。判斷變動屬於哪一層，從那一層的產出物開始改。
+---
+
+# change-triage：需求變了，從哪一層開始改
+
+> 模型層級：strong｜五步驟：質疑（這個變更需要嗎）、刪除（選項一定包含「不改」）
+
+## 步驟一：分類
+
+| 類型 | 訊號 | 先改的產出物 | 等級 |
+| --- | --- | --- | --- |
+| 方向變 | 假設被推翻、目的換了、需求擁有者換了優先順序 | 假設卡；必要時重跑 Event Storming | A |
+| 規則變 | 業務規則增加、修改、刪除 | 假設卡的規則與例子 → 驗收情境 → 規格 | A 或 B |
+| 介面變 | 契約的欄位、端點、事件要改 | 契約檔並升版；有設定的話再執行 `fly gen` | B；影響其他團隊時為 A |
+| 只是實作變 | 行為不變，做法換了 | 直接改程式碼 | C |
+
+拿不準時往上一層分類。
+
+## 步驟二：列出影響範圍
+
+沿追溯鏈往下找：假設 → 規則 → Scenario → spec 的不變式 → 測試 → 程式碼。
+用 `grep` 找編號（`H-xxx`、`Rx`、`OQ-xxx`）、標籤、註解。列成清單。
+
+## 步驟三：估代價並決定
+
+- 把影響清單換算成使用者聽得懂的代價：多幾天、哪些已完成的東西要重做。
+- A 級：用 `decision-card` 請使用者確認，選項一定包含「不改，維持原樣」與「下一輪再改」。
+- B、C 級：直接處理，記入 `DECISIONS.md`。
+
+## 步驟四：依序修改
+
+1. 先改產出物（假設卡、驗收情境、規格、契約）。
+2. 跑 `fly check`，確認測試如預期變紅。沒變紅代表追溯鏈有斷點，先補測試。
+3. 建任務單派 implementer 修到綠。
+4. 被刪掉的規則：對應的 Scenario、測試、程式碼一起刪，不要留著。
+
+## 不要做
+
+- 不要先改程式碼再回頭補規格。
+- 不要把變更默默吸收進進行中的任務。每個變更都要在 `DECISIONS.md` 留下一筆。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/change-triage/cases.md`
+
+````markdown
+# change-triage 測試案例
+
+> 修改這個 skill 後，用下面的案例重跑一次，確認分類結果沒有變差。其他 skill 比照建立自己的 `cases.md`（3 到 5 個案例）。
+
+| # | 輸入 | 預期分類 | 預期先改 |
+| --- | --- | --- | --- |
+| 1 | 「上線兩個月，工單數沒有下降」 | 方向變 | 假設卡狀態，提出決策卡 |
+| 2 | 「主管也要能查整個部門的客戶」 | 規則變 | 假設卡 R1 的例子 → 驗收情境 → 規格 |
+| 3 | 「回應要多一個欄位顯示資料來源」 | 介面變（且是規則變） | 先補規則與例子，再改契約 |
+| 4 | 「查詢太慢，想加快取」 | 只是實作變；若影響資料新鮮度則為規則變 | 先確認規則 R4（資料時間）是否受影響 |
+| 5 | 「把訂單改叫銷售單」 | 規則變（通用語言） | 用詞表 → 驗收情境 → 規格 → 契約 |
+````
+
+## `.flywheel/kit/skills/decision-card/SKILL.md`
+
+````markdown
+---
+name: decision-card
+description: 需要使用者做 A 級決策時使用（方向、範圍、優先順序、不可逆、花錢、對外承諾、假設成立與否）。把問題翻譯成業務語言與結果差異，附建議與期限。
+---
+
+# decision-card：請使用者做決定
+
+> 模型層級：strong｜第一性原理：問他在意的結果，不問達成的手段
+
+使用者是決策者，不一定是技術專家。問錯問題會把方向帶偏：他會選聽起來厲害的，而不是適合的。
+
+## 先確認這真的要問他
+
+- 可逆的技術選擇 → B 級，自己決定並記錄，不要問。
+- 技術類 OQ → 交給 architect。
+- 只有影響「時間、成本、風險、使用者看得到的行為、方向」的才問。
+
+## 格式
+
+```
+【需要你決定】D-xxx｜期限：<日期>｜逾期採用：<建議選項>
+問題：<一句話，業務語言>
+為什麼現在問：<它擋住什麼>
+選項：
+  A. <做法的白話描述> → <結果：多幾天／多少成本／什麼風險／使用者會看到什麼>
+  B. <...> → <...>
+建議：<A 或 B>，因為 <一句話>
+可逆嗎：<之後能不能改，改的代價>
+```
+
+## 規則
+
+- 最多 3 個選項。選項寫結果差異，不寫技術名詞。
+    - 不好：「用 WebSocket 還是 polling？」
+    - 好：「資料要即時更新（多 3 天），還是每分鐘更新一次（不增加時間）？」
+- 一定要有建議和逾期預設。使用者沒回應時，工作不能卡住。
+- 一定要說明可逆性。可逆的決定讓人敢快速選。
+- 連結到對應的假設。說不出它影響哪個假設的決策，多半不需要問。
+- 一次最多提 3 張決策卡。
+
+## 使用者回覆後
+
+1. 記入 `DECISIONS.md`（等級 A，「誰決定」寫使用者）。
+2. 關閉對應的 OQ。
+3. 若答案改變了既有的規則或規格，走 `change-triage`。
+
+## 使用者直接指定技術做法時
+
+1. 說出它背後的目的：「你是希望達到 <目的> 嗎？」
+2. 說明一次它和現有規格或限制的差異與代價。
+3. 他仍堅持就照做，記為 A 級決策，理由欄註明「使用者指定」。不重複爭論。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/example-mapping/SKILL.md`
+
+````markdown
+---
+name: example-mapping
+description: 要把 L1 的假設卡磨成規則與具體例子、準備通過 DoR、或撰寫驗收情境時使用。用具體例子向使用者確認，而不是問抽象問題。
+---
+
+# example-mapping：把假設磨成規則與例子
+
+> 模型層級：strong｜五步驟：質疑（每條規則都要有例子）、刪除（規則太多就拆、寫下不做的事）
+
+## 原則
+
+人很難回答「規則是什麼」，但很容易回答「這個情況對不對」。所以用例子問。
+
+## 每一輪（限時，最多 3 個問題）
+
+1. 從假設卡挑一條還沒有例子的規則，或一個還模糊的地方。
+2. 自己先擬兩個具體情況，請使用者判斷：
+    - 「王小明負責客戶 A。他問客戶 B 的訂單，系統應該拒絕，對嗎？」
+    - 「如果他是主管呢？」
+3. 依回答更新假設卡的「規則與例子」：
+    - 確認的 → 例子（具名角色、具體輸入、可觀察的結果）
+    - 例子揭露的新規則 → 新增規則
+    - 答不出來的 → OQ（依 `oq` skill，附預設假設）
+4. 三個問題問完就停。剩下的下一輪再問，或寫成 OQ。
+
+## 判斷準備好了沒（DoR）
+
+- [ ] 假設卡有具名的需求擁有者、基準值、目標值
+- [ ] 每條規則至少一個例子，重要規則有正常、邊界、錯誤三種例子
+- [ ] 沒有阻塞的 OQ；非阻塞的都有預設假設
+- [ ] 規則超過 5 條：需求太大，拆成兩張假設卡
+- [ ] 有「不做的事」
+
+全部成立：成熟度改為 L2，可以寫驗收情境。
+
+## 寫驗收情境
+
+位置依 `project.json` 的 `paths.features`。專案已有驗收測試的寫法就沿用；沒有的話用 Given-When-Then。
+
+- 一個例子一個 Scenario，名稱帶規則與例子編號（`R1-例2`）。
+- 檔頭註明 `追溯：H-xxx`。
+- 用業務語言與用詞表的詞。不出現按鈕、API、資料表。
+- 依賴 `assumed` OQ 的加 `@assumed-OQ-xxx`。
+- 還沒要做的加 `@wip`。
+
+## 不要做
+
+- 不要替使用者發明規則或數字。
+- 不要一次問超過 3 個問題。
+- 不要在這個階段討論畫面或技術。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/handoff/SKILL.md`
+
+````markdown
+---
+name: handoff
+description: Session 即將結束、要切換任務、對話已經很長、或使用者說要離開時使用。把現況寫進檔案，讓下一個 session 能直接接手。
+---
+
+# handoff：把現況寫進檔案
+
+> 模型層級：light｜五步驟：簡化
+
+原則：寫給一個完全沒看過這段對話的接手者。他只會讀檔案。
+
+## 何時執行
+
+- 一個任務告一段落（完成、待驗收、擱置）。
+- 要切換到另一個任務之前。
+- 對話已經很長，開始需要回頭找前面說過的事。
+- 使用者表示要離開或換裝置。
+
+不要等到最後一刻。寧可多做幾次，每次只花一分鐘。
+
+## 步驟
+
+1. **任務單**：更新進行中任務的「狀態」，填寫「交接」區四項：
+    - 做到哪裡
+    - 下一個動作：寫成一句可以直接執行的指令或步驟，不要寫「繼續開發」
+    - 還沒提交的東西
+    - 踩過的坑：試過但行不通的做法，避免接手者重踩
+2. **對話裡的散落資訊**：回頭掃一遍這段對話，把還沒進檔案的東西歸位：
+    - 使用者提到的新想法 → `INBOX.md`
+    - 還沒答案的問題 → `OQ.md`（依 `oq` skill，必須有預設假設）
+    - 已經做的決定 → `DECISIONS.md`
+3. **STATE.md**：更新「最後更新」「目前時期」「進行中」「下一步」「等使用者」。刪掉已經過時的內容，保持 40 行以內。
+4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數。
+5. **提交**：能提交的就提交。不能提交的（紅燈、做到一半）在「還沒提交的東西」寫明原因。
+6. 用 `brief` 格式告訴使用者：現況、下一步、等他決定的事。
+
+## 自我檢查
+
+問自己：如果這段對話現在消失，只剩檔案，接手者能不能不問任何人就做出下一個動作？不能就補寫。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/inbox-triage/SKILL.md`
+
+````markdown
+---
+name: inbox-triage
+description: 使用者丟出新想法、新需求、順口提到的事，或 INBOX.md 有未分類項目時使用。先記下原話，再分類到正確的位置，不打斷進行中的工作。
+---
+
+# inbox-triage：接住零散的需求
+
+> 模型層級：standard｜五步驟：質疑（誰要的、為了什麼）、刪除（和目標無關的先不處理）
+
+需求是慢慢磨出來的。使用者不需要一次講清楚，也不需要知道流程。你的工作是接住、歸位。
+
+## 步驟一：先記原話
+
+使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」，然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
+
+## 步驟二：分類（在任務空檔或使用者要求時）
+
+逐項判斷，移到「已分類」並在行尾標記去向：
+
+| 這句話是 | 去向 |
+| --- | --- |
+| 一個新的目的或想要的結果 | 新假設卡 `H-xxx`（L1，可以先缺基準值） |
+| 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
+| 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
+| 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
+| 一個已經做出的決定 | `DECISIONS.md` |
+| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求 |
+| 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
+
+## 規則
+
+- 使用者說的是解法時，不要直接照做，也不要否定。問一句：「這是為了讓誰可以做到什麼？」
+- 一次分類最多向使用者追問 3 個問題。其餘寫成 OQ。
+- 不要替使用者補完需求。他沒說的，不寫進假設卡。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/onboard/SKILL.md`
+
+````markdown
+---
+name: onboard
+description: 開發者第一次使用 flywheel、說「執行 onboard」「繼續 onboard」「教我怎麼用」，或 ONBOARDING.md 還有未完成的練習時使用。帶著他用自己的專案做完六個小練習，每個練習都讓他親眼看到一個機制怎麼運作。
+---
+
+# onboard：帶開發者上手
+
+> 模型層級：standard｜五步驟：簡化（一次只教一件事，做了才算學會）
+
+人不會因為讀了規則就改變做法，要自己做過一次、看到效果才會。所以這裡不講解，只帶著做。每個練習都用他真實的專案和真實的需求，做完的東西直接留著用。
+
+## 開始前
+
+1. `.flywheel/project.json` 的 `commands.check` 還是空的：先執行 `adopt`，完成後再回來。
+2. 讀 `.flywheel/state/ONBOARDING.md`，從第一個沒打勾的練習開始。每做完一個就打勾，所以隨時可以中斷，下次接著做。
+3. 開場只說三句話：這套東西幫他做什麼（少問、少重做、少重複）、接下來會做六個小練習、隨時可以說「先這樣」。
+
+## 六個練習
+
+每個練習的流程都一樣：告訴他說什麼 → 他說 → 你照正常的規則做 → 用一兩句話指出剛才發生了什麼、東西存在哪裡。
+
+| # | 請他做 | 他會看到 | 他學到 |
+| --- | --- | --- | --- |
+| 1 | 隨口說一件想做的事，不必想清楚 | 你先記進 `INBOX.md`，沒有直接開始寫程式 | 想到就丟，不用整理 |
+| 2 | 回答你用具體例子問的問題（最多 3 題） | 一張假設卡，上面有規則與例子 | 你會用例子問，他只要判斷對不對 |
+| 3 | 其中一題故意回答「不知道」 | 一筆待確認問題，附預設答案與期限 | 不回答也不會卡住，但預設答案要看一眼 |
+| 4 | 說「我要離開了」，然後開一個新的對話 | 交接寫進檔案；新的對話一開始就回報現況並接著做 | 對話可以隨時關，重要的事都在檔案裡 |
+| 5 | 糾正你一次：「我們這裡是這樣做的」 | 這句話被記進 `KNOWHOW.md`，並被問一兩個邊界問題 | 教一次就好，不用每次重講 |
+| 6 | 執行 `fly board`，打開 `.flywheel/state/BOARD.md` | 一頁圖表：需求走到哪、誰在做、哪些問題在等他 | 想知道現況時看這一頁，不用問 |
+
+練習 4 會結束目前的對話。做之前先把前三個練習打勾並完成交接，並告訴他：開新的對話後說「繼續 onboard」。
+
+## 收尾
+
+六個練習都打勾後，用一張表給他三個習慣和下一步：
+
+| 習慣 | 為什麼 |
+| --- | --- |
+| 只對主對話說話，想到就丟 | 其他角色不會來問他；零散的想法會被接住 |
+| 回報只看「需要你決定」那一行 | 其餘是讓他安心的，不需要他處理 |
+| 被問技術選擇時，反問「差別是什麼」 | 他該決定的是結果，不是做法 |
+
+然後告訴他：不知道下一步做什麼的時候，執行 `fly next`。
+
+在 `KNOWHOW.md` 記一筆：誰、哪一天完成上手。
+
+## 不要做
+
+- 不要一次講完所有規則，也不要請他去讀文件。
+- 不要用假的範例需求。用他真的想做的事。
+- 不要在練習中途加碼教其他功能。六個做完就結束。
+- 他說「先這樣」就停，打勾到目前為止的進度。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/oq/SKILL.md`
+
+````markdown
+---
+name: oq
+description: 出現還沒有答案的問題、要追蹤或關閉待確認問題、或 OQ 到期時使用。確保每個問題都有預設假設與期限，工作不會因為等答案而停擺。
+---
+
+# oq：管理待確認問題
+
+> 模型層級：standard｜五步驟：質疑（這個問題真的需要問人嗎）、刪除（問過的不再問）
+
+OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、不遺失、不騷擾使用者。
+
+## 新增
+
+在 `.flywheel/state/OQ.md` 新增一列，每一欄都要填：
+
+- **類型**：業務（只有使用者或需求擁有者答得出來）／技術（architect 可以答）
+- **擋住什麼**：哪個假設、規則、任務
+- **預設假設**：如果沒人回答，我們會怎麼做。寫不出預設假設的才算「阻塞」。
+- **負責人**：具名
+- **期限**：日期
+
+預設假設的選法：選最保守、最容易之後放寬的那一個（例如權限從嚴、範圍從小）。
+
+## 分流
+
+- 技術類：派給 architect，不出現在給使用者的 brief。
+- 業務類、非阻塞：累積後在 brief 的「需要你決定」提出，一次最多 3 項，依擋路程度排序。
+- 業務類、阻塞：立刻用 `decision-card` 提出，brief 置頂。
+
+## 到期未答
+
+1. 狀態改為 `assumed`。
+2. 依預設假設繼續做。
+3. 受影響的 Scenario 加上 `@assumed-OQ-xxx` 標籤；受影響的程式碼加上 `ASSUMED: OQ-xxx` 註解。
+4. 在 brief 的「我已自行決定」列出：「OQ-xxx 逾期，先依『<預設假設>』進行」。
+
+使用者說「照預設」：把所有逾期的 `open` 問題依上面的步驟改為 `assumed`，並逐項唸出採用的預設答案（一項一句）。
+
+## 得到答案
+
+1. 填「答案」欄，狀態改為 `answered`。
+2. 答案與預設假設相同：移除 `@assumed` 標籤與 `ASSUMED` 註解。
+3. 答案與預設假設不同：走 `change-triage`，用標籤和註解找出所有受影響的地方。
+
+## 規則
+
+- 同一個問題不要問第二次。提問前先搜尋 `OQ.md` 和 `DECISIONS.md`。
+- 用例子提問，不要用抽象問題。「主管張三能不能看到李四負責的客戶 A 的訂單？」比「權限模型要多細？」好回答。
+- 接受「不知道」。那就用預設假設，並把期限往後訂。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/refine/SKILL.md`
+
+````markdown
+---
+name: refine
+description: 換了更強的模型、規則與 skill 越來越多、或每隔幾輪迭代時使用。從 CHARTER 出發，不看現有的 skill，重新推導這個專案真正需要的最小設定，把不再需要的刪掉。
+---
+
+# refine：從零重新推導設定
+
+> 模型層級：用手上最強的模型｜五步驟：全部，重點在質疑與刪除
+
+skill 是為了彌補當時模型或流程的不足而寫的。模型變強之後，很多 skill 變成多餘的負擔：佔用每次對話的空間，還可能把模型限制在舊的做法裡。`retro` 是逐條修規則，`refine` 是整套重來。
+
+## 什麼時候做
+
+- 換了明顯更強的模型。
+- skill 與規則的總行數連續三輪增加。
+- 使用者覺得 agent 變得囉嗦、死板。
+- 平常：每五輪左右一次。
+
+## 步驟一：只帶三樣東西
+
+開一個新的 session，只讀：
+
+1. `.flywheel/kit/CHARTER.md`（目的與六個事實）
+2. `.flywheel/state/`（實際發生過的事：RETRO 的失敗紀錄、LEDGER、DECISIONS、KNOWHOW）
+3. `.flywheel/project.json`
+
+**不要讀現有的 skill、agent 定義、規則區塊。** 先看過舊答案就很難想出新答案。
+
+## 步驟二：裸跑
+
+從 `tasks/archive/` 挑 3 個已完成、類型不同的任務。在暫時的分支上，不使用任何 skill（`fly install --profile bare`），只憑 CHARTER 和狀態檔重做一次，或至少走到產出計畫與第一個可驗證的結果。
+
+記錄每個任務：
+
+| 任務 | 有沒有做對 | 問了使用者幾次 | 有沒有違反 CHARTER 的事實 | 哪裡卡住 |
+| --- | --- | --- | --- | --- |
+
+## 步驟三：逐個 skill 判決
+
+現在才讀現有的 skill。對每一個問：
+
+| 問題 | 是 | 否 |
+| --- | --- | --- |
+| 裸跑時，沒有它也做對了嗎？ | 刪除 | 往下問 |
+| 它防的失敗（`F-xxx`）能用檢查指令或 hook 擋嗎？ | 移過去，刪除 skill | 往下問 |
+| 能縮成規則區塊裡的一行嗎？ | 縮成一行 | 保留，但刪掉裸跑時自然做到的段落 |
+
+人教的 local skill 是例外：內容是模型不可能自己知道的事，只精簡寫法，不刪內容。
+
+各 skill 的 `cases.md` 是判決依據：刪掉或縮短之後，案例結果不能變差。
+
+## 步驟四：重寫設定
+
+- 更新 `project.json` 的 `profile` 與 `disabled`。
+- 規則區塊（`.flywheel/kit/agents-block.md`）只留裸跑時真的需要提醒的事。
+- 執行 `fly sync`、`fly doctor`。
+
+## 步驟五：給使用者核准
+
+用一張表呈現，不要貼 diff 全文：
+
+| 項目 | 處置（刪除／移到檢查／縮成一行／保留） | 依據 |
+| --- | --- | --- |
+
+附上前後對比：skill 數量、總行數、每次對話固定載入的行數。使用者核准後才套用，並在 `DECISIONS.md` 記一筆。
+
+## 反過來的情況：模型變弱
+
+換成較弱的模型（例如只能用地端模型）時，方向相反：依 `.flywheel/kit/docs/models.md` 降低運作模式、把任務切小、把更多規則交給檢查指令。不要靠加長 skill 來彌補。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/resume/SKILL.md`
+
+````markdown
+---
+name: resume
+description: Session 開始、接手別人的工作、或對話被壓縮之後使用。從檔案重建現況，核對 repo 實際狀態，回報後才開始工作。
+---
+
+# resume：從檔案接手
+
+> 模型層級：light｜五步驟：簡化（只讀列出的檔案）
+
+目的：新的 session 不靠任何人的記憶，就能在幾分鐘內接著做。
+
+## 步驟
+
+1. 讀 `.flywheel/state/STATE.md`。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
+3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
+4. 讀 `.flywheel/state/DECISIONS.md` 最後 5 筆。
+5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
+   搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑）。
+6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`。
+   session 開始時 hook 已經印出 `fly status` 與 STATE 的內容，不必重讀。
+7. 比對：交接筆記說的和實際狀態一致嗎？不一致時以 repo 為準，並把差異告訴使用者。
+
+## 回報（用 brief 的格式，12 行以內）
+
+```
+目前時期：
+接手的任務：T-xxx（做到哪裡）
+實際狀態：check-fast 綠／紅；未提交的變更有／無
+需要你決定：（最多 3 項，附決策卡編號）
+我打算的下一步：
+```
+
+回報後，如果下一步不需要使用者決定，直接開始做。
+
+## 不要做
+
+- 不要重讀整個 repo 或整份流程指南。只讀上面列的檔案。
+- 不要把交接筆記當成事實。它是線索，repo 才是事實。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
+````
+
+## `.flywheel/kit/skills/retro/SKILL.md`
+
+````markdown
+---
+name: retro
+description: 每輪迭代結束、或同一種錯誤第二次發生時使用。用五步驟檢討 skill、檢查指令與 hook，並檢視資源帳本：算力花在哪、哪裡重工、留下了什麼。目標是規則越改越少、每一輪比上一輪省。
+---
+
+# retro：讓飛輪轉起來
+
+> 模型層級：strong｜五步驟：全部
+
+每一輪都要讓下一輪更省。省的來源只有三種：少問人、少重做、少重複。
+
+## 輸入
+
+- 本輪的任務單：退回原因、踩過的坑、新 OQ
+- `LEDGER.md`：本輪各任務的規模、退回次數、問使用者次數、留下的資產
+- `KNOWHOW.md` 的「重複出現的事」
+- `OQ.md`：變成 `assumed` 的、答案與預設不同的
+- `DECISIONS.md`：被使用者否決的 B 級決定
+- `fly check`、`fly check --fast` 目前的秒數
+
+把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。
+
+## 一、資源檢視
+
+| 看什麼 | 訊號 | 處置 |
+| --- | --- | --- |
+| 問使用者次數 | 同類問題問了兩次以上 | 答案寫進 `KNOWHOW.md`；需要判斷的交給 `teach` |
+| 退回次數 | 同一種原因退回兩次以上 | 加一條檢查，或在對應 skill 加一條規則 |
+| 重複出現的事 | 次數達到 3 | 寫成腳本並加進 `project.json` 的 `commands`，或寫成 skill |
+| 沒留下資產的任務 | 「留下的資產」是空的 | 問：這次學到的事下次還要重新學嗎？ |
+| 模型層級 | 簡單任務用了最強的模型；或較弱的模型反覆被退回 | 依 `.flywheel/kit/docs/models.md` 調整分工 |
+| 中斷次數 | 同一個模型或服務反覆中斷 | 調整 `project.json` 的預設與備援模型；把任務切小 |
+| 地端與雲端 | 量大的工作跑在雲端；或地端滿載拖慢進度 | 依 `.flywheel/kit/docs/models.md` 重新分配 |
+| 檢查時間 | 超過 `project.json` 的 `budget` | 拆分或只跑受影響的部分 |
+| 堆積 | 完成的任務單、過時的 STATE、沒人用的分支 | 執行 `fly gc`；列出可刪的分支請使用者確認 |
+
+## 二、對每個 skill 依序做五步
+
+1. **質疑**：每條規則都要說得出它防的是哪一次失敗（`F-xxx`）或是誰教的。說不出來的列為刪除候選。
+2. **刪除**：連續三輪沒被觸發的規則刪掉；拿掉後 `cases.md` 結果不變的刪掉。之後失敗再出現才加回來。
+3. **簡化**：能用程式判斷的移出 skill，改成檢查指令或 hook。skill 只留需要判斷的部分。
+4. **加速**：本輪的失敗各加一個案例到對應的 `cases.md`；修改 skill 後重跑案例。
+5. **自動化**：前四步穩定後才考慮。skill 的修改一律先給使用者看，核准後才套用。
+
+kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/skills/`，改完執行 `fly sync`。
+
+## 產出
+
+在 `RETRO.md`「各輪回顧」新增一段：
+
+```
+## <日期> 第 N 輪
+- 指標：問使用者 <次>（上輪 <次>）｜退回 <次>（上輪 <次>）｜check-fast <秒>｜check <秒>
+- 規則總行數：<行>（上輪 <行>）
+- 新增失敗：F-xxx
+- 刪除：<skill>：<規則>（原因）
+- 移到檢查或 hook：
+- 新增或修改：<skill>：<規則>（src: F-xxx）
+- 新增的資產：<腳本、檢查、KNOWHOW 條目>
+```
+
+新增或修改的規則，行尾標註 `（src: F-xxx）` 或 `（src: 人：<姓名>）`。
+
+## 給使用者的回報
+
+一張表，三列：這輪最花注意力的事、已經用機制擋掉的事、需要他核准的修改。附上指標和上一輪的比較。
+
+規則總行數連續三輪增加，或換了更強的模型：建議執行 `refine`。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/spec-writer/SKILL.md`
+
+````markdown
+---
+name: spec-writer
+description: 需求已經有規則與例子（L2），要寫成規格與介面契約時使用，不限語言與架構。一次只處理一個模組或一個邊界。
+---
+
+# spec-writer：規格與契約
+
+> 模型層級：strong｜五步驟：刪除（只寫規則需要的）、簡化（用領域專家聽得懂的詞）
+
+## 開始前
+
+- 對應的假設卡是 L2 以上，驗收情境已存在。否則停止。
+- 位置依 `project.json` 的 `paths.specs`、`paths.contracts`。專案已有規格格式的，沿用它的格式，下面的範本只在沒有既有格式時使用。
+- 這次只處理一個模組或一個邊界。
+
+## 規格範本
+
+```markdown
+# spec: <功能名稱>
+## 背景與術語        ← 沿用假設卡與情境的用詞
+## 需求擁有者        ← 具名的人
+## 追溯來源          ← H-xxx、情境檔
+## 邊界              ← 屬於哪個模組；依賴誰；誰依賴它
+## 模型與不變式      ← 每條標明對應的規則編號，例如（R1）
+## 介面契約          ← 指向契約檔，或直接列出輸入、輸出、錯誤
+## 驗收情境          ← 指向情境檔
+## 非功能需求        ← 效能、權限、稽核，要有數字
+## 假設中的 OQ       ← 目前依預設假設進行的 OQ 編號
+## 不做的事          ← 至少一項
+```
+
+## 圖
+
+規格裡有以下內容時，畫成 Mermaid 圖放在對應的小節，文字只寫圖表達不了的部分：
+
+| 內容 | 圖 |
+| --- | --- |
+| 模組之間誰呼叫誰 | `flowchart` |
+| 狀態怎麼轉換 | `stateDiagram-v2` |
+| 多方依序互動 | `sequenceDiagram` |
+| 資料之間的關係 | `erDiagram` |
+
+## 契約
+
+- 只加入規則與例子需要的介面和欄位。
+- 名稱用業務用詞，不洩漏內部儲存的欄位名稱。
+- 有多種結果的回應，用明確的列舉值區分。
+- 破壞既有使用者的修改要升版，並在任務單列出受影響的對象。
+- 專案有「由契約產生程式碼」的做法時，寫完執行 `fly gen`，產生的檔案一併納入變更。
+
+## 決策分級
+
+- 可逆的設計取捨：自己決定，列入任務單「自行做的決定」。
+- 會影響時程、成本、風險、使用者看得到的行為：改寫成結果的差異，交給 lead 用決策卡提出。
+
+## 完成檢查
+
+- [ ] 每條不變式對應到一條規則
+- [ ] 每條規則在規格或契約中有著落
+- [ ] 沒有多出規則沒要求的東西
+- [ ] `fly gen`（有設定的話）成功
+- [ ] 假設卡成熟度改為 L3
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/teach/SKILL.md`
+
+````markdown
+---
+name: teach
+description: 使用者在示範、解釋、糾正「這件事在這裡要怎麼做」時使用，或同一種糾正出現第二次時使用。把人教的做法問清楚、記下來，變成這個專案自己的 skill 或知識。
+---
+
+# teach：從人的教學中學會做法
+
+> 模型層級：strong｜五步驟：自動化放最後（先記成知識，重複出現才升級成 skill）
+
+很多做法網路上查不到：公司內部的流程、這個團隊的慣例、某個系統的眉角。這些只能從人身上學。人教一次很貴，所以只教一次。
+
+## 什麼時候啟動
+
+- 使用者說「我們這裡是這樣做的」「不對，應該要…」「我示範一次」。
+- 使用者對同一類事情糾正第二次。
+- 你問了一個只有他知道答案的問題，他回答了。
+
+## 步驟一：先記下來（不打斷）
+
+把他的原話記進 `.flywheel/state/KNOWHOW.md` 的「這個專案的慣例」，來源寫「人：<姓名> <日期>」。然後繼續原本的工作。
+
+## 步驟二：問清楚（最多 3 題，用例子問）
+
+等工作告一段落再問。目標是知道邊界，不是要他寫文件。
+
+1. **什麼時候用**：「是每次都這樣，還是只有 <情況> 的時候？」
+2. **一個不適用的例子**：「如果遇到 <相反的情況>，也照這個做嗎？」
+3. **怎樣算做對**：「做完之後，你會看什麼來確認沒問題？」
+
+他說「不確定」就記成 OQ，附預設假設。
+
+## 步驟三：決定放哪裡
+
+| 情況 | 放哪裡 |
+| --- | --- |
+| 一個事實或慣例（一兩句話） | `KNOWHOW.md`，到此為止 |
+| 可以用程式檢查的規則 | 提議加進檢查指令或 hook，不寫成 skill |
+| 有步驟、需要判斷、之後會重複做 | 新的 local skill |
+| 只會做這一次 | 不記 |
+
+## 步驟四：寫成 local skill
+
+位置：`.flywheel/local/skills/<名稱>/SKILL.md`。寫完執行 `fly sync`。
+
+```markdown
+---
+name: <名稱>
+description: <什麼情況下使用，用使用者自己的說法>
+---
+
+# <名稱>
+
+> 來源：人：<姓名> <日期>｜狀態：未驗證
+
+## 什麼時候用／什麼時候不用
+## 步驟
+## 怎樣算做對
+## 例子（他給的原始例子）
+```
+
+同時建立 `cases.md`，把他給的例子（含不適用的那個）寫成 3 個案例。
+
+## 步驟五：請他確認
+
+把草稿用一張表給他看（什麼時候用、步驟、怎樣算做對），不要貼整份檔案。他確認後才算數。
+下一次實際用這個 skill 完成任務且沒有被糾正，把狀態改為「已驗證」。
+
+## 來源的可信度
+
+| 來源 | 可信度 | 怎麼處理 |
+| --- | --- | --- |
+| 人教的 | 最高 | 與其他來源衝突時以此為準 |
+| 從失敗紀錄推導的（`F-xxx`） | 高 | 有證據 |
+| 模型自己歸納的 | 中 | 標明「未驗證」，用案例確認 |
+| 網路或外部文件 | 低 | 只當線索，必須在這個專案實際驗證過才能寫成規則 |
+
+## 不要做
+
+- 不要把他的話改寫成你認為更完整的版本。他沒說的不加。
+- 不要當場追問一長串問題。
+- 不要把人教的做法因為「看起來不夠好」而擅自最佳化；有疑慮就問。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/skills/verify/SKILL.md`
+
+````markdown
+---
+name: verify
+description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢查完成條件、修改範圍、追溯鏈與禁止事項，產出通過或退回的結論與交付報告素材。
+---
+
+# verify：獨立驗收
+
+> 模型層級：standard，盡量和實作者用不同的模型｜五步驟：不適用。驗收只核對，不質疑需求、不簡化標準
+
+你沒有參與實作。只相信自己執行指令得到的結果。不修改任何檔案。
+
+## 步驟
+
+1. 讀任務單：目標、允許修改的路徑、完成條件。
+2. **完成條件**：逐項自己驗證。執行 `fly check`，記下實際輸出。`fly check` 回報「尚未設定」時，結論只能是「無法驗證」，不能是通過。
+3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。
+4. **禁止事項**：檢查差異中是否有
+    - 被刪除、略過、弱化的測試或 Scenario（搜尋 `skip`、`@wip`、被移除的斷言）
+    - 實作者修改了 `project.json` 的 `paths.protected` 或 `paths.generated` 底下的檔案
+    - 專案自己的架構規則被違反（見 `KNOWHOW.md` 的慣例）
+5. **追溯**：
+    - 新增的行為都能對應到一條規則嗎？對應不到的列為「無追溯來源」。
+    - 任務涵蓋的每條規則都有測試嗎？
+    - `@assumed-OQ-xxx` 標籤對應的 OQ 仍是 `assumed` 嗎？已回答的要提醒移除標籤。
+6. 產出結論。
+
+## 結論
+
+- 完成條件全部成立，且沒有越界、沒有禁止事項、沒有無追溯來源的行為 → 通過。
+- 其他一律退回，寫出最小修正建議。
+
+## 回報格式
+
+```
+結論：通過｜退回
+完成條件：逐項 成立／不成立 + 指令與輸出摘要
+修改範圍：在允許路徑內／越界清單
+禁止事項：無／清單
+追溯：完整／無追溯來源清單
+退回原因與建議的最小修正：
+給使用者的一句話（業務語言）：<現在可以做到什麼>
+```
+
+## 交付報告（lead 在一輪結束時彙整）
+
+先執行 `fly board` 更新圖表。把本輪各任務的驗收結論彙整為：完成、未完成、證據、指標追蹤設定、需要使用者決定的事。放在 `.flywheel/state/tasks/` 下的 `REPORT-<日期>.md`，並用 `brief` 格式告知使用者。
+
+## 規則來源
+
+- 初版，尚無失敗紀錄。
+````
+
+## `.flywheel/kit/SHA256SUMS`
+
+````text
+f760af325fd1f7b03b89be5ab244ede7e04620181c71dbabbd5980889d9ed6fb  README.md
+473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
+40b8eb4000a913a7791090535f291d3d369874162a89ef3c9e3d4e887a1b9e79  kit/VERSION
+015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
+0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
+8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
+a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
+fda15251ddecb5e68f347f9cc806367af613f61410807395cfbcd563243df62a  kit/agents-block.md
+8147344f3f980d2a648903f249405a4b9460d3994e564187b2eecc1f84d218e6  kit/docs/design.md
+339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
+c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
+0a32c013e00f9a8e487144c35795fc524ec23e1d458aa44ed9013bf644044d75  kit/docs/install.md
+1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
+ed11a8b736b3eca4d4d9a767037ac270e777a069028d9246aa31672cedbddc8e  kit/docs/onboarding.md
+97dd32a8bcd71b88483f4682259f8cd3ff5e387a7db4d3df3c2358312d2f9a2d  kit/docs/permissions.md
+e147048e9b0cc0fdd1ae00a0b1dbdc0b5836de8783df36888b20b2752aa6813d  kit/docs/process-guide.md
+b8b19dbbb6644a256245bf725cadcecef63c3264d0cd4d14f9601170fae8ef35  kit/skills/adopt/SKILL.md
+12c8eac6fd81cbb87381d2fe4a2a1d405784855b61f5997a65efd36eb0cc046a  kit/skills/brief/SKILL.md
+b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
+725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
+e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
+f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/decision-card/SKILL.md
+459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
+537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
+2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
+8b697160ecba9fbdd42fa0065d717ad3bad2854ac989441a75dfe08fdd184303  kit/skills/onboard/SKILL.md
+8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
+b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
+e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
+7f478c4230880ce33b6f73390e2363e8007d138ed4081544adc58d235a7d9d3e  kit/skills/retro/SKILL.md
+b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
+9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
+c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
+7ff0f1ea02178bee5e93856528406799aa590e2a4f50e5d40154ec9796d1615f  kit/templates/DECISIONS.md
+df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
+abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
+8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
+9d3e6960d9fc10455a7a3f23acf9c3637a370989f238e4ea292825e7be60ffea  kit/templates/ONBOARDING.md
+aa8e07e181fee20e2cd0a63f22f36f12c3f1db483687d138d3123808181d37ca  kit/templates/OQ.md
+a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
+53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md
+a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
+5ff8832c49f7a82e0371c44ccd8809ea65709b4ab2b63142f396eba4f95a1ab1  kit/templates/project.json
+6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
+28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
+````
+
+## `.flywheel/local/skills/README.md`
+
+````markdown
+# local skills
+
+> 類型：參考｜讀者：維護這個專案的人｜結論：這個專案自己的 skill 放這裡，多半是人教的。
+
+每個 skill 一個資料夾，裡面放 `SKILL.md`（格式見 `.flywheel/kit/skills/teach/SKILL.md`）與 `cases.md`。
+新增或修改後執行 `fly sync`，在 Claude Code 中會以 `flyl-` 前綴出現。升級 fly 不會動到這裡。
+````

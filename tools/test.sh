@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# fly 安裝／卸載情境測試
+set -u
+SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
+W="$(mktemp -d)/proj"
+PASS=0; FAIL=0
+ok()   { PASS=$((PASS+1)); echo "  PASS $1"; }
+bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
+check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
+snap() { (cd "$1" && find . -path ./.flywheel -prune -o -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum 2>/dev/null; find . -path ./.flywheel -prune -o -path ./.git -prune -o -type d -print | sort); }
+fly()   { python3 .flywheel/bin/flywheel.py "$@"; }
+
+mkproj() { # 既有專案：有自己的規則、skill、hook、權限
+  rm -rf "$W"; mkdir -p "$W/.claude/skills/tdd" "$W/.claude/skills/fly-oq" "$W/src"; cd "$W"
+  printf '# 我們的規則\n\n- 用 tabs\n' > AGENTS.md
+  printf '# CLAUDE\n\n專案說明，沒有引用其他檔案。\n' > CLAUDE.md
+  printf -- '---\nname: tdd\ndescription: ours\n---\nours\n' > .claude/skills/tdd/SKILL.md
+  printf -- '---\nname: fly-oq\ndescription: 剛好同名\n---\nmine\n' > .claude/skills/fly-oq/SKILL.md
+  cat > .claude/settings.json <<'J'
+{
+  "hooks": {"PostToolUse": [{"matcher": "Edit", "hooks": [{"type": "command", "command": "echo mine"}]}]},
+  "permissions": {"allow": ["Bash(npm test *)", "Bash(git status)"], "deny": ["Read(./secrets/**)"]},
+  "model": "x"
+}
+J
+  echo 'print("hi")' > src/app.py
+  cp -r "$SRC" .flywheel
+}
+
+echo "== T1 既有專案：full 安裝後卸載，位元組完全還原"
+mkproj; snap . > /tmp/before.txt
+fly install --profile full --dry-run > /tmp/dry.txt; snap . > /tmp/afterdry.txt
+check "dry-run 不寫入任何檔案" "diff -q /tmp/before.txt /tmp/afterdry.txt && [ ! -f .flywheel/manifest.json ]"
+fly install --profile full > /tmp/inst.txt
+check "回報同名衝突並跳過" "grep -q '衝突.*fly-oq' /tmp/inst.txt && grep -q mine .claude/skills/fly-oq/SKILL.md"
+check "既有 skill 未被動到" "grep -q ours .claude/skills/tdd/SKILL.md"
+check "AGENTS.md 保留原內容並加入區塊" "grep -q '用 tabs' AGENTS.md && grep -q 'flywheel:begin' AGENTS.md"
+check "CLAUDE.md 加入 @AGENTS.md" "grep -q '@AGENTS.md' CLAUDE.md && grep -q '專案說明' CLAUDE.md"
+check "14 個 skill 投影（fly-oq 衝突除外）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 16 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 16 ]"
+check "4 個 agent 且 skills 加前綴" "[ \$(ls .claude/agents/fly-*.md | wc -l) -eq 4 ] && grep -q '  - fly-build-loop' .claude/agents/fly-implementer.md"
+check "settings 保留既有 hook、權限、其他鍵" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in c['hooks']['PostToolUse']);assert 'Bash(npm test *)' in c['permissions']['allow'];assert 'Read(./secrets/**)' in c['permissions']['deny'];assert len(c['hooks']['PostToolUse'])==2;assert 'SessionStart' in c['hooks'];assert 'Edit(/.flywheel/project.json)' in c['permissions']['ask']\""
+check "既有的權限規則不重複加入" "[ \$(grep -c 'Bash(git status)\"' .claude/settings.json) -eq 1 ]"
+check "狀態檔已建立" "[ -f .flywheel/state/STATE.md ] && [ -f .flywheel/state/LEDGER.md ] && [ -f .flywheel/state/tasks/_TEMPLATE.md ] && [ -f .flywheel/project.json ]"
+fly install > /tmp/again.txt
+check "重複安裝沒有變更（冪等）" "grep -q '沒有需要變更' /tmp/again.txt || ! grep -q '新增\|修改\|更新' /tmp/again.txt"
+fly doctor > /tmp/doc.txt; check "doctor 沒有 ✗" "! grep -q '✗' /tmp/doc.txt"
+fly uninstall > /tmp/un.txt; snap . > /tmp/after.txt
+check "卸載後與安裝前位元組相同" "diff /tmp/before.txt /tmp/after.txt"
+check "卸載後 .flywheel 與狀態檔保留" "[ -f .flywheel/state/STATE.md ] && [ ! -f .flywheel/manifest.json ]"
+
+echo "== T2 安裝後使用者改過共用檔案：只移除 fly 的部分"
+mkproj; fly install --profile core >/dev/null
+printf '\n## 我後來加的\n- 新規則\n' >> AGENTS.md
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(cargo test *)');c['env']={'A':'1'};json.dump(c,open(p,'w'),indent=2)
+P
+echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall > /tmp/un2.txt
+check "AGENTS.md 保留使用者後加的內容、移除區塊" "grep -q '新規則' AGENTS.md && grep -q '用 tabs' AGENTS.md && ! grep -q 'flywheel:begin' AGENTS.md"
+check "settings 保留使用者後加的、移除 fly 的" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));a=c['permissions']['allow'];assert 'Bash(cargo test *)' in a and 'Bash(npm test *)' in a and 'Bash(git status)' in a;assert not any('flywheel.py' in x for x in a);assert 'ask' not in c['permissions'];assert c['env']=={'A':'1'};assert 'SessionStart' not in c['hooks'];assert len(c['hooks']['PostToolUse'])==1\""
+check "被改過的投影保留並回報" "[ -f .claude/skills/fly-brief/SKILL.md ] && grep -q '保留.*fly-brief' /tmp/un2.txt"
+check "未改過的投影已移除" "[ ! -d .claude/skills/fly-resume ]"
+
+echo "== T3 空專案：安裝、卸載、purge 不留痕跡"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; cp -r "$SRC" .flywheel
+fly install >/dev/null
+check "generic 目標：只建立 AGENTS.md" "[ -f AGENTS.md ] && [ ! -d .claude ] && [ ! -f CLAUDE.md ]"
+fly install --target claude --profile core >/dev/null
+check "claude 目標：core 有 7 個 skill、沒有 agent" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 7 ] && [ ! -d .claude/agents ] && [ -f CLAUDE.md ]"
+fly install --profile bare >/dev/null
+check "切到 bare：skill 投影全部移除" "[ ! -d .claude/skills ] && grep -q flywheel.py .claude/settings.json"
+fly uninstall >/dev/null
+check "卸載後只剩 .flywheel" "[ \"\$(ls -A)\" = '.flywheel' ]"
+check "purge 沒加 --yes 會拒絕" "! python3 .flywheel/bin/flywheel.py uninstall --purge"
+python3 .flywheel/bin/flywheel.py uninstall --purge --yes >/dev/null
+check "purge 後目錄為空" "[ -z \"\$(ls -A)\" ]"
+
+echo "== T4 檢查指令、hook、狀態、看板、下一步、local skill"
+mkproj; check "next：未安裝時提示安裝" "python3 .flywheel/bin/flywheel.py next | grep -q '尚未安裝'"
+fly install --profile core >/dev/null
+check "next：未設定檢查指令時提示 onboard" "python3 .flywheel/bin/flywheel.py next | grep -q '1. 對 agent 說「執行 onboard」'"
+check "check 未設定時回報無法執行（非 0）" "! python3 .flywheel/bin/flywheel.py check"
+check "post-edit 未設定時不擋" "echo '{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+python3 - <<'P'
+import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='python3 -m py_compile src/app.py';c['commands']['check']='python3 src/app.py';c['paths']['source']=['src/*.py'];c['stage']='mid';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
+P
+check "check 通過" "python3 .flywheel/bin/flywheel.py check && python3 .flywheel/bin/flywheel.py check --fast"
+check "post-edit：檢查通過時 exit 0" "echo '{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+echo 'def broken(:' > src/app.py
+echo "{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}" | python3 .flywheel/bin/flywheel.py hook post-edit 2>/tmp/hookerr.txt; RC=$?
+check "post-edit：檢查失敗時 exit 2 並回傳錯誤" "[ $RC -eq 2 ] && grep -q 'SyntaxError\|快速檢查失敗' /tmp/hookerr.txt"
+check "post-edit：非原始碼路徑不觸發" "echo '{\"tool_input\":{\"file_path\":\"$W/README.md\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+cat >> .flywheel/state/OQ.md <<'O'
+| OQ-001 | 主管能不能查整個部門？ | 業務 | H-001 R1 | 不能 | 王小明 | 2020-01-01 | open | |
+| OQ-002 | 匯出格式？ | 業務 | H-001 | CSV | 王小明 | 2099-01-01 | open | |
+O
+printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
+sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
+sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-002.md
+echo '| 2026-12-02 | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |' >> .flywheel/state/LEDGER.md
+fly status > /tmp/st.txt; cat /tmp/st.txt | sed 's/^/    /'
+check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次｜問使用者 2 次' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
+fly hook session-start > /tmp/ss.txt
+check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt && ! grep -q 'OQ-002 ' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
+fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
+check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 6 項' /tmp/nx.txt"
+check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
+sed -i 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md
+fly next > /tmp/nx2.txt
+check "next：練習做完後不再提示 onboard" "! grep -q onboard /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
+check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start | grep -q '建議的下一步'"
+fly board >/dev/null
+check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
+fly gc >/dev/null
+check "gc 歸檔完成的任務" "[ -f .flywheel/state/tasks/archive/T-001.md ] && [ -f .flywheel/state/tasks/T-002.md ]"
+mkdir -p .flywheel/local/skills/release-note
+printf -- '---\nname: release-note\ndescription: 我們的發版說明寫法\n---\n# release-note\n' > .flywheel/local/skills/release-note/SKILL.md
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['disabled']=['brief'];json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+fly sync >/dev/null
+check "local skill 以 flyl- 前綴投影" "grep -q '^name: flyl-release-note' .claude/skills/flyl-release-note/SKILL.md"
+check "disabled 的 skill 被移除" "[ ! -d .claude/skills/fly-brief ] && [ -d .claude/skills/fly-resume ]"
+check "安裝不覆蓋既有的狀態檔與設定" "grep -q 'OQ-001' .flywheel/state/OQ.md && grep -q py_compile .flywheel/project.json"
+
+echo
+echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
+[ $FAIL -eq 0 ]

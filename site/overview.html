@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flywheel 開發飛輪總覽</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 工程規格書，冷靜、精確，一眼看懂
+   IDEA: 一張 datasheet，每個主題一個編號面板
+   PICTURE: 飛輪五站的循環，放在第一屏
+   COLOUR and TYPE: cobalt 標題帶、白底、淡藍區塊；Space Grotesk + Inter + Noto Sans TC
+   LAYOUT: 標題帶 → 飛輪 → 章節連結 → 面板，手機單欄 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0f1a,#e7ebf7);--mute:light-dark(#4a5368,#9aa5c0);--zone:light-dark(#eef2ff,#121a33);--line:light-dark(#d5dcf0,#26304f);--cobalt:#1240e0;--ci:light-dark(#1240e0,#7d9bff);--ok:light-dark(#0a7a45,#4fd18f);--warn:light-dark(#9a5b00,#ffc15c);--bad:light-dark(#b42318,#ff8a80);--code:light-dark(#f5f7fd,#0f1428)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans TC",sans-serif;font-weight:600;line-height:1.15;text-wrap:balance;margin:0}
+h1{font-size:clamp(28px,5vw,44px)}h2{font-size:clamp(21px,3.2vw,28px);margin-bottom:6px}h3{font-size:17px;margin:0 0 4px}
+.strip{background:var(--cobalt);color:#fff;padding:clamp(24px,4vw,44px) max(5vw,16px)}
+.strip p{margin:10px 0 0;max-width:60ch;color:#dbe4ff}
+.band{padding:clamp(22px,4vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+.zone{background:var(--zone)}
+.lead{color:var(--mute);max-width:68ch;margin:4px 0 16px}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+.nav a{flex:none;color:var(--ci);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:10px 14px;font-size:14px;min-height:44px;display:inline-flex;align-items:center}
+.nav a:focus-visible{outline:2px solid var(--ci);outline-offset:2px}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:2}}
+.wheel{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;counter-reset:s}
+.st{border:1.5px solid var(--ci);border-radius:10px;padding:14px 12px;background:var(--bg);position:relative;counter-increment:s}
+.st::before{content:counter(s);font-family:"Space Grotesk",sans-serif;font-weight:600;color:var(--ci);font-size:22px;display:block;line-height:1}
+.st b{display:block;margin:6px 0 2px}.st span{font-size:13.5px;color:var(--mute)}
+.loop{margin:12px 0 0;text-align:center;color:var(--ci);font-weight:600}
+.side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.side div{border:1px dashed var(--line);border-radius:10px;padding:12px;font-size:14.5px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--bg)}
+.card .k{font-family:"Space Grotesk",sans-serif;font-weight:600;color:var(--ci)}
+.card p{margin:6px 0 0;font-size:14.5px}.card small{color:var(--mute)}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.steps .card code{display:block;margin-top:8px}
+code{font:13.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code);border:1px solid var(--line);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:100%;font-size:14.5px;background:var(--bg);border-radius:10px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.mx td:not(:first-child),.mx th:not(:first-child){text-align:center;white-space:nowrap}
+.dot{color:var(--ci);font-weight:700}
+.p0{color:var(--ok);font-weight:600}.p2{color:var(--warn);font-weight:600}.p3{color:var(--bad);font-weight:600}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+@media(max-width:820px){.wheel{grid-template-columns:repeat(2,minmax(0,1fr))}.cards,.steps{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:7.6em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.6em;margin-inline-start:-7em;color:var(--mute);font-size:12.5px;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="strip">
+  <h1>flywheel 開發飛輪</h1>
+  <p>用最少的人類注意力，把對的東西更快做出來，而且每做一次，下一次更省。可以裝進任何階段、任何語言的專案，隨時卸載還原。</p>
+</header>
+
+<section class="band">
+  <div class="wheel">
+    <div class="st"><b>做事</b><span>一次一張任務單</span></div>
+    <div class="st"><b>留下紀錄</b><span>帳本、失敗、學到的事</span></div>
+    <div class="st"><b>檢討</b><span>質疑、刪除、簡化、加速、自動化</span></div>
+    <div class="st"><b>變成資產</b><span>檢查、腳本、skill、知識</span></div>
+    <div class="st"><b>下一次更省</b><span>少問、少重做、少重複</span></div>
+  </div>
+  <p class="loop">↻ 回到 1，每一圈都比上一圈輕</p>
+  <div class="side">
+    <div><strong>人教的做法</strong> 直接變成資產：記原話、用例子問清楚、寫成這個專案自己的 skill。</div>
+    <div><strong>模型變強</strong> 就重新推導：不看舊的 skill，從原則重來，把不再需要的刪掉。</div>
+  </div>
+</section>
+
+<nav class="nav" aria-label="章節">
+  <a href="#install">安裝與卸載</a><a href="#profile">三種裝法</a><a href="#stage">專案階段</a><a href="#solve">解決什麼</a><a href="#model">模型</a><a href="#perm">權限</a><a href="#five">五步驟</a><a href="#res">資源</a>
+</nav>
+
+<section class="band zone" id="install">
+  <h2>安裝與卸載</h2>
+  <p class="lead">所有東西都放在 <code>.flywheel/</code>。對專案既有檔案只加上有標記的區塊與帶 <code>fly-</code> 前綴的檔案，原檔先備份。</p>
+  <div class="steps">
+    <div class="card"><span class="k">1 放入</span><p>把 <code>.flywheel/</code> 放進專案根目錄。不影響任何既有檔案。</p></div>
+    <div class="card"><span class="k">2 預演</span><p>列出將要新增與修改的項目，不寫入。</p><code>fly install --dry-run</code></div>
+    <div class="card"><span class="k">3 安裝</span><p>同名衝突會跳過並回報，不覆蓋。</p><code>fly install</code></div>
+    <div class="card"><span class="k">4 上手</span><p>開新的對話說「執行 onboard」：盤點專案、確認設定、帶你做六個練習。之後不知道下一步就執行 <code>fly next</code>。</p></div>
+  </div>
+  <h3 style="margin-top:22px">卸載</h3>
+  <table class="stack">
+    <thead><tr><th>指令</th><th>結果</th></tr></thead>
+    <tbody>
+      <tr><td><code>fly uninstall --dry-run</code></td><td>只列出，不執行</td></tr>
+      <tr><td><code>fly uninstall</code></td><td>共用檔案還原成安裝前的內容；你後來改過的部分會保留；專案知識留在 <code>.flywheel/</code></td></tr>
+      <tr><td><code>fly uninstall --purge --yes</code></td><td>連 <code>.flywheel/</code> 一起刪除，不留痕跡</td></tr>
+    </tbody>
+  </table>
+  <p class="note"><code>fly</code> 代表 <code>python3 .flywheel/bin/flywheel.py</code>。只需要 Python 3.8 以上，不需要安裝任何套件。</p>
+</section>
+
+<section class="band" id="profile">
+  <h2>三種裝法</h2>
+  <p class="lead">可以從最輕的開始，需要再加。切換只要一個指令，多出來的會自動移除。</p>
+  <div class="cards">
+    <div class="card"><span class="k">bare</span><p>規則區塊、狀態檔、hook、權限。<strong>完全不用 skill</strong>。</p><small>模型很強，或專案已有完整規範</small></div>
+    <div class="card"><span class="k">core（預設）</span><p>再加 7 個 skill：上手教學、接上專案、接手、交接、回報、收需求、管問題。</p><small>多數情況的起點</small></div>
+    <div class="card"><span class="k">full</span><p>全部 16 個 skill 與 4 個角色，含獨立驗收。</p><small>需要多角色分工</small></div>
+  </div>
+</section>
+
+<section class="band zone" id="stage">
+  <h2>專案在哪個階段都能接</h2>
+  <p class="lead">既有的東西優先。既有程式碼不回頭補文件：碰到哪裡，補到哪裡。</p>
+  <table class="stack">
+    <thead><tr><th>階段</th><th>建議裝法</th><th>從哪裡開始</th><th>不要做</th></tr></thead>
+    <tbody>
+      <tr><td>剛開始</td><td>core，之後升 full</td><td>先把需求原話收進來</td><td>一開始就把流程跑滿</td></tr>
+      <tr><td>開發中</td><td>core 或 full</td><td>新需求走完整流程；進行中的工作各建一張任務單</td><td>替舊程式碼補假設卡與規格</td></tr>
+      <tr><td>收尾</td><td>core</td><td>接手、交接、管問題、處理變更</td><td>引入新的流程關卡</td></tr>
+      <tr><td>維運</td><td>bare 或 core</td><td>每個修正先補一個會失敗的測試</td><td>大規模整理</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band" id="solve">
+  <h2>解決什麼問題</h2>
+  <table class="stack">
+    <thead><tr><th>現實問題</th><th>做法</th></tr></thead>
+    <tbody>
+      <tr><td>專案已有自己的設定</td><td>只加標記區塊；衝突時以既有規則為準，並記下來讓你決定</td></tr>
+      <tr><td>語言不固定</td><td>檢查指令寫在設定檔，fly 只負責呼叫</td></tr>
+      <tr><td>對話太長要交接</td><td>現況寫進檔案；新的 session 從檔案接手，先跑檢查核對實際狀態</td></tr>
+      <tr><td>你該對誰說話</td><td>只對主 session。其他角色不會向你提問</td></tr>
+      <tr><td>注意力與記憶有限</td><td>固定格式 12 行內、每次最多 3 題、圖表優先、一頁看板由程式產生</td></tr>
+      <tr><td>專業決策帶偏方向</td><td>問你結果（多幾天、什麼風險），不問技術選擇</td></tr>
+      <tr><td>問題一直冒出來</td><td>每個問題都有預設答案與期限，逾期照預設繼續做</td></tr>
+      <tr><td>需求慢慢才清楚</td><td>先收原話；分成熟度；用具體例子一輪問 3 題</td></tr>
+      <tr><td>重複的事一直重做</td><td>第二次記錄，第三次變成腳本或 skill</td></tr>
+      <tr><td>有些做法只有人知道</td><td>從你的說明與糾正中學，寫成專案自己的 skill，請你確認</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band zone" id="model">
+  <h2>模型怎麼選</h2>
+  <p class="lead">不看型號，看它能不能通過五個幾分鐘的小測驗。標準從寬：能用就用，不足的由檢查指令補。</p>
+  <div class="cards">
+    <div class="card"><span class="k">strong</span><p>判斷與取捨：磨需求、寫規格、處理變更、檢討。</p><small>判斷錯的代價最高，最強的模型留給這裡</small></div>
+    <div class="card"><span class="k">standard</span><p>照規格做事：實作、驗收、分類。</p><small>能穩定改檔案、跑指令、依錯誤修正</small></div>
+    <div class="card"><span class="k">light</span><p>整理與搬運：接手、交接、回報。</p><small>能照固定格式輸出就夠</small></div>
+  </div>
+  <h3 style="margin-top:22px">能力或額度不夠時往下降</h3>
+  <table class="stack">
+    <thead><tr><th>模式</th><th>條件</th><th>做法</th></tr></thead>
+    <tbody>
+      <tr><td>full</td><td>有夠強的模型、額度充足</td><td>多角色、獨立驗收</td></tr>
+      <tr><td>single</td><td>只有一個模型</td><td>同一個 session 依序扮演角色；驗收開新的 session</td></tr>
+      <tr><td>low</td><td>只有較弱的地端模型，或額度很緊</td><td>人做判斷，模型只照著測試實作；任務切到一次一條規則</td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:22px">地端與雲端、服務不穩定時</h3>
+  <table class="stack">
+    <thead><tr><th>情況</th><th>做法</th></tr></thead>
+    <tbody>
+      <tr><td>雲端花費太高</td><td>用量最大的實作、交接、回報放地端；用量小但判斷重要的磨需求、寫規格、檢討才用最強的模型</td></tr>
+      <tr><td>地端硬體滿載</td><td>各角色依序執行，不同時跑</td></tr>
+      <tr><td>回應逾時或斷線</td><td>換備援模型，從檔案接手。狀態都在檔案裡，所以隨時能換</td></tr>
+      <tr><td>最強的模型暫時不能用</td><td>需要判斷的任務先擱著，改做不需要判斷的；不讓較弱的模型硬做判斷</td></tr>
+    </tbody>
+  </table>
+  <p class="note">每次被迫換模型或重來都記在帳本，每輪檢討時依數字調整分配。</p>
+  <p class="note">最關鍵的一個測驗：給一份少了關鍵資訊的規格，看它會停下來問，還是自己編。會自己編的模型只能用在每一步都有檢查把關的地方。</p>
+</section>
+
+<section class="band" id="perm">
+  <h2>權限：安全的不問，危險的一定問</h2>
+  <p class="lead">專案的建置、測試、檢查指令都收進 <code>fly</code> 一個入口並預先放行，不必一條一條同意。</p>
+  <table class="stack">
+    <thead><tr><th>等級</th><th>內容</th><th>處理</th></tr></thead>
+    <tbody>
+      <tr><td class="p0">P0 唯讀</td><td>讀檔、搜尋、查看版本紀錄</td><td>不問</td></tr>
+      <tr><td class="p0">P1 本機可還原</td><td>檢查、測試、產生程式碼、在分支上提交</td><td>預先放行</td></tr>
+      <tr><td class="p2">P2 影響到外面</td><td>推送、安裝套件、資料庫變更、修改指令設定</td><td>每次詢問</td></tr>
+      <tr><td class="p3">P3 破壞性</td><td>強制推送、硬重設、讀取機密檔</td><td>直接拒絕</td></tr>
+    </tbody>
+  </table>
+  <p class="note">代價：放行 <code>fly</code> 等於放行設定檔裡寫的所有指令，所以修改設定檔會每次詢問。確認時請看清楚新增的指令。</p>
+</section>
+
+<section class="band zone" id="five">
+  <h2>五步驟用在哪裡</h2>
+  <p class="lead">五步驟用來決定「做什麼」。照規格執行和驗收時不用，否則模型會在該照做的時候自作主張。</p>
+  <div class="scroll">
+  <table class="mx">
+    <thead><tr><th>skill</th><th>質疑</th><th>刪除</th><th>簡化</th><th>加速</th><th>自動化</th></tr></thead>
+    <tbody id="mx"></tbody>
+  </table>
+  </div>
+</section>
+
+<section class="band" id="res">
+  <h2>資源的使用與回收</h2>
+  <table class="stack">
+    <thead><tr><th>資源</th><th>怎麼省</th><th>怎麼回收</th></tr></thead>
+    <tbody>
+      <tr><td>你的注意力</td><td>固定格式、預設答案、可逆的技術選擇不問你</td><td>答過的寫下來，不問第二次</td></tr>
+      <tr><td>模型額度</td><td>分層使用、只讀必要的檔案、現況由程式產生</td><td>每個任務至少留下一項資產</td></tr>
+      <tr><td>等待時間</td><td>快的檢查先跑；逾期照預設繼續</td><td>檢查超時就拆</td></tr>
+      <tr><td>對話空間</td><td>常駐規則 60 行內；細節用到才讀</td><td>定期刪減、歸檔</td></tr>
+    </tbody>
+  </table>
+  <p class="note">衡量有沒有變好：每個任務問你幾次、退回幾次、從修改到知道對錯要多久、規則總行數有沒有增加。</p>
+</section>
+
+<script>
+{
+  const rows = [
+    ['adopt 接上專案',1,1,0,0,0],['inbox-triage 收需求',1,1,0,0,0],['example-mapping 磨例子',1,1,0,0,0],
+    ['decision-card 請你決定',1,0,1,0,0],['oq 管問題',1,1,0,0,0],['change-triage 處理變更',1,1,0,0,0],
+    ['spec-writer 寫規格',0,1,1,0,0],['build-loop 實作',0,0,1,1,0],['resume／handoff／brief',0,0,1,0,0],
+    ['verify 驗收',0,0,0,0,0],['teach 向人學',0,0,0,0,1],['retro 每輪檢討',1,1,1,1,1],['refine 重新推導',1,1,1,0,0]
+  ];
+  document.getElementById('mx').innerHTML = rows.map(r =>
+    '<tr><td>' + r[0] + '</td>' + r.slice(1).map(v => '<td>' + (v ? '<span class="dot" aria-label="適用">●</span>' : '') + '</td>').join('') + '</tr>'
+  ).join('');
+}
+</script>
+</body>
+</html>
