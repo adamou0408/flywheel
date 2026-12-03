@@ -2890,6 +2890,7 @@ description: 需要使用者做 A 級決策時使用（方向、範圍、優先�
   A. <做法的白話描述> → <結果：多幾天／多少成本／什麼風險／使用者會看到什麼>
   B. <...> → <...>
 建議：<A 或 B>，因為 <一句話>
+反方：<不可逆時才有：反方子代理的原文>
 可逆嗎：<之後能不能改，改的代價>
 ```
 
@@ -2902,6 +2903,9 @@ description: 需要使用者做 A 級決策時使用（方向、範圍、優先�
 - 一定要說明可逆性。可逆的決定讓人敢快速選。
 - 連結到對應的假設。說不出它影響哪個假設的決策，多半不需要問。
 - 一次最多提 3 張決策卡。
+- 選項中固定一格給「不做」或「只做十分之一」，取兩者較強的一個。（src: 人：使用者，試行）
+- 不可逆時，先派一個新的子代理，只給原話、結果指標與選項，不給你的推理，請它寫反對建議的最強理由與一個清單上沒有的選項。原文填入「反方」，不改寫；新選項要擠掉一個舊的。弱模型環境省略這一步。（src: 人：使用者，試行）
+- 每次有「反方」，在 `LEDGER.md` 記它有沒有改變建議或使用者的選擇。前 5 次都沒有就刪掉上面兩條；有 2 次以上就留。（src: 人：使用者，試行）
 
 ## 使用者回覆後
 
@@ -3064,6 +3068,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 - 使用者說的是解法時，不要直接照做，也不要否定。問一句：「這是為了讓誰可以做到什麼？」
 - 一次分類最多向使用者追問 3 個問題。其餘寫成 OQ。
 - 不要替使用者補完需求。他沒說的，不寫進假設卡。
+- 建立新假設卡時，在備註寫一句「換個問法」：這件事會不會根本不用做，或該做別的。只寫備註，不追問使用者。（src: 人：使用者，試行）
 
 ## 規則來源
 
@@ -3710,10 +3715,10 @@ a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/bri
 b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
 725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/decision-card/SKILL.md
+b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
 537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
-2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
+e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
 9c220961fd6d3a32eabc05e5298cfae2aa8f6edef8a9f86a166591efb2d0ccb0  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
