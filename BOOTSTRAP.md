@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.5.1
+version: 0.5.2
 updated: 2026-12-02
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.5.1 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.5.2 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8175edcbfaddaea47403f4e0fcd8f33fcaa1a1ad37a6b6d3ed32e53e54a39a0e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `05eaec8eebb402366612c1c12f98f708a41de5127fa5a14f0462230eceb9cd49`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -167,7 +167,8 @@ fly uninstall           移除（保留 .flywheel/）
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
-  bootstrap <專案目錄>  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態）
+  bootstrap <專案目錄> [--force]  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態；
+                  kit 被改過時停下並列出，--force 才覆蓋）
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
@@ -485,6 +486,17 @@ def cmd_bootstrap(a):
         return 1
     fresh = not dst.exists()
     old = read(dst / "kit/VERSION").strip()
+    if not fresh and (dst / "kit").exists() and not a.force:
+        changed = kit_changes(dst)
+        if changed is None:
+            say(f"{dst / 'kit'} 沒有 SHA256SUMS，無法確認 kit 有沒有被改過。")
+        elif changed:
+            say(f"{dst / 'kit'} 裡有 {len(changed)} 個檔案和原版不同，升級會覆蓋它們：")
+            say("\n".join(f"  [已修改] .flywheel/{r}" for r in changed))
+        if changed is None or changed:
+            say("要保留的修改先搬到 .flywheel/local/skills/（並把原名加進 project.json 的 disabled），"
+                "再重新執行；確定不要這些修改，加 --force。")
+            return 1
     for part in ("kit", "bin"):
         if (dst / part).exists():
             shutil.rmtree(dst / part)
@@ -504,6 +516,28 @@ def cmd_bootstrap(a):
         say(f"已升級 kit 與工具：{old or '?'} → {version()}。狀態檔、project.json、local skill 未變動。")
         say(f"下一步，在 {target} 執行：{py} .flywheel/bin/flywheel.py sync")
     return 0
+
+
+def kit_changes(fw: Path):
+    """回傳 fw/kit 內和 SHA256SUMS 不同或新增的檔案（相對於 fw）；沒有 SHA256SUMS 時回傳 None。"""
+    sums = read(fw / "kit/SHA256SUMS")
+    if not sums.strip():
+        return None
+    listed = {}
+    for ln in sums.splitlines():
+        if "  " in ln:
+            h, rel = ln.split("  ", 1)
+            listed[rel] = h
+    out = []
+    for p in sorted((fw / "kit").rglob("*")):
+        if not p.is_file() or "__pycache__" in p.parts:
+            continue
+        rel = p.relative_to(fw).as_posix()
+        if rel == "kit/SHA256SUMS":
+            continue
+        if rel not in listed or sha(p.read_bytes()) != listed[rel]:
+            out.append(rel)
+    return out
 
 
 # -------------------------------------------------------------- uninstall
@@ -886,7 +920,17 @@ def cmd_doctor(a):
     return 0 if ok else 1
 
 
+def utf8_output():
+    """Windows 繁中環境的預設編碼（cp950）印不出 ✓ 等字元；輸出被導向時會直接崩潰。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    utf8_output()
     ap = argparse.ArgumentParser(prog="fly", description="開發飛輪工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("install")
@@ -898,6 +942,7 @@ def main():
     p.set_defaults(fn=cmd_install)
     p = sub.add_parser("bootstrap")
     p.add_argument("target")
+    p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
     p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
@@ -930,7 +975,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.5.1
+0.5.2
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1395,7 +1440,7 @@ flowchart LR
 
 ## 升級
 
-從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。自己改過 kit 內的 skill 時，先把修改搬到 `.flywheel/local/skills/` 再升級。
+從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。kit 內有檔案和原版不同時，`bootstrap` 會停下並列出它們：先把要保留的修改搬到 `.flywheel/local/skills/`，並把原名加進 `project.json` 的 `disabled`（否則 kit 版與 local 版會同時出現），再重新升級；確定不要這些修改才加 `--force`。
 
 ## 卸載
 
@@ -3440,7 +3485,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 4. **加速**：本輪的失敗各加一個案例到對應的 `cases.md`；修改 skill 後重跑案例。
 5. **自動化**：前四步穩定後才考慮。skill 的修改一律先給使用者看，核准後才套用。
 
-kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/skills/`，改完執行 `fly sync`。
+kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/skills/`，改完執行 `fly sync`。改過 kit 的專案，升級時 `bootstrap` 會停下並列出這些檔案，到時再決定搬到 local 或放棄。
 
 ## 產出
 
@@ -3689,18 +3734,16 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## `.flywheel/kit/SHA256SUMS`
 
 ````text
-d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
-473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
-aba951626c8690ce493cbc8f018205bb468003f61fbf00fd3d3c71cebabc0177  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
 b60ef258278f7c071b3a26eb74619317960bf937bc868e42ec8c104b71d986cc  kit/agents-block.md
+473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
 b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-fc4ee60ed0d0cbb028d0eb08e881cd4e735497d765b6f406b650f8f5645ee7e0  kit/docs/install.md
+a97c6f332f4100622c594b372632c1fcc6654a0c9dc7593d431f2b1d266d1efd  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
 97dd32a8bcd71b88483f4682259f8cd3ff5e387a7db4d3df3c2358312d2f9a2d  kit/docs/permissions.md
@@ -3708,33 +3751,35 @@ e147048e9b0cc0fdd1ae00a0b1dbdc0b5836de8783df36888b20b2752aa6813d  kit/docs/proce
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
 b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
-725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
+725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/decision-card/SKILL.md
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
 537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
 2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
-9c220961fd6d3a32eabc05e5298cfae2aa8f6edef8a9f86a166591efb2d0ccb0  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
+9c220961fd6d3a32eabc05e5298cfae2aa8f6edef8a9f86a166591efb2d0ccb0  kit/skills/onboard/SKILL.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
 b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
 e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
-7f478c4230880ce33b6f73390e2363e8007d138ed4081544adc58d235a7d9d3e  kit/skills/retro/SKILL.md
+98fdc532e60aba72ee4c5cba58177d609fa60974ceaa7e83f8f72c68e0235b87  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
 7ff0f1ea02178bee5e93856528406799aa590e2a4f50e5d40154ec9796d1615f  kit/templates/DECISIONS.md
+a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
 aa8e07e181fee20e2cd0a63f22f36f12c3f1db483687d138d3123808181d37ca  kit/templates/OQ.md
+5ff8832c49f7a82e0371c44ccd8809ea65709b4ab2b63142f396eba4f95a1ab1  kit/templates/project.json
 a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
 53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md
-a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-5ff8832c49f7a82e0371c44ccd8809ea65709b4ab2b63142f396eba4f95a1ab1  kit/templates/project.json
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
+26e0ab83aa1ff6bd0ae3882787a92663aa19db128e1241ffc99375fb9ca0c121  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
+d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 ````
 
 ## `.flywheel/local/skills/README.md`

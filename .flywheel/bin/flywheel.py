@@ -6,7 +6,8 @@
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
-  bootstrap <專案目錄>  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態）
+  bootstrap <專案目錄> [--force]  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態；
+                  kit 被改過時停下並列出，--force 才覆蓋）
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
@@ -324,6 +325,17 @@ def cmd_bootstrap(a):
         return 1
     fresh = not dst.exists()
     old = read(dst / "kit/VERSION").strip()
+    if not fresh and (dst / "kit").exists() and not a.force:
+        changed = kit_changes(dst)
+        if changed is None:
+            say(f"{dst / 'kit'} 沒有 SHA256SUMS，無法確認 kit 有沒有被改過。")
+        elif changed:
+            say(f"{dst / 'kit'} 裡有 {len(changed)} 個檔案和原版不同，升級會覆蓋它們：")
+            say("\n".join(f"  [已修改] .flywheel/{r}" for r in changed))
+        if changed is None or changed:
+            say("要保留的修改先搬到 .flywheel/local/skills/（並把原名加進 project.json 的 disabled），"
+                "再重新執行；確定不要這些修改，加 --force。")
+            return 1
     for part in ("kit", "bin"):
         if (dst / part).exists():
             shutil.rmtree(dst / part)
@@ -343,6 +355,28 @@ def cmd_bootstrap(a):
         say(f"已升級 kit 與工具：{old or '?'} → {version()}。狀態檔、project.json、local skill 未變動。")
         say(f"下一步，在 {target} 執行：{py} .flywheel/bin/flywheel.py sync")
     return 0
+
+
+def kit_changes(fw: Path):
+    """回傳 fw/kit 內和 SHA256SUMS 不同或新增的檔案（相對於 fw）；沒有 SHA256SUMS 時回傳 None。"""
+    sums = read(fw / "kit/SHA256SUMS")
+    if not sums.strip():
+        return None
+    listed = {}
+    for ln in sums.splitlines():
+        if "  " in ln:
+            h, rel = ln.split("  ", 1)
+            listed[rel] = h
+    out = []
+    for p in sorted((fw / "kit").rglob("*")):
+        if not p.is_file() or "__pycache__" in p.parts:
+            continue
+        rel = p.relative_to(fw).as_posix()
+        if rel == "kit/SHA256SUMS":
+            continue
+        if rel not in listed or sha(p.read_bytes()) != listed[rel]:
+            out.append(rel)
+    return out
 
 
 # -------------------------------------------------------------- uninstall
@@ -725,7 +759,17 @@ def cmd_doctor(a):
     return 0 if ok else 1
 
 
+def utf8_output():
+    """Windows 繁中環境的預設編碼（cp950）印不出 ✓ 等字元；輸出被導向時會直接崩潰。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    utf8_output()
     ap = argparse.ArgumentParser(prog="fly", description="開發飛輪工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("install")
@@ -737,6 +781,7 @@ def main():
     p.set_defaults(fn=cmd_install)
     p = sub.add_parser("bootstrap")
     p.add_argument("target")
+    p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
     p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
