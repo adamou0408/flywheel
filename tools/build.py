@@ -1,4 +1,5 @@
 """Build SHA256SUMS, the single-file BOOTSTRAP document and the zip for the fly kit."""
+import datetime as dt
 import hashlib
 import sys
 import zipfile
@@ -48,7 +49,7 @@ LANG = {".md": "markdown", ".json": "json", ".py": "python"}
 header = f"""---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
 version: {ver}
-updated: 2026-12-02
+updated: {dt.date.today().isoformat()}
 files: {len(files)}
 requires: Python 3.8 以上（不需要任何套件）
 ---

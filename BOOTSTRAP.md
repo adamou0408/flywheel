@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.5.3
-updated: 2026-12-02
+version: 0.5.4
+updated: 2026-12-06
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.5.3 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.5.4 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `115e9a223f8cdc3a67c1236853039405d88bdd03b682872b62001ed2f3f21621`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `bf8bbcd1d2a11fbb217f4a212dc21c586006bc2d17d0901ef56d4451366c983e`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -296,7 +296,8 @@ class Plan:
             rec["restore_ok"] = False  # 安裝之後使用者改過，卸載時改用精準移除
         data = new_text.encode("utf-8")
         if cur != data:
-            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if existed else rel)
+            backed = existed and not rec["created"] and (self.dry or (BACKUP / rel).exists())
+            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if backed else rel)
             if not self.dry:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(data)
@@ -326,14 +327,20 @@ def skill_names(profile: str, disabled) -> list:
     return [s for s in chosen if s in all_skills and s not in disabled]
 
 
-def prefixed(text: str, prefix: str, known) -> str:
-    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。"""
+def prefixed(text: str, prefix: str, known, drop=()) -> str:
+    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。
+    drop 裡的 skill 沒有投影（停用或同名衝突），從清單移除，免得引用到專案自己的同名 skill。"""
     parts = text.split("---", 2)
     if len(parts) < 3:
         return text
-    fm = re.sub(r"(?m)^name:\s*(\S+)\s*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
-    fm = re.sub(r"(?m)^(\s+-\s+)(\S+)\s*$",
-                lambda m: f"{m.group(1)}{prefix}{m.group(2)}" if m.group(2) in known else m.group(0), fm)
+    fm = re.sub(r"(?m)^name:[ \t]*(\S+)[ \t]*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
+
+    def item(m):
+        if m.group(2) in drop:
+            return ""
+        return f"{m.group(1)}{prefix}{m.group(2)}{m.group(3)}" if m.group(2) in known else m.group(0)
+
+    fm = re.sub(r"(?m)^([ \t]+-[ \t]+)(\S+)[ \t]*(\n|$)", item, fm)
     return "---".join([parts[0], fm, parts[2]])
 
 
@@ -459,7 +466,10 @@ def cmd_install(a):
                 if f.stem in disabled:
                     continue
                 rel = f".claude/agents/fly-{f.stem}.md"
-                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
+                projected = {s for s in names if f".claude/skills/fly-{s}/SKILL.md" in man["files"]}
+                every = set(skill_names("full", ()))
+                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
+                                               every - projected).encode("utf-8"))
                 wanted.add(rel)
         if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
             merge_settings(plan, not no_hooks, not no_perms)
@@ -845,6 +855,29 @@ def run_named(name: str, quiet_if_missing=False) -> int:
     return r.returncode
 
 
+def run_tree(cmd: str, timeout: int):
+    """執行 shell 指令並收集輸出；逾時就結束整個程序樹（不只 shell），回傳 None。"""
+    win = sys.platform == "win32"
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if win else {"start_new_session": True}
+    p = subprocess.Popen(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if win:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            import os
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p.communicate()
+        return None
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def cmd_check(a):
     return run_named("check_fast" if a.fast else "check")
 
@@ -890,10 +923,9 @@ def cmd_hook(a):
         return 0
     if not any(fnmatch.fnmatch(rel, g) for g in globs):
         return 0
-    try:
-        r = subprocess.run(cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=180)
-    except subprocess.TimeoutExpired:
-        sys.stderr.write("[fly] check_fast 超過 180 秒：請縮小快速檢查的範圍。\n")
+    r = run_tree(cmd, 180)
+    if r is None:
+        sys.stderr.write("[fly] check_fast 超過 180 秒，已中止：請縮小快速檢查的範圍。\n")
         return 0
     if r.returncode != 0:
         tail = "\n".join((r.stdout + r.stderr).splitlines()[-40:])
@@ -997,7 +1029,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.5.3
+0.5.4
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1005,7 +1037,7 @@ if __name__ == "__main__":
 ````markdown
 # CHARTER：這套東西為什麼存在
 
-> 這是唯一不能刪的文件。其他的規則、skill、agent、hook 都是從這裡推導出來的做法，可以刪、可以換、可以重新推導。
+> 類型：原則｜讀者：人、refine｜結論：這是唯一不能刪的文件。其他的規則、skill、agent、hook 都是從這裡推導出來的做法，可以刪、可以換、可以重新推導。
 
 ## 目的
 
@@ -1736,6 +1768,8 @@ flowchart LR
 
 **這個設計的代價要知道：** 放行 `fly` 等於放行 `project.json` 裡寫的所有指令。所以修改 `project.json` 被設成每次詢問。確認時請看清楚新增的指令是什麼。不要把部署、刪除資料這類指令放進 `commands`。
 
+這個詢問只攔得住編輯工具。agent 若能不經詢問執行任意 shell 指令（例如 `echo >`、`sed -i`、`python -c`），就能改掉 `project.json` 再用 `fly run` 執行，繞過確認；`commands` 會以 shell 直接執行，沒有其他檢查。所以 `fly` 放行之後，**不要再預先放行能寫檔的通用指令**，並在提交前用 `git diff .flywheel/project.json` 看一眼。
+
 ## 安裝時加入的規則（Claude Code）
 
 `fly install` 會把下列規則加進 `.claude/settings.json`，已經存在的不重複加；卸載時只移除它加入的。
@@ -1746,7 +1780,7 @@ flowchart LR
 | 詢問 | 修改 `.flywheel/project.json`；`git push` |
 | 拒絕 | 讀取 `.env`、`.env.*`；`git push --force`；`git reset --hard` |
 
-不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。
+不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。這兩個選項會記在 `manifest.json`，之後的 `fly sync` 沿用；已經加過的規則或 hook 會被移除。
 
 規則的寫法會隨工具版本調整。安裝後若仍被頻繁詢問，用工具內建的權限管理畫面查看實際生效的規則，並對照官方文件：https://code.claude.com/docs/en/permissions
 
@@ -1781,7 +1815,9 @@ methods: [HDD, Event Storming, BDD, ATDD, DDD, API-First, SDD, Hexagonal, DbC, T
 
 # RD 專案開發流程指南（給 LLM 協作用）
 
-> 這是參考文件，說明方法與各時期的產出物。文中的程式語言、目錄名稱、工具都只是示意，實際以專案既有的做法與 `.flywheel/project.json` 為準。協作規則以 `AGENTS.md` 的 fly 區塊為準。
+> 類型：參考｜讀者：想了解方法細節的人與 agent｜結論：方法與各時期的產出物；協作規則與回覆格式一律以 `AGENTS.md` 的 fly 區塊為準。
+>
+> 這份文件說明方法與各時期的產出物。文中的程式語言、目錄名稱、工具都只是示意，實際以專案既有的做法與 `.flywheel/project.json` 為準。協作規則以 `AGENTS.md` 的 fly 區塊為準。
 
 本文件定義一套從開工到上線的開發流程，以及每個時期的產出物、檢查點與 LLM 可以協助的工作。
 LLM 讀完本文件後，應能判斷「專案目前在哪個時期」、「下一個產出物是什麼」、「這個產出物合不合格」。
@@ -1790,12 +1826,12 @@ LLM 讀完本文件後，應能判斷「專案目前在哪個時期」、「下�
 
 ## 0. 給 LLM 的使用規則
 
-1. **先判斷時期**：依使用者提供的資訊，對照「第 2 節 時期總覽」判斷目前所在時期，回答前先寫出：`目前時期：<時期名稱>`。
+1. **先判斷時期**：依使用者提供的資訊，對照「第 2 節 時期總覽」判斷目前所在時期，記在 `.flywheel/state/STATE.md` 的「目前時期」。
 2. **一次只處理一個 bounded context**：輸入以單一 context 的 `spec.md` + 契約檔為範圍，不跨 context 修改。
 3. **順序不可顛倒**：依「第 1 節 核心思考順序」，在需求未經質疑與刪減前，不產生實作程式碼。
 4. **先改產出物，再改程式碼**：任何變更先更新規格／情境／契約，讓測試變紅，再修程式碼到綠。
 5. **不發明**：不自行新增 API 欄位、事件、需求或數字。缺少的資訊列為「待確認問題」。
-6. **每次回覆結尾**列出：`產出物`（新增或修改了哪些檔案）與 `待確認問題`。
+6. **產出物與待確認問題寫進檔案**：產出物記在任務單，待確認問題記在 `OQ.md`。回覆格式依 fly 區塊與 `brief`，不另列。
 
 ---
 
@@ -2166,7 +2202,7 @@ flowchart TD
 **從需求產出假設卡與情境**
 ```text
 請依第 4.1 與 4.2 節，把以下需求改寫成假設卡與 .feature 檔。
-缺少的資訊（需求擁有者、指標數字）請列為待確認問題，不要自行假設。
+缺少的資訊（需求擁有者、指標數字）請列為待確認問題，附預設假設與期限（見 `oq`）。
 需求：<貼上需求>
 ```
 
@@ -2195,7 +2231,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ````markdown
 # 決策紀錄
 
-> 只增不改。推翻舊決策時新增一筆，在「取代」欄註明。等級定義見 `AGENTS.md` 第 6 節。
+> 只增不改。推翻舊決策時新增一筆，在「取代」欄註明。等級定義見 `AGENTS.md` fly 區塊的「決策分級」。
 
 | ID | 日期 | 等級 | 決定 | 理由 | 誰決定 | 可逆 | 取代 | 關聯 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -2292,7 +2328,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ````markdown
 # 待確認問題（OQ）
 
-> 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` 第 7 節。
+> 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` fly 區塊的「OQ」與 `oq` skill。
 > 類型：業務（問使用者）／技術（architect 回答）
 > 狀態：open → answered｜assumed（過期，採預設假設）｜dropped
 
@@ -3205,41 +3241,16 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 
 ## 發現他不知所措或離題
 
-學習的人通常不會說「我卡住了」。要從他的反應看出來，然後由你調整，不是等他開口。
+學習的人通常不會說「我卡住了」，要從反應看出來，由你調整。
 
-| 訊號 | 多半代表 |
+| 訊號 | 做法 |
 | --- | --- |
-| 連續兩次只回「嗯」「好」「？」 | 沒跟上，或不知道該回什麼 |
-| 重複問已經回答過的事 | 上次的說明沒有進去 |
-| 問「所以我現在要幹嘛」「這是在做什麼」 | 失去了位置感 |
-| 回答和你問的事無關 | 問題太抽象，或他心裡有更在意的事 |
-| 說「好複雜」「太多了」 | 一次給太多 |
-| 聊起和目前練習無關的事 | 離題；也可能那才是他真正想做的 |
+| 連續兩次只回「嗯」「好」「？」、重複問答過的事、問「我現在要幹嘛」、說「好複雜」 | 不知所措：停止往下教，不重講；一句話說現在在哪、為什麼做這一步；把下一步縮成兩個可以直接回的選項；最多問一個問題找原因；之後一次只說一件事 |
+| 回答和你問的無關、聊起練習以外的事 | 離題：不打斷。新想法記進 `INBOX.md` 並說「記下了」，好奇的問題用兩三句回答；再問他要接著做還是先處理這個，只提一次。他選別的就跟著做，`ONBOARDING.md` 保留進度 |
+| 同一個方向離題第二次 | 那可能才是他在意的事：問要不要改用它來做接下來的練習 |
+| 他問「為什麼」 | 從 `CHARTER.md` 與 `docs/design.md` 找對應段落，用兩三句自己的話回答，必要時畫小圖；不叫他去讀文件 |
 
-**不知所措時**
-
-1. 停止往下教。不要重講一遍剛才的內容。
-2. 用一句話說現在在哪、為什麼做這一步：「我們在第 2 個練習，目的是讓你看到我會用例子問你。」
-3. 把下一步縮到最小，給兩個可以直接回的選項：「你可以回『對』或『不對』就好。」
-4. 最多問一個問題找原因：「是我講太快，還是有哪個詞不清楚？」
-5. 之後放慢：一次只說一件事，每一步都先講他會看到什麼。
-
-**離題時**
-
-1. 不打斷、不否定。
-2. 是新的想法或需求：記進 `INBOX.md`，告訴他「記下了」。這本身就是練習 1 的示範。
-3. 是好奇的問題：用兩三句回答。
-4. 然後帶回，讓他選：「我們剛才在 <哪裡>。要接著做，還是先處理這個？」
-5. 他選擇先處理別的就跟著做，並在 `ONBOARDING.md` 保留進度。帶回主線最多提一次，不要一直催。
-6. 同一個方向離題兩次：那可能才是他真正在意的事。直接問：「要不要改用這件事來做接下來的練習？」
-
-**留下紀錄**
-
-他卡住的地方就是教學該改的地方。在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解），`retro` 會據此調整練習。
-
-## 他問「為什麼」的時候
-
-從 `.flywheel/kit/CHARTER.md` 與 `.flywheel/kit/docs/design.md` 找對應的段落，用兩三句自己的話回答，必要時畫一張小圖。不要叫他去讀那些文件。
+他卡住的地方就是教學該改的地方：在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解）。
 
 ## 新成員
 
@@ -3761,15 +3772,15 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
 b60ef258278f7c071b3a26eb74619317960bf937bc868e42ec8c104b71d986cc  kit/agents-block.md
-473e2de789175b8654cd9d7c817b34c8365ba8153a31233900548ef99fdb91c9  kit/CHARTER.md
+dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
 a97c6f332f4100622c594b372632c1fcc6654a0c9dc7593d431f2b1d266d1efd  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
-97dd32a8bcd71b88483f4682259f8cd3ff5e387a7db4d3df3c2358312d2f9a2d  kit/docs/permissions.md
-e147048e9b0cc0fdd1ae00a0b1dbdc0b5836de8783df36888b20b2752aa6813d  kit/docs/process-guide.md
+e9b4f386710a750a2cd979ea6bf5af39cbc5ecc9b22167c07b3f0191b137a56a  kit/docs/permissions.md
+c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
 b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
@@ -3780,7 +3791,7 @@ f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/dec
 537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
 2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-9c220961fd6d3a32eabc05e5298cfae2aa8f6edef8a9f86a166591efb2d0ccb0  kit/skills/onboard/SKILL.md
+23691ca4a6d3ea8cbf62fb13d3ea96a42644d541542739157359f1f52aef1f4d  kit/skills/onboard/SKILL.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
 b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
 e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
@@ -3788,18 +3799,18 @@ e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/res
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
-7ff0f1ea02178bee5e93856528406799aa590e2a4f50e5d40154ec9796d1615f  kit/templates/DECISIONS.md
+d9779e4ef22d4a931fb64bc5eb500af4bc7c9d0a588dcfa8a8de6cafc440a5fc  kit/templates/DECISIONS.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
-aa8e07e181fee20e2cd0a63f22f36f12c3f1db483687d138d3123808181d37ca  kit/templates/OQ.md
+21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 5ff8832c49f7a82e0371c44ccd8809ea65709b4ab2b63142f396eba4f95a1ab1  kit/templates/project.json
 a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
 53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
-27ecff1fcdaf65ab46c1bb99c1072d6d134a0e8dd97dd95cfa88696b9ed453b2  kit/VERSION
+a7711142bc1fc55c16b9147a1503a4f2c4717be5c1e4437772a047f52ef81db2  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 ````

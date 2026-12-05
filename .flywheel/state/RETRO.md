@@ -15,6 +15,9 @@
 | F-005 | 2026-12-06 | build.py 在 Windows 把 BOOTSTRAP.md、SHA256SUMS 寫成 CRLF | 用 write_text 未指定換行 | 改程式：寫入位元組 |
 | F-006 | 2026-12-06 | 在 repo 上安裝後，build 會拒絕打包（或把狀態檔發出去），測試也會複製狀態檔 | 沒預期 kit 會裝在自己身上 | 改 build 與 test 只取發行的部分（D-004） |
 | F-007 | 2026-12-06 | 範本引用不存在的段落：DECISIONS 寫「AGENTS.md 第 6 節」、OQ 寫「第 7 節」；安裝回報「原檔已備份」但沒有備份 | 改規則區塊時沒同步範本 | 尚未處理 |
+| F-008 | 2026-12-06 | 同名衝突跳過 kit skill 後，agent 定義仍引用 `fly-oq`，載入專案自己不相干的 skill | 投影 agent 時用「打算投影」而非「實際投影」的清單 | 改程式：只引用實際投影的 skill；加測試。F-007 同批處理（T-003） |
+| F-009 | 2026-12-06 | post-edit hook 逾時只結束 shell，孫程序繼續跑 | subprocess.run 的 timeout 只殺直接子程序 | 改程式：`run_tree()` 結束整個程序樹；加測試 |
+| F-010 | 2026-12-06 | test.sh 用 GNU 專用的 `sed -i`、`sha256sum`、`grep '\|'`，README 卻說只需要 Python | 測試只在 Linux 跑過 | 改測試；macOS 尚未實跑 |
 
 ## 各輪回顧
 
