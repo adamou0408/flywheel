@@ -9,6 +9,7 @@ bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 snap() { (cd "$1" && find . -path ./.flywheel -prune -o -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum 2>/dev/null; find . -path ./.flywheel -prune -o -path ./.git -prune -o -type d -print | sort); }
 fly()   { python3 .flywheel/bin/flywheel.py "$@"; }
+kitcopy(){ mkdir -p .flywheel/local/skills; cp -r "$SRC/kit" "$SRC/bin" "$SRC/README.md" .flywheel/; cp "$SRC/local/skills/README.md" .flywheel/local/skills/; }  # 只複製發行的部分，不帶 repo 自己的狀態
 wp()    { (cd "$W" && (pwd -W 2>/dev/null || pwd)); }  # Windows 的 Python 看不懂 /tmp 形式的路徑
 
 mkproj() { # 既有專案：有自己的規則、skill、hook、權限
@@ -25,7 +26,7 @@ mkproj() { # 既有專案：有自己的規則、skill、hook、權限
 }
 J
   echo 'print("hi")' > src/app.py
-  cp -r "$SRC" .flywheel
+  kitcopy
 }
 
 echo "== T1 既有專案：full 安裝後卸載，位元組完全還原"
@@ -63,11 +64,15 @@ check "被改過的投影保留並回報" "[ -f .claude/skills/fly-brief/SKILL.m
 check "未改過的投影已移除" "[ ! -d .claude/skills/fly-resume ]"
 
 echo "== T3 空專案：安裝、卸載、purge 不留痕跡"
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; cp -r "$SRC" .flywheel
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
 fly install >/dev/null
 check "generic 目標：只建立 AGENTS.md" "[ -f AGENTS.md ] && [ ! -d .claude ] && [ ! -f CLAUDE.md ]"
 fly install --target claude --profile core >/dev/null
 check "claude 目標：core 有 7 個 skill、沒有 agent" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 7 ] && [ ! -d .claude/agents ] && [ -f CLAUDE.md ]"
+fly install --no-perms >/dev/null
+check "--no-perms 移除之前加過的權限、保留 hook" "! grep -q 'permissions' .claude/settings.json && grep -q flywheel.py .claude/settings.json"
+fly sync >/dev/null
+check "sync 沿用安裝時的 --no-perms" "! grep -q 'permissions' .claude/settings.json"
 fly install --profile bare >/dev/null
 check "切到 bare：skill 投影全部移除" "[ ! -d .claude/skills ] && grep -q flywheel.py .claude/settings.json"
 fly uninstall >/dev/null

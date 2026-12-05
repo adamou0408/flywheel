@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.5.2
+version: 0.5.3
 updated: 2026-12-02
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.5.2 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.5.3 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `05eaec8eebb402366612c1c12f98f708a41de5127fa5a14f0462230eceb9cd49`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `115e9a223f8cdc3a67c1236853039405d88bdd03b682872b62001ed2f3f21621`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -359,12 +359,29 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         plan.note("衝突", f"{rel} 不是合法的 JSON，跳過 hook 與權限設定")
         return
     added = plan.man.setdefault("settings_added", {"allow": [], "ask": [], "deny": []})
+    h = cfg.get("hooks", {})
+    for event in list(h) if not hooks else []:  # --no-hooks：移除之前加過的
+        h[event] = [g for g in h[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+        if not h[event]:
+            del h[event]
+    if "hooks" in cfg and not h:
+        del cfg["hooks"]
     if hooks:
         h = cfg.setdefault("hooks", {})
         for event, entry in hook_entries().items():
             groups = h.setdefault(event, [])
             groups[:] = [g for g in groups if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
             groups.append(entry)
+    if not perms:  # --no-perms：移除之前加過的，只動 fly 加的規則
+        pm = cfg.get("permissions", {})
+        for kind, rules in added.items():
+            if kind in pm:
+                pm[kind] = [r for r in pm[kind] if r not in rules]
+                if not pm[kind]:
+                    del pm[kind]
+            rules.clear()
+        if "permissions" in cfg and not pm:
+            del cfg["permissions"]
     if perms:
         pm = cfg.setdefault("permissions", {})
         for kind, rules in PERMS.items():
@@ -385,6 +402,11 @@ def cmd_install(a):
     man.setdefault("files", {})
     man.setdefault("shared", {})
     plan = Plan(a.dry_run, man)
+    # sync 沿用安裝時的 --no-hooks／--no-perms；install 以這次給的旗標為準
+    opts = man.get("options", {})
+    no_hooks = opts.get("no_hooks", False) if a.no_hooks is None else a.no_hooks
+    no_perms = opts.get("no_perms", False) if a.no_perms is None else a.no_perms
+    man["options"] = {"no_hooks": no_hooks, "no_perms": no_perms}
     say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
 
     # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
@@ -439,8 +461,8 @@ def cmd_install(a):
                 rel = f".claude/agents/fly-{f.stem}.md"
                 plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
                 wanted.add(rel)
-        if not (a.no_hooks and a.no_perms):
-            merge_settings(plan, not a.no_hooks, not a.no_perms)
+        if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
+            merge_settings(plan, not no_hooks, not no_perms)
 
     # 3. 不再需要的投影（換 profile、停用 skill）就移除
     for rel in sorted(set(man["files"]) - wanted):
@@ -945,7 +967,7 @@ def main():
     p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
-    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
+    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=None, no_perms=None)
     p = sub.add_parser("uninstall")
     p.add_argument("--purge", action="store_true")
     p.add_argument("--yes", action="store_true")
@@ -975,7 +997,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.5.2
+0.5.3
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3777,7 +3799,7 @@ aa8e07e181fee20e2cd0a63f22f36f12c3f1db483687d138d3123808181d37ca  kit/templates/
 a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
 53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
-26e0ab83aa1ff6bd0ae3882787a92663aa19db128e1241ffc99375fb9ca0c121  kit/VERSION
+27ecff1fcdaf65ab46c1bb99c1072d6d134a0e8dd97dd95cfa88696b9ed453b2  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 ````

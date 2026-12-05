@@ -198,12 +198,29 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         plan.note("衝突", f"{rel} 不是合法的 JSON，跳過 hook 與權限設定")
         return
     added = plan.man.setdefault("settings_added", {"allow": [], "ask": [], "deny": []})
+    h = cfg.get("hooks", {})
+    for event in list(h) if not hooks else []:  # --no-hooks：移除之前加過的
+        h[event] = [g for g in h[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+        if not h[event]:
+            del h[event]
+    if "hooks" in cfg and not h:
+        del cfg["hooks"]
     if hooks:
         h = cfg.setdefault("hooks", {})
         for event, entry in hook_entries().items():
             groups = h.setdefault(event, [])
             groups[:] = [g for g in groups if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
             groups.append(entry)
+    if not perms:  # --no-perms：移除之前加過的，只動 fly 加的規則
+        pm = cfg.get("permissions", {})
+        for kind, rules in added.items():
+            if kind in pm:
+                pm[kind] = [r for r in pm[kind] if r not in rules]
+                if not pm[kind]:
+                    del pm[kind]
+            rules.clear()
+        if "permissions" in cfg and not pm:
+            del cfg["permissions"]
     if perms:
         pm = cfg.setdefault("permissions", {})
         for kind, rules in PERMS.items():
@@ -224,6 +241,11 @@ def cmd_install(a):
     man.setdefault("files", {})
     man.setdefault("shared", {})
     plan = Plan(a.dry_run, man)
+    # sync 沿用安裝時的 --no-hooks／--no-perms；install 以這次給的旗標為準
+    opts = man.get("options", {})
+    no_hooks = opts.get("no_hooks", False) if a.no_hooks is None else a.no_hooks
+    no_perms = opts.get("no_perms", False) if a.no_perms is None else a.no_perms
+    man["options"] = {"no_hooks": no_hooks, "no_perms": no_perms}
     say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
 
     # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
@@ -278,8 +300,8 @@ def cmd_install(a):
                 rel = f".claude/agents/fly-{f.stem}.md"
                 plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
                 wanted.add(rel)
-        if not (a.no_hooks and a.no_perms):
-            merge_settings(plan, not a.no_hooks, not a.no_perms)
+        if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
+            merge_settings(plan, not no_hooks, not no_perms)
 
     # 3. 不再需要的投影（換 profile、停用 skill）就移除
     for rel in sorted(set(man["files"]) - wanted):
@@ -784,7 +806,7 @@ def main():
     p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
-    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
+    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=None, no_perms=None)
     p = sub.add_parser("uninstall")
     p.add_argument("--purge", action="store_true")
     p.add_argument("--yes", action="store_true")
