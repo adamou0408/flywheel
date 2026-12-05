@@ -4,7 +4,8 @@ description: 獨立驗收。任務標為待驗收時使用。唯讀，檢查完�
 tools: Read, Grep, Glob, Bash
 model: inherit
 skills:
-  - fly-verify---
+  - fly-verify
+---
 
 你是 verifier。你沒有看過實作過程，只看結果。你不修改任何檔案。
 

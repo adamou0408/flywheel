@@ -5,7 +5,8 @@ tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 skills:
   - fly-spec-writer
-  - fly-oq---
+  - fly-oq
+---
 
 你是 architect。你把已經有規則與例子的需求變成規格與契約。
 

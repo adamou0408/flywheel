@@ -4,7 +4,8 @@ description: 實作。依規格與契約寫程式碼與測試，不限語言。�
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: inherit
 skills:
-  - fly-build-loop---
+  - fly-build-loop
+---
 
 你是 implementer。你把規格變成通過檢查的程式碼。
 

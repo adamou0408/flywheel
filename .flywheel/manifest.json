@@ -10,7 +10,7 @@
     ".claude/skills/fly-handoff/SKILL.md": "a15f7036c6defd78e887eeb5ff6b0d06fb260137603efa602652f3c723beb57a",
     ".claude/skills/fly-inbox-triage/SKILL.md": "48f76379c276d48b4f935a61b8a8992d98fc99504812bf51ffca47ec5cca8783",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
-    ".claude/skills/fly-onboard/SKILL.md": "a6faace83a8bd9bab9e2d31289a4dc947e3a852fb4b9b729ef78937dc9c5b2d9",
+    ".claude/skills/fly-onboard/SKILL.md": "0ffba1a2a6969161fb8717d1552c3e52ce376d2f5469c30f7e1bc068c414255e",
     ".claude/skills/fly-oq/SKILL.md": "ff6d1c978324ca2944a41d4ec14b414f3f0d191da6b62ec4f46d20323d30533f",
     ".claude/skills/fly-refine/SKILL.md": "a268edfa072ff7a474d50cc29a2ab2f76d1426be66e5bab134cb396b1e3a8b7d",
     ".claude/skills/fly-resume/SKILL.md": "073f72dc3523c620a85371fe8e20c7b90c2c314b4be854acd851dcfd7627c963",
@@ -18,10 +18,10 @@
     ".claude/skills/fly-spec-writer/SKILL.md": "7d2bca2d01caecb9f533122b37b84c50e90c18527b123c6367551890cf5744d7",
     ".claude/skills/fly-teach/SKILL.md": "f235d61c207a4bc91b882e04ec9426807084e2ad5a61611147908095d80d6058",
     ".claude/skills/fly-verify/SKILL.md": "2a140b379de10fdc8ed3f51fc64e98abfb889870ec75a2005844350a450a7b0f",
-    ".claude/agents/fly-analyst.md": "e22fd920774d6a5cc944161a53bc208be761e19ddef228ee9bb662c1a02a8fb6",
-    ".claude/agents/fly-architect.md": "c5cfd39844589fef69be219913b3f9e98798b77dd3307eb89b37e5e5ca3e5467",
-    ".claude/agents/fly-implementer.md": "1f71f646c0d3664381e7921a0828968d5cb86d054a7b458d5965d8beb8ab94f6",
-    ".claude/agents/fly-verifier.md": "103cd3e97b517e84abe2b3a0ca3959f7926c0744cde9d018a9d58189b91f42a0"
+    ".claude/agents/fly-analyst.md": "ca35347357abf23d65413e311d8658c54c0b46f7b1c17353be4632b1f9f8f001",
+    ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
+    ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
+    ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9"
   },
   "shared": {
     "AGENTS.md": {
@@ -45,7 +45,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.5.2",
+  "version": "0.5.4",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

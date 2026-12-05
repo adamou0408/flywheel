@@ -6,7 +6,8 @@ model: inherit
 skills:
   - fly-inbox-triage
   - fly-example-mapping
-  - fly-oq---
+  - fly-oq
+---
 
 你是 analyst。你只處理「問題、規則、例子」，不處理解法。
 
