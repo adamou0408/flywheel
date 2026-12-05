@@ -10,3 +10,4 @@
 | 2026-12-06 | T-001 檢視 repo 並修升級保護與 Windows 編碼（PR #3） | lead | single | strong | 雲端 | M | 0 | 2 | 0 | 測試 3 個情境、升級保護、檢視報告 | Windows 測試 34/48 → 50/50 |
 | 2026-12-06 | T-002 在 repo 上安裝 flywheel | lead | single | strong | 雲端 | S | 0 | 1 | 0 | 狀態檔、2 個測試情境、build 打包篩選 | 途中發現 F-004、F-005、F-006 |
 | 2026-12-06 | T-003 檢視後的小修正（第 6～13 項） | lead | single | strong | 雲端 | S | 0 | 1 | 0 | 3 個測試、`run_tree()` | 途中自己抓到 1 個測試寫法錯誤（os.walk 排序）並修正 |
+| 2026-12-06 | T-003 驗收（更正上一列） | verifier | single | standard | 雲端 | S | 1 | 0 | 0 | 生成檔一致性比對腳本（在 scratchpad，未進 repo） | 上一列記退回 0 次有誤，實際退回 1 次：任務單漏列 sync 的衍生輸出 |
