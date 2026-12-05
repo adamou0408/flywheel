@@ -3248,7 +3248,7 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 | 連續兩次只回「嗯」「好」「？」、重複問答過的事、問「我現在要幹嘛」、說「好複雜」 | 不知所措：停止往下教，不重講；一句話說現在在哪、為什麼做這一步；把下一步縮成兩個可以直接回的選項；最多問一個問題找原因；之後一次只說一件事 |
 | 回答和你問的無關、聊起練習以外的事 | 離題：不打斷。新想法記進 `INBOX.md` 並說「記下了」，好奇的問題用兩三句回答；再問他要接著做還是先處理這個，只提一次。他選別的就跟著做，`ONBOARDING.md` 保留進度 |
 | 同一個方向離題第二次 | 那可能才是他在意的事：問要不要改用它來做接下來的練習 |
-| 他問「為什麼」 | 從 `CHARTER.md` 與 `docs/design.md` 找對應段落，用兩三句自己的話回答，必要時畫小圖；不叫他去讀文件 |
+| 他問「為什麼」 | 從 `.flywheel/kit/CHARTER.md` 與 `.flywheel/kit/docs/design.md` 找對應段落，用兩三句自己的話回答，必要時畫小圖；不叫他去讀文件 |
 
 他卡住的地方就是教學該改的地方：在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解）。
 
@@ -3791,7 +3791,7 @@ f4c6e5b493ecc211a07a4ac441b269390166b17e4640ee33309590e6967fd245  kit/skills/dec
 537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
 2d61948718c532e540da0e0b287ed325404ec288b6a05887715d7da2bb71a316  kit/skills/inbox-triage/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-23691ca4a6d3ea8cbf62fb13d3ea96a42644d541542739157359f1f52aef1f4d  kit/skills/onboard/SKILL.md
+55231bd070b3b6e3a07ecbc668224ee2cc4931da218721af1d53909d56492d91  kit/skills/onboard/SKILL.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
 b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
 e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
