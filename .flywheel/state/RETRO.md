@@ -18,6 +18,7 @@
 | F-008 | 2026-12-06 | 同名衝突跳過 kit skill 後，agent 定義仍引用 `fly-oq`，載入專案自己不相干的 skill | 投影 agent 時用「打算投影」而非「實際投影」的清單 | 改程式：只引用實際投影的 skill；加測試。F-007 同批處理（T-003） |
 | F-009 | 2026-12-06 | post-edit hook 逾時只結束 shell，孫程序繼續跑 | subprocess.run 的 timeout 只殺直接子程序 | 改程式：`run_tree()` 結束整個程序樹；加測試 |
 | F-010 | 2026-12-06 | test.sh 用 GNU 專用的 `sed -i`、`sha256sum`、`grep '\|'`，README 卻說只需要 Python | 測試只在 Linux 跑過 | 改測試；macOS 尚未實跑 |
+| F-011 | 2026-12-06 | 投影 agent 時，frontmatter 結尾的 `---` 被黏到最後一個 skill 名稱後（`fly-oq---`），4 個 agent 的 frontmatter 都不完整 | 正規表示式的 `\s*$` 吃掉換行；測試只用 grep 找名稱，沒檢查結構 | 改程式（T-003 順帶修正）；加測試檢查結尾 `---` |
 
 ## 各輪回顧
 

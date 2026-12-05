@@ -49,6 +49,7 @@ check "AGENTS.md 保留原內容並加入區塊" "grep -q '用 tabs' AGENTS.md &
 check "CLAUDE.md 加入 @AGENTS.md" "grep -q '@AGENTS.md' CLAUDE.md && grep -q '專案說明' CLAUDE.md"
 check "15 個 skill 投影（fly-oq 衝突跳過，加上專案原有的 fly-oq 共 16 個）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 16 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 16 ]"
 check "4 個 agent 且 skills 加前綴" "[ \$(ls .claude/agents/fly-*.md | wc -l) -eq 4 ] && grep -q '  - fly-build-loop' .claude/agents/fly-implementer.md"
+check "agent 的 frontmatter 完整（結尾 --- 獨立一行）" "(for f in .claude/agents/fly-*.md; do [ \$(grep -c '^---\$' \$f) -eq 2 ] || exit 1; done) &&! grep -q -- '---.' .claude/agents/fly-implementer.md"
 check "agent 不引用因衝突被跳過的 skill" "! grep -Eq '^  - (fly-)?oq\$' .claude/agents/fly-analyst.md .claude/agents/fly-architect.md && grep -q '  - fly-spec-writer' .claude/agents/fly-architect.md"
 check "settings 保留既有 hook、權限、其他鍵" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in c['hooks']['PostToolUse']);assert 'Bash(npm test *)' in c['permissions']['allow'];assert 'Read(./secrets/**)' in c['permissions']['deny'];assert len(c['hooks']['PostToolUse'])==2;assert 'SessionStart' in c['hooks'];assert 'Edit(/.flywheel/project.json)' in c['permissions']['ask']\""
 check "既有的權限規則不重複加入" "[ \$(grep -c 'Bash(git status)\"' .claude/settings.json) -eq 1 ]"
