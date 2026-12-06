@@ -374,6 +374,23 @@ fly status > /tmp/e6.txt; nl /tmp/e7.txt
 check "成本計入不是 T- 開頭的帳本列" "grep -q '退回 5 次（還沒有前 30 天可以比）｜問使用者 10 次' /tmp/e6.txt"
 check "retro 提醒仍只算 T- 任務" "! grep -q '做 retro' /tmp/e7.txt"
 
+echo "== T4f skill 大小（T-011）"
+# 對話壓縮後，Claude Code 只把用過的 skill 前 20,000 字元放回對話，後面的內容就讀不到了。
+# 這裡用位元組算（中文一字 3 位元組，比字元嚴格）。超過時把只偶爾需要的內容移到 skill 資料夾裡的其他檔案。
+skillsize() { python3 - "$@" <<'P'
+import pathlib, sys
+sys.stdout.reconfigure(encoding="utf-8")
+lim = int(sys.argv[1])
+big = [(p, p.stat().st_size) for d in sys.argv[2:] for p in sorted(pathlib.Path(d).glob("*/SKILL.md"))
+       if p.stat().st_size >= lim]
+for p, n in big:
+    print(f"    {p.parent.parent.parent.name}/skills/{p.parent.name}/SKILL.md {n} 位元組（上限 {lim}）")
+sys.exit(1 if big else 0)
+P
+}
+if skillsize 20000 "$SRC/kit/skills" "$SRC/local/skills"; then ok "每個 SKILL.md 小於 20,000 位元組"; else bad "SKILL.md 超過 20,000 位元組：把只偶爾需要的內容移到同資料夾的其他檔案"; fi
+check "大小檢查抓得到超過上限的 skill" "! skillsize 4000 '$SRC/kit/skills'"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
