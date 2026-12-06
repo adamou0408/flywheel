@@ -16,3 +16,4 @@
 | 2026-12-06 | T-005 H-001 換線實作（0.6.0） | lead | single | strong | 雲端 | M | 1 | 0 | 0 | `fly-switch` skill、Stop／PreCompact hook、T4b 21 個測試 | 驗收退回 1 次（F-014）；在本對話紀錄檔上實測估算 0.22 秒 |
 | 2026-12-06 | T-006 H-002 例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 4 | 0 | `specs/H-002-onboard-authorization.md`、9 個驗收情境 | 查證官方文件：PermissionRequest 可計數、共用 allow 要信任資料夾 |
 | 2026-12-06 | T-007 H-003 盤點、例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 7 | 0 | `specs/H-003-long-term-records.md`、8 個驗收情境 | 例子對齊兩輪各 3 題，加上建卡前的 1 題 |
+| 2026-12-06 | 換線（本對話 → 新的 flywheel main） | lead | single | strong | 雲端 | L | 0 | 0 | 0 | STATE「換線待接」、F-016 | 換線；第一次實測 H-001。新對話接手後第一個任務記「補充 N／1 次」 |

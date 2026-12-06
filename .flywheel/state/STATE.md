@@ -3,7 +3,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-06（Claude Code session，H-001 實作完成並驗收通過，0.6.0）
+- 最後更新：2026-12-06（Claude Code session，換線前交接；H-001～H-003 規格都已寫完）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標：讓 kit 在自己身上跑飛輪，累積 retro／refine 需要的紀錄
 - 對應假設：H-001 換線（L3，已實作，待實際換線 5 次量指標）、H-002 onboard 授權（L3）、H-003 紀錄長期好用（L3）
@@ -25,7 +25,9 @@
 
 ## 換線待接
 
-（無）
+- 第一句：已換線，接著做：建任務單 T-008，依 `specs/H-003-long-term-records.md` 實作 H-003（build-loop），做完派 verifier 依 8 個情境驗收
+- 換線時間：2026-12-06
+- 舊對話：flywheel main（2026-12-06）
 
 ## 等使用者
 
