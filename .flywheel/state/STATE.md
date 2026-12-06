@@ -25,9 +25,7 @@
 
 ## 換線待接
 
-- 第一句：已換線，接著做：建任務單 T-008，依 `specs/H-003-long-term-records.md` 實作 H-003（build-loop），做完派 verifier 依 8 個情境驗收
-- 換線時間：2026-12-06
-- 舊對話：flywheel main（2026-12-06）
+（無）
 
 ## 等使用者
 
