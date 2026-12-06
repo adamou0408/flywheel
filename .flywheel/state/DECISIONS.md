@@ -20,3 +20,5 @@
 | D-013 | 2026-12-06 | B | `fly status` 的用量讀 Stop hook 上次寫的 `.flywheel/run/usage.json`，不去猜紀錄檔位置 | `status` 沒有 hook 輸入，猜路徑在不同啟動目錄下會錯 | agent | 是 | — | T-005 |
 | D-014 | 2026-12-06 | B | 執行期紀錄放 `.flywheel/run/`，目錄自帶只含 `*` 的 `.gitignore` | 不能動使用者專案的 `.gitignore`；這些檔案不該進 git | agent | 是 | — | T-005 |
 | D-015 | 2026-12-06 | B | 「已擋過」標記以 session_id 為鍵，沒有時用紀錄檔路徑的雜湊，兩者都沒有就不擋；標記在擋下時建立 | 避免所有對話共用一個標記；擋過一次就不再擋，符合「只擋一次」 | agent | 是 | — | T-005（verifier 建議） |
+| D-016 | 2026-12-06 | B | 確認次數用 `PermissionRequest` hook 計數，不用 Notification 的 permission_prompt | 官方文件：PermissionRequest 在每次要詢問前觸發；permission_prompt 要等約 6 秒才觸發，快速按同意的會漏算；hook 不輸出就不改變決定 | agent | 是 | — | H-002、OQ-006 |
+| D-017 | 2026-12-06 | B | 新安裝不再預先放行 `git add／commit／switch／worktree`，改由授權練習決定；已安裝的專案不動 | H-002 的前提就是「不要安裝時一次全給」；只影響新安裝，可逆 | agent | 是 | — | H-002 |
