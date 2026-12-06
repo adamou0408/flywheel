@@ -608,7 +608,7 @@ def cost_line(today: "dt.date | None" = None) -> str:
     led = []
     for r in table_rows(read(STATE / "LEDGER.md")):
         d = as_date(r.get("日期", ""))
-        if d and r.get("任務", "").startswith("T-"):
+        if d:  # 不只 T- 任務：retro、換線等列的退回與提問也算
             led.append((d, r))
     if not led:
         return ""
@@ -706,9 +706,14 @@ def next_lines() -> list:
         return ["尚未安裝：執行 fly install --dry-run，把清單轉述給使用者，確認後執行 fly install"]
     out = []
     cfg = project()
-    todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
+    onb = read(STATE / "ONBOARDING.md")
+    todo = re.findall(r"(?m)^- \[ \] (.+)$", onb)
+    started = re.search(r"(?m)^- \[[xX]\] ", onb)
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
+        if started:
+            out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
+        else:
+            out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
     elif todo:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
@@ -725,11 +730,23 @@ def next_lines() -> list:
     doing = [tid for tid, st in tasks if st == "進行中"]
     if doing:
         out.append(f"進行中的任務：說「繼續 {doing[0]}」")
-    hyps = [(h["title"].split("：")[0], field(h["text"], "成熟度")) for h in items("hypotheses")]
+    hyps = []
+    for h in items("hypotheses"):
+        m = re.match(r"L[1-5]", field(h["text"], "成熟度"))
+        hyps.append((h["title"].split("：")[0], m.group(0) if m else ""))
     say_for = {"L1": "說「用例子把 {} 問清楚」", "L2": "說「替 {} 寫規格」",
                "L3": "說「把 {} 拆成任務開始做」", "L4": "{} 已交付：上線後把指標結果告訴 agent"}
+    traced = [(field(t["text"], "追溯"), field(t["text"], "狀態"))
+              for t in items("tasks") + items("tasks/archive")]
     for hid, lv in hyps:
-        if lv in say_for and not (lv == "L3" and doing):
+        if lv == "L3":
+            mine = [st for tr, st in traced if re.search(rf"(?<![A-Za-z0-9-]){re.escape(hid)}(?!\d)", tr)]
+            if mine and all(st == "完成" for st in mine):
+                out.append(f"{hid} 的任務都完成了：確認交付後，把假設卡的成熟度改成 L4")
+                continue
+            if mine or doing:
+                continue
+        if lv in say_for:
             out.append(f"{hid} 在 {lv}：" + say_for[lv].format(hid))
     if not hyps and not pend:
         out.append("還沒有任何需求：直接說一句你想做的事，不必想清楚")

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.8.1
+version: 0.8.2
 updated: 2026-12-06
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.8.1 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.8.2 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `cedef5fd8a5e6131a555f4af8264f5b8534119b20c80f3ae6edbff962e84cb4d`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7ef583255e4ca3fda309591acfcfa71c684ba743d38f4db562dd98ab2fca7205`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -772,7 +772,7 @@ def cost_line(today: "dt.date | None" = None) -> str:
     led = []
     for r in table_rows(read(STATE / "LEDGER.md")):
         d = as_date(r.get("日期", ""))
-        if d and r.get("任務", "").startswith("T-"):
+        if d:  # 不只 T- 任務：retro、換線等列的退回與提問也算
             led.append((d, r))
     if not led:
         return ""
@@ -870,9 +870,14 @@ def next_lines() -> list:
         return ["尚未安裝：執行 fly install --dry-run，把清單轉述給使用者，確認後執行 fly install"]
     out = []
     cfg = project()
-    todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
+    onb = read(STATE / "ONBOARDING.md")
+    todo = re.findall(r"(?m)^- \[ \] (.+)$", onb)
+    started = re.search(r"(?m)^- \[[xX]\] ", onb)
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
+        if started:
+            out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
+        else:
+            out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
     elif todo:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
@@ -889,11 +894,23 @@ def next_lines() -> list:
     doing = [tid for tid, st in tasks if st == "進行中"]
     if doing:
         out.append(f"進行中的任務：說「繼續 {doing[0]}」")
-    hyps = [(h["title"].split("：")[0], field(h["text"], "成熟度")) for h in items("hypotheses")]
+    hyps = []
+    for h in items("hypotheses"):
+        m = re.match(r"L[1-5]", field(h["text"], "成熟度"))
+        hyps.append((h["title"].split("：")[0], m.group(0) if m else ""))
     say_for = {"L1": "說「用例子把 {} 問清楚」", "L2": "說「替 {} 寫規格」",
                "L3": "說「把 {} 拆成任務開始做」", "L4": "{} 已交付：上線後把指標結果告訴 agent"}
+    traced = [(field(t["text"], "追溯"), field(t["text"], "狀態"))
+              for t in items("tasks") + items("tasks/archive")]
     for hid, lv in hyps:
-        if lv in say_for and not (lv == "L3" and doing):
+        if lv == "L3":
+            mine = [st for tr, st in traced if re.search(rf"(?<![A-Za-z0-9-]){re.escape(hid)}(?!\d)", tr)]
+            if mine and all(st == "完成" for st in mine):
+                out.append(f"{hid} 的任務都完成了：確認交付後，把假設卡的成熟度改成 L4")
+                continue
+            if mine or doing:
+                continue
+        if lv in say_for:
             out.append(f"{hid} 在 {lv}：" + say_for[lv].format(hid))
     if not hyps and not pend:
         out.append("還沒有任何需求：直接說一句你想做的事，不必想清楚")
@@ -1325,7 +1342,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.8.1
+0.8.2
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4231,7 +4248,7 @@ ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/
 0311f3e9893ef98491cb72ba1f6234dbcdc0194ba2281d8841b45f106887dbc4  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 0aec861ae753ca94a5624e1646d5aaaa60957c6082cd1bfd364ead2c98aa3eee  kit/templates/tasks/_TEMPLATE.md
-aaf6721dc37c40b4233accfc081f25776ff3bd1d2a4b9d5cea760d1c2cf86665  kit/VERSION
+ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````

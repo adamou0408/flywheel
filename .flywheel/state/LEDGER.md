@@ -20,3 +20,4 @@
 | 2026-12-06 | T-008 H-003 紀錄長期好用實作（0.7.0） | lead | single | strong | 雲端 | S | 0 | 0 | 0 | `fly decisions`、`fly rules`、30 天成本行、T4c 15 個測試 | 換線後第一個任務；補充 0／1 次；verifier 一次通過；kit 規則 1074 → 1077 行 |
 | 2026-12-06 | T-009 H-002 onboard 授權實作（0.8.0） | lead | single | strong | 雲端 | S | 0 | 0 | 0 | 練習 7、PermissionRequest 計數 hook、T4d 16 個測試 | verifier 一次通過；heredoc 坑第 3 次（交給 retro）；本 repo 從今天開始量確認次數基準 |
 | 2026-12-06 | retro 第 1 輪與 4 項修改（0.8.1） | lead | single | strong | 雲端 | S | 0 | 1 | 0 | check_fast、session-start 清用量檔、switch 兩處、任務單範本、F-017～F-020 | 使用者全部核准；heredoc 坑第 4 次（F-020）；verifier 一次通過；建議下次同步 H-001 規格的 <repo> 定義 |
+| 2026-12-06 | T-010 修 fly next／status 三個誤判（datagc 回報，0.8.2） | lead | single | strong | 雲端 | S | 1 | 1 | 0 | T4e 7 個測試、假設編號比對寫法 | verifier 退回 1 次（archive 測試沒驗到）；問使用者 1 次（datagc 在哪） |

@@ -342,6 +342,38 @@ check "R3-例1：選項清單只有四個工具選項，沒有推送、.env、�
 check "練習 7：用編輯工具寫入、先提醒會改掉之前的設定、拒絕清單外的動作" "grep -q '用編輯工具直接改這兩個檔案，不經 \`fly\` 指令' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這會改掉之前的設定，提交後全團隊生效' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這是會影響到本機以外的動作，要放寬請你自己改設定' .flywheel/kit/skills/onboard/SKILL.md"
 check "規則區塊：autonomy 為 true 的環節不先問" "grep -q '\`autonomy\` 為 true 的環節不先問' .flywheel/kit/agents-block.md"
 
+echo "== T4e 下一步與成本不誤判（T-010，datagc 回報）"
+mkproj; fly install --profile core >/dev/null
+nl() { python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.stdout.reconfigure(encoding='utf-8');print(chr(10).join(f.next_lines()))" > "$1"; }
+cp -r .flywheel/state /tmp/state_e0
+python3 - <<'P'  # 只勾第一項練習，檢查指令仍是空的
+p = ".flywheel/state/ONBOARDING.md"
+t = open(p, encoding="utf-8").read().replace("- [ ]", "- [x]", 1)
+open(p, "w", encoding="utf-8", newline="").write(t)
+P
+nl /tmp/e1.txt
+check "練習做過、檢查指令空的：提示設定檢查指令，不說上手還沒開始" "grep -q '檢查指令還沒設定' /tmp/e1.txt && ! grep -q '上手還沒開始' /tmp/e1.txt"
+rm -rf .flywheel/state && cp -r /tmp/state_e0 .flywheel/state
+nl /tmp/e2.txt
+check "一項都沒勾、檢查指令空的：仍說上手還沒開始" "grep -q '上手還沒開始' /tmp/e2.txt && ! grep -q '檢查指令還沒設定' /tmp/e2.txt"
+mkh() { sed -e "s/^# H-xxx：<名稱>/# $1：x/" -e "s/^- 成熟度：.*/- 成熟度：$2/" .flywheel/state/hypotheses/_TEMPLATE.md > ".flywheel/state/hypotheses/$1.md"; }
+mkt() { mkdir -p "$(dirname ".flywheel/state/$1")"; sed -e "s/^# T-xxx：<任務名稱>/# $(basename "$1" .md)：x/" -e "s/^- 狀態：.*/- 狀態：$2/" -e "s/^- 追溯：.*/- 追溯：$3 R1/" .flywheel/state/tasks/_TEMPLATE.md > ".flywheel/state/$1"; }
+mkh H-001 'L3（2026-12-06 寫好規格）'; mkh H-002 L3
+mkt tasks/T-009.md 待辦 H-0021
+nl /tmp/e3.txt
+check "成熟度帶註記仍認得 L3；沒有任務追溯到它就提示拆成任務" "grep -q 'H-001 在 L3：說「把 H-001 拆成任務開始做」' /tmp/e3.txt && grep -q 'H-002 在 L3' /tmp/e3.txt"
+mkt tasks/T-001.md 待辦 依H-001的
+nl /tmp/e4.txt
+check "L3 有任務還沒完成（追溯寫成「依H-001的」也認得）：不提示拆成任務，也不說都完成" "! grep -q 'H-001' /tmp/e4.txt"
+rm .flywheel/state/tasks/T-001.md; mkt tasks/archive/T-001.md 完成 H-001
+nl /tmp/e5.txt
+check "L3 的任務都完成（含已歸檔）：提示改成 L4" "grep -q 'H-001 的任務都完成了：確認交付後，把假設卡的成熟度改成 L4' /tmp/e5.txt && ! grep -q 'H-001 在 L3' /tmp/e5.txt"
+check "追溯 H-0021 不算 H-002 的任務" "grep -q 'H-002 在 L3：說「把 H-002 拆成任務開始做」' /tmp/e5.txt"
+for i in 1 2 3 4 5; do echo "| $(date +%F) | retro 第 $i 輪 | lead | full | standard | 地端 | S | 1 | 2 | 0 | x | |" >> .flywheel/state/LEDGER.md; done
+fly status > /tmp/e6.txt; nl /tmp/e7.txt
+check "成本計入不是 T- 開頭的帳本列" "grep -q '退回 5 次（還沒有前 30 天可以比）｜問使用者 10 次' /tmp/e6.txt"
+check "retro 提醒仍只算 T- 任務" "! grep -q '做 retro' /tmp/e7.txt"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
