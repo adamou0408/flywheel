@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.8.0
+version: 0.8.1
 updated: 2026-12-06
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.8.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.8.1 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `6e82b0001307ca05600ab2f8778413bdd6a1e9b665b5e7dcd411675dfdeb98d3`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `cedef5fd8a5e6131a555f4af8264f5b8534119b20c80f3ae6edbff962e84cb4d`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1169,6 +1169,8 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
+            (RUN / "usage.json").unlink(missing_ok=True)
         pend = pending_handoff()
         if pend:
             say("=== 換線待接（先處理這一節）===")
@@ -1323,7 +1325,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.8.0
+0.8.1
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2821,6 +2823,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ## 允許修改的路徑
 
 - <路徑；實作任務不可包含 project.json 的 paths.protected>
+- <改到 kit 時：加上 `fly gen`、`fly sync` 產生或更新的檔案>（src: F-013）
 
 ## 完成條件
 
@@ -4004,10 +4007,10 @@ description: 對話快滿要換線時使用：Stop hook 說「已到換線門檻
     ```
     - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
     - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
-4. **名稱**：`<repo>` 是 git 根目錄的資料夾名稱。
+4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
     - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
     - 新名：「<repo> main」。
-5. **開新對話**：看環境有沒有改名與開新對話的工具。
+5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具。
     - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
     - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
     - 只改名，不封存、不刪除舊對話。
@@ -4016,7 +4019,7 @@ description: 對話快滿要換線時使用：Stop hook 說「已到換線門檻
 
 ## 新對話接手時
 
-session-start hook 會把「換線待接」放在最前面。
+session-start hook 會把「換線待接」放在最前面。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
 1. 照 `resume` skill 接手。
 2. 先對使用者說「第一句」。
@@ -4032,6 +4035,8 @@ session-start hook 會把「換線待接」放在最前面。
 ## 規則來源
 
 - H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
+- F-016：repo 放在子資料夾時名稱變成「repo main」。
+- F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
 ````
 
 ## `.flywheel/kit/skills/teach/SKILL.md`
@@ -4212,7 +4217,7 @@ c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onb
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
 ad961d7ac4b6977dc77ef586b38d661c7f2666602ac111da2b13fff556b89152  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
-e1b067b2c3d7ef965a5c25f68c488610506666db98250ab55fefffaf241a2a59  kit/skills/switch/SKILL.md
+d8fcd11d634d8dc774c40d5afc16bdc49275d8fee2b954d67609c502b0ba78a9  kit/skills/switch/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -4225,8 +4230,8 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
 0311f3e9893ef98491cb72ba1f6234dbcdc0194ba2281d8841b45f106887dbc4  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
-6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
-a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef  kit/VERSION
+0aec861ae753ca94a5624e1646d5aaaa60957c6082cd1bfd364ead2c98aa3eee  kit/templates/tasks/_TEMPLATE.md
+aaf6721dc37c40b4233accfc081f25776ff3bd1d2a4b9d5cea760d1c2cf86665  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````

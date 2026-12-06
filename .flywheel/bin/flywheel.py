@@ -1005,6 +1005,8 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
+            (RUN / "usage.json").unlink(missing_ok=True)
         pend = pending_handoff()
         if pend:
             say("=== 換線待接（先處理這一節）===")

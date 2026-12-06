@@ -24,7 +24,23 @@
 | F-014 | 2026-12-06 | 換線 hook 用字串比對找壓縮分界，對話內文提到 compact_boundary 就不觸發；怪格式會崩潰 exit 1 | 實作只測了正常格式 | 改程式：解析 JSON 判斷 type／subtype、一律放行；加測試（T-005 退回 1 次） |
 | F-015 | 2026-12-06 | 紀錄檔尾端有認得的行但沒有主對話用量時，用整檔大小 ÷ 4 估算，可能高估、提早換線 | 規格的退回估算沿用了已知不可靠的檔案大小 | 尚未處理：每段只擋一次，影響有限；累積實測後再決定改成不擋 |
 | F-016 | 2026-12-06 | 第一次實際換線：switch skill 說 `<repo>` 取 git 根目錄的資料夾名稱，本 repo 放在 `repo/` 底下會變成「repo main」，和使用者說的「flywheel main」不符 | 規格只考慮資料夾名稱等於 repo 名稱的情況 | 尚未處理：這次手動用「flywheel main」；建議改為優先用 git remote 的 repo 名稱 |
+| F-017 | 2026-12-06 | 用 Bash heredoc 跑 Python 改檔時，字串裡的 `\t`、`\n` 被轉成真的字元：T-005 一次，T-009 兩次（`flywheel.py` 寫壞、KNOWHOW 的表格列被拆成兩行，後者由 verifier 抓到） | KNOWHOW 已有這條，lead 仍照舊寫法做；沒有檢查能在改完當下抓到 | 待使用者核准：設定 `check_fast`（OQ-001）讓改程式當下就抓到；狀態檔表格加結構檢查 |
+| F-018 | 2026-12-06 | 換線後的新對話裡，`fly status` 仍顯示「對話用量約 97%」：那是上一段對話（甚至是手動測試 probe2）留下的 `run/usage.json` | 用量檔不分對話；新對話開始時沒有清掉 | 待使用者核准：session-start 遇到新對話時刪除舊的用量檔 |
+| F-019 | 2026-12-06 | 換線開的新對話工作目錄是 repo 的上層 `D:\flywheel`，repo 的 `.claude/` 沒有載入：session-start、Stop（換線）、PermissionRequest（計數）hook 都沒跑，`fly-verifier` 子代理也叫不到，只能靠 lead 手動讀檔與改用一般子代理 | switch skill 只規定新對話的名稱，沒規定要在 git 根目錄開；本 repo 又放在子資料夾（同 F-016 的背景） | 待使用者核准：switch 第 5 步寫明新對話要在 git 根目錄開；新對話接手時若沒看到 session-start 的輸出就提醒使用者 |
+| F-020 | 2026-12-06 | 再發生：F-017 套用 retro 修改時，用 heredoc 的 Python 寫 STATE，路徑 `D:\flywheel\repo` 裡的 `\f`、`\r` 變成控制字元 | 剛設的 check_fast 只檢查程式碼，管不到狀態檔；lead 仍沒改寫法 | 已修正；下輪 retro 考慮狀態檔控制字元檢查，或 lead 改含反斜線的內容一律用 Edit |
 
 ## 各輪回顧
 
 <!-- retro skill 在此之下新增 -->
+
+## 2026-12-06 第 1 輪
+- 指標：問使用者 21（上輪：無，第一輪）｜退回 2（上輪：無）｜check-fast 未設定（OQ-001）｜check 27 秒（上限 300）
+- 規則總行數：1093（H-003 基準 1074，T-008 +3、T-009 +16）
+- H-001：換線 1／5 次，補充 0／1 次｜H-003 接手讀入行數：session-start 59 + AGENTS.md 62 = 121（基準 117，目標 ≤ 234）
+- 新增失敗：F-017、F-018、F-019
+- 刪除：無（`fly rules` 沒有刪除候選：所有失敗都是本週發生；15 個 skill 的規則來源仍是「初版」，無從判斷）
+- 移到檢查或 hook：待核准（F-017 → check_fast；F-018 → session-start 清用量檔）
+- 新增或修改：待核准（switch：在 git 根目錄開新對話、名稱優先用 git remote（src: F-016、F-019）；任務單範本：改 kit 要列 gen／sync 衍生輸出（src: F-013））
+- 新增的資產：`fly decisions`、`fly rules`、30 天成本行、確認次數計數、T4c／T4d 31 個測試；KNOWHOW 4 條
+- 資源觀察：問使用者集中在例子對齊（T-004 6、T-006 4、T-007 7），屬於該問的；兩次退回原因不同（F-013、F-014），不加規則；實作任務 T-008、T-009 都是 0 問 0 退回
+- 核准：4 項全部（adam 2026-12-06），套用於 0.8.1：check_fast、session-start 清用量檔、switch 兩處、任務單範本一行；`fly check` PASS 106

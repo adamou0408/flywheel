@@ -17,6 +17,7 @@
 ## 允許修改的路徑
 
 - <路徑；實作任務不可包含 project.json 的 paths.protected>
+- <改到 kit 時：加上 `fly gen`、`fly sync` 產生或更新的檔案>（src: F-013）
 
 ## 完成條件
 

@@ -20,9 +20,8 @@
 
 1. H-001：確認 PreCompact hook 的輸出是否真的進入壓縮摘要（未實測）；F-015 待實測資料
 2. H-002 上線前：在真實 Claude Code 確認 PermissionRequest hook 不擋確認、改 `.claude/settings.json` 會跳確認；之後補 T-009 驗收提醒的小修正（選項表加編號、retro／build-loop 讀 `autonomy`）
-3. 回答 OQ-001（要不要設 check_fast）
-4. 再討論：換線後舊對話要不要由 switch 直接封存（INBOX 2026-12-06；這次已手動封存）
-5. LEDGER 已記 10 列：做第一次 retro，接著替 14 個 skill 補 `cases.md`
+3. 再討論：換線後舊對話要不要由 switch 直接封存（INBOX 2026-12-06；這次已手動封存）
+4. retro 第 1 輪完成，4 項修改已套用（0.8.1）；本對話開在 repo 上層、hook 沒載入（F-019），下次在 repo 資料夾（D:/flywheel/repo）開對話，確認次數從那時起算
 
 ## 換線待接
 
@@ -30,7 +29,7 @@
 
 ## 等使用者
 
-- OQ-001、OQ-007
+- OQ-007
 
 ## 注意
 

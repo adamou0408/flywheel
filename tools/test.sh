@@ -204,6 +204,9 @@ check "run/ 有自己的 .gitignore" "grep -qx '[*]' .flywheel/run/.gitignore"
 check "pre-compact：摘要指示保留 STATE 與換線待接" "echo '{}' | python3 .flywheel/bin/flywheel.py hook pre-compact | grep -q '換線待接'"
 check "session-start：壓縮且沒換線時提醒" "echo '{\"source\":\"compact\",\"session_id\":\"s9\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
 check "session-start：壓縮但已換線時不提醒" "! echo '{\"source\":\"compact\",\"session_id\":\"s2\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
+check "session-start：壓縮後接著做時保留用量紀錄" "[ -f .flywheel/run/usage.json ] && python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
+echo '{"source":"startup","session_id":"new1"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/ss_new.txt
+check "session-start：新對話清掉上一段對話的用量（F-018）" "[ ! -f .flywheel/run/usage.json ] && ! grep -q '對話用量約' /tmp/ss_new.txt && ! python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
 check "session-start：換線待接為（無）時不顯示" "! python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | grep -q '先處理這一節'"
 python3 - <<'P'
 p = ".flywheel/state/STATE.md"

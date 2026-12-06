@@ -4,7 +4,7 @@
   "stage": "mid",
   "mode": "full",
   "commands": {
-    "check_fast": "",
+    "check_fast": "python3 -m py_compile .flywheel/bin/flywheel.py tools/build.py",
     "check": "bash tools/test.sh",
     "test": "",
     "gen": "python3 tools/build.py . BOOTSTRAP.md dist/flywheel.zip"
