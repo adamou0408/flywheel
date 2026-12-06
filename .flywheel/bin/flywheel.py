@@ -33,7 +33,7 @@ from pathlib import Path
 BEGIN = "<!-- flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall） -->"
 END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
-CORE = ["resume", "handoff", "brief", "inbox-triage", "oq", "adopt", "onboard"]
+CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
                "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md"]
 PERMS = {
@@ -57,6 +57,7 @@ KIT = FW / "kit"
 STATE = FW / "state"
 MANIFEST = FW / "manifest.json"
 BACKUP = FW / "backup"
+RUN = FW / "run"  # hook 的執行期紀錄，不進 git
 
 
 def sha(data: bytes) -> str:
@@ -192,6 +193,8 @@ def hook_entries() -> dict:
     return {
         "SessionStart": {"hooks": [{"type": "command", "command": f"{base} session-start"}]},
         "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
+        "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
+        "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
     }
 
 
@@ -575,6 +578,9 @@ def status_lines() -> list:
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
     ]
+    use = load_json(RUN / "usage.json", {})
+    if isinstance(use.get("percent"), int):
+        lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
     if led:
         lines.append(f"成本：已記錄 {len(led)} 個任務｜退回 {rework} 次｜問使用者 {asks} 次")
     return lines
@@ -725,8 +731,147 @@ def cmd_run(a):
     return run_named(a.name)
 
 
+# ---------------------------------------------------------------- 換線（H-001）
+
+TAIL_BYTES = 512 * 1024
+
+
+USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def context_tokens(path) -> "int | None":
+    """估算目前對話佔用的 token，只讀紀錄檔最後 TAIL_BYTES。
+    取最後一則主對話回覆記下的用量（input + 快取）；最後一次壓縮之後還沒有回覆時，
+    用分界之後的位元組數 ÷ 4。一行都認不得時回傳 None（不擋）。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    after = 0  # 從尾端往回累計的位元組數
+    known = False
+    for raw in reversed(tail.split(b"\n")):
+        after += len(raw) + 1
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or not isinstance(d.get("type"), str):
+            continue
+        known = True
+        if d["type"] == "system" and d.get("subtype") == "compact_boundary":
+            return after // 4
+        msg = d.get("message")
+        if d["type"] != "assistant" or d.get("isSidechain") or not isinstance(msg, dict):
+            continue
+        u = msg.get("usage")
+        if not isinstance(u, dict) or not all(is_int(u.get(k) or 0) for k in USAGE_KEYS):
+            continue
+        n = sum(u.get(k) or 0 for k in USAGE_KEYS)
+        if n > 0:
+            return n
+    return size // 4 if known else None
+
+
+def hook_input() -> dict:
+    if sys.stdin is None or sys.stdin.isatty():
+        return {}
+    try:
+        d = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def run_file(name: str) -> Path:
+    RUN.mkdir(parents=True, exist_ok=True)
+    gi = RUN / ".gitignore"
+    if not gi.exists():
+        gi.write_text("*\n", encoding="utf-8")
+    return RUN / re.sub(r"[^\w.-]", "_", name)
+
+
+def switch_marker(inp: dict) -> "Path | None":
+    """每段對話一個「已擋過」標記；沒有 session_id 時用紀錄檔路徑當鍵，兩者都沒有就不標記。"""
+    key = str(inp.get("session_id") or "")
+    tp = str(inp.get("transcript_path") or "")
+    if not key and tp:
+        key = hashlib.sha256(tp.encode("utf-8")).hexdigest()[:16]
+    return run_file(f"switched-{key}") if key else None
+
+
+def pending_handoff() -> str:
+    """STATE.md「換線待接」一節的內容；沒有或是（無）時回傳空字串。"""
+    m = re.search(r"(?ms)^## 換線待接[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+    body = m.group(1).strip() if m else ""
+    return "" if body in ("", "（無）", "無", "- 無") else body
+
+
+def hook_stop(inp: dict) -> int:
+    """到換線門檻時擋下這一輪結束。任何意外都不擋（exit 0），不能讓 hook 卡住對話。"""
+    try:
+        return stop_check(inp)
+    except Exception:  # noqa: BLE001 — hook 一律放行
+        return 0
+
+
+def budget_num(b: dict, key: str, default, lo, hi):
+    v = b.get(key)
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and lo < v <= hi else default
+
+
+def stop_check(inp: dict) -> int:
+    if inp.get("stop_hook_active"):
+        return 0
+    n = context_tokens(inp.get("transcript_path"))
+    if n is None:
+        return 0
+    b = project().get("budget")
+    b = b if isinstance(b, dict) else {}
+    pct = n / budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+    at = budget_num(b, "switch_at", 0.70, 0, 1)
+    try:
+        run_file("usage.json").write_text(json.dumps(
+            {"percent": round(pct * 100), "tokens": n, "session": str(inp.get("session_id") or ""),
+             "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+        mk = switch_marker(inp)
+        if pct < at or mk is None or mk.exists():
+            return 0
+        mk.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+    except OSError:
+        return 0
+    print(json.dumps({"decision": "block", "reason":
+                      f"對話用量約 {round(pct * 100)}%，已到換線門檻。做完這一步後依 fly-switch 交接並換線。"},
+                     ensure_ascii=False))
+    return 0
+
+
 def cmd_hook(a):
+    if a.event == "stop":
+        return hook_stop(hook_input())
+    if a.event == "pre-compact":
+        hook_input()
+        say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作。")
+        return 0
     if a.event == "session-start":
+        inp = hook_input()
+        pend = pending_handoff()
+        if pend:
+            say("=== 換線待接（先處理這一節）===")
+            say(pend)
+            say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+        mk = switch_marker(inp) if inp.get("source") == "compact" else None
+        if inp.get("source") == "compact" and not (mk and mk.exists()):
+            say("=== 注意：對話被自動壓縮，換線沒有及時觸發 ===")
+            say("先從檔案接手；手上這一步做完後依 fly-switch 交接並換線。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
@@ -855,7 +1000,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)

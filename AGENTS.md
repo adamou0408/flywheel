@@ -46,7 +46,7 @@
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
 | 開發者第一次使用（上手練習還沒做完） | onboard |
-| session 開始／結束 | resume／handoff |
+| session 開始／結束；對話快滿要換線 | resume／handoff；switch |
 | 回報進度 | brief |
 | 新想法、新需求 | inbox-triage |
 | 待確認問題 | oq |

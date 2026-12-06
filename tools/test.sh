@@ -47,7 +47,7 @@ check "回報同名衝突並跳過" "grep -q '衝突.*fly-oq' /tmp/inst.txt && g
 check "既有 skill 未被動到" "grep -q ours .claude/skills/tdd/SKILL.md"
 check "AGENTS.md 保留原內容並加入區塊" "grep -q '用 tabs' AGENTS.md && grep -q 'flywheel:begin' AGENTS.md"
 check "CLAUDE.md 加入 @AGENTS.md" "grep -q '@AGENTS.md' CLAUDE.md && grep -q '專案說明' CLAUDE.md"
-check "15 個 skill 投影（fly-oq 衝突跳過，加上專案原有的 fly-oq 共 16 個）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 16 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 16 ]"
+check "16 個 skill 投影（fly-oq 衝突跳過，加上專案原有的 fly-oq 共 17 個）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 17 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 17 ]"
 check "4 個 agent 且 skills 加前綴" "[ \$(ls .claude/agents/fly-*.md | wc -l) -eq 4 ] && grep -q '  - fly-build-loop' .claude/agents/fly-implementer.md"
 check "agent 的 frontmatter 完整（結尾 --- 獨立一行）" "(for f in .claude/agents/fly-*.md; do [ \$(grep -c '^---\$' \$f) -eq 2 ] || exit 1; done) &&! grep -q -- '---.' .claude/agents/fly-implementer.md"
 check "agent 不引用因衝突被跳過的 skill" "! grep -Eq '^  - (fly-)?oq\$' .claude/agents/fly-analyst.md .claude/agents/fly-architect.md && grep -q '  - fly-spec-writer' .claude/agents/fly-architect.md"
@@ -79,7 +79,7 @@ rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
 fly install >/dev/null
 check "generic 目標：只建立 AGENTS.md" "[ -f AGENTS.md ] && [ ! -d .claude ] && [ ! -f CLAUDE.md ]"
 fly install --target claude --profile core >/dev/null
-check "claude 目標：core 有 7 個 skill、沒有 agent" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 7 ] && [ ! -d .claude/agents ] && [ -f CLAUDE.md ]"
+check "claude 目標：core 有 8 個 skill、沒有 agent" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 8 ] && [ ! -d .claude/agents ] && [ -f CLAUDE.md ]"
 fly install --no-perms >/dev/null
 check "--no-perms 移除之前加過的權限、保留 hook" "! grep -q 'permissions' .claude/settings.json && grep -q flywheel.py .claude/settings.json"
 fly sync >/dev/null
@@ -131,7 +131,7 @@ sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.
 echo '| 2026-12-02 | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |' >> .flywheel/state/LEDGER.md
 fly status > /tmp/st.txt; cat /tmp/st.txt | sed 's/^/    /'
 check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次｜問使用者 2 次' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
-fly hook session-start > /tmp/ss.txt
+fly hook session-start < /dev/null > /tmp/ss.txt
 check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt && ! grep -q 'OQ-002 ' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
 fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
 check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 6 項' /tmp/nx.txt"
@@ -139,7 +139,82 @@ check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.t
 sed -i.bak 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md && rm .flywheel/state/ONBOARDING.md.bak  # GNU 與 BSD sed 都接受
 fly next > /tmp/nx2.txt
 check "next：練習做完後不再提示上手" "! grep -q '上手' /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
-check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start | grep -q '建議的下一步'"
+check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | grep -q '建議的下一步'"
+
+echo "== T4b 換線（H-001）"
+mkt() { python3 - "$@" <<'P'  # 假的對話紀錄：參數為每則回覆的用量；c 代表壓縮分界、g 代表不認得的格式
+import json, sys
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for a in sys.argv[2:]:
+        if a == "c":
+            print(json.dumps({"type": "system", "subtype": "compact_boundary"}), file=f)
+        elif a == "g":
+            print("x" * 400, file=f)
+        else:
+            print(json.dumps({"type": "user", "message": {"role": "user", "content": "hi"}}), file=f)
+            print(json.dumps({"type": "assistant", "isSidechain": False, "message": {"usage": {
+                "input_tokens": 2, "cache_read_input_tokens": int(a) - 2, "cache_creation_input_tokens": 0}}}), file=f)
+P
+}
+stop() { printf '{"transcript_path":"%s/%s","session_id":"%s"%s}' "$(wp)" "$1" "$2" "${3:-}" | python3 .flywheel/bin/flywheel.py hook stop; }
+mkt t1.jsonl 50000 120000
+check "stop：60% 未到門檻，不擋、無輸出" "[ -z \"\$(stop t1.jsonl s1)\" ]"
+mkt t2.jsonl 120000 142000
+check "stop：71% 到門檻，擋下並要求 fly-switch" "stop t2.jsonl s2 | python3 -c \"import json,sys;d=json.load(sys.stdin);r=d['reason'];assert d['decision']=='block' and 'fly-switch' in r and '71%' in r and len(r)<=80\""
+check "stop：同一段對話只擋一次" "[ -z \"\$(stop t2.jsonl s2)\" ]"
+check "stop：stop_hook_active 時不擋" "[ -z \"\$(stop t2.jsonl s3 ',\"stop_hook_active\":true')\" ]"
+mkt t3.jsonl 150000 c
+check "stop：壓縮後還沒有回覆時不擋" "[ -z \"\$(stop t3.jsonl s4)\" ]"
+mkt t4.jsonl g g
+check "stop：認不得格式時不報錯" "stop t4.jsonl s5 >/dev/null && echo '{}' | python3 .flywheel/bin/flywheel.py hook stop && echo oops | python3 .flywheel/bin/flywheel.py hook stop"
+python3 - <<'P'  # 怪格式：非 dict 的 JSON、字串 token；以及 80% 的回覆內文提到 compact_boundary
+import json
+with open("t5.jsonl", "w", encoding="utf-8") as f:
+    print(json.dumps(["usage"]), file=f)
+    print(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": "999999"}}}), file=f)
+    print(json.dumps({"type": "assistant", "message": {"usage": "x"}}), file=f)
+with open("t6.jsonl", "w", encoding="utf-8") as f:
+    print(json.dumps({"type": "user", "message": {"content": "compact_boundary 是什麼？"}}), file=f)
+    print(json.dumps({"type": "assistant", "message": {"content": [{"text": "compact_boundary 是壓縮分界"}],
+          "usage": {"input_tokens": 160000}}}), file=f)
+P
+check "stop：非 dict 與字串 token 不崩潰、不擋" "[ -z \"\$(stop t5.jsonl s7)\" ]"
+check "stop：內文提到 compact_boundary 不影響判斷（80% 要擋）" "stop t6.jsonl s8 | grep -q '80%'"
+python3 - <<'P'  # 5 MB 紀錄檔：只讀尾端，要在 1 秒內結束
+import json, subprocess, sys, time
+with open("big.jsonl", "w", encoding="utf-8") as f:
+    line = json.dumps({"type": "user", "message": {"content": "x" * 1000}})
+    for _ in range(5000):
+        print(line, file=f)
+    print(json.dumps({"type": "assistant", "message": {"usage": {"input_tokens": 1000}}}), file=f)
+inp = json.dumps({"transcript_path": "big.jsonl", "session_id": "big"})
+t = time.time()
+subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", "hook", "stop"], input=inp.encode(), check=True)
+open("big.txt", "w").write("fast" if time.time() - t < 1 else "slow")
+P
+check "stop：5 MB 紀錄檔 1 秒內結束" "grep -q fast big.txt"
+cp .flywheel/project.json pj.bak
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['context_tokens']='abc';c['budget']['switch_at']=5;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "stop：budget 值不合法時用預設值" "stop t6.jsonl s10 | grep -q '80%'"
+cp pj.bak .flywheel/project.json
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['context_tokens']=1000000;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "stop：依 budget.context_tokens 計算" "[ -z \"\$(stop t2.jsonl s6)\" ]"
+check "status：顯示上次估算的用量" "python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約 14%'"
+check "run/ 有自己的 .gitignore" "grep -qx '[*]' .flywheel/run/.gitignore"
+check "pre-compact：摘要指示保留 STATE 與換線待接" "echo '{}' | python3 .flywheel/bin/flywheel.py hook pre-compact | grep -q '換線待接'"
+check "session-start：壓縮且沒換線時提醒" "echo '{\"source\":\"compact\",\"session_id\":\"s9\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
+check "session-start：壓縮但已換線時不提醒" "! echo '{\"source\":\"compact\",\"session_id\":\"s2\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
+check "session-start：換線待接為（無）時不顯示" "! python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | grep -q '先處理這一節'"
+python3 - <<'P'
+p = ".flywheel/state/STATE.md"
+t = open(p, encoding="utf-8").read().replace("## 換線待接\n\n（無）", "## 換線待接\n\n- 第一句：匯出要 CSV 還是 Excel？")
+open(p, "w", encoding="utf-8").write(t)
+P
+check "session-start：換線待接放在最前面" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | head -2 | grep -q '第一句：匯出要 CSV 還是 Excel'"
+check "settings 含 Stop 與 PreCompact hook" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert 'Stop' in c['hooks'] and 'PreCompact' in c['hooks']\""
+fly install --profile core --no-hooks >/dev/null
+check "--no-hooks 移除 Stop 與 PreCompact hook" "python3 -c \"import json;h=json.load(open('.claude/settings.json')).get('hooks',{});assert 'Stop' not in h and 'PreCompact' not in h and 'SessionStart' not in h\""
+fly install --profile core >/dev/null
 fly board >/dev/null
 check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
 fly gc >/dev/null

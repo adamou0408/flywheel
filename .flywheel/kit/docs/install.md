@@ -50,8 +50,8 @@ flowchart LR
 | profile | 裝什麼 | 適合 |
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
-| `core` | 再加 7 個 skill：onboard、adopt、resume、handoff、brief、inbox-triage、oq | 多數情況的起點 |
-| `full` | 全部 16 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+| `core` | 再加 8 個 skill：onboard、adopt、resume、handoff、switch、brief、inbox-triage、oq | 多數情況的起點 |
+| `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。

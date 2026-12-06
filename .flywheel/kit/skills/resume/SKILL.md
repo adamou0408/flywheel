@@ -11,7 +11,7 @@ description: Session 開始、接手別人的工作、或對話被壓縮之後�
 
 ## 步驟
 
-1. 讀 `.flywheel/state/STATE.md`。
+1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 讀 `.flywheel/state/DECISIONS.md` 最後 5 筆。

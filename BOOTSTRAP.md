@@ -1,8 +1,8 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.5.4
+version: 0.6.0
 updated: 2026-12-06
-files: 48
+files: 49
 requires: Python 3.8 以上（不需要任何套件）
 ---
 
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.5.4 的全部 48 個檔案（16 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.6.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `bf8bbcd1d2a11fbb217f4a212dc21c586006bc2d17d0901ef56d4451366c983e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `14294be06ac1ec597e320b49e95f9481f3993c1c07188469d594830db8ec4a0d`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -97,6 +97,7 @@ flowchart LR
 - `.flywheel/kit/skills/resume/SKILL.md`
 - `.flywheel/kit/skills/retro/SKILL.md`
 - `.flywheel/kit/skills/spec-writer/SKILL.md`
+- `.flywheel/kit/skills/switch/SKILL.md`
 - `.flywheel/kit/skills/teach/SKILL.md`
 - `.flywheel/kit/skills/verify/SKILL.md`
 - `.flywheel/kit/SHA256SUMS`
@@ -194,7 +195,7 @@ from pathlib import Path
 BEGIN = "<!-- flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall） -->"
 END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
-CORE = ["resume", "handoff", "brief", "inbox-triage", "oq", "adopt", "onboard"]
+CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
                "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md"]
 PERMS = {
@@ -218,6 +219,7 @@ KIT = FW / "kit"
 STATE = FW / "state"
 MANIFEST = FW / "manifest.json"
 BACKUP = FW / "backup"
+RUN = FW / "run"  # hook 的執行期紀錄，不進 git
 
 
 def sha(data: bytes) -> str:
@@ -353,6 +355,8 @@ def hook_entries() -> dict:
     return {
         "SessionStart": {"hooks": [{"type": "command", "command": f"{base} session-start"}]},
         "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
+        "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
+        "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
     }
 
 
@@ -736,6 +740,9 @@ def status_lines() -> list:
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
     ]
+    use = load_json(RUN / "usage.json", {})
+    if isinstance(use.get("percent"), int):
+        lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
     if led:
         lines.append(f"成本：已記錄 {len(led)} 個任務｜退回 {rework} 次｜問使用者 {asks} 次")
     return lines
@@ -886,8 +893,147 @@ def cmd_run(a):
     return run_named(a.name)
 
 
+# ---------------------------------------------------------------- 換線（H-001）
+
+TAIL_BYTES = 512 * 1024
+
+
+USAGE_KEYS = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+
+
+def is_int(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def context_tokens(path) -> "int | None":
+    """估算目前對話佔用的 token，只讀紀錄檔最後 TAIL_BYTES。
+    取最後一則主對話回覆記下的用量（input + 快取）；最後一次壓縮之後還沒有回覆時，
+    用分界之後的位元組數 ÷ 4。一行都認不得時回傳 None（不擋）。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    after = 0  # 從尾端往回累計的位元組數
+    known = False
+    for raw in reversed(tail.split(b"\n")):
+        after += len(raw) + 1
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or not isinstance(d.get("type"), str):
+            continue
+        known = True
+        if d["type"] == "system" and d.get("subtype") == "compact_boundary":
+            return after // 4
+        msg = d.get("message")
+        if d["type"] != "assistant" or d.get("isSidechain") or not isinstance(msg, dict):
+            continue
+        u = msg.get("usage")
+        if not isinstance(u, dict) or not all(is_int(u.get(k) or 0) for k in USAGE_KEYS):
+            continue
+        n = sum(u.get(k) or 0 for k in USAGE_KEYS)
+        if n > 0:
+            return n
+    return size // 4 if known else None
+
+
+def hook_input() -> dict:
+    if sys.stdin is None or sys.stdin.isatty():
+        return {}
+    try:
+        d = json.loads(sys.stdin.read() or "{}")
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def run_file(name: str) -> Path:
+    RUN.mkdir(parents=True, exist_ok=True)
+    gi = RUN / ".gitignore"
+    if not gi.exists():
+        gi.write_text("*\n", encoding="utf-8")
+    return RUN / re.sub(r"[^\w.-]", "_", name)
+
+
+def switch_marker(inp: dict) -> "Path | None":
+    """每段對話一個「已擋過」標記；沒有 session_id 時用紀錄檔路徑當鍵，兩者都沒有就不標記。"""
+    key = str(inp.get("session_id") or "")
+    tp = str(inp.get("transcript_path") or "")
+    if not key and tp:
+        key = hashlib.sha256(tp.encode("utf-8")).hexdigest()[:16]
+    return run_file(f"switched-{key}") if key else None
+
+
+def pending_handoff() -> str:
+    """STATE.md「換線待接」一節的內容；沒有或是（無）時回傳空字串。"""
+    m = re.search(r"(?ms)^## 換線待接[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+    body = m.group(1).strip() if m else ""
+    return "" if body in ("", "（無）", "無", "- 無") else body
+
+
+def hook_stop(inp: dict) -> int:
+    """到換線門檻時擋下這一輪結束。任何意外都不擋（exit 0），不能讓 hook 卡住對話。"""
+    try:
+        return stop_check(inp)
+    except Exception:  # noqa: BLE001 — hook 一律放行
+        return 0
+
+
+def budget_num(b: dict, key: str, default, lo, hi):
+    v = b.get(key)
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and lo < v <= hi else default
+
+
+def stop_check(inp: dict) -> int:
+    if inp.get("stop_hook_active"):
+        return 0
+    n = context_tokens(inp.get("transcript_path"))
+    if n is None:
+        return 0
+    b = project().get("budget")
+    b = b if isinstance(b, dict) else {}
+    pct = n / budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+    at = budget_num(b, "switch_at", 0.70, 0, 1)
+    try:
+        run_file("usage.json").write_text(json.dumps(
+            {"percent": round(pct * 100), "tokens": n, "session": str(inp.get("session_id") or ""),
+             "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+        mk = switch_marker(inp)
+        if pct < at or mk is None or mk.exists():
+            return 0
+        mk.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
+    except OSError:
+        return 0
+    print(json.dumps({"decision": "block", "reason":
+                      f"對話用量約 {round(pct * 100)}%，已到換線門檻。做完這一步後依 fly-switch 交接並換線。"},
+                     ensure_ascii=False))
+    return 0
+
+
 def cmd_hook(a):
+    if a.event == "stop":
+        return hook_stop(hook_input())
+    if a.event == "pre-compact":
+        hook_input()
+        say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作。")
+        return 0
     if a.event == "session-start":
+        inp = hook_input()
+        pend = pending_handoff()
+        if pend:
+            say("=== 換線待接（先處理這一節）===")
+            say(pend)
+            say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+        mk = switch_marker(inp) if inp.get("source") == "compact" else None
+        if inp.get("source") == "compact" and not (mk and mk.exists()):
+            say("=== 注意：對話被自動壓縮，換線沒有及時觸發 ===")
+            say("先從檔案接手；手上這一步做完後依 fly-switch 交接並換線。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
@@ -1016,7 +1162,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)
@@ -1029,7 +1175,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.5.4
+0.6.0
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1129,7 +1275,7 @@ if __name__ == "__main__":
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
 | 開發者第一次使用（上手練習還沒做完） | onboard |
-| session 開始／結束 | resume／handoff |
+| session 開始／結束；對話快滿要換線 | resume／handoff；switch |
 | 回報進度 | brief |
 | 新想法、新需求 | inbox-triage |
 | 待確認問題 | oq |
@@ -1446,8 +1592,8 @@ flowchart LR
 | profile | 裝什麼 | 適合 |
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
-| `core` | 再加 7 個 skill：onboard、adopt、resume、handoff、brief、inbox-triage、oq | 多數情況的起點 |
-| `full` | 全部 16 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+| `core` | 再加 8 個 skill：onboard、adopt、resume、handoff、switch、brief、inbox-triage、oq | 多數情況的起點 |
+| `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
@@ -2379,6 +2525,10 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 1. 執行 `adopt`：盤點專案、設定 `.flywheel/project.json`、填寫本檔
 
+## 換線待接
+
+（無）
+
 ## 等使用者
 
 - 無
@@ -2459,7 +2609,9 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "questions_per_turn": 3,
     "state_max_lines": 40,
     "check_fast_max_seconds": 30,
-    "check_max_seconds": 300
+    "check_max_seconds": 300,
+    "context_tokens": 200000,
+    "switch_at": 0.7
   }
 }
 ````
@@ -3104,7 +3256,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
 
 - 一個任務告一段落（完成、待驗收、擱置）。
 - 要切換到另一個任務之前。
-- 對話已經很長，開始需要回頭找前面說過的事。
+- 對話已經很長，開始需要回頭找前面說過的事。到換線門檻時改用 `switch`，它會呼叫本 skill。
 - 使用者表示要離開或換裝置。
 
 不要等到最後一刻。寧可多做幾次，每次只花一分鐘。
@@ -3444,7 +3596,7 @@ description: Session 開始、接手別人的工作、或對話被壓縮之後�
 
 ## 步驟
 
-1. 讀 `.flywheel/state/STATE.md`。
+1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 讀 `.flywheel/state/DECISIONS.md` 最後 5 筆。
@@ -3624,6 +3776,62 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 - 初版，尚無失敗紀錄。
 ````
 
+## `.flywheel/kit/skills/switch/SKILL.md`
+
+````markdown
+---
+name: switch
+description: 對話快滿要換線時使用：Stop hook 說「已到換線門檻」、使用者說要換線或開新對話、或對話被自動壓縮後提醒換線沒有及時觸發。寫好交接，讓新的「<repo> main」從檔案接著做。
+---
+
+# switch：交接並換線
+
+> 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
+
+原則：換線不先問使用者（H-001 R2）。新對話只靠檔案接手，使用者不必補充說明。
+
+## 步驟
+
+1. **先做完手上這一步**：檔案不改到一半；有改程式就跑 `fly check --fast`。紅燈時不修了，把紅燈和錯誤訊息寫進交接，照樣換線。
+2. **交接**：照 `handoff` skill 做完整的交接（任務單、散落資訊、STATE、帳本、提交）。
+3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列三項（沒有這一節就在「等使用者」前面加上）：
+    ```
+    - 第一句：<新對話開頭要先對使用者說的話>
+    - 換線時間：<YYYY-MM-DD HH:MM>
+    - 舊對話：<改名後的名稱>
+    ```
+    - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
+    - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
+4. **名稱**：`<repo>` 是 git 根目錄的資料夾名稱。
+    - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
+    - 新名：「<repo> main」。
+5. **開新對話**：看環境有沒有改名與開新對話的工具。
+    - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
+    - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
+    - 只改名，不封存、不刪除舊對話。
+6. **記帳**：在 `LEDGER.md` 這一列的備註寫「換線」。
+7. 用 `brief` 格式告訴使用者已換線、新對話叫什麼名稱。之後在這段對話不再開始新的工作。
+
+## 新對話接手時
+
+session-start hook 會把「換線待接」放在最前面。
+
+1. 照 `resume` skill 接手。
+2. 先對使用者說「第一句」。
+3. 把「換線待接」改回（無）。
+4. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
+
+## 不要做
+
+- 不要在檔案改到一半、測試跑到一半時換線。
+- 不要為了換線再問使用者要不要換。
+- 不要封存或刪除舊對話。
+
+## 規則來源
+
+- H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
+````
+
 ## `.flywheel/kit/skills/teach/SKILL.md`
 
 ````markdown
@@ -3772,18 +3980,16 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## `.flywheel/kit/SHA256SUMS`
 
 ````text
-d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
-dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a7711142bc1fc55c16b9147a1503a4f2c4717be5c1e4437772a047f52ef81db2  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-b60ef258278f7c071b3a26eb74619317960bf937bc868e42ec8c104b71d986cc  kit/agents-block.md
+f23bdc7ef37d39903b9c945d21703e641b9f953f3bb9413d8336b199594481a5  kit/agents-block.md
+dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-a97c6f332f4100622c594b372632c1fcc6654a0c9dc7593d431f2b1d266d1efd  kit/docs/install.md
+f22a02e192789c657b7e5732492a7ae3440c92cddc613f5112fdc14b23faae12  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
 e9b4f386710a750a2cd979ea6bf5af39cbc5ecc9b22167c07b3f0191b137a56a  kit/docs/permissions.md
@@ -3791,33 +3997,36 @@ c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/proce
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
 b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
-725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
+725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
-537461706fe99de2acac8a3cbca6c91da3c874ec2209fda226953a96eb0df738  kit/skills/handoff/SKILL.md
+67173a153483df2a75a1a4b90338c037ed7786c3481533351c4977609d061260  kit/skills/handoff/SKILL.md
 e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
-55231bd070b3b6e3a07ecbc668224ee2cc4931da218721af1d53909d56492d91  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
+55231bd070b3b6e3a07ecbc668224ee2cc4931da218721af1d53909d56492d91  kit/skills/onboard/SKILL.md
 8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
 b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
-e48d85be5c87afb15464fc08d3a9314db61fda598286bb94a66ad9c67cfe33d5  kit/skills/resume/SKILL.md
+6349467ec434a0acf2d122f1fc4abd3342f52958a2f26d92527c33104001e38a  kit/skills/resume/SKILL.md
 98fdc532e60aba72ee4c5cba58177d609fa60974ceaa7e83f8f72c68e0235b87  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
+e1b067b2c3d7ef965a5c25f68c488610506666db98250ab55fefffaf241a2a59  kit/skills/switch/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
 d9779e4ef22d4a931fb64bc5eb500af4bc7c9d0a588dcfa8a8de6cafc440a5fc  kit/templates/DECISIONS.md
+a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
+05218431c93d1be8cfee03cf3aa51d94b07ce401ffd4d495fc72b0329539865f  kit/templates/project.json
 a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
-53041ca875c0ea10b68d2eede2e3bf281b3cf704f96f6c66512ce21673cec012  kit/templates/STATE.md
-a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-5ff8832c49f7a82e0371c44ccd8809ea65709b4ab2b63142f396eba4f95a1ab1  kit/templates/project.json
+ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
+97a5d6e540a6120d09c39ddb667e0e8e2bac7fcc2ffef813b82e08fd60365bce  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
+d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
 ````
 
 ## `.flywheel/local/skills/README.md`

@@ -12,6 +12,8 @@
 ## 踩過的坑
 
 - 這個 repo 的 `.flywheel/` 同時是發行的 kit 與自己的安裝；只有 README、bin、kit、local/skills/README 會被發出去。（F-006）
+- 在 Bash 工具的 heredoc 裡寫 Python 時，字串中的 `\n`、`\t` 會被轉成真的換行與定位字元，寫出壞掉的程式。含跳脫字元的程式碼改用 Edit／Write 工具寫。（T-005）
+- 測試裡呼叫 `hook session-start` 要加 `< /dev/null`：它會讀 stdin 的 hook 輸入。（T-005）
 
 ## 這個專案的慣例（人教的優先）
 
