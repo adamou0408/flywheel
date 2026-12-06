@@ -8,7 +8,7 @@
 2. 使用者只對 lead（他正在對話的主 session）說話。其他角色不向使用者提問，缺資訊就寫成 OQ。
 3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
 
-**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改。
+**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
 
 **學這套做法的唯一入口是對話。** 不要請使用者去讀教學文件或網頁。上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
 
@@ -21,7 +21,7 @@
 | 給我看全貌、看板 | `fly board`，把圖與表貼在回覆裡 |
 | 換裝法、停用 skill、卸載 | 先說明會發生什麼，他確認後才執行 |
 
-**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`。
+**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。

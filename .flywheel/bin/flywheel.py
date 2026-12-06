@@ -12,6 +12,8 @@
   doctor          檢查安裝是否完整
   status          一頁現況
   next            依目前狀態建議下一步
+  decisions       只列現行的決定（被取代的不列）
+  rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -566,9 +568,6 @@ def status_lines() -> list:
         lv = field(h["text"], "成熟度") or "?"
         hyp[lv] = hyp.get(lv, 0) + 1
     oq = oq_summary()
-    led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
-    rework = sum(int(r.get("退回次數") or 0) for r in led if (r.get("退回次數") or "0").isdigit())
-    asks = sum(int(r.get("問使用者次數") or 0) for r in led if (r.get("問使用者次數") or "0").isdigit())
     lines = [
         f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
         f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
@@ -581,9 +580,121 @@ def status_lines() -> list:
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
-    if led:
-        lines.append(f"成本：已記錄 {len(led)} 個任務｜退回 {rework} 次｜問使用者 {asks} 次")
+    cost = cost_line()
+    if cost:
+        lines.append(cost)
+    lines.append(f"kit 規則 {kit_rule_lines()} 行")
     return lines
+
+
+def as_date(s: str) -> "dt.date | None":
+    try:
+        return dt.date.fromisoformat((s or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def count(r: dict, key: str) -> int:
+    v = (r.get(key) or "0").strip()
+    return int(v) if v.isdigit() else 0
+
+
+def cost_line(today: "dt.date | None" = None) -> str:
+    """最近 30 天和前 30 天的退回與提問次數（H-003 R2）。不顯示全期累計。"""
+    today = today or dt.date.today()
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        d = as_date(r.get("日期", ""))
+        if d and r.get("任務", "").startswith("T-"):
+            led.append((d, r))
+    if not led:
+        return ""
+    young = (today - min(d for d, _ in led)).days < 60
+    recent = [r for d, r in led if 0 <= (today - d).days < 30]
+    prev = [r for d, r in led if 30 <= (today - d).days < 60]
+
+    def part(label, key):
+        n = sum(count(r, key) for r in recent)
+        cmp = "還沒有前 30 天可以比" if young else f"前 30 天 {sum(count(r, key) for r in prev)} 次"
+        return f"{label} {n} 次（{cmp}）"
+
+    return f"成本（最近 30 天）：{part('退回', '退回次數')}｜{part('問使用者', '問使用者次數')}"
+
+
+def kit_rule_lines() -> int:
+    """kit 的所有 SKILL.md 加上 agents-block.md 的行數（H-003 成功指標 2）。"""
+    files = sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "agents-block.md"]
+    return sum(len(read(p).splitlines()) for p in files if p.exists())
+
+
+def current_decisions() -> tuple:
+    """回傳（現行的決定, 被取代的筆數）。被後來任何一筆的「取代」欄點名的就不算現行（H-003 R4）。"""
+    rows = [r for r in table_rows(read(STATE / "DECISIONS.md"))
+            if re.fullmatch(r"D-\d+", r.get("ID", "")) and as_date(r.get("日期", ""))]
+    gone = set()
+    for r in rows:
+        gone.update(re.findall(r"D-\d+", r.get("取代", "")))
+    gone &= {r["ID"] for r in rows}
+    return [r for r in rows if r["ID"] not in gone], len(gone)
+
+
+def cmd_decisions(a):
+    cur, n = current_decisions()
+    say("| ID | 日期 | 等級 | 決定 |")
+    say("| --- | --- | --- | --- |")
+    for r in cur:
+        say(f"| {r['ID']} | {r.get('日期', '')} | {r.get('等級', '')} | {r.get('決定', '')} |")
+    say(f"另有 {n} 筆已被取代，見 DECISIONS.md")
+
+
+def months_ago(today: dt.date, n: int) -> dt.date:
+    y, m = divmod(today.year * 12 + today.month - 1 - n, 12)
+    m += 1
+    last = (dt.date(y + m // 12, m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(y, m, min(today.day, last))
+
+
+def failure_last_seen() -> dict:
+    """每個 F-xxx 的最後發生日：它自己的日期，和寫著「再發生：F-xxx」的失敗日期取最晚的（D-019）。"""
+    seen = {}
+    for r in table_rows(read(STATE / "RETRO.md")):
+        fid, d = r.get("ID", ""), as_date(r.get("日期", ""))
+        if not d or not re.fullmatch(r"F-\d+", fid):
+            continue
+        m = re.match(r"\s*再發生[：:]\s*((?:F-\d+[\s、,，]*)+)", r.get("發生什麼事", ""))
+        for f in [fid] + (re.findall(r"F-\d+", m.group(1)) if m else []):
+            seen[f] = max(seen.get(f, d), d)
+    return seen
+
+
+def rule_sources() -> list:
+    """（skill, 規則來源那一行, F-xxx）：掃 kit 與 local 每個 skill 的「規則來源」一節。"""
+    out = []
+    for base in (KIT / "skills", FW / "local/skills"):
+        for p in sorted(base.glob("*/SKILL.md")) if base.exists() else []:
+            m = re.search(r"(?ms)^## 規則來源\s*\n(.*?)(?=^## |\Z)", read(p))
+            for ln in (m.group(1).splitlines() if m else []):
+                for f in dict.fromkeys(re.findall(r"F-\d+", ln)):
+                    out.append((p.parent.name, ln.strip().lstrip("-* ").strip(), f))
+    return out
+
+
+def cmd_rules(a):
+    if a.months < 0:
+        say("--months 不能是負數")
+        return 2
+    cutoff = months_ago(dt.date.today(), a.months)
+    seen = failure_last_seen()
+    cand = [(s, src, f) for s, src, f in rule_sources() if f in seen and seen[f] < cutoff]
+    if not cand:
+        say("沒有刪除候選")
+        return 0
+    say(f"刪除候選（失敗超過 {a.months} 個月沒再發生；使用者點頭才刪）")
+    say("| skill | 規則來源 | 失敗 | 最後發生日 |")
+    say("| --- | --- | --- | --- |")
+    for s, src, f in cand:
+        say(f"| {s} | {src.replace('|', '／')} | {f} | {seen[f]} |")
+    return 0
 
 
 def next_lines() -> list:
@@ -990,8 +1101,12 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
-    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc)]:
+    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
+                     ("decisions", cmd_decisions)]:
         sub.add_parser(name).set_defaults(fn=fn)
+    p = sub.add_parser("rules")
+    p.add_argument("--months", type=int, default=12)
+    p.set_defaults(fn=cmd_rules)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)

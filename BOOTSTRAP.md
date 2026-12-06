@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.6.0
+version: 0.7.0
 updated: 2026-12-06
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.6.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.7.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `14294be06ac1ec597e320b49e95f9481f3993c1c07188469d594830db8ec4a0d`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `684c186b875ed82ec7a36ec31658cc9ec367ee946844b25c90fa04a279178e19`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -149,6 +149,8 @@ flowchart LR
 ```text
 fly next                下一步該做什麼、該說什麼
 fly status              一頁現況
+fly decisions           現行的決定
+fly rules               可以刪的規則（候選）
 fly board               圖表版現況
 fly check [--fast]      執行專案的檢查
 fly doctor              檢查安裝
@@ -174,6 +176,8 @@ fly uninstall           移除（保留 .flywheel/）
   doctor          檢查安裝是否完整
   status          一頁現況
   next            依目前狀態建議下一步
+  decisions       只列現行的決定（被取代的不列）
+  rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -728,9 +732,6 @@ def status_lines() -> list:
         lv = field(h["text"], "成熟度") or "?"
         hyp[lv] = hyp.get(lv, 0) + 1
     oq = oq_summary()
-    led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
-    rework = sum(int(r.get("退回次數") or 0) for r in led if (r.get("退回次數") or "0").isdigit())
-    asks = sum(int(r.get("問使用者次數") or 0) for r in led if (r.get("問使用者次數") or "0").isdigit())
     lines = [
         f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
         f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
@@ -743,9 +744,121 @@ def status_lines() -> list:
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
-    if led:
-        lines.append(f"成本：已記錄 {len(led)} 個任務｜退回 {rework} 次｜問使用者 {asks} 次")
+    cost = cost_line()
+    if cost:
+        lines.append(cost)
+    lines.append(f"kit 規則 {kit_rule_lines()} 行")
     return lines
+
+
+def as_date(s: str) -> "dt.date | None":
+    try:
+        return dt.date.fromisoformat((s or "").strip()[:10])
+    except ValueError:
+        return None
+
+
+def count(r: dict, key: str) -> int:
+    v = (r.get(key) or "0").strip()
+    return int(v) if v.isdigit() else 0
+
+
+def cost_line(today: "dt.date | None" = None) -> str:
+    """最近 30 天和前 30 天的退回與提問次數（H-003 R2）。不顯示全期累計。"""
+    today = today or dt.date.today()
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        d = as_date(r.get("日期", ""))
+        if d and r.get("任務", "").startswith("T-"):
+            led.append((d, r))
+    if not led:
+        return ""
+    young = (today - min(d for d, _ in led)).days < 60
+    recent = [r for d, r in led if 0 <= (today - d).days < 30]
+    prev = [r for d, r in led if 30 <= (today - d).days < 60]
+
+    def part(label, key):
+        n = sum(count(r, key) for r in recent)
+        cmp = "還沒有前 30 天可以比" if young else f"前 30 天 {sum(count(r, key) for r in prev)} 次"
+        return f"{label} {n} 次（{cmp}）"
+
+    return f"成本（最近 30 天）：{part('退回', '退回次數')}｜{part('問使用者', '問使用者次數')}"
+
+
+def kit_rule_lines() -> int:
+    """kit 的所有 SKILL.md 加上 agents-block.md 的行數（H-003 成功指標 2）。"""
+    files = sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "agents-block.md"]
+    return sum(len(read(p).splitlines()) for p in files if p.exists())
+
+
+def current_decisions() -> tuple:
+    """回傳（現行的決定, 被取代的筆數）。被後來任何一筆的「取代」欄點名的就不算現行（H-003 R4）。"""
+    rows = [r for r in table_rows(read(STATE / "DECISIONS.md"))
+            if re.fullmatch(r"D-\d+", r.get("ID", "")) and as_date(r.get("日期", ""))]
+    gone = set()
+    for r in rows:
+        gone.update(re.findall(r"D-\d+", r.get("取代", "")))
+    gone &= {r["ID"] for r in rows}
+    return [r for r in rows if r["ID"] not in gone], len(gone)
+
+
+def cmd_decisions(a):
+    cur, n = current_decisions()
+    say("| ID | 日期 | 等級 | 決定 |")
+    say("| --- | --- | --- | --- |")
+    for r in cur:
+        say(f"| {r['ID']} | {r.get('日期', '')} | {r.get('等級', '')} | {r.get('決定', '')} |")
+    say(f"另有 {n} 筆已被取代，見 DECISIONS.md")
+
+
+def months_ago(today: dt.date, n: int) -> dt.date:
+    y, m = divmod(today.year * 12 + today.month - 1 - n, 12)
+    m += 1
+    last = (dt.date(y + m // 12, m % 12 + 1, 1) - dt.timedelta(days=1)).day
+    return dt.date(y, m, min(today.day, last))
+
+
+def failure_last_seen() -> dict:
+    """每個 F-xxx 的最後發生日：它自己的日期，和寫著「再發生：F-xxx」的失敗日期取最晚的（D-019）。"""
+    seen = {}
+    for r in table_rows(read(STATE / "RETRO.md")):
+        fid, d = r.get("ID", ""), as_date(r.get("日期", ""))
+        if not d or not re.fullmatch(r"F-\d+", fid):
+            continue
+        m = re.match(r"\s*再發生[：:]\s*((?:F-\d+[\s、,，]*)+)", r.get("發生什麼事", ""))
+        for f in [fid] + (re.findall(r"F-\d+", m.group(1)) if m else []):
+            seen[f] = max(seen.get(f, d), d)
+    return seen
+
+
+def rule_sources() -> list:
+    """（skill, 規則來源那一行, F-xxx）：掃 kit 與 local 每個 skill 的「規則來源」一節。"""
+    out = []
+    for base in (KIT / "skills", FW / "local/skills"):
+        for p in sorted(base.glob("*/SKILL.md")) if base.exists() else []:
+            m = re.search(r"(?ms)^## 規則來源\s*\n(.*?)(?=^## |\Z)", read(p))
+            for ln in (m.group(1).splitlines() if m else []):
+                for f in dict.fromkeys(re.findall(r"F-\d+", ln)):
+                    out.append((p.parent.name, ln.strip().lstrip("-* ").strip(), f))
+    return out
+
+
+def cmd_rules(a):
+    if a.months < 0:
+        say("--months 不能是負數")
+        return 2
+    cutoff = months_ago(dt.date.today(), a.months)
+    seen = failure_last_seen()
+    cand = [(s, src, f) for s, src, f in rule_sources() if f in seen and seen[f] < cutoff]
+    if not cand:
+        say("沒有刪除候選")
+        return 0
+    say(f"刪除候選（失敗超過 {a.months} 個月沒再發生；使用者點頭才刪）")
+    say("| skill | 規則來源 | 失敗 | 最後發生日 |")
+    say("| --- | --- | --- | --- |")
+    for s, src, f in cand:
+        say(f"| {s} | {src.replace('|', '／')} | {f} | {seen[f]} |")
+    return 0
 
 
 def next_lines() -> list:
@@ -1152,8 +1265,12 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
-    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc)]:
+    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
+                     ("decisions", cmd_decisions)]:
         sub.add_parser(name).set_defaults(fn=fn)
+    p = sub.add_parser("rules")
+    p.add_argument("--months", type=int, default=12)
+    p.set_defaults(fn=cmd_rules)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)
@@ -1175,7 +1292,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.6.0
+0.7.0
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1237,7 +1354,7 @@ if __name__ == "__main__":
 2. 使用者只對 lead（他正在對話的主 session）說話。其他角色不向使用者提問，缺資訊就寫成 OQ。
 3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
 
-**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改。
+**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
 
 **學這套做法的唯一入口是對話。** 不要請使用者去讀教學文件或網頁。上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
 
@@ -1250,7 +1367,7 @@ if __name__ == "__main__":
 | 給我看全貌、看板 | `fly board`，把圖與表貼在回覆裡 |
 | 換裝法、停用 skill、卸載 | 先說明會發生什麼，他確認後才執行 |
 
-**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`。
+**每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
@@ -1631,7 +1748,9 @@ flowchart LR
 | 指令 | 用途 |
 | --- | --- |
 | `fly next` | 依目前狀態建議下一步，以及該對 agent 說的那句話 |
-| `fly status` | 一頁現況 |
+| `fly status` | 一頁現況（成本只看最近 30 天，並和前 30 天比） |
+| `fly decisions` | 只列現行的決定（被取代的不列） |
+| `fly rules` | 列出來源失敗 12 個月沒再發生的規則，給 retro 當刪除候選 |
 | `fly board` | 產生圖表版現況 `.flywheel/state/BOARD.md` |
 | `fly check --fast`／`fly check` | 快速檢查／完整檢查 |
 | `fly gc` | 歸檔已完成的任務單 |
@@ -2377,7 +2496,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ````markdown
 # 決策紀錄
 
-> 只增不改。推翻舊決策時新增一筆，在「取代」欄註明。等級定義見 `AGENTS.md` fly 區塊的「決策分級」。
+> 只增不改。推翻舊決策時新增一筆，在「取代」欄註明被取代的 ID。`fly decisions` 只列沒被取代的（現行的決定）。等級定義見 `AGENTS.md` fly 區塊的「決策分級」。
 
 | ID | 日期 | 等級 | 決定 | 理由 | 誰決定 | 可逆 | 取代 | 關聯 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -2409,6 +2528,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 > 動手解決問題之前先搜尋這裡。解決之後，把下次用得到的寫回來。
 > 一則最多三行：情況 → 做法 → 來源。來源寫任務編號，或「人：<姓名> <日期>」。
 > 同一件事第二次發生就記在這裡；第三次發生，交給 `retro` 變成腳本、檢查或 skill。
+> 照做前先對照現況。對不上：原文不改，在行尾加 `〔已過時 YYYY-MM-DD〕`，另寫一條新的；對得上：行尾加 `〔確認 YYYY-MM-DD〕`，已經有就換成今天。搜尋時略過 `〔已過時` 的。
 
 ## 怎麼執行（建置、測試、啟動、部署）
 
@@ -2489,7 +2609,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 # RETRO
 
 > 每輪迭代結束由 `retro` skill 新增一段。只增不改。
-> 失敗編號 `F-xxx` 是 skill 規則的來源依據。
+> 失敗編號 `F-xxx` 是 skill 規則的來源依據。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`；`fly rules` 依此算最後發生日，太久沒再發生的規則列為刪除候選。
 
 ## 失敗紀錄
 
@@ -2999,7 +3119,10 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 ## 開始前
 
 1. 讀任務單，只讀「輸入」列出的檔案。
-2. 搜尋 `.flywheel/state/KNOWHOW.md`：這個專案怎麼跑測試、有哪些坑。
+2. 搜尋 `.flywheel/state/KNOWHOW.md`：這個專案怎麼跑測試、有哪些坑。略過標了 `〔已過時` 的條目。
+   照某一條做之前，先對照現在的檔案（指令、路徑、設定還在不在、是否一樣）：
+   - 對不上：不照做；在那一行行尾加 `〔已過時 YYYY-MM-DD〕`，另寫一條新的做法。
+   - 對得上：照做；在行尾加上 `〔確認 YYYY-MM-DD〕`，已經有就換成今天的日期。原文不改。
 3. 看一眼鄰近的既有程式碼與測試，沿用它們的寫法、命名、目錄結構。專案的慣例優先於你的習慣。
 
 ## 每一圈
@@ -3493,7 +3616,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 
 ## 規則
 
-- 同一個問題不要問第二次。提問前先搜尋 `OQ.md` 和 `DECISIONS.md`。
+- 同一個問題不要問第二次。提問前先搜尋 `OQ.md` 和 `fly decisions` 的輸出（只有現行的決定）。
 - 用例子提問，不要用抽象問題。「主管張三能不能看到李四負責的客戶 A 的訂單？」比「權限模型要多細？」好回答。
 - 接受「不知道」。那就用預設假設，並把期限往後訂。
 
@@ -3554,7 +3677,7 @@ skill 是為了彌補當時模型或流程的不足而寫的。模型變強之�
 
 人教的 local skill 是例外：內容是模型不可能自己知道的事，只精簡寫法，不刪內容。
 
-各 skill 的 `cases.md` 是判決依據：刪掉或縮短之後，案例結果不能變差。
+判決依據是步驟二的裸跑結果與 `fly rules` 的刪除候選（來源失敗太久沒再發生的規則）；有 `cases.md` 的 skill，刪掉或縮短之後案例結果不能變差。
 
 ## 步驟四：重寫設定
 
@@ -3599,9 +3722,9 @@ description: Session 開始、接手別人的工作、或對話被壓縮之後�
 1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
-4. 讀 `.flywheel/state/DECISIONS.md` 最後 5 筆。
+4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
-   搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑）。
+   搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑），略過標了 `〔已過時` 的。
 6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`。
    session 開始時 hook 已經印出 `fly status` 與 STATE 的內容，不必重讀。
 7. 比對：交接筆記說的和實際狀態一致嗎？不一致時以 repo 為準，並把差異告訴使用者。
@@ -3651,7 +3774,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 - `DECISIONS.md`：被使用者否決的 B 級決定
 - `fly check`、`fly check --fast` 目前的秒數
 
-把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。
+把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`（舊的編號），這是規則「被觸發」的唯一依據。
 
 ## 一、資源檢視
 
@@ -3670,7 +3793,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 ## 二、對每個 skill 依序做五步
 
 1. **質疑**：每條規則都要說得出它防的是哪一次失敗（`F-xxx`）或是誰教的。說不出來的列為刪除候選。
-2. **刪除**：連續三輪沒被觸發的規則刪掉；拿掉後 `cases.md` 結果不變的刪掉。之後失敗再出現才加回來。
+2. **刪除**：執行 `fly rules`，把列出的刪除候選（來源失敗 12 個月沒再發生）逐條給使用者看，使用者點頭才刪；刪的是 kit 或 local 的 skill 檔案，狀態檔不動。之後失敗再出現才加回來。
 3. **簡化**：能用程式判斷的移出 skill，改成檢查指令或 hook。skill 只留需要判斷的部分。
 4. **加速**：本輪的失敗各加一個案例到對應的 `cases.md`；修改 skill 後重跑案例。
 5. **自動化**：前四步穩定後才考慮。skill 的修改一律先給使用者看，核准後才套用。
@@ -3984,19 +4107,19 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-f23bdc7ef37d39903b9c945d21703e641b9f953f3bb9413d8336b199594481a5  kit/agents-block.md
+8afe94758c9e7e636a9a0f382dafec972de7918af7d5316edcc84058fe5231bf  kit/agents-block.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-f22a02e192789c657b7e5732492a7ae3440c92cddc613f5112fdc14b23faae12  kit/docs/install.md
+777be553d99e2f3ad1bd62b07157af205d49974f7562797abb4fa7e16be99261  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
 e9b4f386710a750a2cd979ea6bf5af39cbc5ecc9b22167c07b3f0191b137a56a  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
-b278c1d311d7bb0982c00894cc1ebea5f01b01f78a6f9bde26f161afc841f468  kit/skills/build-loop/SKILL.md
+ccec2df1377414d4da166c4bb7564b8064ecf8be040dd7bf6858a6ffcb868e01  kit/skills/build-loop/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
 b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
@@ -4005,28 +4128,28 @@ b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/dec
 e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 55231bd070b3b6e3a07ecbc668224ee2cc4931da218721af1d53909d56492d91  kit/skills/onboard/SKILL.md
-8466ba297c3399f57c2cf5dfce649611d99af27f4f8b0b9a28507ed9dd4b9b0d  kit/skills/oq/SKILL.md
-b6e34770256d20dddb6d7c2f08812e53e80997bf5731e79f4bffa5f7378c1015  kit/skills/refine/SKILL.md
-6349467ec434a0acf2d122f1fc4abd3342f52958a2f26d92527c33104001e38a  kit/skills/resume/SKILL.md
-98fdc532e60aba72ee4c5cba58177d609fa60974ceaa7e83f8f72c68e0235b87  kit/skills/retro/SKILL.md
+11bbf849ce37397527af54109c15010ed78bad8b9be37c448b74a525b08090a2  kit/skills/oq/SKILL.md
+5a26443e08e4455ebccdff61c9742faf4ce9c8242a480abaa26d382c6204c48e  kit/skills/refine/SKILL.md
+f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
+ad961d7ac4b6977dc77ef586b38d661c7f2666602ac111da2b13fff556b89152  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
 e1b067b2c3d7ef965a5c25f68c488610506666db98250ab55fefffaf241a2a59  kit/skills/switch/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
-d9779e4ef22d4a931fb64bc5eb500af4bc7c9d0a588dcfa8a8de6cafc440a5fc  kit/templates/DECISIONS.md
+f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
-abdee6d1b483ae0dcc5839714ffb8074623e45ecb076e117ee714c22339d9708  kit/templates/KNOWHOW.md
+3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 05218431c93d1be8cfee03cf3aa51d94b07ce401ffd4d495fc72b0329539865f  kit/templates/project.json
-a95423f62ae6a89d5d667471667bc991fdc1a39df0048768cb7c10cfbc3b4f1b  kit/templates/RETRO.md
+0311f3e9893ef98491cb72ba1f6234dbcdc0194ba2281d8841b45f106887dbc4  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
-97a5d6e540a6120d09c39ddb667e0e8e2bac7fcc2ffef813b82e08fd60365bce  kit/VERSION
+967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
-d37c8d30ea63525a7e963b99b13d6dc3ae0e144ab627d6b884a66b70b3b32942  README.md
+f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````
 
 ## `.flywheel/local/skills/README.md`

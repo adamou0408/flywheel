@@ -37,6 +37,8 @@
 ```text
 fly next                下一步該做什麼、該說什麼
 fly status              一頁現況
+fly decisions           現行的決定
+fly rules               可以刪的規則（候選）
 fly board               圖表版現況
 fly check [--fast]      執行專案的檢查
 fly doctor              檢查安裝

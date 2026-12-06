@@ -128,9 +128,9 @@ printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;sys.stdin.reco
 sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-002.md
-echo '| 2026-12-02 | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |' >> .flywheel/state/LEDGER.md
+echo "| $(date +%F) | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |" >> .flywheel/state/LEDGER.md  # 用今天：成本只算最近 30 天
 fly status > /tmp/st.txt; cat /tmp/st.txt | sed 's/^/    /'
-check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次｜問使用者 2 次' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
+check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次（還沒有前 30 天可以比）｜問使用者 2 次（還沒有前 30 天可以比）' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
 fly hook session-start < /dev/null > /tmp/ss.txt
 check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt && ! grep -q 'OQ-002 ' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
 fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
@@ -226,6 +226,76 @@ fly sync >/dev/null
 check "local skill 以 flyl- 前綴投影" "grep -q '^name: flyl-release-note' .claude/skills/flyl-release-note/SKILL.md"
 check "disabled 的 skill 被移除" "[ ! -d .claude/skills/fly-brief ] && [ -d .claude/skills/fly-resume ]"
 check "安裝不覆蓋既有的狀態檔與設定" "grep -q 'OQ-001' .flywheel/state/OQ.md && grep -q py_compile .flywheel/project.json"
+
+echo "== T4c 紀錄長期好用（H-003）"
+mkproj; fly install --profile core >/dev/null
+seed() { python3 - "$@" <<'P'  # 依今天往回推的日期寫入帳本、決策、失敗紀錄；第一個參數選情境
+import datetime as dt, sys
+S = ".flywheel/state/"
+day = lambda n: (dt.date.today() - dt.timedelta(days=n)).isoformat()
+def add(name, rows):  # 接在第一個表格的最後一列之後（RETRO 的失敗紀錄表後面還有別的段落）
+    lines = open(S + name, encoding="utf-8").read().split("\n")
+    at = next(i for i, l in enumerate(lines) if l.startswith("|"))
+    while at + 1 < len(lines) and lines[at + 1].startswith("|"):
+        at += 1
+    lines[at + 1:at + 1] = rows
+    open(S + name, "w", encoding="utf-8", newline="").write("\n".join(lines))
+def led(n, back, asks=0):
+    return f"| {day(n)} | T-{n:03d} | implementer | full | standard | 地端 | S | {back} | {asks} | 0 | x | |"
+if sys.argv[1] == "year":      # 用了一年：最近 30 天退回 3、前 30 天 7、更早 9
+    add("LEDGER.md", [led(5, 3, 1), led(40, 7, 2), led(400, 9, 4)])
+elif sys.argv[1] == "young":   # 剛裝 20 天
+    add("LEDGER.md", [led(20, 3, 1)])
+elif sys.argv[1] == "decide":
+    add("DECISIONS.md", ["| D-001 | 2026-03-01 | A | 預設不放行 git push | 保守 | 使用者 | 是 | — | — |",
+                         "| D-002 | 2028-03-01 | A | 放行 git push | 嫌煩 | 使用者 | 是 | D-001 | — |",
+                         "| D-003 | 2028-04-01 | B | 測試用 pytest | 慣例 | agent | 是 | — | — |"])
+elif sys.argv[1] == "fail":    # F-007 一年多沒再發生；F-009 一年多前發生、上個月又發生（F-020）
+    add("RETRO.md", [f"| F-007 | {day(400)} | 漏改範本 | 設計 | 改 skill |",
+                     f"| F-009 | {day(400)} | 逾時沒結束孫程序 | 開發 | 改程式 |",
+                     f"| F-020 | {day(30)} | 再發生：F-009 又逾時 | 開發 | 改程式 |"])
+    import os
+    os.makedirs(".flywheel/local/skills/mine", exist_ok=True)
+    open(".flywheel/local/skills/mine/SKILL.md", "w", encoding="utf-8").write(
+        "---\nname: mine\ndescription: x\n---\n# mine\n\n- 規則甲\n\n## 規則來源\n\n- 規則甲：F-007\n- 規則乙：F-009\n")
+elif sys.argv[1] == "big":     # 1000 筆決策、500 筆失敗、1000 列帳本
+    add("DECISIONS.md", [f"| D-{i} | {day(i % 900)} | B | 決定 {i} | x | agent | 是 | {'D-%d' % (i - 1) if i % 3 == 0 else '—'} | — |" for i in range(100, 1100)])
+    add("RETRO.md", [f"| F-{i} | {day(i)} | {'再發生：F-%d ' % (i - 7) if i % 5 == 0 else ''}x | x | x |" for i in range(100, 600)])
+    add("LEDGER.md", [led(i % 700, 1, 1) for i in range(1, 1001)])
+P
+}
+cp -r .flywheel/state /tmp/state0
+seed year; fly status > /tmp/c1.txt; grep '成本' /tmp/c1.txt | sed 's/^/    /'
+check "R2-例1：最近 30 天並和前 30 天比" "grep -q '退回 3 次（前 30 天 7 次）｜問使用者 1 次（前 30 天 2 次）' /tmp/c1.txt"
+check "R2-例1：看不到全期累計（19 次）" "! grep '成本' /tmp/c1.txt | grep -q 19 && ! grep -q '已記錄' /tmp/c1.txt"
+rm -rf .flywheel/state && cp -r /tmp/state0 .flywheel/state
+seed young; fly status > /tmp/c2.txt
+check "R2-例2：未滿 60 天顯示還沒有前 30 天可以比" "grep -q '退回 3 次（還沒有前 30 天可以比）' /tmp/c2.txt"
+N=$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l | tr -d ' ')
+check "status 顯示 kit 規則行數（SKILL.md＋agents-block.md）" "grep -q \"kit 規則 $N 行\" /tmp/c2.txt"
+rm -rf .flywheel/state && cp -r /tmp/state0 .flywheel/state
+seed decide; seed fail; cp -r .flywheel/state /tmp/state1
+fly decisions > /tmp/d.txt; cat /tmp/d.txt | sed 's/^/    /'
+check "R4-例1：只列現行的決定" "grep -q '| D-002 |.*放行 git push' /tmp/d.txt && grep -q '| D-003 |' /tmp/d.txt && ! grep -q 'D-001' /tmp/d.txt && ! grep -q 'D-000' /tmp/d.txt"
+check "R4-例1：最後一行寫被取代的筆數" "[ \"\$(tail -n 1 /tmp/d.txt)\" = '另有 1 筆已被取代，見 DECISIONS.md' ]"
+fly rules > /tmp/r.txt; cat /tmp/r.txt | sed 's/^/    /'
+check "R3-例2：12 個月沒再發生的失敗，規則列為刪除候選" "grep -q '| mine | 規則甲：F-007 | F-007 |' /tmp/r.txt && grep -q '點頭才刪' /tmp/r.txt"
+check "R3-例3：上個月又發生的失敗（再發生：F-009），規則不列" "! grep -q 'F-009' /tmp/r.txt"
+check "rules --months 24：沒有候選時印「沒有刪除候選」" "[ \"\$(python3 .flywheel/bin/flywheel.py rules --months 24)\" = '沒有刪除候選' ]"
+check "rules --months 負數時失敗" "! python3 .flywheel/bin/flywheel.py rules --months -1"
+fly status >/dev/null; fly board >/dev/null; rm -f .flywheel/state/BOARD.md
+check "不做的事：狀態檔原有的每一行都還在（指令不寫入）" "diff -r /tmp/state1 .flywheel/state && grep -q 'D-001.*預設不放行 git push' .flywheel/state/DECISIONS.md"
+seed big
+python3 - > /tmp/perf.txt <<'P'
+import subprocess, sys, time
+for args in (["decisions"], ["rules"], ["status"]):
+    t = time.time(); r = subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", *args], capture_output=True)
+    print(args[0], r.returncode, round(time.time() - t, 2))
+P
+cat /tmp/perf.txt | sed 's/^/    /'
+check "1000 筆決策／500 筆失敗／1000 列帳本：三個指令各 1 秒內" "[ \$(awk '\$2==0 && \$3<1' /tmp/perf.txt | wc -l) -eq 3 ]"
+check "規則區塊：照做前對照現況、過時標記；skill 改用 fly decisions／fly rules" "grep -q '照做前先對照現況' .flywheel/kit/agents-block.md && grep -q '〔已過時 YYYY-MM-DD〕' .flywheel/kit/skills/build-loop/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/resume/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/oq/SKILL.md && grep -q 'fly rules' .flywheel/kit/skills/retro/SKILL.md && grep -q '再發生：F-xxx' .flywheel/kit/templates/RETRO.md && grep -q '〔確認 YYYY-MM-DD〕' .flywheel/kit/templates/KNOWHOW.md"
+rm -rf /tmp/state0 /tmp/state1
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

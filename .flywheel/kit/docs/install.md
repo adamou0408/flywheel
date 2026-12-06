@@ -89,7 +89,9 @@ flowchart LR
 | 指令 | 用途 |
 | --- | --- |
 | `fly next` | 依目前狀態建議下一步，以及該對 agent 說的那句話 |
-| `fly status` | 一頁現況 |
+| `fly status` | 一頁現況（成本只看最近 30 天，並和前 30 天比） |
+| `fly decisions` | 只列現行的決定（被取代的不列） |
+| `fly rules` | 列出來源失敗 12 個月沒再發生的規則，給 retro 當刪除候選 |
 | `fly board` | 產生圖表版現況 `.flywheel/state/BOARD.md` |
 | `fly check --fast`／`fly check` | 快速檢查／完整檢查 |
 | `fly gc` | 歸檔已完成的任務單 |
