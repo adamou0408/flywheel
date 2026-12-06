@@ -18,7 +18,7 @@
 
 ## 下一步（依序）
 
-1. 依序合併 PR #3 → #4 → T-003 的 PR；決定 PR #2 要合併還是關閉（合併後跑 `fly gen`）
+1. 依序合併 PR #3 → #4 → T-003 的 PR；PR #2 已決定合併（D-008）
 2. 回答 OQ-001（要不要設 check_fast）
 3. 記滿 5 個任務後做第一次 retro，接著替 14 個 skill 補 `cases.md`（refine 的前提）
 4. 觀察：Windows 的 `python3` 若是 Store 空殼，hook 會失敗（本機未重現）
