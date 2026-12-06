@@ -22,3 +22,6 @@
 | D-015 | 2026-12-06 | B | 「已擋過」標記以 session_id 為鍵，沒有時用紀錄檔路徑的雜湊，兩者都沒有就不擋；標記在擋下時建立 | 避免所有對話共用一個標記；擋過一次就不再擋，符合「只擋一次」 | agent | 是 | — | T-005（verifier 建議） |
 | D-016 | 2026-12-06 | B | 確認次數用 `PermissionRequest` hook 計數，不用 Notification 的 permission_prompt | 官方文件：PermissionRequest 在每次要詢問前觸發；permission_prompt 要等約 6 秒才觸發，快速按同意的會漏算；hook 不輸出就不改變決定 | agent | 是 | — | H-002、OQ-006 |
 | D-017 | 2026-12-06 | B | 新安裝不再預先放行 `git add／commit／switch／worktree`，改由授權練習決定；已安裝的專案不動 | H-002 的前提就是「不要安裝時一次全給」；只影響新安裝，可逆 | agent | 是 | — | H-002 |
+| D-018 | 2026-12-06 | B | KNOWHOW 的過時與確認用行尾標記 `〔…〕`，原文不改；`〔確認 …〕` 可以換成較新的日期 | 「不刪歷史」與「標記過時」兩者都要；INBOX 標去向已經是同樣做法 | agent | 是 | — | H-003 R1 |
+| D-019 | 2026-12-06 | B | 規則「被觸發」定義為它的來源失敗再發生；RETRO 同類失敗寫 `再發生：F-xxx` | retro 寫「三輪沒被觸發就刪」，但沒定義觸發；這是唯一能從檔案算出來的定義 | agent | 是 | — | H-003 R3 |
+| D-020 | 2026-12-06 | B | refine 的刪除候選改用 `fly rules`，不再以 `cases.md` 為前提 | 17 個 skill 只有 2 個有 `cases.md`，refine 實際無法執行 | agent | 是 | — | H-003 R3 |

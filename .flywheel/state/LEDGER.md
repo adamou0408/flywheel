@@ -15,3 +15,4 @@
 | 2026-12-06 | T-004 H-001 例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 6 | 0 | `specs/H-001-switch.md`、8 個驗收情境 | 例子對齊問了 6 題（兩輪各 3 題）；實測推翻「用檔案大小估算」 |
 | 2026-12-06 | T-005 H-001 換線實作（0.6.0） | lead | single | strong | 雲端 | M | 1 | 0 | 0 | `fly-switch` skill、Stop／PreCompact hook、T4b 21 個測試 | 驗收退回 1 次（F-014）；在本對話紀錄檔上實測估算 0.22 秒 |
 | 2026-12-06 | T-006 H-002 例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 4 | 0 | `specs/H-002-onboard-authorization.md`、9 個驗收情境 | 查證官方文件：PermissionRequest 可計數、共用 allow 要信任資料夾 |
+| 2026-12-06 | T-007 H-003 盤點、例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 7 | 0 | `specs/H-003-long-term-records.md`、8 個驗收情境 | 例子對齊兩輪各 3 題，加上建卡前的 1 題 |
