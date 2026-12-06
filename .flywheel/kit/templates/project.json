@@ -18,6 +18,11 @@
     "contracts": ""
   },
   "disabled": [],
+  "autonomy": {
+    "retro": false,
+    "branch": false,
+    "b_decisions": true
+  },
   "models": {
     "strong": "",
     "standard": "",

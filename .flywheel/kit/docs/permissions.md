@@ -9,7 +9,7 @@
 | 等級 | 內容 | 處理 | 例子 |
 | --- | --- | --- | --- |
 | P0 | 唯讀 | 不問 | 讀檔、搜尋、`git status`、`git diff`、`git log` |
-| P1 | 本機、可還原 | 預先放行 | `fly check`、`fly gen`、`fly run <名稱>`、在分支上 `git add`、`git commit` |
+| P1 | 本機、可還原 | 預先放行，或在授權練習由使用者決定 | `fly check`、`fly gen`、`fly run <名稱>`；練習決定：`git add`、`git commit`、`git switch`、`git worktree` |
 | P2 | 影響到本機以外，或不易還原 | 每次詢問 | `git push`、安裝套件、資料庫遷移、呼叫外部服務、修改 `.flywheel/project.json` |
 | P3 | 破壞性或涉及機密 | 直接拒絕 | 強制推送、`git reset --hard`、讀取 `.env` |
 
@@ -36,11 +36,36 @@ flowchart LR
 
 | 類別 | 規則 |
 | --- | --- |
-| 放行 | `fly` 入口；`git status`、`diff`、`log`、`branch`、`add`、`commit`、`switch`、`worktree` |
+| 放行 | `fly` 入口；`git status`、`diff`、`log`、`branch`（git 的寫入指令改由授權練習決定，見下一節） |
 | 詢問 | 修改 `.flywheel/project.json`；`git push` |
 | 拒絕 | 讀取 `.env`、`.env.*`；`git push --force`；`git reset --hard` |
 
 不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。這兩個選項會記在 `manifest.json`，之後的 `fly sync` 沿用；已經加過的規則或 hook 會被移除。
+
+0.7 以前的安裝預先放行過 `git add`、`commit`、`switch`、`worktree`；`fly sync` 不會移除它們，要收回請做授權練習或自己改設定。
+
+另外會裝一個 `PermissionRequest` hook：每次跳出確認時在 `.flywheel/run/prompts.log`（不進 git）記一行，`fly status` 顯示近 7 天確認幾次。它不輸出任何東西，不影響放行與否。
+
+## 授權練習的選項（onboard 練習 7）
+
+練習只列這兩張表上的項目。寫入一律用編輯工具直接改檔，讓工具跳出確認、使用者看到實際內容才同意；不經 `fly` 指令。兩個檔案都提交進 git，全團隊共用（其他人要信任這個資料夾後 allow 才生效）。
+
+| 工具選項（P1） | 寫進 `.claude/settings.json` 的 `permissions.allow` |
+| --- | --- |
+| 暫存變更 | `Bash(git add *)` |
+| 提交 | `Bash(git commit *)` |
+| 切換分支 | `Bash(git switch *)` |
+| 工作目錄 | `Bash(git worktree *)` |
+
+選「不用問」加進 allow；選「要問」從 allow 移除，不加進 ask。
+
+| 環節選項 | `.flywheel/project.json` 的 `autonomy` | 預設 |
+| --- | --- | --- |
+| 每輪結束自己做 retro | `retro` | false |
+| 自己開分支 | `branch` | false |
+| 可逆的技術選擇（B 級）自己決定 | `b_decisions` | true |
+
+P2、P3 的動作（推送到遠端、讀取 `.env`、強制推送等）不在清單上。使用者主動要求放行時不寫入，回一句：「這是會影響到本機以外的動作，要放寬請你自己改設定。」
 
 規則的寫法會隨工具版本調整。安裝後若仍被頻繁詢問，用工具內建的權限管理畫面查看實際生效的規則，並對照官方文件：https://code.claude.com/docs/en/permissions
 

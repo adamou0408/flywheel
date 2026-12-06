@@ -43,7 +43,7 @@ flowchart LR
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
-5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做六個上手練習。
+5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做七個上手練習。
 
 ## Profile
 

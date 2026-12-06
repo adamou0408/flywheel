@@ -134,7 +134,7 @@ check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep 
 fly hook session-start < /dev/null > /tmp/ss.txt
 check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt && ! grep -q 'OQ-002 ' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
 fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
-check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 6 項' /tmp/nx.txt"
+check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 7 項' /tmp/nx.txt"
 check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
 sed -i.bak 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md && rm .flywheel/state/ONBOARDING.md.bak  # GNU 與 BSD sed 都接受
 fly next > /tmp/nx2.txt
@@ -211,9 +211,9 @@ t = open(p, encoding="utf-8").read().replace("## 換線待接\n\n（無）", "##
 open(p, "w", encoding="utf-8").write(t)
 P
 check "session-start：換線待接放在最前面" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | head -2 | grep -q '第一句：匯出要 CSV 還是 Excel'"
-check "settings 含 Stop 與 PreCompact hook" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert 'Stop' in c['hooks'] and 'PreCompact' in c['hooks']\""
+check "settings 含 Stop、PreCompact、PermissionRequest hook" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert 'Stop' in c['hooks'] and 'PreCompact' in c['hooks'] and 'PermissionRequest' in c['hooks']\""
 fly install --profile core --no-hooks >/dev/null
-check "--no-hooks 移除 Stop 與 PreCompact hook" "python3 -c \"import json;h=json.load(open('.claude/settings.json')).get('hooks',{});assert 'Stop' not in h and 'PreCompact' not in h and 'SessionStart' not in h\""
+check "--no-hooks 移除 Stop、PreCompact、PermissionRequest hook" "python3 -c \"import json;h=json.load(open('.claude/settings.json')).get('hooks',{});assert 'Stop' not in h and 'PreCompact' not in h and 'SessionStart' not in h and 'PermissionRequest' not in h\""
 fly install --profile core >/dev/null
 fly board >/dev/null
 check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
@@ -296,6 +296,48 @@ cat /tmp/perf.txt | sed 's/^/    /'
 check "1000 筆決策／500 筆失敗／1000 列帳本：三個指令各 1 秒內" "[ \$(awk '\$2==0 && \$3<1' /tmp/perf.txt | wc -l) -eq 3 ]"
 check "規則區塊：照做前對照現況、過時標記；skill 改用 fly decisions／fly rules" "grep -q '照做前先對照現況' .flywheel/kit/agents-block.md && grep -q '〔已過時 YYYY-MM-DD〕' .flywheel/kit/skills/build-loop/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/resume/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/oq/SKILL.md && grep -q 'fly rules' .flywheel/kit/skills/retro/SKILL.md && grep -q '再發生：F-xxx' .flywheel/kit/templates/RETRO.md && grep -q '〔確認 YYYY-MM-DD〕' .flywheel/kit/templates/KNOWHOW.md"
 rm -rf /tmp/state0 /tmp/state1
+
+echo "== T4d 上手時的授權（H-002）"
+mkproj; fly install --profile full >/dev/null
+check "新安裝不預先放行 git 的寫入指令" "! grep -Eq 'Bash\(git (add|commit|switch|worktree) \*\)' .claude/settings.json"
+check "fly 入口、唯讀 git、ask、deny 不變" "python3 -c \"import json;p=json.load(open('.claude/settings.json'))['permissions'];a=p['allow'];assert 'Bash(python3 .flywheel/bin/flywheel.py *)' in a and all('Bash(git %s *)' % c in a for c in ('status','diff','log','branch'));assert 'Bash(git push *)' in p['ask'] and 'Edit(/.flywheel/project.json)' in p['ask'];assert 'Read(./.env)' in p['deny'] and 'Bash(git push --force *)' in p['deny'] and 'Bash(git reset --hard *)' in p['deny']\""
+check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True}\""
+check "ONBOARDING 範本有練習 7" "grep -q '^- \[ \] 7 決定哪些事不用問，看設定被寫進專案' .flywheel/state/ONBOARDING.md"
+python3 - <<'P'  # 模擬 0.7 以前的安裝：fly 加過 git add／commit
+import json
+s = json.load(open(".claude/settings.json")); m = json.load(open(".flywheel/manifest.json"))
+for r in ("Bash(git add *)", "Bash(git commit *)"):
+    s["permissions"]["allow"].append(r); m["settings_added"]["allow"].append(r)
+json.dump(s, open(".claude/settings.json", "w"), indent=2); json.dump(m, open(".flywheel/manifest.json", "w"), indent=2)
+P
+fly sync >/dev/null
+check "已安裝的專案：sync 不移除之前加過的規則" "grep -q 'Bash(git add \*)' .claude/settings.json && grep -q 'Bash(git commit \*)' .claude/settings.json"
+fly status > /tmp/p0.txt
+check "沒有確認紀錄時 status 不顯示確認次數" "! grep -q '近 7 天確認' /tmp/p0.txt"
+OUT=$(echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
+check "hook permission：無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
+check "hook permission：prompts.log 加一行 <ISO 時間>\\t<tool_name>" "python3 -c \"import re,sys;l=open('.flywheel/run/prompts.log',encoding='utf-8').read().splitlines();sys.exit(not (len(l)==1 and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\tBash', l[0])))\""
+check "run/ 不進 git" "grep -qx '\*' .flywheel/run/.gitignore"
+OUT=$(echo 'not json' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
+check "hook permission：壞輸入也無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
+mv .flywheel/run /tmp/run_bak; printf 'x' > .flywheel/run  # run 變成檔案，寫不進去
+OUT=$(echo '{"tool_name":"Edit"}' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
+check "hook permission：寫不進紀錄也無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
+rm .flywheel/run; mv /tmp/run_bak .flywheel/run
+python3 - > /tmp/pt.txt <<'P'
+import datetime as dt, subprocess, sys, time
+with open(".flywheel/run/prompts.log", "a", encoding="utf-8") as f:  # 一筆 10 天前的，不算進近 7 天
+    f.write((dt.datetime.now() - dt.timedelta(days=10)).isoformat(timespec="seconds") + "\tRead\n")
+t = time.time()
+subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", "hook", "permission"], input=b'{"tool_name":"Write"}')
+print(round(time.time() - t, 2))
+P
+check "hook permission 在 0.5 秒內結束" "awk '\$1<0.5' /tmp/pt.txt | grep -q ."
+fly status > /tmp/p1.txt; grep '近 7 天確認' /tmp/p1.txt | sed 's/^/    /'
+check "status 顯示近 7 天確認次數（不算 10 天前的、壞輸入記為 ?）" "grep -q '近 7 天確認 3 次' /tmp/p1.txt"
+check "R3-例1：選項清單只有四個工具選項，沒有推送、.env、強制推送" "python3 -c \"import re,sys;t=open('.flywheel/kit/docs/permissions.md',encoding='utf-8').read();t=t[t.index('## 授權練習的選項'):t.index('規則的寫法')];rows=[l for l in t.splitlines() if l.startswith('| ')];sys.exit(not (sum('Bash(git ' in l for l in rows)==4 and not any(re.search(r'push|[.]env|force', l) for l in rows)))\""
+check "練習 7：用編輯工具寫入、先提醒會改掉之前的設定、拒絕清單外的動作" "grep -q '用編輯工具直接改這兩個檔案，不經 \`fly\` 指令' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這會改掉之前的設定，提交後全團隊生效' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這是會影響到本機以外的動作，要放寬請你自己改設定' .flywheel/kit/skills/onboard/SKILL.md"
+check "規則區塊：autonomy 為 true 的環節不先問" "grep -q '\`autonomy\` 為 true 的環節不先問' .flywheel/kit/agents-block.md"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

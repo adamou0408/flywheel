@@ -40,6 +40,16 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook permission"
+          }
+        ]
+      }
     ]
   }
 }

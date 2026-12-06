@@ -18,7 +18,7 @@
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
-  hook session-start | hook post-edit   （由 hook 呼叫）
+  hook session-start | post-edit | stop | pre-compact | permission   （由 hook 呼叫）
 """
 import argparse
 import datetime as dt
@@ -41,8 +41,7 @@ STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LED
 PERMS = {
     "allow": ["Bash(python3 .flywheel/bin/flywheel.py *)", "Bash(python .flywheel/bin/flywheel.py *)",
               "Bash(git status *)", "Bash(git status)", "Bash(git diff *)", "Bash(git diff)",
-              "Bash(git log *)", "Bash(git branch *)", "Bash(git add *)", "Bash(git commit *)",
-              "Bash(git switch *)", "Bash(git worktree *)"],
+              "Bash(git log *)", "Bash(git branch *)"],  # git 的寫入指令由 onboard 練習 7 決定（D-017）
     "ask": ["Edit(/.flywheel/project.json)", "Bash(git push *)"],
     "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push --force *)", "Bash(git reset --hard *)"],
 }
@@ -197,6 +196,7 @@ def hook_entries() -> dict:
         "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
         "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
         "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
+        "PermissionRequest": {"hooks": [{"type": "command", "command": f"{base} permission"}]},
     }
 
 
@@ -580,6 +580,9 @@ def status_lines() -> list:
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
+    n = prompts_last_7_days()
+    if n is not None:
+        lines.append(f"近 7 天確認 {n} 次")
     cost = cost_line()
     if cost:
         lines.append(cost)
@@ -705,7 +708,7 @@ def next_lines() -> list:
     cfg = project()
     todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做六個小練習）")
+        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
     elif todo:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
@@ -964,9 +967,37 @@ def stop_check(inp: dict) -> int:
     return 0
 
 
+def hook_permission() -> int:
+    """每次跳出確認時記一行（H-002 成功指標）。不輸出、一律 exit 0，不影響放行與否。"""
+    try:
+        tool = " ".join(str(hook_input().get("tool_name") or "?").split())
+        with open(run_file("prompts.log"), "a", encoding="utf-8") as f:
+            f.write(f"{dt.datetime.now().isoformat(timespec='seconds')}\t{tool}\n")
+    except Exception:  # 計數失敗不能擋住使用者的確認
+        pass
+    return 0
+
+
+def prompts_last_7_days() -> "int | None":
+    p = RUN / "prompts.log"
+    if not p.exists():
+        return None
+    since = dt.datetime.now() - dt.timedelta(days=7)
+    n = 0
+    for ln in read(p).splitlines():
+        try:
+            if dt.datetime.fromisoformat(ln.split("\t")[0]) >= since:
+                n += 1
+        except ValueError:
+            continue
+    return n
+
+
 def cmd_hook(a):
     if a.event == "stop":
         return hook_stop(hook_input())
+    if a.event == "permission":
+        return hook_permission()
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
@@ -1115,7 +1146,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)

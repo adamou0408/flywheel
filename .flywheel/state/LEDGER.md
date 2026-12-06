@@ -18,3 +18,4 @@
 | 2026-12-06 | T-007 H-003 盤點、例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 7 | 0 | `specs/H-003-long-term-records.md`、8 個驗收情境 | 例子對齊兩輪各 3 題，加上建卡前的 1 題 |
 | 2026-12-06 | 換線（本對話 → 新的 flywheel main） | lead | single | strong | 雲端 | L | 0 | 0 | 0 | STATE「換線待接」、F-016 | 換線；第一次實測 H-001。新對話接手後第一個任務記「補充 N／1 次」 |
 | 2026-12-06 | T-008 H-003 紀錄長期好用實作（0.7.0） | lead | single | strong | 雲端 | S | 0 | 0 | 0 | `fly decisions`、`fly rules`、30 天成本行、T4c 15 個測試 | 換線後第一個任務；補充 0／1 次；verifier 一次通過；kit 規則 1074 → 1077 行 |
+| 2026-12-06 | T-009 H-002 onboard 授權實作（0.8.0） | lead | single | strong | 雲端 | S | 0 | 0 | 0 | 練習 7、PermissionRequest 計數 hook、T4d 16 個測試 | verifier 一次通過；heredoc 坑第 3 次（交給 retro）；本 repo 從今天開始量確認次數基準 |

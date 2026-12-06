@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.7.0
+version: 0.8.0
 updated: 2026-12-06
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.7.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.8.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -30,7 +30,7 @@ flowchart LR
 | 1 | 把 `.flywheel/` 放進專案根目錄：解壓 zip，或請 agent 依本文件建立 | 不會 |
 | 2 | `fly install --dry-run`：列出將要新增與修改的項目 | 不會 |
 | 3 | `fly install`（預設 profile 為 core） | 只在 `AGENTS.md`、`CLAUDE.md` 加標記區塊，在 `.claude/` 加入帶 `fly-` 前綴的檔案與設定；原檔先備份 |
-| 4 | 開一個新的對話，隨便說一句話：agent 會盤點專案、請你確認設定、帶你做六個上手練習 | 只寫 `.flywheel/` |
+| 4 | 開一個新的對話，隨便說一句話：agent 會盤點專案、請你確認設定、帶你做七個上手練習 | 只寫 `.flywheel/` |
 
 完整說明見 `.flywheel/kit/docs/install.md`（後裝、profile、升級、卸載）。學這套做法的唯一入口是和 agent 對話，不需要讀教學文件。設計理由見 `.flywheel/kit/docs/design.md`。
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `684c186b875ed82ec7a36ec31658cc9ec367ee946844b25c90fa04a279178e19`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `6e82b0001307ca05600ab2f8778413bdd6a1e9b665b5e7dcd411675dfdeb98d3`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -182,7 +182,7 @@ fly uninstall           移除（保留 .flywheel/）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
-  hook session-start | hook post-edit   （由 hook 呼叫）
+  hook session-start | post-edit | stop | pre-compact | permission   （由 hook 呼叫）
 """
 import argparse
 import datetime as dt
@@ -205,8 +205,7 @@ STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LED
 PERMS = {
     "allow": ["Bash(python3 .flywheel/bin/flywheel.py *)", "Bash(python .flywheel/bin/flywheel.py *)",
               "Bash(git status *)", "Bash(git status)", "Bash(git diff *)", "Bash(git diff)",
-              "Bash(git log *)", "Bash(git branch *)", "Bash(git add *)", "Bash(git commit *)",
-              "Bash(git switch *)", "Bash(git worktree *)"],
+              "Bash(git log *)", "Bash(git branch *)"],  # git 的寫入指令由 onboard 練習 7 決定（D-017）
     "ask": ["Edit(/.flywheel/project.json)", "Bash(git push *)"],
     "deny": ["Read(./.env)", "Read(./.env.*)", "Bash(git push --force *)", "Bash(git reset --hard *)"],
 }
@@ -361,6 +360,7 @@ def hook_entries() -> dict:
         "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
         "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
         "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
+        "PermissionRequest": {"hooks": [{"type": "command", "command": f"{base} permission"}]},
     }
 
 
@@ -744,6 +744,9 @@ def status_lines() -> list:
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
+    n = prompts_last_7_days()
+    if n is not None:
+        lines.append(f"近 7 天確認 {n} 次")
     cost = cost_line()
     if cost:
         lines.append(cost)
@@ -869,7 +872,7 @@ def next_lines() -> list:
     cfg = project()
     todo = re.findall(r"(?m)^- \[ \] (.+)$", read(STATE / "ONBOARDING.md"))
     if not (cfg.get("commands") or {}).get("check"):
-        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做六個小練習）")
+        out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
     elif todo:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
@@ -1128,9 +1131,37 @@ def stop_check(inp: dict) -> int:
     return 0
 
 
+def hook_permission() -> int:
+    """每次跳出確認時記一行（H-002 成功指標）。不輸出、一律 exit 0，不影響放行與否。"""
+    try:
+        tool = " ".join(str(hook_input().get("tool_name") or "?").split())
+        with open(run_file("prompts.log"), "a", encoding="utf-8") as f:
+            f.write(f"{dt.datetime.now().isoformat(timespec='seconds')}\t{tool}\n")
+    except Exception:  # 計數失敗不能擋住使用者的確認
+        pass
+    return 0
+
+
+def prompts_last_7_days() -> "int | None":
+    p = RUN / "prompts.log"
+    if not p.exists():
+        return None
+    since = dt.datetime.now() - dt.timedelta(days=7)
+    n = 0
+    for ln in read(p).splitlines():
+        try:
+            if dt.datetime.fromisoformat(ln.split("\t")[0]) >= since:
+                n += 1
+        except ValueError:
+            continue
+    return n
+
+
 def cmd_hook(a):
     if a.event == "stop":
         return hook_stop(hook_input())
+    if a.event == "permission":
+        return hook_permission()
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
@@ -1279,7 +1310,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     sys.exit(a.fn(a) or 0)
@@ -1292,7 +1323,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.7.0
+0.8.0
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1372,7 +1403,7 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
 - 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做。
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，一句話說明現在在哪，把下一步縮成兩個可以直接回的選項；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
@@ -1463,7 +1494,7 @@ flowchart TD
 | 有些做法只有人知道 | `teach`：記原話、用例子問清楚、寫成 local skill、請人確認 |
 | 花掉的算力沒留下東西 | `LEDGER.md` 每個任務記一列「留下的資產」；`retro` 檢視 |
 | 規則越加越多 | 每條規則要有來源；三輪沒用到就刪；`refine` 整套重推 |
-| 開發者不知道怎麼用 | 學習的唯一入口是對話：agent 主動帶做六個練習，之後每個機制第一次出現時用一句話說明，每次回覆最後給一個建議的下一步；從他的反應發現不知所措或離題，主動調整並帶回 |
+| 開發者不知道怎麼用 | 學習的唯一入口是對話：agent 主動帶做七個練習，之後每個機制第一次出現時用一句話說明，每次回覆最後給一個建議的下一步；從他的反應發現不知所措或離題，主動調整並帶回 |
 | 模型變強後 skill 變成負擔 | `refine` 裸跑比對；`bare` profile 完全不用 skill |
 
 ## 五步驟用在哪裡
@@ -1702,7 +1733,7 @@ flowchart LR
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
-5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做六個上手練習。
+5. 請使用者開一個新的對話。agent 會主動盤點專案（adopt）、請他確認 `project.json` 的設定，再帶他做七個上手練習。
 
 ## Profile
 
@@ -1914,7 +1945,7 @@ agent 主動帶著做，不請學習者去讀文件。每次回覆的最後一�
 flowchart LR
     A[說：安裝 flywheel] --> B[確認它列出的清單]
     B --> C[開新的對話<br/>隨便說一句話]
-    C --> D[它帶你做六個練習]
+    C --> D[它帶你做七個練習]
     D --> E[第一天<br/>做一個真的小任務]
     E --> F[之後<br/>想到就說，卡住就問然後呢]
 ```
@@ -1923,12 +1954,12 @@ flowchart LR
 | --- | --- | --- |
 | 一開始 | 「安裝 flywheel」 | 先列出會新增與修改哪些檔案，你確認後才安裝 |
 | 新的對話 | 任何一句話 | 回報現況，提議用你手上的事做個練習 |
-| 約 40 分鐘 | 照它的引導回答 | 帶你做六個小練習，每個結束時指出剛才發生了什麼 |
+| 約 40 分鐘 | 照它的引導回答 | 帶你做七個小練習，每個結束時指出剛才發生了什麼 |
 | 第一天 | 一個半天內做得完的真實需求 | 用例子問清楚，再一步步做到驗收 |
 | 之後 | 想到什麼說什麼 | 接住、整理、在需要你決定時才問你 |
 | 一輪結束 | 「檢討一下這一輪」 | 給你三個數字和上一輪的比較，以及建議增刪的規則 |
 
-## 六個練習在練什麼
+## 七個練習在練什麼
 
 | # | 你做 | 你會看到 | 學到 |
 | --- | --- | --- | --- |
@@ -1938,6 +1969,7 @@ flowchart LR
 | 4 | 說「我要離開了」，再開新的對話 | 它接著做 | 對話可以隨時關 |
 | 5 | 糾正它一次 | 這句話被記成專案的做法 | 教一次就好 |
 | 6 | 說「給我看全貌」 | 一頁圖表現況 | 想知道現況，說一句就好 |
+| 7 | 逐項決定哪些事不用問 | 它跳出確認讓你看到要寫入的設定，提交後全團隊生效 | 安全的不問，你在意的才問 |
 
 ## 你說什麼，會發生什麼
 
@@ -2014,7 +2046,7 @@ flowchart TD
 | 等級 | 內容 | 處理 | 例子 |
 | --- | --- | --- | --- |
 | P0 | 唯讀 | 不問 | 讀檔、搜尋、`git status`、`git diff`、`git log` |
-| P1 | 本機、可還原 | 預先放行 | `fly check`、`fly gen`、`fly run <名稱>`、在分支上 `git add`、`git commit` |
+| P1 | 本機、可還原 | 預先放行，或在授權練習由使用者決定 | `fly check`、`fly gen`、`fly run <名稱>`；練習決定：`git add`、`git commit`、`git switch`、`git worktree` |
 | P2 | 影響到本機以外，或不易還原 | 每次詢問 | `git push`、安裝套件、資料庫遷移、呼叫外部服務、修改 `.flywheel/project.json` |
 | P3 | 破壞性或涉及機密 | 直接拒絕 | 強制推送、`git reset --hard`、讀取 `.env` |
 
@@ -2041,11 +2073,36 @@ flowchart LR
 
 | 類別 | 規則 |
 | --- | --- |
-| 放行 | `fly` 入口；`git status`、`diff`、`log`、`branch`、`add`、`commit`、`switch`、`worktree` |
+| 放行 | `fly` 入口；`git status`、`diff`、`log`、`branch`（git 的寫入指令改由授權練習決定，見下一節） |
 | 詢問 | 修改 `.flywheel/project.json`；`git push` |
 | 拒絕 | 讀取 `.env`、`.env.*`；`git push --force`；`git reset --hard` |
 
 不想讓 fly 動權限：`fly install --no-perms`。不想要 hook：`--no-hooks`。這兩個選項會記在 `manifest.json`，之後的 `fly sync` 沿用；已經加過的規則或 hook 會被移除。
+
+0.7 以前的安裝預先放行過 `git add`、`commit`、`switch`、`worktree`；`fly sync` 不會移除它們，要收回請做授權練習或自己改設定。
+
+另外會裝一個 `PermissionRequest` hook：每次跳出確認時在 `.flywheel/run/prompts.log`（不進 git）記一行，`fly status` 顯示近 7 天確認幾次。它不輸出任何東西，不影響放行與否。
+
+## 授權練習的選項（onboard 練習 7）
+
+練習只列這兩張表上的項目。寫入一律用編輯工具直接改檔，讓工具跳出確認、使用者看到實際內容才同意；不經 `fly` 指令。兩個檔案都提交進 git，全團隊共用（其他人要信任這個資料夾後 allow 才生效）。
+
+| 工具選項（P1） | 寫進 `.claude/settings.json` 的 `permissions.allow` |
+| --- | --- |
+| 暫存變更 | `Bash(git add *)` |
+| 提交 | `Bash(git commit *)` |
+| 切換分支 | `Bash(git switch *)` |
+| 工作目錄 | `Bash(git worktree *)` |
+
+選「不用問」加進 allow；選「要問」從 allow 移除，不加進 ask。
+
+| 環節選項 | `.flywheel/project.json` 的 `autonomy` | 預設 |
+| --- | --- | --- |
+| 每輪結束自己做 retro | `retro` | false |
+| 自己開分支 | `branch` | false |
+| 可逆的技術選擇（B 級）自己決定 | `b_decisions` | true |
+
+P2、P3 的動作（推送到遠端、讀取 `.env`、強制推送等）不在清單上。使用者主動要求放行時不寫入，回一句：「這是會影響到本機以外的動作，要放寬請你自己改設定。」
 
 規則的寫法會隨工具版本調整。安裝後若仍被頻繁詢問，用工具內建的權限管理畫面查看實際生效的規則，並對照官方文件：https://code.claude.com/docs/en/permissions
 
@@ -2576,6 +2633,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 - [ ] 4 說「我要離開了」，開新的對話，看它接著做
 - [ ] 5 糾正它一次，看到這句話被記下來
 - [ ] 6 說「給我看全貌」，看一頁圖表現況
+- [ ] 7 決定哪些事不用問，看設定被寫進專案
 
 ## 第一次遇到時說明
 
@@ -2715,6 +2773,11 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "contracts": ""
   },
   "disabled": [],
+  "autonomy": {
+    "retro": false,
+    "branch": false,
+    "b_decisions": true
+  },
   "models": {
     "strong": "",
     "standard": "",
@@ -3458,7 +3521,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 ````markdown
 ---
 name: onboard
-description: 開發者第一次在裝了 flywheel 的專案開口說話、說「教我怎麼用」「接著做練習」，或 ONBOARDING.md 還有未完成的練習時使用。由 agent 主動提議，使用者不需要知道任何指令。帶著他用自己的專案做完六個小練習，每個練習都讓他親眼看到一個機制怎麼運作。
+description: 開發者第一次在裝了 flywheel 的專案開口說話、說「教我怎麼用」「接著做練習」，或 ONBOARDING.md 還有未完成的練習時使用。由 agent 主動提議，使用者不需要知道任何指令。帶著他用自己的專案做完七個小練習，每個練習都讓他親眼看到一個機制怎麼運作。
 ---
 
 # onboard：帶開發者上手
@@ -3475,9 +3538,9 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 
 1. `.flywheel/project.json` 的 `commands.check` 還是空的：先執行 `adopt`，完成後再回來。
 2. 讀 `.flywheel/state/ONBOARDING.md`，從第一個沒打勾的練習開始。每做完一個就打勾，所以隨時可以中斷，下次接著做。
-3. 開場只說三句話：這套東西幫他做什麼（少問、少重做、少重複）、接下來會做六個小練習、隨時可以說「先這樣」。
+3. 開場只說三句話：這套東西幫他做什麼（少問、少重做、少重複）、接下來會做七個小練習、隨時可以說「先這樣」。
 
-## 六個練習
+## 七個練習
 
 每個練習的流程都一樣：告訴他說什麼 → 他說 → 你照正常的規則做 → 用一兩句話指出剛才發生了什麼、東西存在哪裡。
 
@@ -3489,12 +3552,28 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 | 4 | 說「我要離開了」，然後開一個新的對話 | 交接寫進檔案；新的對話一開始就回報現況並接著做 | 對話可以隨時關，重要的事都在檔案裡 |
 | 5 | 糾正你一次：「我們這裡是這樣做的」 | 這句話被記進 `KNOWHOW.md`，並被問一兩個邊界問題 | 教一次就好，不用每次重講 |
 | 6 | 說「給我看全貌」 | 你執行 `fly board`，把圖與表直接貼在回覆裡：需求走到哪、誰在做、哪些問題在等他 | 想知道現況，說一句就好 |
+| 7 | 逐項決定哪些事不用問 | 工具跳出確認，他看到要寫入的設定才同意；提交後全團隊生效 | 安全的不問，他在意的才問 |
 
 練習 4 會結束目前的對話。做之前先把前三個練習打勾並完成交接，並告訴他：開新的對話後隨便說一句話就好，你會接著帶。
 
+### 練習 7：授權
+
+選項只用 `.flywheel/kit/docs/permissions.md`「授權練習的選項」那兩張表，不自己加。
+
+1. 讀 `.claude/settings.json` 的 `permissions.allow` 與 `.flywheel/project.json` 的 `autonomy`，列出工具選項與環節選項各一張表，每列標出目前設定（不用問／要問）。
+2. 請他用編號回答哪些不用問。
+3. 和目前設定不同時先說：「這會改掉之前的設定，提交後全團隊生效。」他確認後，以這次的選擇為準。
+4. 用編輯工具直接改這兩個檔案，不經 `fly` 指令：工具會跳出確認，他看得到實際內容才同意。不用問的加進 allow；要問的從 allow 移除，不加進 ask。環節選項寫 `autonomy` 的 true／false。
+5. 提交這兩個檔案。
+6. 用一兩句話說明：設定在哪兩個檔案、提交後全團隊生效、其他人要信任這個資料夾後 allow 才生效。
+
+他要求放行清單以外的動作（例如「git push 也不用問」）：不寫入，回一句「這是會影響到本機以外的動作，要放寬請你自己改設定」。
+
+已經做完上手的專案不主動提議補做練習 7；他說「授權」或「重做上手」時才做（OQ-007 的預設）。
+
 ## 收尾
 
-六個練習都打勾後，用一張表給他三個習慣和下一步：
+七個練習都打勾後，用一張表給他三個習慣和下一步：
 
 | 習慣 | 為什麼 |
 | --- | --- |
@@ -3508,7 +3587,7 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 
 ## 之後：第一次遇到才教
 
-六個練習只涵蓋每天會用到的事。其餘的機制等它第一次真的發生時才說明，一次一句：這是什麼、為什麼這樣做。說明過就在 `ONBOARDING.md` 的「第一次遇到時說明」把 `( )` 改成 `(x)`，之後不再重複。
+七個練習只涵蓋每天會用到的事。其餘的機制等它第一次真的發生時才說明，一次一句：這是什麼、為什麼這樣做。說明過就在 `ONBOARDING.md` 的「第一次遇到時說明」把 `( )` 改成 `(x)`，之後不再重複。
 
 | 機制 | 第一次發生的時機 | 一句話怎麼說 |
 | --- | --- | --- |
@@ -3540,7 +3619,7 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 
 - 不要一次講完所有規則。不要請他去讀文件或教學網頁；學習只在對話裡進行。
 - 不要用假的範例需求。用他真的想做的事。
-- 不要在練習中途加碼教其他功能。六個做完就結束。
+- 不要在練習中途加碼教其他功能。七個做完就結束。
 - 他說「先這樣」就停，打勾到目前為止的進度。
 
 ## 規則來源
@@ -4107,15 +4186,15 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-8afe94758c9e7e636a9a0f382dafec972de7918af7d5316edcc84058fe5231bf  kit/agents-block.md
+78f70dc8a0ebc4a2b1681c0a0cbf71511f22221e0176256dee63bc8cf409ab86  kit/agents-block.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b58336e53b81e724774e27d3ed1af6835f0c94411b35b21fb09636a4ff82c098  kit/docs/design.md
+1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-777be553d99e2f3ad1bd62b07157af205d49974f7562797abb4fa7e16be99261  kit/docs/install.md
+43bffa80efb6053db30efcf1087d54aac57f373aa0fa57b862c9f148ae2e351b  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
-49adda2c073d89d26a8efb494e65713b44a911806965193e5fd1c29a018ca985  kit/docs/onboarding.md
-e9b4f386710a750a2cd979ea6bf5af39cbc5ecc9b22167c07b3f0191b137a56a  kit/docs/permissions.md
+b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboarding.md
+246bfaf85543ad9fcfe2251685b6964d65c6113386852d4dd925ea2357fdcb6d  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
@@ -4127,7 +4206,7 @@ b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/dec
 67173a153483df2a75a1a4b90338c037ed7786c3481533351c4977609d061260  kit/skills/handoff/SKILL.md
 e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-55231bd070b3b6e3a07ecbc668224ee2cc4931da218721af1d53909d56492d91  kit/skills/onboard/SKILL.md
+c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onboard/SKILL.md
 11bbf849ce37397527af54109c15010ed78bad8b9be37c448b74a525b08090a2  kit/skills/oq/SKILL.md
 5a26443e08e4455ebccdff61c9742faf4ce9c8242a480abaa26d382c6204c48e  kit/skills/refine/SKILL.md
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
@@ -4141,13 +4220,13 @@ a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
-8c53961e28757dd84513399e7a3d09ec5cc32fc1f6df83b59995bcb19d1c3eca  kit/templates/ONBOARDING.md
+27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
-05218431c93d1be8cfee03cf3aa51d94b07ce401ffd4d495fc72b0329539865f  kit/templates/project.json
+ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
 0311f3e9893ef98491cb72ba1f6234dbcdc0194ba2281d8841b45f106887dbc4  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 6dfdcbb54133e87bb6416ebb431b33fb06caeb47c0bbacd7204ca48067523b9e  kit/templates/tasks/_TEMPLATE.md
-967d9afb101346667166f2e76e81910bc190488d7d41d50ca0072e9d92f00e32  kit/VERSION
+a66780da23103beaf12432b418508966b31a2a3a787f9468a5b6cdaa8667c1ef  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````
