@@ -19,8 +19,8 @@
       "BOOTSTRAP.md",
       ".flywheel/kit/SHA256SUMS"
     ],
-    "specs": "",
-    "features": "",
+    "specs": "specs",
+    "features": "specs/features",
     "contracts": ""
   },
   "disabled": [],

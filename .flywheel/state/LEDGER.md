@@ -12,3 +12,4 @@
 | 2026-12-06 | T-003 檢視後的小修正（第 6～13 項） | lead | single | strong | 雲端 | S | 0 | 1 | 0 | 3 個測試、`run_tree()` | 途中自己抓到 1 個測試寫法錯誤（os.walk 排序）並修正 |
 | 2026-12-06 | T-003 驗收（更正上一列） | verifier | single | standard | 雲端 | S | 1 | 0 | 0 | 生成檔一致性比對腳本（在 scratchpad，未進 repo） | 上一列記退回 0 次有誤，實際退回 1 次：任務單漏列 sync 的衍生輸出 |
 | 2026-12-06 | 評估 llm-council 並試行跳脫檢查（PR #2） | lead | full | strong | 雲端 | M | 0 | 4 | 0 | decision-card 反方規則、inbox-triage 換個問法、個人用 council skill（不進 repo） | 子代理約 75 萬 token：顧問 1、council 兩輪各 4、fable 主席 1；合併 main 時重建生成檔 |
+| 2026-12-06 | T-004 H-001 例子對齊、情境與規格 | lead | single | strong | 雲端 | S | 0 | 6 | 0 | `specs/H-001-switch.md`、8 個驗收情境 | 例子對齊問了 6 題（兩輪各 3 題）；實測推翻「用檔案大小估算」 |
