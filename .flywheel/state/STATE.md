@@ -21,7 +21,8 @@
 1. H-001：確認 PreCompact hook 的輸出是否真的進入壓縮摘要（未實測）；F-015 待實測資料
 2. H-002：建任務單並實作，由 verifier 依 9 個情境驗收
 3. 回答 OQ-001（要不要設 check_fast）
-4. LEDGER 已記 10 列：做第一次 retro，接著替 14 個 skill 補 `cases.md`
+4. 再討論：換線後舊對話要不要由 switch 直接封存（INBOX 2026-12-06；這次已手動封存）
+5. LEDGER 已記 10 列：做第一次 retro，接著替 14 個 skill 補 `cases.md`
 
 ## 換線待接
 
