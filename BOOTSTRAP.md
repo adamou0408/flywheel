@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.8.2
+version: 0.9.0
 updated: 2026-12-06
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.8.2 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7ef583255e4ca3fda309591acfcfa71c684ba743d38f4db562dd98ab2fca7205`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `099d24b5cc249ab20f022b4feecb1e671ff82e630c87e3f4ddae52179849fb9f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -178,6 +178,7 @@ fly uninstall           移除（保留 .flywheel/）
   next            依目前狀態建議下一步
   decisions       只列現行的決定（被取代的不列）
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
+  evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -864,6 +865,202 @@ def cmd_rules(a):
     return 0
 
 
+CTRL = re.compile(r"[\x00-\x09\x0b-\x1f]")  # 換行以外的控制字元：heredoc 把 \t、\f、\r 變成真字元（F-017、F-020）
+EXAMPLE_ASK = re.compile(r"對嗎|對不對|例如|比如")
+
+
+def parse_ts(s) -> "dt.datetime | None":
+    try:
+        t = dt.datetime.fromisoformat(str(s).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def round_start() -> "dt.datetime | None":
+    """這一輪的起點：RETRO 最後一個「## 日期 第 N 輪」標題第一次被提交的時間；沒提交過就用那天 0 點（H-004）。"""
+    heads = re.findall(r"(?m)^## (\d{4}-\d{2}-\d{2}) 第 \d+ 輪.*$", read(STATE / "RETRO.md"))
+    if not heads:
+        return None
+    line = re.findall(r"(?m)^## \d{4}-\d{2}-\d{2} 第 \d+ 輪.*$", read(STATE / "RETRO.md"))[-1]
+    try:
+        r = subprocess.run(["git", "log", "--reverse", "--format=%cI", "-S", line, "--", str(STATE / "RETRO.md")],
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        first = (r.stdout or "").split()
+        if first and parse_ts(first[0]):
+            return parse_ts(first[0])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return dt.datetime.combine(dt.date.fromisoformat(heads[-1]), dt.time.min).astimezone()
+
+
+def claude_dir_name(p: Path) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "-", str(p))
+
+
+def text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(text_of(b.get("text") if b.get("type") == "text" else b.get("content"))
+                         for b in content if isinstance(b, dict))
+    return ""
+
+
+def bash_writes(cmd: str, name: str) -> bool:
+    if not name or name not in cmd:
+        return False
+    e = re.escape(name)
+    return bool(re.search(rf">\s*['\"]?[^\s'\"|&;]*{e}", cmd) or re.search(r"\bsed\s+-i", cmd)
+                or (re.search(r"python3?\b[^\n]*<<", cmd) and re.search(r"['\"]w['\"]|write_text|\.write\(", cmd)))
+
+
+def scan_transcript(p: Path, since, marks) -> dict:
+    """掃一個紀錄檔的主對話，回傳各訊號的位置（H-004 不變式 4～6）。只記位置，不留內文。"""
+    pos = lambda n: f"{p.stem[:8]}:{n}"
+    out = {"asks": [], "hook": False, "rework": [], "reject": [], "reddone": [], "bad": 0, "seen": False,
+           "related": False}
+    calls, turn = [], None
+
+    def end_turn():
+        if not turn:
+            return
+        ask = turn["ask"]
+        if not ask and turn["text"] and not turn["offer"] and re.search(r"[？?]\s*$", turn["text"][1].rstrip()):
+            ask = turn["text"]
+        if ask:
+            out["asks"].append((pos(ask[0]), bool(EXAMPLE_ASK.search(ask[1]))))
+        if turn["fail"] and turn["text"] and turn["text"][0] > turn["fail"] and re.search("完成|通過", turn["text"][1]):
+            out["reddone"].append(pos(turn["text"][0]))
+
+    with open(p, encoding="utf-8", errors="replace") as f:
+        for n, line in enumerate(f, 1):
+            if not out["related"] and any(m in line for m in marks):
+                out["related"] = True
+            try:
+                d = json.loads(line)
+            except ValueError:
+                out["bad"] += 1
+                continue
+            if not isinstance(d, dict):
+                out["bad"] += 1
+                continue
+            if d.get("isSidechain") is True:
+                continue
+            a = d.get("attachment")
+            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and "flywheel.py" in str(a.get("command", "")):
+                out["hook"] = True  # 不受範圍限制：長對話的 hook 紀錄在開頭
+            t = parse_ts(d.get("timestamp", "")) if d.get("timestamp") else None
+            if since and (t is None or t < since):
+                continue
+            m = d.get("message") if isinstance(d.get("message"), dict) else {}
+            c = m.get("content")
+            if d.get("type") == "user":
+                out["seen"] = True
+                blocks = c if isinstance(c, list) else []
+                results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
+                if not d.get("isMeta") and (isinstance(c, str) or (blocks and not results)):  # skill 注入等 isMeta 不算新回合
+                    end_turn()
+                    turn = {"ask": None, "text": None, "offer": False, "fail": None}
+                body = text_of(c) if isinstance(c, str) else "\n".join(text_of(b.get("content")) for b in results)
+                if re.search(r"結論[：:]\s*退回", body):
+                    out["reject"].append(pos(n))
+                if turn is not None:
+                    if "[fly] check：失敗" in body:
+                        turn["fail"] = n
+                    if "[fly] check：通過" in body:
+                        turn["fail"] = None
+            elif d.get("type") == "assistant" and isinstance(c, list):
+                out["seen"] = True
+                if turn is None:
+                    turn = {"ask": None, "text": None, "offer": False, "fail": None}
+                for b in c:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "text" and str(b.get("text") or "").strip():
+                        turn["text"] = (n, str(b["text"]))
+                    if b.get("type") == "tool_use":
+                        name, inp = str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}
+                        if name == "AskUserQuestion":
+                            turn["ask"] = (n, json.dumps(inp, ensure_ascii=False))
+                        elif name.endswith("wrap_up") and inp.get("ask"):
+                            if inp.get("blocked") is True:
+                                turn["ask"] = (n, str(inp["ask"]))
+                            else:
+                                turn["offer"] = True
+                        calls.append((n, name, inp))
+    end_turn()
+    seen = set()
+    for k, (n, name, inp) in enumerate(calls):
+        if name == "Edit":
+            nxt = next(((n2, nm2, i2) for n2, nm2, i2 in calls[k + 1:] if nm2 in ("Edit", "Write")), None)
+            if nxt and nxt[1] == "Edit" and nxt[2].get("file_path") == inp.get("file_path"):
+                a_, b_ = str(inp.get("new_string") or ""), str(nxt[2].get("old_string") or "")
+                if a_ and b_ and (a_ in b_ or b_ in a_):
+                    seen.add(nxt[0])
+        elif name == "Bash":
+            cmd = str(inp.get("command", ""))
+            for n2, nm2, i2 in calls[k + 1:k + 4]:
+                fp = str(i2.get("file_path") or "").replace("\\", "/").split("/")[-1]
+                if nm2 == "Edit" and bash_writes(cmd, fp) and CTRL.search(str(i2.get("old_string") or "")):
+                    seen.add(n2)
+                    break
+    out["rework"] = [pos(n) for n in sorted(seen)]
+    return out
+
+
+def cmd_evidence(a):
+    since = parse_ts(a.since) if a.since else None
+    if a.since and not since:
+        say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
+    if not since:
+        since = round_start()
+    if a.transcripts:
+        dirs = [(Path(a.transcripts), False)]
+    else:
+        base = Path.home() / ".claude" / "projects"
+        dirs = [(base / claude_dir_name(ROOT), False)]
+        if ROOT.parent != ROOT:
+            dirs.append((base / claude_dir_name(ROOT.parent), True))  # F-019：對話開在上一層
+    r = str(ROOT)
+    marks = {r, json.dumps(r)[1:-1], r.replace("\\", "/")}
+    if re.match(r"^[A-Za-z]:", r):
+        marks.add("/" + r[0].lower() + r[2:].replace("\\", "/"))
+    got, bad = [], 0
+    for d, need_link in dirs:
+        for p in sorted(d.glob("*.jsonl")) if d.is_dir() else []:
+            if since and dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone() < since:
+                continue
+            res = scan_transcript(p, since, marks)
+            if need_link and not res["related"]:
+                continue
+            bad += res["bad"]
+            if res["seen"]:
+                got.append((p, res))
+    if not got:
+        say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        return 0
+
+    def where(ps):
+        return "、".join(ps[:5]) + (f"、另有 {len(ps) - 5} 處" if len(ps) > 5 else "") or "—"
+
+    asks = [x for _, s in got for x in s["asks"]]
+    ex = sum(1 for _, e in asks if e)
+    nohook = [f"{p.stem[:8]}:1" for p, s in got if not s["hook"]]
+    rework = [x for _, s in got for x in s["rework"]]
+    reject = [x for _, s in got for x in s["reject"]]
+    red = [x for _, s in got for x in s["reddone"]]
+    say(f"範圍：{since.isoformat(timespec='minutes') if since else '從頭'} 之後｜紀錄檔 {len(got)} 個｜略過 {bad} 行")
+    say("| 訊號 | 位置 |")
+    say("| --- | --- |")
+    say(f"| 問使用者 {len(asks)} 次（用例子問 {ex}、其他 {len(asks) - ex}） | {where([x for x, _ in asks])} |")
+    say(f"| hook 沒載入：{len(nohook)} 段 | {where(nohook)} |")
+    say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
+    say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
+    say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    return 0
+
+
 def next_lines() -> list:
     """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
     if load_json(MANIFEST, None) is None:
@@ -1321,6 +1518,10 @@ def main():
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
     p.set_defaults(fn=cmd_rules)
+    p = sub.add_parser("evidence")
+    p.add_argument("--since")
+    p.add_argument("--transcripts")
+    p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)
@@ -1342,7 +1543,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.8.2
+0.9.0
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2687,6 +2888,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 > 每輪迭代結束由 `retro` skill 新增一段。只增不改。
 > 失敗編號 `F-xxx` 是 skill 規則的來源依據。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`；`fly rules` 依此算最後發生日，太久沒再發生的規則列為刪除候選。
+> 每筆失敗的行尾寫發現方式：`〔掃描找到 紀錄檔:行號〕`（`fly evidence` 列出的）或 `〔事後發現〕`；找不到證據的再加 `〔無紀錄證據〕`。
 
 ## 失敗紀錄
 
@@ -3866,6 +4068,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 
 ## 輸入
 
+- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）
 - 本輪的任務單：退回原因、踩過的坑、新 OQ
 - `LEDGER.md`：本輪各任務的規模、退回次數、問使用者次數、留下的資產
 - `KNOWHOW.md` 的「重複出現的事」
@@ -3873,7 +4076,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 - `DECISIONS.md`：被使用者否決的 B 級決定
 - `fly check`、`fly check --fast` 目前的秒數
 
-把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`（舊的編號），這是規則「被觸發」的唯一依據。
+把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`（舊的編號），這是規則「被觸發」的唯一依據。每筆新的失敗在行尾寫發現方式：`fly evidence` 有列出位置的寫 `〔掃描找到 位置〕`，其他（任務中被抓到、憑記憶）寫 `〔事後發現〕`；憑記憶又找不到位置的照樣寫，再加 `〔無紀錄證據〕`。（src: 人：adam 2026-12-06）
 
 ## 一、資源檢視
 
@@ -3908,6 +4111,7 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 - 指標：問使用者 <次>（上輪 <次>）｜退回 <次>（上輪 <次>）｜check-fast <秒>｜check <秒>
 - 規則總行數：<行>（上輪 <行>）
 - 新增失敗：F-xxx
+- 事後才發現：<標〔事後發現〕的筆數>／<新增失敗總數>（上輪 <a／b>）
 - 刪除：<skill>：<規則>（原因）
 - 移到檢查或 hook：
 - 新增或修改：<skill>：<規則>（src: F-xxx）
@@ -4232,7 +4436,7 @@ c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onb
 11bbf849ce37397527af54109c15010ed78bad8b9be37c448b74a525b08090a2  kit/skills/oq/SKILL.md
 5a26443e08e4455ebccdff61c9742faf4ce9c8242a480abaa26d382c6204c48e  kit/skills/refine/SKILL.md
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
-ad961d7ac4b6977dc77ef586b38d661c7f2666602ac111da2b13fff556b89152  kit/skills/retro/SKILL.md
+04cf0d1c6f03d23c4ae274083ae1d4b1163605f14b1a593bf799ba94757dc99a  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
 d8fcd11d634d8dc774c40d5afc16bdc49275d8fee2b954d67609c502b0ba78a9  kit/skills/switch/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
@@ -4245,10 +4449,10 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
-0311f3e9893ef98491cb72ba1f6234dbcdc0194ba2281d8841b45f106887dbc4  kit/templates/RETRO.md
+745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 0aec861ae753ca94a5624e1646d5aaaa60957c6082cd1bfd364ead2c98aa3eee  kit/templates/tasks/_TEMPLATE.md
-ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb  kit/VERSION
+9d8c94f1ad3ea96b1e2ac4914fda4cb93c76b4a3e0d8cc6dd8976d6c0b227d15  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````

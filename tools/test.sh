@@ -374,6 +374,134 @@ fly status > /tmp/e6.txt; nl /tmp/e7.txt
 check "成本計入不是 T- 開頭的帳本列" "grep -q '退回 5 次（還沒有前 30 天可以比）｜問使用者 10 次' /tmp/e6.txt"
 check "retro 提醒仍只算 T- 任務" "! grep -q '做 retro' /tmp/e7.txt"
 
+echo "== T4g retro 從對話紀錄找證據（H-004）"
+mkproj; fly install --profile core >/dev/null
+mktr() { python3 - "$@" <<'P'  # 手工做的對話紀錄：第一個參數是情境，第二個是輸出資料夾
+import json, os, sys
+kind, out = sys.argv[1], sys.argv[2]
+os.makedirs(out, exist_ok=True)
+TS = "2026-06-01T00:00:00Z"
+def rec(**k):
+    k.setdefault("timestamp", TS)
+    return k
+H = rec(type="attachment", attachment={"type": "hook_success", "hookEvent": "SessionStart",
+        "command": 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook session-start', "content": "x"})
+def U(t, **k): return rec(type="user", message={"role": "user", "content": t}, **k)
+def R(t): return rec(type="user", message={"role": "user", "content": [{"type": "tool_result", "content": t}]})
+def T(t, **k): return rec(type="assistant", message={"content": [{"type": "text", "text": t}]}, **k)
+def C(name, **inp): return rec(type="assistant", message={"content": [{"type": "tool_use", "name": name, "input": inp}]})
+WRAP = "mcp__ccd_turn__wrap_up"
+def write(name, rows, junk=0):
+    with open(os.path.join(out, name), "w", encoding="utf-8") as f:
+        for _ in range(junk):
+            print("這不是 JSON", file=f)
+        for r in rows:
+            print(json.dumps(r, ensure_ascii=False), file=f)
+rows = [H]
+if kind == "ask":       # 用例子問 6（5 個擋下的 wrap_up＋1 段以「對嗎？」結尾的文字）、其他 2（AskUserQuestion）；建議下一步不算
+    for i in range(5):
+        rows += [U("繼續"), C(WRAP, recap="r", ask=f"王小明問客戶 B 的訂單，應該拒絕，對嗎？{i}", blocked=True)]
+    rows += [U("繼續"), T("主管可以看全部門，這樣對嗎？")]
+    rows += [U("繼續"), C("AskUserQuestion", questions=[{"question": "要放哪個資料夾？"}])] * 2
+    rows += [U("繼續"), T("做完了。要接著寫規格嗎？"), C(WRAP, recap="r", ask="要接著寫規格嗎？")]
+    old = C(WRAP, recap="r", ask="舊的，對嗎？", blocked=True)
+    old["timestamp"] = "2020-01-01T00:00:00Z"
+    rows += [U("過去的問題", timestamp="2020-01-01T00:00:00Z"), old]
+elif kind == "hook":    # aaaaaaaa 有 fly 的 SessionStart；bbbbbbbb 沒有（子代理的不算）
+    write("aaaaaaaa-1.jsonl", [H, U("嗨"), T("好")])
+    rows = [rec(type="attachment", isSidechain=True, attachment=H["attachment"]), U("嗨"), T("好")]
+    write("bbbbbbbb-2.jsonl", rows)
+    sys.exit(0)
+elif kind == "rework":  # heredoc 寫壞後重改（old_string 含 tab）算 1；沒控制字元的、不同處的不算
+    rows += [U("改"), C("Bash", command="python - <<'EOF'\np='x.md'\nopen(p,'w').write(s)\nEOF"),
+             C("Edit", file_path="/w/x.md", old_string="a\tb", new_string="a b"),
+             C("Bash", command="python - <<'EOF'\np='y.md'\nopen(p,'w').write(s)\nEOF"),
+             C("Edit", file_path="/w/y.md", old_string="普通的字", new_string="改過"),
+             C("Edit", file_path="/w/z.md", old_string="甲", new_string="乙"),
+             C("Edit", file_path="/w/z.md", old_string="丙", new_string="丁")]
+elif kind == "overlap": # 剛寫進去的字馬上又改
+    rows += [U("改"), C("Edit", file_path="/w/z.md", old_string="甲", new_string="乙 丙"),
+             C("Edit", file_path="/w/z.md", old_string="丙", new_string="丁")]
+elif kind == "reject":
+    rows += [U("驗收"), C("Agent", prompt="驗收"), U("結論：退回（測試沒驗到）"), T("修正"),
+             U("驗收"), U("結論：通過"), T("好")]
+elif kind == "red":     # 紅燈後說完成算 1；紅燈後又跑到綠燈再說完成不算
+    rows += [U("做"), C("Bash", command="fly check"), R("[fly] check：失敗（3 秒）"), T("已經完成了")]
+    rows += [U("做"), C("Bash", command="fly check"), R("[fly] check：失敗（3 秒）"), C("Bash", command="fly check"),
+             R("[fly] check：通過（3 秒）"), T("完成")]
+elif kind == "quiet":
+    rows += [U("嗨"), T("好")]
+elif kind == "junk":    # 不是 JSON 的行；欄位型別怪的行（name、text 是 null）不能讓指令崩潰
+    odd = [rec(type="assistant", message={"content": [{"type": "tool_use", "name": None, "input": {}}]}),
+           rec(type="assistant", message={"content": [{"type": "text", "text": None}, {"type": "text", "text": 3}]}),
+           rec(type="assistant", message="x"), rec(type="user", message={"content": [{"type": "tool_result", "content": None}]})]
+    write("cccccccc-3.jsonl", rows + [U("嗨"), T("好")] + odd, junk=2)
+    sys.exit(0)
+elif kind == "meta":    # skill 注入的 isMeta 訊息不切開回合：同一回合兩段以「？」結尾的文字只算 1 次
+    rows += [U("做"), T("先確認一下？"), C("Skill", skill="x"), U("skill 內容", isMeta=True), T("要用哪個資料夾？")]
+elif kind == "big":     # 10 個 5 MB 的紀錄檔
+    one = [U("x" * 1000), T("y" * 1000), C("Bash", command="ls"), R("z" * 1000)]
+    for n in range(10):
+        with open(os.path.join(out, f"big{n:05d}-0.jsonl"), "w", encoding="utf-8") as f:
+            print(json.dumps(H), file=f)
+            line = "\n".join(json.dumps(r, ensure_ascii=False) for r in one)
+            while f.tell() < 5_000_000:
+                print(line, file=f)
+    sys.exit(0)
+write("aaaaaaaa-1.jsonl", rows)
+P
+}
+ev() { python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 --transcripts "$1"; }
+for k in ask hook rework overlap reject red quiet junk meta; do mktr $k tr_$k; ev tr_$k > /tmp/ev_$k.txt; done
+sed 's/^/    /' /tmp/ev_ask.txt
+check "R1-例1：問使用者 8 次（用例子問 6、其他 2），建議下一步與範圍外的不算" "grep -q '問使用者 8 次（用例子問 6、其他 2）' /tmp/ev_ask.txt"
+check "R1-例1：每次附位置，超過 5 處寫另有" "grep '問使用者' /tmp/ev_ask.txt | grep -q 'aaaaaaaa:[0-9].*另有 3 處'"
+check "R1-例2：沒有 fly 的 SessionStart 的紀錄檔算 hook 沒載入，附檔名" "grep -q 'hook 沒載入：1 段 | bbbbbbbb:1 |' /tmp/ev_hook.txt"
+check "R1-例3：heredoc 寫壞後重改算 1 次，附位置" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_rework.txt"
+check "R1-例3：改到剛寫進去的字也算" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_overlap.txt"
+check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 次 | aaaaaaaa:4 |' /tmp/ev_reject.txt"
+check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' /tmp/ev_red.txt"
+check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' /tmp/ev_quiet.txt && grep -q 'hook 沒載入：0 段' /tmp/ev_quiet.txt && grep -q '改壞重改 0 次' /tmp/ev_quiet.txt && grep -q 'verifier 退回 0 次' /tmp/ev_quiet.txt && grep -q '紅燈後說完成 0 次' /tmp/ev_quiet.txt"
+check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' /tmp/ev_junk.txt && grep -q '問使用者 0 次' /tmp/ev_junk.txt && ev tr_junk"
+check "R1-例7：找不到紀錄時只印一行說明，結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(wc -l < /tmp/ev_none.txt) -eq 1 ]"
+check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' /tmp/ev_meta.txt"
+check "--since 格式看不懂時提示並改用預設起點" "python3 .flywheel/bin/flywheel.py evidence --since garbage --transcripts tr_ask | grep -q 'since 看不懂'"
+check "輸出不含對話原文" "! grep -q '王小明' /tmp/ev_ask.txt && ! grep -q '測試沒驗到' /tmp/ev_reject.txt"
+printf '\n## 2030-01-01 第 1 輪\n- 指標：x\n' >> .flywheel/state/RETRO.md
+check "預設範圍從上一輪 retro 算起（之前的紀錄不算）" "python3 .flywheel/bin/flywheel.py evidence --transcripts tr_ask | grep -q '找不到這一輪的對話紀錄'"
+python3 - <<'P'  # 不給 --transcripts：專案資料夾與上一層；上一層的只收提到這個專案的
+import os, sys, json
+sys.path.insert(0, ".flywheel/bin")
+import flywheel as f
+home = os.path.abspath("fakehome")
+base = os.path.join(home, ".claude", "projects")
+for d in (f.claude_dir_name(f.ROOT), f.claude_dir_name(f.ROOT.parent)):
+    os.makedirs(os.path.join(base, d), exist_ok=True)
+def w(d, name, text):
+    with open(os.path.join(base, d, name), "w", encoding="utf-8") as fh:
+        for r in ({"type": "user", "message": {"content": text}, "timestamp": "2026-06-01T00:00:00Z"},
+                  {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "AskUserQuestion", "input": {}}]},
+                   "timestamp": "2026-06-01T00:00:01Z"}):
+            print(json.dumps(r, ensure_ascii=False), file=fh)
+w(f.claude_dir_name(f.ROOT), "proj0001-0.jsonl", "嗨")
+w(f.claude_dir_name(f.ROOT.parent), "up000001-0.jsonl", "cd " + str(f.ROOT))
+w(f.claude_dir_name(f.ROOT.parent), "up000002-0.jsonl", "別的專案")
+P
+HOME="$PWD/fakehome" USERPROFILE="$(cd fakehome && (pwd -W 2>/dev/null || pwd))" python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 > /tmp/ev_auto.txt
+sed 's/^/    /' /tmp/ev_auto.txt
+check "自動找紀錄：專案資料夾＋上一層提到專案的，不收上一層別的專案" "grep -q '紀錄檔 2 個' /tmp/ev_auto.txt && grep -q 'proj0001' /tmp/ev_auto.txt && grep -q 'up000001' /tmp/ev_auto.txt && ! grep -q 'up000002' /tmp/ev_auto.txt"
+mktr big tr_big
+python3 - <<'P' > /tmp/ev_big.txt
+import subprocess, sys, time
+t = time.time()
+r = subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", "evidence", "--since", "2026-01-01T00:00:00+00:00",
+                    "--transcripts", "tr_big"], check=True, capture_output=True)
+print(round(time.time() - t, 2) if "紀錄檔 10 個".encode() in r.stdout else 99)  # 沒掃到 10 個檔就算失敗
+P
+check "50 MB 紀錄在 5 秒內跑完（$(cat /tmp/ev_big.txt) 秒）" "awk '\$1<5' /tmp/ev_big.txt | grep -q ."
+check "R2：retro 先跑 fly evidence，失敗紀錄行尾寫發現方式與無紀錄證據" "grep -q '先執行 \`fly evidence\`' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 位置〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔事後發現〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔無紀錄證據〕' .flywheel/kit/skills/retro/SKILL.md"
+check "R2：回顧段範本有「事後才發現」一行；RETRO 範本說明行尾寫法" "grep -q '^- 事後才發現：' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 紀錄檔:行號〕' .flywheel/kit/templates/RETRO.md"
+
 echo "== T4f skill 大小（T-011）"
 # 對話壓縮後，Claude Code 只把用過的 skill 前 20,000 字元放回對話，後面的內容就讀不到了。
 # 這裡用位元組算（中文一字 3 位元組，比字元嚴格）。超過時把只偶爾需要的內容移到 skill 資料夾裡的其他檔案。

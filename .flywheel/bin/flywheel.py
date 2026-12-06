@@ -14,6 +14,7 @@
   next            依目前狀態建議下一步
   decisions       只列現行的決定（被取代的不列）
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
+  evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  執行 project.json 設定的檢查指令
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
@@ -700,6 +701,202 @@ def cmd_rules(a):
     return 0
 
 
+CTRL = re.compile(r"[\x00-\x09\x0b-\x1f]")  # 換行以外的控制字元：heredoc 把 \t、\f、\r 變成真字元（F-017、F-020）
+EXAMPLE_ASK = re.compile(r"對嗎|對不對|例如|比如")
+
+
+def parse_ts(s) -> "dt.datetime | None":
+    try:
+        t = dt.datetime.fromisoformat(str(s).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def round_start() -> "dt.datetime | None":
+    """這一輪的起點：RETRO 最後一個「## 日期 第 N 輪」標題第一次被提交的時間；沒提交過就用那天 0 點（H-004）。"""
+    heads = re.findall(r"(?m)^## (\d{4}-\d{2}-\d{2}) 第 \d+ 輪.*$", read(STATE / "RETRO.md"))
+    if not heads:
+        return None
+    line = re.findall(r"(?m)^## \d{4}-\d{2}-\d{2} 第 \d+ 輪.*$", read(STATE / "RETRO.md"))[-1]
+    try:
+        r = subprocess.run(["git", "log", "--reverse", "--format=%cI", "-S", line, "--", str(STATE / "RETRO.md")],
+                           cwd=ROOT, capture_output=True, text=True, encoding="utf-8", timeout=20)
+        first = (r.stdout or "").split()
+        if first and parse_ts(first[0]):
+            return parse_ts(first[0])
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return dt.datetime.combine(dt.date.fromisoformat(heads[-1]), dt.time.min).astimezone()
+
+
+def claude_dir_name(p: Path) -> str:
+    return re.sub(r"[^A-Za-z0-9]", "-", str(p))
+
+
+def text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(text_of(b.get("text") if b.get("type") == "text" else b.get("content"))
+                         for b in content if isinstance(b, dict))
+    return ""
+
+
+def bash_writes(cmd: str, name: str) -> bool:
+    if not name or name not in cmd:
+        return False
+    e = re.escape(name)
+    return bool(re.search(rf">\s*['\"]?[^\s'\"|&;]*{e}", cmd) or re.search(r"\bsed\s+-i", cmd)
+                or (re.search(r"python3?\b[^\n]*<<", cmd) and re.search(r"['\"]w['\"]|write_text|\.write\(", cmd)))
+
+
+def scan_transcript(p: Path, since, marks) -> dict:
+    """掃一個紀錄檔的主對話，回傳各訊號的位置（H-004 不變式 4～6）。只記位置，不留內文。"""
+    pos = lambda n: f"{p.stem[:8]}:{n}"
+    out = {"asks": [], "hook": False, "rework": [], "reject": [], "reddone": [], "bad": 0, "seen": False,
+           "related": False}
+    calls, turn = [], None
+
+    def end_turn():
+        if not turn:
+            return
+        ask = turn["ask"]
+        if not ask and turn["text"] and not turn["offer"] and re.search(r"[？?]\s*$", turn["text"][1].rstrip()):
+            ask = turn["text"]
+        if ask:
+            out["asks"].append((pos(ask[0]), bool(EXAMPLE_ASK.search(ask[1]))))
+        if turn["fail"] and turn["text"] and turn["text"][0] > turn["fail"] and re.search("完成|通過", turn["text"][1]):
+            out["reddone"].append(pos(turn["text"][0]))
+
+    with open(p, encoding="utf-8", errors="replace") as f:
+        for n, line in enumerate(f, 1):
+            if not out["related"] and any(m in line for m in marks):
+                out["related"] = True
+            try:
+                d = json.loads(line)
+            except ValueError:
+                out["bad"] += 1
+                continue
+            if not isinstance(d, dict):
+                out["bad"] += 1
+                continue
+            if d.get("isSidechain") is True:
+                continue
+            a = d.get("attachment")
+            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and "flywheel.py" in str(a.get("command", "")):
+                out["hook"] = True  # 不受範圍限制：長對話的 hook 紀錄在開頭
+            t = parse_ts(d.get("timestamp", "")) if d.get("timestamp") else None
+            if since and (t is None or t < since):
+                continue
+            m = d.get("message") if isinstance(d.get("message"), dict) else {}
+            c = m.get("content")
+            if d.get("type") == "user":
+                out["seen"] = True
+                blocks = c if isinstance(c, list) else []
+                results = [b for b in blocks if isinstance(b, dict) and b.get("type") == "tool_result"]
+                if not d.get("isMeta") and (isinstance(c, str) or (blocks and not results)):  # skill 注入等 isMeta 不算新回合
+                    end_turn()
+                    turn = {"ask": None, "text": None, "offer": False, "fail": None}
+                body = text_of(c) if isinstance(c, str) else "\n".join(text_of(b.get("content")) for b in results)
+                if re.search(r"結論[：:]\s*退回", body):
+                    out["reject"].append(pos(n))
+                if turn is not None:
+                    if "[fly] check：失敗" in body:
+                        turn["fail"] = n
+                    if "[fly] check：通過" in body:
+                        turn["fail"] = None
+            elif d.get("type") == "assistant" and isinstance(c, list):
+                out["seen"] = True
+                if turn is None:
+                    turn = {"ask": None, "text": None, "offer": False, "fail": None}
+                for b in c:
+                    if not isinstance(b, dict):
+                        continue
+                    if b.get("type") == "text" and str(b.get("text") or "").strip():
+                        turn["text"] = (n, str(b["text"]))
+                    if b.get("type") == "tool_use":
+                        name, inp = str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {}
+                        if name == "AskUserQuestion":
+                            turn["ask"] = (n, json.dumps(inp, ensure_ascii=False))
+                        elif name.endswith("wrap_up") and inp.get("ask"):
+                            if inp.get("blocked") is True:
+                                turn["ask"] = (n, str(inp["ask"]))
+                            else:
+                                turn["offer"] = True
+                        calls.append((n, name, inp))
+    end_turn()
+    seen = set()
+    for k, (n, name, inp) in enumerate(calls):
+        if name == "Edit":
+            nxt = next(((n2, nm2, i2) for n2, nm2, i2 in calls[k + 1:] if nm2 in ("Edit", "Write")), None)
+            if nxt and nxt[1] == "Edit" and nxt[2].get("file_path") == inp.get("file_path"):
+                a_, b_ = str(inp.get("new_string") or ""), str(nxt[2].get("old_string") or "")
+                if a_ and b_ and (a_ in b_ or b_ in a_):
+                    seen.add(nxt[0])
+        elif name == "Bash":
+            cmd = str(inp.get("command", ""))
+            for n2, nm2, i2 in calls[k + 1:k + 4]:
+                fp = str(i2.get("file_path") or "").replace("\\", "/").split("/")[-1]
+                if nm2 == "Edit" and bash_writes(cmd, fp) and CTRL.search(str(i2.get("old_string") or "")):
+                    seen.add(n2)
+                    break
+    out["rework"] = [pos(n) for n in sorted(seen)]
+    return out
+
+
+def cmd_evidence(a):
+    since = parse_ts(a.since) if a.since else None
+    if a.since and not since:
+        say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
+    if not since:
+        since = round_start()
+    if a.transcripts:
+        dirs = [(Path(a.transcripts), False)]
+    else:
+        base = Path.home() / ".claude" / "projects"
+        dirs = [(base / claude_dir_name(ROOT), False)]
+        if ROOT.parent != ROOT:
+            dirs.append((base / claude_dir_name(ROOT.parent), True))  # F-019：對話開在上一層
+    r = str(ROOT)
+    marks = {r, json.dumps(r)[1:-1], r.replace("\\", "/")}
+    if re.match(r"^[A-Za-z]:", r):
+        marks.add("/" + r[0].lower() + r[2:].replace("\\", "/"))
+    got, bad = [], 0
+    for d, need_link in dirs:
+        for p in sorted(d.glob("*.jsonl")) if d.is_dir() else []:
+            if since and dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone() < since:
+                continue
+            res = scan_transcript(p, since, marks)
+            if need_link and not res["related"]:
+                continue
+            bad += res["bad"]
+            if res["seen"]:
+                got.append((p, res))
+    if not got:
+        say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        return 0
+
+    def where(ps):
+        return "、".join(ps[:5]) + (f"、另有 {len(ps) - 5} 處" if len(ps) > 5 else "") or "—"
+
+    asks = [x for _, s in got for x in s["asks"]]
+    ex = sum(1 for _, e in asks if e)
+    nohook = [f"{p.stem[:8]}:1" for p, s in got if not s["hook"]]
+    rework = [x for _, s in got for x in s["rework"]]
+    reject = [x for _, s in got for x in s["reject"]]
+    red = [x for _, s in got for x in s["reddone"]]
+    say(f"範圍：{since.isoformat(timespec='minutes') if since else '從頭'} 之後｜紀錄檔 {len(got)} 個｜略過 {bad} 行")
+    say("| 訊號 | 位置 |")
+    say("| --- | --- |")
+    say(f"| 問使用者 {len(asks)} 次（用例子問 {ex}、其他 {len(asks) - ex}） | {where([x for x, _ in asks])} |")
+    say(f"| hook 沒載入：{len(nohook)} 段 | {where(nohook)} |")
+    say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
+    say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
+    say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    return 0
+
+
 def next_lines() -> list:
     """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
     if load_json(MANIFEST, None) is None:
@@ -1157,6 +1354,10 @@ def main():
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
     p.set_defaults(fn=cmd_rules)
+    p = sub.add_parser("evidence")
+    p.add_argument("--since")
+    p.add_argument("--transcripts")
+    p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)

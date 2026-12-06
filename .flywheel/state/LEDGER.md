@@ -22,3 +22,4 @@
 | 2026-12-06 | retro 第 1 輪與 4 項修改（0.8.1） | lead | single | strong | 雲端 | S | 0 | 1 | 0 | check_fast、session-start 清用量檔、switch 兩處、任務單範本、F-017～F-020 | 使用者全部核准；heredoc 坑第 4 次（F-020）；verifier 一次通過；建議下次同步 H-001 規格的 <repo> 定義 |
 | 2026-12-06 | T-010 修 fly next／status 三個誤判（datagc 回報，0.8.2） | lead | single | strong | 雲端 | S | 1 | 1 | 0 | T4e 7 個測試、假設編號比對寫法 | verifier 退回 1 次（archive 測試沒驗到）；問使用者 1 次（datagc 在哪） |
 | 2026-12-06 | T-011 fly check 加 skill 大小測試 | lead | single | strong | 雲端 | S | 0 | 0 | 0 | T4f 2 個測試（20,000 位元組上限） | verifier 一次通過，順手修輸出亂碼；H-004 假設卡 L1 已開，等使用者回 3 個例子 |
+| 2026-12-06 | T-012 H-004 fly evidence 與 retro 證據（0.9.0） | lead | single | strong | 雲端 | M | 1 | 1 | 0 | `fly evidence`、T4g 21 個測試、手工紀錄檔產生器 | 例子 3 題一次確認；規格用真的紀錄校準（advisor 提醒）；verifier 退回 1 次（規格被改未記錄、null 欄位崩潰等）；heredoc 寫檔再犯一次（F-017，內容無反斜線未出事） |
