@@ -3,25 +3,32 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-06（Claude Code session，整理進行中：PR #2～#5 的內容都已在 main）
+- 最後更新：2026-12-06（Claude Code session，H-001 規格寫完）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標：讓 kit 在自己身上跑飛輪，累積 retro／refine 需要的紀錄
-- 對應假設：無（kit 維護工作，尚未建假設卡）
+- 對應假設：H-001 換線（L3）、H-002 onboard 授權（L1）
 
 ## 進行中
 
-無。0.5.2～0.5.4（PR #3～#5）與跳脫檢查試行（PR #2，D-008）都已在 main。
+| 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
+| --- | --- | --- | --- | --- |
+| H-001 換線 | lead | main | 規格寫完（`specs/H-001-switch.md`） | 建任務單，依規格實作（build-loop） |
+| H-002 onboard 授權 | lead | main | L1，缺 OQ-004 與成功指標 | 用例子問清楚 |
 
 ## 下一步（依序）
 
-1. 回答 OQ-001（要不要設 check_fast）與 OQ-004（授權只對自己或全團隊）
-2. 記滿 5 個任務後做第一次 retro，接著替 14 個 skill 補 `cases.md`（refine 的前提）
-3. 觀察：Windows 的 `python3` 若是 Store 空殼，hook 會失敗（本機未重現）
+1. H-001：建任務單並實作，由 verifier 依 8 個情境驗收
+2. H-002：例子對齊（OQ-004、成功指標、不做的事）
+3. 回答 OQ-001（要不要設 check_fast）
+4. LEDGER 已記 6 列：做第一次 retro，接著替 14 個 skill 補 `cases.md`
+
+## 換線待接
+
+（無）
 
 ## 等使用者
 
-- OQ-001
-- OQ-004
+- OQ-001、OQ-004
 
 ## 注意
 
