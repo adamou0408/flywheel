@@ -6,6 +6,7 @@
 ## 未分類
 
 - 2026-12-06 adam：「舊的main session 我可以關掉嗎？ 還是？ 好想留著會讓人不知道要不要處理」（換線後舊對話的去留讓人困惑；switch 目前規定只改名、不封存）→ 待再討論（2026-12-06 adam 決定先手動封存舊對話）
+- 2026-12-06 adam（在 datagc 發現）：「上手練習明明 6 個都做完了，fly status 還顯示『上手還沒開始』」（初判：`next_lines()` 只要 `project.json` 的 `commands.check` 是空的就判定「還沒開始」，完全不看 ONBOARDING 的勾選；datagc 可能沒設 check 指令。待到 datagc 確認 project.json 與 ONBOARDING.md 再修）
 
 ## 已分類
 
