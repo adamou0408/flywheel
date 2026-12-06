@@ -15,13 +15,14 @@
 | H-001 換線 | lead | main | T-005 完成（0.6.0） | 實際換線時在 LEDGER 記「補充 N／1 次」，累積 5 次 |
 | H-002 onboard 授權 | lead | main | T-009 完成（0.8.0，驗收通過） | 上線前實測 hook 與確認框；量一週確認次數當基準 |
 | H-003 紀錄長期好用 | lead | main | T-008 完成（0.7.0，驗收通過） | retro 時用 `fly rules`、`fly status` 量指標；kit 規則 1077 行 |
+| H-004 retro 證據 | lead | main | L3，規格完成 | 開 T-012 實作 `fly evidence` 與 retro 修改 |
 
 ## 下一步（依序）
 
 1. H-001：確認 PreCompact hook 的輸出是否真的進入壓縮摘要（未實測）；F-015 待實測資料
 2. H-002 上線前：在真實 Claude Code 確認 PermissionRequest hook 不擋確認、改 `.claude/settings.json` 會跳確認；之後補 T-009 驗收提醒的小修正（選項表加編號、retro／build-loop 讀 `autonomy`）
 3. 再討論：換線後舊對話要不要由 switch 直接封存（INBOX 2026-12-06；這次已手動封存）
-4. superpowers 借鏡：skill 大小測試已做（T-011）；H-004（retro 用對話紀錄當證據）L2，情境已寫，下一步寫規格（spec-writer）
+4. superpowers 借鏡：skill 大小測試已做（T-011）；H-004（retro 用對話紀錄當證據）L3，規格已寫，下一步開實作任務單 T-012
 5. T-010（0.8.2）修好 `fly next` 三個誤判；`fly next` 現在提示 H-001～H-003 任務都完成、可改 L4，待使用者確認交付
 6. retro 第 1 輪完成，4 項修改已套用（0.8.1）；本對話開在 repo 上層、hook 沒載入（F-019），下次在 repo 資料夾（D:/flywheel/repo）開對話，確認次數從那時起算
 
