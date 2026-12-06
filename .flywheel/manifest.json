@@ -1,0 +1,56 @@
+{
+  "files": {
+    ".claude/skills/fly-adopt/SKILL.md": "12e0ffdeabe1961f93bc3f422b6ebf7212aa87748cc568296b91d35ea1ddebf4",
+    ".claude/skills/fly-brief/SKILL.md": "4bea955b05f2b234ac2c619a54ad325dc217088668bf75b46a1b5c2228c42db1",
+    ".claude/skills/fly-build-loop/SKILL.md": "d435db3bc687cae14143be4dfdb4abd5681ddddb2fa4372a015905e90bac0f59",
+    ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
+    ".claude/skills/fly-change-triage/SKILL.md": "e55d73b28c44c625511313ea0201bb5e7dd20c918eb3d94e6c75175480344c68",
+    ".claude/skills/fly-decision-card/SKILL.md": "e9a0aa766a28cb2f2da2b1e60b1badb904a480d1a0d224d99a76f22937117c24",
+    ".claude/skills/fly-example-mapping/SKILL.md": "f06428bae5e58a144bc372bdc496fc9064a08988067749a45a3e65ee9ee75837",
+    ".claude/skills/fly-handoff/SKILL.md": "a15f7036c6defd78e887eeb5ff6b0d06fb260137603efa602652f3c723beb57a",
+    ".claude/skills/fly-inbox-triage/SKILL.md": "be108894763ae2ac8fe332d269ccabbd52b4dc11535b3f59f7280d2371b1d4ff",
+    ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
+    ".claude/skills/fly-onboard/SKILL.md": "7ad58f89a3c44c29490b1356b66cf956c9def6f7d527017a8572bacfb768aaaf",
+    ".claude/skills/fly-oq/SKILL.md": "ff6d1c978324ca2944a41d4ec14b414f3f0d191da6b62ec4f46d20323d30533f",
+    ".claude/skills/fly-refine/SKILL.md": "a268edfa072ff7a474d50cc29a2ab2f76d1426be66e5bab134cb396b1e3a8b7d",
+    ".claude/skills/fly-resume/SKILL.md": "073f72dc3523c620a85371fe8e20c7b90c2c314b4be854acd851dcfd7627c963",
+    ".claude/skills/fly-retro/SKILL.md": "249881387e377dd0bcef1eb66729592e049e9c3c946370aa75796da4aaeafe47",
+    ".claude/skills/fly-spec-writer/SKILL.md": "7d2bca2d01caecb9f533122b37b84c50e90c18527b123c6367551890cf5744d7",
+    ".claude/skills/fly-teach/SKILL.md": "f235d61c207a4bc91b882e04ec9426807084e2ad5a61611147908095d80d6058",
+    ".claude/skills/fly-verify/SKILL.md": "2a140b379de10fdc8ed3f51fc64e98abfb889870ec75a2005844350a450a7b0f",
+    ".claude/agents/fly-analyst.md": "ca35347357abf23d65413e311d8658c54c0b46f7b1c17353be4632b1f9f8f001",
+    ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
+    ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
+    ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9"
+  },
+  "shared": {
+    "AGENTS.md": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "51db52e73302f1cae3e7614e0a6f3283eb9427a1a5ee6016701d774e977fb50a"
+    },
+    "CLAUDE.md": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "a83c2ad662d21fecfcd387c80eb963f8afc107e1cec1d24c244e4b0a9ae00fbe"
+    },
+    ".claude/settings.json": {
+      "created": true,
+      "restore_ok": true,
+      "sha": "9d17448ce526b5707e3a38953a5159f6488a2772d05523d7469ce8fbe56aff88"
+    }
+  },
+  "settings_added": {
+    "allow": [],
+    "ask": [],
+    "deny": []
+  },
+  "version": "0.5.4",
+  "profile": "full",
+  "target": "claude",
+  "installed_at": "2026-12-06T02:17:44",
+  "options": {
+    "no_hooks": false,
+    "no_perms": true
+  }
+}

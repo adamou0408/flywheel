@@ -6,7 +6,8 @@
 用法：python3 .flywheel/bin/flywheel.py <指令>
   install [--profile bare|core|full] [--target auto|claude|generic] [--dry-run] [--no-hooks] [--no-perms]
   uninstall [--purge --yes] [--force] [--dry-run]
-  bootstrap <專案目錄>  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態）
+  bootstrap <專案目錄> [--force]  從這份 kit 複製到另一個專案（已存在則升級 kit 與工具，保留狀態；
+                  kit 被改過時停下並列出，--force 才覆蓋）
   sync            依目前設定重新投影（改過 kit 或 local skill 之後執行）
   doctor          檢查安裝是否完整
   status          一頁現況
@@ -134,7 +135,8 @@ class Plan:
             rec["restore_ok"] = False  # 安裝之後使用者改過，卸載時改用精準移除
         data = new_text.encode("utf-8")
         if cur != data:
-            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if existed else rel)
+            backed = existed and not rec["created"] and (self.dry or (BACKUP / rel).exists())
+            self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if backed else rel)
             if not self.dry:
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(data)
@@ -164,14 +166,20 @@ def skill_names(profile: str, disabled) -> list:
     return [s for s in chosen if s in all_skills and s not in disabled]
 
 
-def prefixed(text: str, prefix: str, known) -> str:
-    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。"""
+def prefixed(text: str, prefix: str, known, drop=()) -> str:
+    """把 frontmatter 的 name 與 skills 清單加上前綴，避免和專案既有的同名項目衝突。
+    drop 裡的 skill 沒有投影（停用或同名衝突），從清單移除，免得引用到專案自己的同名 skill。"""
     parts = text.split("---", 2)
     if len(parts) < 3:
         return text
-    fm = re.sub(r"(?m)^name:\s*(\S+)\s*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
-    fm = re.sub(r"(?m)^(\s+-\s+)(\S+)\s*$",
-                lambda m: f"{m.group(1)}{prefix}{m.group(2)}" if m.group(2) in known else m.group(0), fm)
+    fm = re.sub(r"(?m)^name:[ \t]*(\S+)[ \t]*$", lambda m: f"name: {prefix}{m.group(1)}", parts[1])
+
+    def item(m):
+        if m.group(2) in drop:
+            return ""
+        return f"{m.group(1)}{prefix}{m.group(2)}{m.group(3)}" if m.group(2) in known else m.group(0)
+
+    fm = re.sub(r"(?m)^([ \t]+-[ \t]+)(\S+)[ \t]*(\n|$)", item, fm)
     return "---".join([parts[0], fm, parts[2]])
 
 
@@ -197,12 +205,29 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         plan.note("衝突", f"{rel} 不是合法的 JSON，跳過 hook 與權限設定")
         return
     added = plan.man.setdefault("settings_added", {"allow": [], "ask": [], "deny": []})
+    h = cfg.get("hooks", {})
+    for event in list(h) if not hooks else []:  # --no-hooks：移除之前加過的
+        h[event] = [g for g in h[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+        if not h[event]:
+            del h[event]
+    if "hooks" in cfg and not h:
+        del cfg["hooks"]
     if hooks:
         h = cfg.setdefault("hooks", {})
         for event, entry in hook_entries().items():
             groups = h.setdefault(event, [])
             groups[:] = [g for g in groups if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
             groups.append(entry)
+    if not perms:  # --no-perms：移除之前加過的，只動 fly 加的規則
+        pm = cfg.get("permissions", {})
+        for kind, rules in added.items():
+            if kind in pm:
+                pm[kind] = [r for r in pm[kind] if r not in rules]
+                if not pm[kind]:
+                    del pm[kind]
+            rules.clear()
+        if "permissions" in cfg and not pm:
+            del cfg["permissions"]
     if perms:
         pm = cfg.setdefault("permissions", {})
         for kind, rules in PERMS.items():
@@ -223,6 +248,11 @@ def cmd_install(a):
     man.setdefault("files", {})
     man.setdefault("shared", {})
     plan = Plan(a.dry_run, man)
+    # sync 沿用安裝時的 --no-hooks／--no-perms；install 以這次給的旗標為準
+    opts = man.get("options", {})
+    no_hooks = opts.get("no_hooks", False) if a.no_hooks is None else a.no_hooks
+    no_perms = opts.get("no_perms", False) if a.no_perms is None else a.no_perms
+    man["options"] = {"no_hooks": no_hooks, "no_perms": no_perms}
     say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
 
     # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
@@ -275,10 +305,13 @@ def cmd_install(a):
                 if f.stem in disabled:
                     continue
                 rel = f".claude/agents/fly-{f.stem}.md"
-                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", set(names)).encode("utf-8"))
+                projected = {s for s in names if f".claude/skills/fly-{s}/SKILL.md" in man["files"]}
+                every = set(skill_names("full", ()))
+                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
+                                               every - projected).encode("utf-8"))
                 wanted.add(rel)
-        if not (a.no_hooks and a.no_perms):
-            merge_settings(plan, not a.no_hooks, not a.no_perms)
+        if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
+            merge_settings(plan, not no_hooks, not no_perms)
 
     # 3. 不再需要的投影（換 profile、停用 skill）就移除
     for rel in sorted(set(man["files"]) - wanted):
@@ -324,6 +357,17 @@ def cmd_bootstrap(a):
         return 1
     fresh = not dst.exists()
     old = read(dst / "kit/VERSION").strip()
+    if not fresh and (dst / "kit").exists() and not a.force:
+        changed = kit_changes(dst)
+        if changed is None:
+            say(f"{dst / 'kit'} 沒有 SHA256SUMS，無法確認 kit 有沒有被改過。")
+        elif changed:
+            say(f"{dst / 'kit'} 裡有 {len(changed)} 個檔案和原版不同，升級會覆蓋它們：")
+            say("\n".join(f"  [已修改] .flywheel/{r}" for r in changed))
+        if changed is None or changed:
+            say("要保留的修改先搬到 .flywheel/local/skills/（並把原名加進 project.json 的 disabled），"
+                "再重新執行；確定不要這些修改，加 --force。")
+            return 1
     for part in ("kit", "bin"):
         if (dst / part).exists():
             shutil.rmtree(dst / part)
@@ -343,6 +387,28 @@ def cmd_bootstrap(a):
         say(f"已升級 kit 與工具：{old or '?'} → {version()}。狀態檔、project.json、local skill 未變動。")
         say(f"下一步，在 {target} 執行：{py} .flywheel/bin/flywheel.py sync")
     return 0
+
+
+def kit_changes(fw: Path):
+    """回傳 fw/kit 內和 SHA256SUMS 不同或新增的檔案（相對於 fw）；沒有 SHA256SUMS 時回傳 None。"""
+    sums = read(fw / "kit/SHA256SUMS")
+    if not sums.strip():
+        return None
+    listed = {}
+    for ln in sums.splitlines():
+        if "  " in ln:
+            h, rel = ln.split("  ", 1)
+            listed[rel] = h
+    out = []
+    for p in sorted((fw / "kit").rglob("*")):
+        if not p.is_file() or "__pycache__" in p.parts:
+            continue
+        rel = p.relative_to(fw).as_posix()
+        if rel == "kit/SHA256SUMS":
+            continue
+        if rel not in listed or sha(p.read_bytes()) != listed[rel]:
+            out.append(rel)
+    return out
 
 
 # -------------------------------------------------------------- uninstall
@@ -628,6 +694,29 @@ def run_named(name: str, quiet_if_missing=False) -> int:
     return r.returncode
 
 
+def run_tree(cmd: str, timeout: int):
+    """執行 shell 指令並收集輸出；逾時就結束整個程序樹（不只 shell），回傳 None。"""
+    win = sys.platform == "win32"
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if win else {"start_new_session": True}
+    p = subprocess.Popen(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", **kw)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if win:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            import os
+            import signal
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p.communicate()
+        return None
+    return subprocess.CompletedProcess(cmd, p.returncode, out, err)
+
+
 def cmd_check(a):
     return run_named("check_fast" if a.fast else "check")
 
@@ -673,10 +762,9 @@ def cmd_hook(a):
         return 0
     if not any(fnmatch.fnmatch(rel, g) for g in globs):
         return 0
-    try:
-        r = subprocess.run(cmd, shell=True, cwd=ROOT, capture_output=True, text=True, timeout=180)
-    except subprocess.TimeoutExpired:
-        sys.stderr.write("[fly] check_fast 超過 180 秒：請縮小快速檢查的範圍。\n")
+    r = run_tree(cmd, 180)
+    if r is None:
+        sys.stderr.write("[fly] check_fast 超過 180 秒，已中止：請縮小快速檢查的範圍。\n")
         return 0
     if r.returncode != 0:
         tail = "\n".join((r.stdout + r.stderr).splitlines()[-40:])
@@ -725,7 +813,17 @@ def cmd_doctor(a):
     return 0 if ok else 1
 
 
+def utf8_output():
+    """Windows 繁中環境的預設編碼（cp950）印不出 ✓ 等字元；輸出被導向時會直接崩潰。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main():
+    utf8_output()
     ap = argparse.ArgumentParser(prog="fly", description="開發飛輪工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("install")
@@ -737,9 +835,10 @@ def main():
     p.set_defaults(fn=cmd_install)
     p = sub.add_parser("bootstrap")
     p.add_argument("target")
+    p.add_argument("--force", action="store_true")
     p.set_defaults(fn=cmd_bootstrap)
     p = sub.add_parser("sync")
-    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=False, no_perms=False)
+    p.set_defaults(fn=cmd_install, profile=None, target="auto", dry_run=False, no_hooks=None, no_perms=None)
     p = sub.add_parser("uninstall")
     p.add_argument("--purge", action="store_true")
     p.add_argument("--yes", action="store_true")

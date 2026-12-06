@@ -7,8 +7,19 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
 check(){ if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
-snap() { (cd "$1" && find . -path ./.flywheel -prune -o -path ./.git -prune -o -type f -print0 | sort -z | xargs -0 sha256sum 2>/dev/null; find . -path ./.flywheel -prune -o -path ./.git -prune -o -type d -print | sort); }
+snap() { python3 - "$1" <<'P'  # 檔案雜湊與目錄清單；不用 sha256sum，macOS 也能跑
+import hashlib, os, sys
+for d, dirs, files in os.walk(sys.argv[1]):  # 不能先 sorted()，否則下一行的排除來不及生效
+    dirs[:] = sorted(x for x in dirs if not (d == sys.argv[1] and x in (".flywheel", ".git")))
+    print("D", os.path.relpath(d, sys.argv[1]))
+    for f in sorted(files):
+        p = os.path.join(d, f)
+        print(hashlib.sha256(open(p, "rb").read()).hexdigest(), os.path.relpath(p, sys.argv[1]))
+P
+}
 fly()   { python3 .flywheel/bin/flywheel.py "$@"; }
+kitcopy(){ mkdir -p .flywheel/local/skills; cp -r "$SRC/kit" "$SRC/bin" "$SRC/README.md" .flywheel/; cp "$SRC/local/skills/README.md" .flywheel/local/skills/; }  # 只複製發行的部分，不帶 repo 自己的狀態
+wp()    { (cd "$W" && (pwd -W 2>/dev/null || pwd)); }  # Windows 的 Python 看不懂 /tmp 形式的路徑
 
 mkproj() { # 既有專案：有自己的規則、skill、hook、權限
   rm -rf "$W"; mkdir -p "$W/.claude/skills/tdd" "$W/.claude/skills/fly-oq" "$W/src"; cd "$W"
@@ -24,7 +35,7 @@ mkproj() { # 既有專案：有自己的規則、skill、hook、權限
 }
 J
   echo 'print("hi")' > src/app.py
-  cp -r "$SRC" .flywheel
+  kitcopy
 }
 
 echo "== T1 既有專案：full 安裝後卸載，位元組完全還原"
@@ -36,13 +47,15 @@ check "回報同名衝突並跳過" "grep -q '衝突.*fly-oq' /tmp/inst.txt && g
 check "既有 skill 未被動到" "grep -q ours .claude/skills/tdd/SKILL.md"
 check "AGENTS.md 保留原內容並加入區塊" "grep -q '用 tabs' AGENTS.md && grep -q 'flywheel:begin' AGENTS.md"
 check "CLAUDE.md 加入 @AGENTS.md" "grep -q '@AGENTS.md' CLAUDE.md && grep -q '專案說明' CLAUDE.md"
-check "14 個 skill 投影（fly-oq 衝突除外）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 16 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 16 ]"
+check "15 個 skill 投影（fly-oq 衝突跳過，加上專案原有的 fly-oq 共 16 個）" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 16 ] && [ \$(grep -l '^name: fly-' .claude/skills/fly-*/SKILL.md | wc -l) -eq 16 ]"
 check "4 個 agent 且 skills 加前綴" "[ \$(ls .claude/agents/fly-*.md | wc -l) -eq 4 ] && grep -q '  - fly-build-loop' .claude/agents/fly-implementer.md"
+check "agent 的 frontmatter 完整（結尾 --- 獨立一行）" "(for f in .claude/agents/fly-*.md; do [ \$(grep -c '^---\$' \$f) -eq 2 ] || exit 1; done) &&! grep -q -- '---.' .claude/agents/fly-implementer.md"
+check "agent 不引用因衝突被跳過的 skill" "! grep -Eq '^  - (fly-)?oq\$' .claude/agents/fly-analyst.md .claude/agents/fly-architect.md && grep -q '  - fly-spec-writer' .claude/agents/fly-architect.md"
 check "settings 保留既有 hook、權限、其他鍵" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in c['hooks']['PostToolUse']);assert 'Bash(npm test *)' in c['permissions']['allow'];assert 'Read(./secrets/**)' in c['permissions']['deny'];assert len(c['hooks']['PostToolUse'])==2;assert 'SessionStart' in c['hooks'];assert 'Edit(/.flywheel/project.json)' in c['permissions']['ask']\""
 check "既有的權限規則不重複加入" "[ \$(grep -c 'Bash(git status)\"' .claude/settings.json) -eq 1 ]"
 check "狀態檔已建立" "[ -f .flywheel/state/STATE.md ] && [ -f .flywheel/state/LEDGER.md ] && [ -f .flywheel/state/tasks/_TEMPLATE.md ] && [ -f .flywheel/project.json ]"
 fly install > /tmp/again.txt
-check "重複安裝沒有變更（冪等）" "grep -q '沒有需要變更' /tmp/again.txt || ! grep -q '新增\|修改\|更新' /tmp/again.txt"
+check "重複安裝沒有變更（冪等）" "grep -q '沒有需要變更' /tmp/again.txt || ! grep -Eq '新增|修改|更新' /tmp/again.txt"
 fly doctor > /tmp/doc.txt; check "doctor 沒有 ✗" "! grep -q '✗' /tmp/doc.txt"
 fly uninstall > /tmp/un.txt; snap . > /tmp/after.txt
 check "卸載後與安裝前位元組相同" "diff /tmp/before.txt /tmp/after.txt"
@@ -62,11 +75,15 @@ check "被改過的投影保留並回報" "[ -f .claude/skills/fly-brief/SKILL.m
 check "未改過的投影已移除" "[ ! -d .claude/skills/fly-resume ]"
 
 echo "== T3 空專案：安裝、卸載、purge 不留痕跡"
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; cp -r "$SRC" .flywheel
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
 fly install >/dev/null
 check "generic 目標：只建立 AGENTS.md" "[ -f AGENTS.md ] && [ ! -d .claude ] && [ ! -f CLAUDE.md ]"
 fly install --target claude --profile core >/dev/null
 check "claude 目標：core 有 7 個 skill、沒有 agent" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 7 ] && [ ! -d .claude/agents ] && [ -f CLAUDE.md ]"
+fly install --no-perms >/dev/null
+check "--no-perms 移除之前加過的權限、保留 hook" "! grep -q 'permissions' .claude/settings.json && grep -q flywheel.py .claude/settings.json"
+fly sync >/dev/null
+check "sync 沿用安裝時的 --no-perms" "! grep -q 'permissions' .claude/settings.json"
 fly install --profile bare >/dev/null
 check "切到 bare：skill 投影全部移除" "[ ! -d .claude/skills ] && grep -q flywheel.py .claude/settings.json"
 fly uninstall >/dev/null
@@ -81,21 +98,33 @@ check "規則區塊在 60 行以內且含唯一入口" "[ \$(wc -l < .flywheel/k
 fly install --profile core >/dev/null
 check "next：未設定檢查指令時提示 onboard" "python3 .flywheel/bin/flywheel.py next | grep -q '1. 上手還沒開始：主動問使用者'"
 check "check 未設定時回報無法執行（非 0）" "! python3 .flywheel/bin/flywheel.py check"
-check "post-edit 未設定時不擋" "echo '{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+check "post-edit 未設定時不擋" "echo '{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 python3 - <<'P'
 import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='python3 -m py_compile src/app.py';c['commands']['check']='python3 src/app.py';c['paths']['source']=['src/*.py'];c['stage']='mid';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
 P
 check "check 通過" "python3 .flywheel/bin/flywheel.py check && python3 .flywheel/bin/flywheel.py check --fast"
-check "post-edit：檢查通過時 exit 0" "echo '{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+check "post-edit：檢查通過時 exit 0" "echo '{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 echo 'def broken(:' > src/app.py
-echo "{\"tool_input\":{\"file_path\":\"$W/src/app.py\"}}" | python3 .flywheel/bin/flywheel.py hook post-edit 2>/tmp/hookerr.txt; RC=$?
-check "post-edit：檢查失敗時 exit 2 並回傳錯誤" "[ $RC -eq 2 ] && grep -q 'SyntaxError\|快速檢查失敗' /tmp/hookerr.txt"
-check "post-edit：非原始碼路徑不觸發" "echo '{\"tool_input\":{\"file_path\":\"$W/README.md\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
+echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | python3 .flywheel/bin/flywheel.py hook post-edit 2>/tmp/hookerr.txt; RC=$?
+check "post-edit：檢查失敗時 exit 2 並回傳錯誤" "[ $RC -eq 2 ] && grep -Eq 'SyntaxError|快速檢查失敗' /tmp/hookerr.txt"
+python3 - <<'P' > /tmp/tree.txt 2>&1  # 逾時要連孫程序一起結束：孫程序 4 秒後會寫檔，被結束就不會寫
+import sys, time
+sys.path.insert(0, ".flywheel/bin")
+import flywheel as f
+open("grand.py", "w").write("import time\ntime.sleep(4)\nopen('leak.txt', 'w').write('x')\n")
+open("child.py", "w").write("import subprocess, sys, time\nsubprocess.Popen([sys.executable, 'grand.py'])\ntime.sleep(30)\n")
+r = f.run_tree(f'"{sys.executable}" child.py', 1)
+time.sleep(5)
+import os
+print("timeout" if r is None else "no-timeout", "leak" if os.path.exists("leak.txt") else "clean")
+P
+check "post-edit：逾時會結束整個程序樹" "grep -q 'timeout clean' /tmp/tree.txt"
+check "post-edit：非原始碼路徑不觸發" "echo '{\"tool_input\":{\"file_path\":\"$(wp)/README.md\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 cat >> .flywheel/state/OQ.md <<'O'
 | OQ-001 | 主管能不能查整個部門？ | 業務 | H-001 R1 | 不能 | 王小明 | 2020-01-01 | open | |
 | OQ-002 | 匯出格式？ | 業務 | H-001 | CSV | 王小明 | 2099-01-01 | open | |
 O
-printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
 sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-002.md
@@ -107,7 +136,7 @@ check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt &&
 fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
 check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 6 項' /tmp/nx.txt"
 check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
-sed -i 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md
+sed -i.bak 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md && rm .flywheel/state/ONBOARDING.md.bak  # GNU 與 BSD sed 都接受
 fly next > /tmp/nx2.txt
 check "next：練習做完後不再提示上手" "! grep -q '上手' /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
 check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start | grep -q '建議的下一步'"
@@ -129,8 +158,12 @@ python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
 check "bootstrap 只新增 .flywheel" "[ \"\$(ls -A | sort | tr '\n' ' ')\" = '.flywheel mine.txt ' ] && grep -q '尚未安裝' /tmp/bs.txt"
 check "bootstrap 後 kit 完整且可安裝" "python3 .flywheel/bin/flywheel.py doctor | grep -q 'kit 檔案完整' && python3 .flywheel/bin/flywheel.py install >/dev/null && [ -f AGENTS.md ]"
 echo "- 專案知識" >> .flywheel/state/KNOWHOW.md; echo "0.0.1" > .flywheel/kit/VERSION; mkdir -p .flywheel/local/skills/x; echo x > .flywheel/local/skills/x/SKILL.md
-python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs2.txt
-check "升級：取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' /tmp/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
+python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs2.txt; RC=$?
+check "升級：kit 被改過時停下並列出，不覆蓋" "[ $RC -ne 0 ] && grep -q '已修改.*kit/VERSION' /tmp/bs2.txt && grep -q '0.0.1' .flywheel/kit/VERSION"
+python3 "$SRC/bin/flywheel.py" bootstrap . --force > /tmp/bs2.txt
+check "升級：加 --force 才取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' /tmp/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
+PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > /tmp/doc2.txt 2>&1
+check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' /tmp/doc2.txt && ! grep -q UnicodeEncodeError /tmp/doc2.txt"
 check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
 
 echo

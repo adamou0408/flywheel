@@ -1,4 +1,5 @@
 """Build SHA256SUMS, the single-file BOOTSTRAP document and the zip for the fly kit."""
+import datetime as dt
 import hashlib
 import sys
 import zipfile
@@ -9,16 +10,24 @@ out_md = Path(sys.argv[2])
 out_zip = Path(sys.argv[3])
 fly = root / ".flywheel"
 
-for junk in ("manifest.json", "project.json", "backup", "state"):
-    assert not (fly / junk).exists(), f"kit must be clean: {junk}"
+# Only these ship. The repo dogfoods flywheel, so .flywheel/ also holds its own state,
+# project.json, manifest.json and backup/: those must never reach users.
+SHIP = ("README.md", "bin/", "kit/", "local/skills/README.md")
+
+
+def shipped(p: Path) -> bool:
+    rel = p.relative_to(fly).as_posix()
+    return p.is_file() and "__pycache__" not in p.parts and any(
+        rel == s or (s.endswith("/") and rel.startswith(s)) for s in SHIP)
+
 
 sums = fly / "kit" / "SHA256SUMS"
 if sums.exists():
     sums.unlink()
-payload = sorted(p for p in fly.rglob("*") if p.is_file() and "__pycache__" not in p.parts)
+payload = sorted(p for p in fly.rglob("*") if shipped(p))
 lines = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(fly).as_posix()}"
          for p in payload if p.name != "flywheel.py"]
-sums.write_text("\n".join(lines) + "\n", encoding="utf-8")
+sums.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))  # LF on every OS
 
 ORDER = ["README.md", "bin/", "kit/VERSION", "kit/CHARTER.md", "kit/agents-block.md", "kit/docs/",
          "kit/templates/", "kit/agents/", "kit/skills/", "kit/SHA256SUMS", "local/"]
@@ -31,8 +40,7 @@ def rank(rel: str):
     return (len(ORDER), rel)
 
 
-files = sorted((p.relative_to(fly).as_posix() for p in fly.rglob("*")
-                if p.is_file() and "__pycache__" not in p.parts), key=rank)
+files = sorted((p.relative_to(fly).as_posix() for p in fly.rglob("*") if shipped(p)), key=rank)
 ver = (fly / "kit/VERSION").read_text().strip()
 fwpy = hashlib.sha256((fly / "bin/flywheel.py").read_bytes()).hexdigest()
 nskills = len(list((fly / "kit/skills").glob("*/SKILL.md")))
@@ -41,7 +49,7 @@ LANG = {".md": "markdown", ".json": "json", ".py": "python"}
 header = f"""---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
 version: {ver}
-updated: 2026-12-02
+updated: {dt.date.today().isoformat()}
 files: {len(files)}
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -103,7 +111,7 @@ for f in files:
     assert "````" not in body, f
     lang = LANG.get(p.suffix, "text")
     parts.append(f"\n## `.flywheel/{f}`\n\n````{lang}\n{body}\n````\n")
-out_md.write_text("".join(parts), encoding="utf-8")
+out_md.write_bytes("".join(parts).encode("utf-8"))
 
 with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
     for f in files:

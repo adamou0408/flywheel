@@ -34,7 +34,7 @@ python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 1. 確認目前目錄是使用者的專案根目錄。
 2. 把這個 repo clone 到專案以外的暫存位置：`git clone --depth 1 <這個 repo 的網址> <暫存目錄>`
 3. `PY <暫存目錄>/.flywheel/bin/flywheel.py bootstrap .`
-   只會新增 `.flywheel/`。輸出說「已升級」代表專案原本就有，改走下面的升級流程。
+   只會新增 `.flywheel/`。輸出說「已升級」或列出「已修改」的檔案，代表專案原本就有，改走下面的升級流程。
 4. `PY .flywheel/bin/flywheel.py doctor`：確認出現「kit 檔案完整」。此時「已安裝」顯示 ✗ 是正常的。
 5. `PY .flywheel/bin/flywheel.py install --dry-run`：把輸出整理成一張表給使用者看（新增哪些、修改哪些、有沒有衝突），**等他明確同意**。
 6. `PY .flywheel/bin/flywheel.py install`。使用者想要更輕或更完整時加 `--profile bare` 或 `--profile full`，預設是 `core`。
@@ -45,6 +45,7 @@ python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 
 1. clone 到暫存位置（同上）。
 2. `PY <暫存目錄>/.flywheel/bin/flywheel.py bootstrap .`：只取代 `kit/` 與 `bin/`，狀態檔、`project.json`、local skill 不動。
+   專案改過 kit 時，這一步會停下並列出「已修改」的檔案。把清單給使用者看，問他要把修改搬到 `.flywheel/local/skills/`（並把原名加進 `project.json` 的 `disabled`），還是放棄這些修改；他明確說放棄，才加 `--force` 重跑。
 3. `PY .flywheel/bin/flywheel.py sync`，再跑 `doctor`，回報版本變化。
 
 **移除**
