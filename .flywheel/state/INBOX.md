@@ -9,6 +9,7 @@
 - 2026-12-06 adam（在 datagc 發現）：「上手練習明明 6 個都做完了，fly status 還顯示『上手還沒開始』」（初判：`next_lines()` 只要 `project.json` 的 `commands.check` 是空的就判定「還沒開始」，完全不看 ONBOARDING 的勾選；datagc 可能沒設 check 指令。待到 datagc 確認 project.json 與 ONBOARDING.md 再修）→ T-010（0.8.2）
 - 2026-12-06 adam：「https://github.com/obra/superpowers 幫我研究一下」（研究結果的可借鏡候選：① 用子代理跑「沒有 skill 先失敗、有 skill 才通過」的壓力情境測 skill；② 讀對話紀錄、每項發現附 `路徑:行號` 證據的診斷 skill，可給 retro 用；③ skill 大小測試：壓縮後 skill 只保留前 20,000 字元，kit 最大的 onboard 7,941 位元組，目前安全；④ 自行裁決時記「決定／理由／錯了的代價」）
 - 2026-12-08 adam：「把 P2＋P3 記進 INBOX」（來源：dc-ops 12-07 上游提案，kit 0.5.1。P2：AGENTS.md 規定 OQ 逾期照預設做並標 assumed，但 0.9.0 的 bin 與 oq／decision-card skill 都沒有任何檢查；提案在 status／next 或 check --fast 列出逾期 OQ，並加 `fly oq assume <ID>`。P3：通用的答案入帳入口 `fly answer <ID> <選項> [補充]`。lead 看法：兩者是同一個寫入動作（改 OQ 狀態＋DECISIONS 一列），合成一個入口設計；先做只讀的逾期列表；冪等鍵用 ID＋選項，不含時間，同一答案重送略過、改選記成改答並保留原列；網頁／手機入口先不進通用版。P1 只收「decision-card 必寫 OQ 列含期限與預設」，卡 JSON 留在 dc-ops；P4 不收）
+- 2026-12-08 adam：「把角色衝突和上線回饋記進 INBOX」（來源：adam 早期專案 github.com/adamou0408/mrpps，2026-04。① 角色衝突：mrpps 有 personas/ 與 conflicts/CONFLICT-NNN（例：大數據要開放探索、MIS 要最小權限；AI 只列 2–3 方案不裁決，人選定並記決策者與理由）；flywheel 沒有角色概念，example-mapping 只對單一使用者找例子，跨部門專案（dc-ops、datagc）會漏掉部門間對立的需求；可能做法：example-mapping 先列相關角色，再找互相對立的例子，對立點走 decision-card。② 上線回饋：mrpps 把監控告警、部署 rollback 自動建成 intake，30 分鐘內重複去重、24 小時 3 次以上升級；flywheel 循環停在 retro，process-guide 只有一行「上線後有指標」；等有專案真的上線再做，去重與升級數字可沿用。附帶：任務單「追溯」欄目前沒有檢查擋下空白，可併入之後的檢查）
 
 ## 已分類
 
