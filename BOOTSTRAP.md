@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.0
-updated: 2026-12-06
+version: 0.9.1
+updated: 2026-12-09
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.0 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.1 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `099d24b5cc249ab20f022b4feecb1e671ff82e630c87e3f4ddae52179849fb9f`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `78f82b7acad8bdd6988df1f7ac9d0a915fdbd191ceae4e721c5b9cab0f3017ce`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -190,6 +190,7 @@ import datetime as dt
 import fnmatch
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1371,6 +1372,54 @@ def prompts_last_7_days() -> "int | None":
     return n
 
 
+SESSIONS_KEEP = 50
+NO_HOOK_WARN_EXEMPT = ("hook", "bootstrap", "install", "uninstall")
+
+
+def record_session(inp: dict):
+    """session-start 記下這段對話的 id（H-006）。失敗不影響 hook 的輸出與結束碼。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return
+    try:
+        p = run_file("sessions.txt")
+        lines = [ln for ln in read(p).splitlines() if ln.strip()]
+        lines.append(f"{dt.datetime.now().isoformat(timespec='seconds')} {sid}")
+        p.write_text("\n".join(lines[-SESSIONS_KEEP:]) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001 — 紀錄失敗不能影響 hook
+        pass
+
+
+def session_lines() -> list:
+    try:
+        return [ln.split() for ln in read(RUN / "sessions.txt").splitlines() if len(ln.split()) >= 2]
+    except (OSError, ValueError):
+        return []
+
+
+def env_session_id() -> str:
+    return "".join(os.environ.get("CLAUDE_CODE_SESSION_ID", "").split())
+
+
+def is_claude_target() -> bool:
+    man = load_json(MANIFEST, None)
+    return isinstance(man, dict) and man.get("target") == "claude"
+
+
+def warn_if_hook_missing(cmd: str):
+    """在 Claude Code 裡、這段對話沒跑過 session-start hook 時，先在 stderr 印一行警告（H-006）。"""
+    if cmd in NO_HOOK_WARN_EXEMPT:
+        return
+    sid = env_session_id()
+    if not sid or not is_claude_target():
+        return
+    if any(parts[1] == sid for parts in session_lines()):
+        return
+    sys.stderr.write(f"⚠ 這段對話沒有跑過 fly 的 session-start hook：.claude/ 的 hook 與 fly-* agent 沒有載入。"
+                     f"請在 {ROOT} 開新對話（工作目錄要是這個資料夾本身，不是它的上層）。\n")
+    sys.stderr.flush()
+
+
 def cmd_hook(a):
     if a.event == "stop":
         return hook_stop(hook_input())
@@ -1383,6 +1432,7 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
         pend = pending_handoff()
@@ -1477,6 +1527,15 @@ def cmd_doctor(a):
     line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
+    if isinstance(man, dict) and man.get("target") == "claude":
+        sid, seen = env_session_id(), session_lines()
+        if sid:
+            hit = any(parts[1] == sid for parts in seen)
+            line(hit, "這段對話的 session-start hook 已執行" if hit
+                 else f"這段對話沒有跑過 session-start hook：請在 {ROOT} 開新對話", warn=True)
+        else:
+            line(bool(seen), f"最近一次 session-start hook：{seen[-1][0]}" if seen
+                 else f"session-start hook 從未執行：請在 {ROOT} 開 Claude Code 對話", warn=True)
     return 0 if ok else 1
 
 
@@ -1533,6 +1592,7 @@ def main():
     p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
+    warn_if_hook_missing(a.cmd)
     sys.exit(a.fn(a) or 0)
 
 
@@ -1543,7 +1603,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.0
+0.9.1
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4408,12 +4468,14 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## `.flywheel/kit/SHA256SUMS`
 
 ````text
+f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
+dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
+179a5390966e85c2071a87c1b31de13df67460665196f6529f8c4986842f81e5  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
 78f70dc8a0ebc4a2b1681c0a0cbf71511f22221e0176256dee63bc8cf409ab86  kit/agents-block.md
-dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -4425,14 +4487,14 @@ c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/proce
 37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
 a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
 ccec2df1377414d4da166c4bb7564b8064ecf8be040dd7bf6858a6ffcb868e01  kit/skills/build-loop/SKILL.md
-e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
+e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
 67173a153483df2a75a1a4b90338c037ed7786c3481533351c4977609d061260  kit/skills/handoff/SKILL.md
 e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
-c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onboard/SKILL.md
+c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 11bbf849ce37397527af54109c15010ed78bad8b9be37c448b74a525b08090a2  kit/skills/oq/SKILL.md
 5a26443e08e4455ebccdff61c9742faf4ce9c8242a480abaa26d382c6204c48e  kit/skills/refine/SKILL.md
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
@@ -4442,19 +4504,17 @@ d8fcd11d634d8dc774c40d5afc16bdc49275d8fee2b954d67609c502b0ba78a9  kit/skills/swi
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
-a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
-ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
+a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
+ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
 0aec861ae753ca94a5624e1646d5aaaa60957c6082cd1bfd364ead2c98aa3eee  kit/templates/tasks/_TEMPLATE.md
-9d8c94f1ad3ea96b1e2ac4914fda4cb93c76b4a3e0d8cc6dd8976d6c0b227d15  kit/VERSION
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
-f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 ````
 
 ## `.flywheel/local/skills/README.md`

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # fly 安裝／卸載情境測試
 set -u
+unset CLAUDE_CODE_SESSION_ID  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）；需要時各測試自己帶
 SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
 W="$(mktemp -d)/proj"
 PASS=0; FAIL=0
@@ -518,6 +519,54 @@ P
 }
 if skillsize 20000 "$SRC/kit/skills" "$SRC/local/skills"; then ok "每個 SKILL.md 小於 20,000 位元組"; else bad "SKILL.md 超過 20,000 位元組：把只偶爾需要的內容移到同資料夾的其他檔案"; fi
 check "大小檢查抓得到超過上限的 skill" "! skillsize 4000 '$SRC/kit/skills'"
+
+echo "== T4h 看得出 hook 有沒有載入（H-006）"
+mkproj; fly install --profile core >/dev/null
+SF=.flywheel/run/sessions.txt; RT="$(python3 -c 'from pathlib import Path;print(Path(".").resolve())')"
+WARN="⚠ 這段對話沒有跑過 fly 的 session-start hook：.claude/ 的 hook 與 fly-* agent 沒有載入。請在 $RT 開新對話（工作目錄要是這個資料夾本身，不是它的上層）。"
+ss() { echo "$1" | python3 .flywheel/bin/flywheel.py hook session-start; }
+check "前提：target 是 claude" "grep -q '\"target\": \"claude\"' .flywheel/manifest.json"
+ss '{"source":"startup","session_id":"sid-a"}' > /tmp/h6_ss.txt; RC=$?
+check "R1-例1：session-start 記下這段對話的 id（ISO 時間 + id）" "[ $RC -eq 0 ] && [ \$(wc -l < $SF) -eq 1 ] && grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8} sid-a\$' $SF && grep -q 'fly 現況' /tmp/h6_ss.txt"
+ss '{"source":"resume","session_id":"sid-a"}' >/dev/null
+check "R1：同一個 id 再跑一次也照加" "[ \$(grep -c ' sid-a\$' $SF) -eq 2 ]"
+ss '{"source":"startup"}' >/dev/null; python3 .flywheel/bin/flywheel.py hook session-start < /dev/null >/dev/null
+check "R1：stdin 沒有 session_id 時不寫" "[ \$(wc -l < $SF) -eq 2 ]"
+for i in $(seq 1 60); do ss "{\"source\":\"compact\",\"session_id\":\"bulk$i\"}" >/dev/null; done
+check "R1：只保留最後 50 行" "[ \$(wc -l < $SF) -eq 50 ] && grep -q ' bulk60\$' $SF && ! grep -q ' sid-a\$' $SF && ! grep -q ' bulk10\$' $SF"
+mv $SF /tmp/h6_keep.txt; mkdir $SF
+ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h6_ss2.txt 2>&1; RC=$?
+check "R1：寫入失敗時 hook 照常輸出、exit 0" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/h6_ss2.txt && ! grep -q Traceback /tmp/h6_ss2.txt"
+rmdir $SF; mv /tmp/h6_keep.txt $SF
+ss '{"source":"startup","session_id":"sid-a"}' >/dev/null
+fly status > /tmp/h6_st0.txt 2>/tmp/h6_er0.txt; RC0=$?
+CLAUDE_CODE_SESSION_ID=sid-x fly status > /tmp/h6_st1.txt 2>/tmp/h6_er1.txt; RC1=$?
+check "R2-例1：沒載入時 stderr 第一行是警告，含專案根目錄" "[ \"\$(head -1 /tmp/h6_er1.txt)\" = \"\$WARN\" ] && [ \$(wc -l < /tmp/h6_er1.txt) -eq 1 ]"
+check "R2-例1：status 照常輸出、結束碼不變" "[ $RC0 -eq $RC1 ] && [ -s /tmp/h6_st1.txt ] && diff -q /tmp/h6_st0.txt /tmp/h6_st1.txt"
+CLAUDE_CODE_SESSION_ID=sid-a fly status 2>/tmp/h6_er2.txt >/dev/null
+check "R2-例2：有載入就不警告" "[ ! -s /tmp/h6_er2.txt ]"
+check "R2-例3：沒有 CLAUDE_CODE_SESSION_ID 時不警告" "[ ! -s /tmp/h6_er0.txt ]"
+mv $SF /tmp/h6_keep.txt; mkdir $SF
+fly status 2>/tmp/h6_er3.txt >/dev/null
+check "R2-例3：沒有環境變數時不讀紀錄檔（紀錄檔壞掉也沒事）" "[ ! -s /tmp/h6_er3.txt ]"
+rmdir $SF; mv /tmp/h6_keep.txt $SF
+(export CLAUDE_CODE_SESSION_ID=sid-x; fly install --dry-run; fly uninstall --dry-run; fly bootstrap .
+ echo '{}' | fly hook pre-compact; fly hook session-start < /dev/null) 2>/tmp/h6_er5.txt >/dev/null
+check "R2-例4：install、uninstall、bootstrap、hook 不警告" "! grep -q '沒有跑過' /tmp/h6_er5.txt"
+check "R2：其他指令（next）也會警告" "CLAUDE_CODE_SESSION_ID=sid-x python3 .flywheel/bin/flywheel.py next 2>&1 >/dev/null | grep -qF \"\$WARN\""
+fly doctor > /tmp/h6_d0.txt; D0=$?
+CLAUDE_CODE_SESSION_ID=sid-a fly doctor > /tmp/h6_d1.txt; D1=$?
+CLAUDE_CODE_SESSION_ID=sid-x fly doctor > /tmp/h6_d2.txt 2>/dev/null; D2=$?
+LAST="$(tail -1 $SF | cut -d' ' -f1)"
+check "R3：有載入 → 已執行" "grep -q '^ ✓ 這段對話的 session-start hook 已執行\$' /tmp/h6_d1.txt && tail -1 /tmp/h6_d1.txt | grep -q '已執行'"
+check "R3：沒載入 → 沒有跑過＋重開位置，且不讓 doctor 失敗" "grep -qF ' ! 這段對話沒有跑過 session-start hook：請在 $RT 開新對話' /tmp/h6_d2.txt && [ $D2 -eq $D1 ]"
+check "R3：不在 Claude Code 裡 → 最近一次時間" "grep -qF ' ✓ 最近一次 session-start hook：$LAST' /tmp/h6_d0.txt && [ $D0 -eq $D1 ]"
+rm $SF; fly doctor > /tmp/h6_d3.txt; D3=$?
+check "R3：從未執行 → 請在根目錄開 Claude Code 對話（warn）" "grep -qF ' ! session-start hook 從未執行：請在 $RT 開 Claude Code 對話' /tmp/h6_d3.txt && [ $D3 -eq $D1 ]"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install >/dev/null
+CLAUDE_CODE_SESSION_ID=sid-x fly status 2>/tmp/h6_er4.txt >/dev/null
+CLAUDE_CODE_SESSION_ID=sid-x fly doctor > /tmp/h6_d4.txt 2>&1
+check "不變式 7：generic target 不警告、doctor 沒有 hook 這一行" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && [ ! -s /tmp/h6_er4.txt ] && ! grep -q 'session-start hook' /tmp/h6_d4.txt"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

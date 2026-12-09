@@ -8,16 +8,18 @@
 
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 10 秒，52 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-002）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 15 秒，88 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-008）〔已過時 2026-12-06〕
-- 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 25 秒；項目數每個任務都會變，以輸出為準）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-009）
-- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-06〕
+- 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 25 秒；項目數每個任務都會變，以輸出為準）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-009）〔確認 2026-12-09〕
+- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-09〕
 
 ## 踩過的坑
 
 - 這個 repo 的 `.flywheel/` 同時是發行的 kit 與自己的安裝；只有 README、bin、kit、local/skills/README 會被發出去。（F-006）
-- 在 Bash 工具的 heredoc 裡寫 Python 時，字串中的 `\n`、`\t` 會被轉成真的換行與定位字元，寫出壞掉的程式。含跳脫字元的程式碼改用 Edit／Write 工具寫。（T-005）〔確認 2026-12-06〕
+- 在 Bash 工具的 heredoc 裡寫 Python 時，字串中的 `\n`、`\t` 會被轉成真的換行與定位字元，寫出壞掉的程式。含跳脫字元的程式碼改用 Edit／Write 工具寫。（T-005）〔確認 2026-12-09〕
 - 測試裡呼叫 `hook session-start` 要加 `< /dev/null`：它會讀 stdin 的 hook 輸入。（T-005）
-- test.sh 的 T4 之後各段（T4b、board、gc、sync）沿用同一個專案狀態；新的測試段要用 `mkproj` 重設時，放在 T5 前面。（T-008）
+- test.sh 的 T4 之後各段（T4b、board、gc、sync）沿用同一個專案狀態；新的測試段要用 `mkproj` 重設時，放在 T5 前面。（T-008）〔確認 2026-12-09〕
 - Git Bash 的 sed 位址範圍用中文樣式（`/## 中文/,/^中文/`）會報「missing command」；測試裡要切段落改用 python。（T-009）
+- 新 clone 沒有 `dist/`（被 .gitignore 排除），`fly gen` 會在寫 zip 時失敗：先 `mkdir -p dist` 再跑。（T-013）
+- 在 Claude Code 裡跑 fly 指令，這段對話沒被 session-start hook 記下時 stderr 會有一行 ⚠ 警告，不影響結果；test.sh 開頭已 unset `CLAUDE_CODE_SESSION_ID`，要測警告的測試自己帶假的 id。（T-013）
 - 測試資料往狀態檔塞表格列時要插在表格內：RETRO 的失敗紀錄表後面還有「各輪回顧」，接在檔尾會被當成另一個表格。（T-008）
 
 ## 這個專案的慣例（人教的優先）

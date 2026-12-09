@@ -26,6 +26,7 @@ import datetime as dt
 import fnmatch
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -1207,6 +1208,54 @@ def prompts_last_7_days() -> "int | None":
     return n
 
 
+SESSIONS_KEEP = 50
+NO_HOOK_WARN_EXEMPT = ("hook", "bootstrap", "install", "uninstall")
+
+
+def record_session(inp: dict):
+    """session-start 記下這段對話的 id（H-006）。失敗不影響 hook 的輸出與結束碼。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return
+    try:
+        p = run_file("sessions.txt")
+        lines = [ln for ln in read(p).splitlines() if ln.strip()]
+        lines.append(f"{dt.datetime.now().isoformat(timespec='seconds')} {sid}")
+        p.write_text("\n".join(lines[-SESSIONS_KEEP:]) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001 — 紀錄失敗不能影響 hook
+        pass
+
+
+def session_lines() -> list:
+    try:
+        return [ln.split() for ln in read(RUN / "sessions.txt").splitlines() if len(ln.split()) >= 2]
+    except (OSError, ValueError):
+        return []
+
+
+def env_session_id() -> str:
+    return "".join(os.environ.get("CLAUDE_CODE_SESSION_ID", "").split())
+
+
+def is_claude_target() -> bool:
+    man = load_json(MANIFEST, None)
+    return isinstance(man, dict) and man.get("target") == "claude"
+
+
+def warn_if_hook_missing(cmd: str):
+    """在 Claude Code 裡、這段對話沒跑過 session-start hook 時，先在 stderr 印一行警告（H-006）。"""
+    if cmd in NO_HOOK_WARN_EXEMPT:
+        return
+    sid = env_session_id()
+    if not sid or not is_claude_target():
+        return
+    if any(parts[1] == sid for parts in session_lines()):
+        return
+    sys.stderr.write(f"⚠ 這段對話沒有跑過 fly 的 session-start hook：.claude/ 的 hook 與 fly-* agent 沒有載入。"
+                     f"請在 {ROOT} 開新對話（工作目錄要是這個資料夾本身，不是它的上層）。\n")
+    sys.stderr.flush()
+
+
 def cmd_hook(a):
     if a.event == "stop":
         return hook_stop(hook_input())
@@ -1219,6 +1268,7 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
         pend = pending_handoff()
@@ -1313,6 +1363,15 @@ def cmd_doctor(a):
     line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
+    if isinstance(man, dict) and man.get("target") == "claude":
+        sid, seen = env_session_id(), session_lines()
+        if sid:
+            hit = any(parts[1] == sid for parts in seen)
+            line(hit, "這段對話的 session-start hook 已執行" if hit
+                 else f"這段對話沒有跑過 session-start hook：請在 {ROOT} 開新對話", warn=True)
+        else:
+            line(bool(seen), f"最近一次 session-start hook：{seen[-1][0]}" if seen
+                 else f"session-start hook 從未執行：請在 {ROOT} 開 Claude Code 對話", warn=True)
     return 0 if ok else 1
 
 
@@ -1369,6 +1428,7 @@ def main():
     p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
+    warn_if_hook_missing(a.cmd)
     sys.exit(a.fn(a) or 0)
 
 
