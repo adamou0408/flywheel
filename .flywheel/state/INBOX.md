@@ -5,7 +5,7 @@
 
 ## 未分類
 
-- 2026-12-10 adam：「https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents」（隨 P7 減法時機一起丟出，待讀後分類）
+- 2026-12-10 adam：「https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents」（隨 P7 減法時機一起丟出。讀後摘要：5 階段 13 步的 agent 上線流程；減法相關：①建之前先排除「其實是確定性規則／現成工具」的工作 ②準備度不足就暫緩並列待補 ③重設計流程時有些步驟會消失 ④反覆改進前先設預算與停止規則；其他可借鏡：驗收標準建置前書面確認、失敗先分群修最常見、凍結 golden set 另留 held-out。待 P7 減法例子確認後分類）
 
 ## 已分類
 
