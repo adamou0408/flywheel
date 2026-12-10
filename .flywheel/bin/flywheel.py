@@ -1127,13 +1127,23 @@ def run_file(name: str) -> Path:
     return RUN / re.sub(r"[^\w.-]", "_", name)
 
 
-def switch_marker(inp: dict) -> "Path | None":
-    """每段對話一個「已擋過」標記；沒有 session_id 時用紀錄檔路徑當鍵，兩者都沒有就不標記。"""
-    key = str(inp.get("session_id") or "")
-    tp = str(inp.get("transcript_path") or "")
-    if not key and tp:
-        key = hashlib.sha256(tp.encode("utf-8")).hexdigest()[:16]
-    return run_file(f"switched-{key}") if key else None
+def compact_count(path) -> int:
+    """對話紀錄檔中 type=system、subtype=compact_boundary 的筆數；讀不到時當 0（H-001 不變式 2）。"""
+    n = 0
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                if b"compact_boundary" not in raw:
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(d, dict) and d.get("type") == "system" and d.get("subtype") == "compact_boundary":
+                    n += 1
+    except (OSError, TypeError, ValueError):
+        return 0
+    return n
 
 
 def pending_handoff() -> str:
@@ -1144,7 +1154,7 @@ def pending_handoff() -> str:
 
 
 def hook_stop(inp: dict) -> int:
-    """到換線門檻時擋下這一輪結束。任何意外都不擋（exit 0），不能讓 hook 卡住對話。"""
+    """只記用量給 fly status，不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
     try:
         return stop_check(inp)
     except Exception:  # noqa: BLE001 — hook 一律放行
@@ -1156,30 +1166,33 @@ def budget_num(b: dict, key: str, default, lo, hi):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and lo < v <= hi else default
 
 
+def budget_dict() -> dict:
+    b = project().get("budget")
+    return b if isinstance(b, dict) else {}
+
+
 def stop_check(inp: dict) -> int:
-    if inp.get("stop_hook_active"):
-        return 0
     n = context_tokens(inp.get("transcript_path"))
     if n is None:
         return 0
-    b = project().get("budget")
-    b = b if isinstance(b, dict) else {}
-    pct = n / budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
-    at = budget_num(b, "switch_at", 0.70, 0, 1)
+    pct = n / budget_num(budget_dict(), "context_tokens", 200000, 0, 10 ** 8)
     try:
         run_file("usage.json").write_text(json.dumps(
             {"percent": round(pct * 100), "tokens": n, "session": str(inp.get("session_id") or ""),
              "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
-        mk = switch_marker(inp)
-        if pct < at or mk is None or mk.exists():
-            return 0
-        mk.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     except OSError:
-        return 0
-    print(json.dumps({"decision": "block", "reason":
-                      f"對話用量約 {round(pct * 100)}%，已到換線門檻。做完這一步後依 fly-switch 交接並換線。"},
-                     ensure_ascii=False))
+        pass
     return 0
+
+
+def switch_reminder(inp: dict) -> str:
+    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3）。"""
+    if inp.get("source") != "compact":
+        return ""
+    n = compact_count(inp.get("transcript_path"))
+    if n < budget_num(budget_dict(), "switch_after_compacts", 3, 0, 10 ** 6):
+        return ""
+    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
 
 
 def hook_permission() -> int:
@@ -1271,15 +1284,14 @@ def cmd_hook(a):
         record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
+        rem = switch_reminder(inp)
+        if rem:
+            say(rem + "\n")
         pend = pending_handoff()
         if pend:
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
-        mk = switch_marker(inp) if inp.get("source") == "compact" else None
-        if inp.get("source") == "compact" and not (mk and mk.exists()):
-            say("=== 注意：對話被自動壓縮，換線沒有及時觸發 ===")
-            say("先從檔案接手；手上這一步做完後依 fly-switch 交接並換線。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines()))
         say("\n=== .flywheel/state/STATE.md ===")

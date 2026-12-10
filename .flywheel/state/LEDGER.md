@@ -24,3 +24,4 @@
 | 2026-12-06 | T-011 fly check 加 skill 大小測試 | lead | single | strong | 雲端 | S | 0 | 0 | 0 | T4f 2 個測試（20,000 位元組上限） | verifier 一次通過，順手修輸出亂碼；H-004 假設卡 L1 已開，等使用者回 3 個例子 |
 | 2026-12-06 | T-012 H-004 fly evidence 與 retro 證據（0.9.0） | lead | single | strong | 雲端 | M | 1 | 1 | 0 | `fly evidence`、T4g 21 個測試、手工紀錄檔產生器 | 例子 3 題一次確認；規格用真的紀錄校準（advisor 提醒）；verifier 退回 1 次（規格被改未記錄、null 欄位崩潰等）；heredoc 寫檔再犯一次（F-017，內容無反斜線未出事） |
 | 2026-12-09 | T-013 H-006 P1 看得出 hook 有沒有載入（0.9.1） | lead | full | strong | 雲端 | S | 3 | 1 | 0 | `run/sessions.txt`、T4h 18 個測試、H-006 假設卡（7 個坑） | verifier 退回 1 次：implementer 改了允許路徑外的 KNOWHOW（同 F-013 類：任務單沒想到執行者會寫狀態檔）；換線 2／5 次 |
+| 2026-12-10 | T-014 H-001 改以壓縮為主，第 3 次壓縮才提醒換線（0.9.2） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4b 新測試（R5／R6 等 11 項）、任務單範本補允許路徑 | verifier 一次通過；需求變更由 adam 一句話觸發（D-033），INBOX 整理 6 項、P7 INBOX 時機 3 例確認 |

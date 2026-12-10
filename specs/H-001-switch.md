@@ -55,7 +55,7 @@ flowchart LR
 | --- | --- | --- |
 | `fly hook stop` | stdin：hook JSON（`transcript_path`） | 一律 exit 0、無輸出；只更新 `usage.json`（不變式 1） |
 | `fly hook pre-compact` | stdin：hook JSON | stdout：摘要指示（不變式 6） |
-| `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；「換線待接」有內容時放在最前面；`source=compact` 且壓縮次數 ≥ 門檻時加換線提醒（不變式 3） |
+| `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；兩者都有時，換線提醒第一行、「換線待接」緊接其後（D-034）；`source=compact` 且壓縮次數 ≥ 門檻時才加換線提醒（不變式 3） |
 | `fly status` | 無 | 多一行「對話用量約 N%（估算）」，讀不到紀錄檔時不顯示 |
 | `hook_entries()` | — | 多加 `Stop` 與 `PreCompact` 兩項；`--no-hooks` 一樣全部不裝 |
 | `STATE.md` 範本 | — | 多一節「換線待接」（第一句、換線時間、舊對話名稱） |

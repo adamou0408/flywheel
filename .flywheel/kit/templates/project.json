@@ -39,6 +39,6 @@
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
-    "switch_at": 0.7
+    "switch_after_compacts": 3
   }
 }

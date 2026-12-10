@@ -7,7 +7,7 @@
     ".claude/skills/fly-change-triage/SKILL.md": "e55d73b28c44c625511313ea0201bb5e7dd20c918eb3d94e6c75175480344c68",
     ".claude/skills/fly-decision-card/SKILL.md": "e9a0aa766a28cb2f2da2b1e60b1badb904a480d1a0d224d99a76f22937117c24",
     ".claude/skills/fly-example-mapping/SKILL.md": "f06428bae5e58a144bc372bdc496fc9064a08988067749a45a3e65ee9ee75837",
-    ".claude/skills/fly-handoff/SKILL.md": "087af6d824314f6ad1ee4a243f36a729f58f56feb51ad8e1ef5c0b4acce759bc",
+    ".claude/skills/fly-handoff/SKILL.md": "339af17cb6896c5076a577fadaeac7824666f79491f6ea5f57f44ec4361930b9",
     ".claude/skills/fly-inbox-triage/SKILL.md": "be108894763ae2ac8fe332d269ccabbd52b4dc11535b3f59f7280d2371b1d4ff",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
     ".claude/skills/fly-onboard/SKILL.md": "fe67c0bf1a9ee33bedabf4ac34c36c69794993150e83c069b5cd7ed85b50f74b",
@@ -22,7 +22,7 @@
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
     ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9",
-    ".claude/skills/fly-switch/SKILL.md": "b3170e04a3b8372e9466b458fec4fea14478ffc7730c68db5e9a552bd295b2e7"
+    ".claude/skills/fly-switch/SKILL.md": "1a9875fd9d8396e5513668434703df2b1b3f01507d602e78d884415f3ff27354"
   },
   "shared": {
     "AGENTS.md": {
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.0",
+  "version": "0.9.2",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

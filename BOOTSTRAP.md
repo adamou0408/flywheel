@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.1
-updated: 2026-12-09
+version: 0.9.2
+updated: 2026-12-10
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.1 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.2 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `78f82b7acad8bdd6988df1f7ac9d0a915fdbd191ceae4e721c5b9cab0f3017ce`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c2deb26feba74bfbba529ebcfbd8f85f07cefca02efd9696c22c3e94b72847c4`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1291,13 +1291,23 @@ def run_file(name: str) -> Path:
     return RUN / re.sub(r"[^\w.-]", "_", name)
 
 
-def switch_marker(inp: dict) -> "Path | None":
-    """每段對話一個「已擋過」標記；沒有 session_id 時用紀錄檔路徑當鍵，兩者都沒有就不標記。"""
-    key = str(inp.get("session_id") or "")
-    tp = str(inp.get("transcript_path") or "")
-    if not key and tp:
-        key = hashlib.sha256(tp.encode("utf-8")).hexdigest()[:16]
-    return run_file(f"switched-{key}") if key else None
+def compact_count(path) -> int:
+    """對話紀錄檔中 type=system、subtype=compact_boundary 的筆數；讀不到時當 0（H-001 不變式 2）。"""
+    n = 0
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                if b"compact_boundary" not in raw:
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if isinstance(d, dict) and d.get("type") == "system" and d.get("subtype") == "compact_boundary":
+                    n += 1
+    except (OSError, TypeError, ValueError):
+        return 0
+    return n
 
 
 def pending_handoff() -> str:
@@ -1308,7 +1318,7 @@ def pending_handoff() -> str:
 
 
 def hook_stop(inp: dict) -> int:
-    """到換線門檻時擋下這一輪結束。任何意外都不擋（exit 0），不能讓 hook 卡住對話。"""
+    """只記用量給 fly status，不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
     try:
         return stop_check(inp)
     except Exception:  # noqa: BLE001 — hook 一律放行
@@ -1320,30 +1330,33 @@ def budget_num(b: dict, key: str, default, lo, hi):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) and lo < v <= hi else default
 
 
+def budget_dict() -> dict:
+    b = project().get("budget")
+    return b if isinstance(b, dict) else {}
+
+
 def stop_check(inp: dict) -> int:
-    if inp.get("stop_hook_active"):
-        return 0
     n = context_tokens(inp.get("transcript_path"))
     if n is None:
         return 0
-    b = project().get("budget")
-    b = b if isinstance(b, dict) else {}
-    pct = n / budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
-    at = budget_num(b, "switch_at", 0.70, 0, 1)
+    pct = n / budget_num(budget_dict(), "context_tokens", 200000, 0, 10 ** 8)
     try:
         run_file("usage.json").write_text(json.dumps(
             {"percent": round(pct * 100), "tokens": n, "session": str(inp.get("session_id") or ""),
              "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
-        mk = switch_marker(inp)
-        if pct < at or mk is None or mk.exists():
-            return 0
-        mk.write_text(dt.datetime.now().isoformat(timespec="seconds"), encoding="utf-8")
     except OSError:
-        return 0
-    print(json.dumps({"decision": "block", "reason":
-                      f"對話用量約 {round(pct * 100)}%，已到換線門檻。做完這一步後依 fly-switch 交接並換線。"},
-                     ensure_ascii=False))
+        pass
     return 0
+
+
+def switch_reminder(inp: dict) -> str:
+    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3）。"""
+    if inp.get("source") != "compact":
+        return ""
+    n = compact_count(inp.get("transcript_path"))
+    if n < budget_num(budget_dict(), "switch_after_compacts", 3, 0, 10 ** 6):
+        return ""
+    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
 
 
 def hook_permission() -> int:
@@ -1435,15 +1448,14 @@ def cmd_hook(a):
         record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
+        rem = switch_reminder(inp)
+        if rem:
+            say(rem + "\n")
         pend = pending_handoff()
         if pend:
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
-        mk = switch_marker(inp) if inp.get("source") == "compact" else None
-        if inp.get("source") == "compact" and not (mk and mk.exists()):
-            say("=== 注意：對話被自動壓縮，換線沒有及時觸發 ===")
-            say("先從檔案接手；手上這一步做完後依 fly-switch 交接並換線。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
@@ -1603,7 +1615,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.1
+0.9.2
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3075,7 +3087,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
-    "switch_at": 0.7
+    "switch_after_compacts": 3
   }
 }
 ````
@@ -3103,6 +3115,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 - <路徑；實作任務不可包含 project.json 的 paths.protected>
 - <改到 kit 時：加上 `fly gen`、`fly sync` 產生或更新的檔案>（src: F-013）
+- <改到 kit 時：`.flywheel/kit/VERSION` 升版、`fly sync` 更新的 `.claude/skills/` 與 `.flywheel/manifest.json`；執行者會寫的狀態檔（KNOWHOW、本任務單）>（src: T-013、T-014）
 
 ## 完成條件
 
@@ -3724,7 +3737,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
 
 - 一個任務告一段落（完成、待驗收、擱置）。
 - 要切換到另一個任務之前。
-- 對話已經很長，開始需要回頭找前面說過的事。到換線門檻時改用 `switch`，它會呼叫本 skill。
+- 對話已經很長，開始需要回頭找前面說過的事。到換線時機（同一段對話壓縮多次，或使用者說要換線）改用 `switch`，它會呼叫本 skill。
 - 使用者表示要離開或換裝置。
 
 不要等到最後一刻。寧可多做幾次，每次只花一分鐘。
@@ -4267,14 +4280,14 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 ````markdown
 ---
 name: switch
-description: 對話快滿要換線時使用：Stop hook 說「已到換線門檻」、使用者說要換線或開新對話、或對話被自動壓縮後提醒換線沒有及時觸發。寫好交接，讓新的「<repo> main」從檔案接著做。
+description: 要換線時使用：自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設第 3 次起），或使用者說要換線、開新對話。寫好交接，讓新的「<repo> main」從檔案接著做。
 ---
 
 # switch：交接並換線
 
 > 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
 
-原則：換線不先問使用者（H-001 R2）。新對話只靠檔案接手，使用者不必補充說明。
+原則：主對話靠自動壓縮延續；同一段對話壓縮到 `budget.switch_after_compacts` 次（預設 3）才換線。換線不先問使用者（H-001 R2、R6）。新對話只靠檔案接手，使用者不必補充說明。
 
 ## 步驟
 
@@ -4316,6 +4329,7 @@ session-start hook 會把「換線待接」放在最前面。對話開頭沒有�
 ## 規則來源
 
 - H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
+- D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
 - F-016：repo 放在子資料夾時名稱變成「repo main」。
 - F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
 ````
@@ -4470,7 +4484,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-179a5390966e85c2071a87c1b31de13df67460665196f6529f8c4986842f81e5  kit/VERSION
+f34248c2449a022d41c918d1e995ad85859a1e9f0e6f89d0af23ae4a55519f71  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4491,7 +4505,7 @@ ccec2df1377414d4da166c4bb7564b8064ecf8be040dd7bf6858a6ffcb868e01  kit/skills/bui
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
 459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
-67173a153483df2a75a1a4b90338c037ed7786c3481533351c4977609d061260  kit/skills/handoff/SKILL.md
+e6c4f1fe8b6881be94c97577524f37214241f8aa0d9496b7905b29cef1160c09  kit/skills/handoff/SKILL.md
 e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
 c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
@@ -4500,7 +4514,7 @@ c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onb
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
 04cf0d1c6f03d23c4ae274083ae1d4b1163605f14b1a593bf799ba94757dc99a  kit/skills/retro/SKILL.md
 b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
-d8fcd11d634d8dc774c40d5afc16bdc49275d8fee2b954d67609c502b0ba78a9  kit/skills/switch/SKILL.md
+0badbd9178f8e0dde6f07068d1a034da0322b31c4c4e431a7afe7bfe2f604782  kit/skills/switch/SKILL.md
 9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
 c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -4512,8 +4526,8 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-ca5a9a815a1167b262e5339c2cc4bbc1d1795b5ce8e4489e8e413452394255e2  kit/templates/project.json
-0aec861ae753ca94a5624e1646d5aaaa60957c6082cd1bfd364ead2c98aa3eee  kit/templates/tasks/_TEMPLATE.md
+65de3fcf86d70ef852495843af816aa8817e1459d9e3bf1409690b4889d84e25  kit/templates/project.json
+0c44ea884a1d5537f6d697a3fc985718b7bc8d2a1a7f2dd9cfa8962c7d2e53f9  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 

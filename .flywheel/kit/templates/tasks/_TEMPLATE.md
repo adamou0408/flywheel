@@ -18,6 +18,7 @@
 
 - <路徑；實作任務不可包含 project.json 的 paths.protected>
 - <改到 kit 時：加上 `fly gen`、`fly sync` 產生或更新的檔案>（src: F-013）
+- <改到 kit 時：`.flywheel/kit/VERSION` 升版、`fly sync` 更新的 `.claude/skills/` 與 `.flywheel/manifest.json`；執行者會寫的狀態檔（KNOWHOW、本任務單）>（src: T-013、T-014）
 
 ## 完成條件
 

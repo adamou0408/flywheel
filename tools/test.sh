@@ -158,14 +158,15 @@ with open(sys.argv[1], "w", encoding="utf-8") as f:
 P
 }
 stop() { printf '{"transcript_path":"%s/%s","session_id":"%s"%s}' "$(wp)" "$1" "$2" "${3:-}" | python3 .flywheel/bin/flywheel.py hook stop; }
+upct() { python3 -c "import json;print(json.load(open('.flywheel/run/usage.json'))['percent'])"; }
 mkt t1.jsonl 50000 120000
-check "stop：60% 未到門檻，不擋、無輸出" "[ -z \"\$(stop t1.jsonl s1)\" ]"
-mkt t2.jsonl 120000 142000
-check "stop：71% 到門檻，擋下並要求 fly-switch" "stop t2.jsonl s2 | python3 -c \"import json,sys;d=json.load(sys.stdin);r=d['reason'];assert d['decision']=='block' and 'fly-switch' in r and '71%' in r and len(r)<=80\""
-check "stop：同一段對話只擋一次" "[ -z \"\$(stop t2.jsonl s2)\" ]"
-check "stop：stop_hook_active 時不擋" "[ -z \"\$(stop t2.jsonl s3 ',\"stop_hook_active\":true')\" ]"
+check "stop：60% 時無輸出，用量記成 60" "[ -z \"\$(stop t1.jsonl s1)\" ] && [ \"\$(upct)\" = 60 ]"
+mkt t2.jsonl 120000 144000
+stop t2.jsonl s2 > /tmp/stop72.txt; RC=$?
+check "R5-例1：用量 72% 時 stop 不擋、無輸出，只記用量" "[ $RC -eq 0 ] && [ ! -s /tmp/stop72.txt ] && [ \"\$(upct)\" = 72 ]"
+check "stop：stop_hook_active 時也無輸出" "[ -z \"\$(stop t2.jsonl s3 ',\"stop_hook_active\":true')\" ]"
 mkt t3.jsonl 150000 c
-check "stop：壓縮後還沒有回覆時不擋" "[ -z \"\$(stop t3.jsonl s4)\" ]"
+check "stop：壓縮後還沒有回覆時用分界之後估算、無輸出" "[ -z \"\$(stop t3.jsonl s4)\" ] && [ \"\$(upct)\" = 0 ]"
 mkt t4.jsonl g g
 check "stop：認不得格式時不報錯" "stop t4.jsonl s5 >/dev/null && echo '{}' | python3 .flywheel/bin/flywheel.py hook stop && echo oops | python3 .flywheel/bin/flywheel.py hook stop"
 python3 - <<'P'  # 怪格式：非 dict 的 JSON、字串 token；以及 80% 的回覆內文提到 compact_boundary
@@ -179,8 +180,8 @@ with open("t6.jsonl", "w", encoding="utf-8") as f:
     print(json.dumps({"type": "assistant", "message": {"content": [{"text": "compact_boundary 是壓縮分界"}],
           "usage": {"input_tokens": 160000}}}), file=f)
 P
-check "stop：非 dict 與字串 token 不崩潰、不擋" "[ -z \"\$(stop t5.jsonl s7)\" ]"
-check "stop：內文提到 compact_boundary 不影響判斷（80% 要擋）" "stop t6.jsonl s8 | grep -q '80%'"
+check "stop：非 dict 與字串 token 不崩潰、無輸出" "[ -z \"\$(stop t5.jsonl s7)\" ]"
+check "stop：內文提到 compact_boundary 不影響估算（80%）" "[ -z \"\$(stop t6.jsonl s8)\" ] && [ \"\$(upct)\" = 80 ]"
 python3 - <<'P'  # 5 MB 紀錄檔：只讀尾端，要在 1 秒內結束
 import json, subprocess, sys, time
 with open("big.jsonl", "w", encoding="utf-8") as f:
@@ -195,16 +196,37 @@ open("big.txt", "w").write("fast" if time.time() - t < 1 else "slow")
 P
 check "stop：5 MB 紀錄檔 1 秒內結束" "grep -q fast big.txt"
 cp .flywheel/project.json pj.bak
-python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['context_tokens']='abc';c['budget']['switch_at']=5;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
-check "stop：budget 值不合法時用預設值" "stop t6.jsonl s10 | grep -q '80%'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['context_tokens']='abc';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "stop：budget 值不合法時用預設值" "[ -z \"\$(stop t6.jsonl s10)\" ] && [ \"\$(upct)\" = 80 ]"
+cp pj.bak .flywheel/project.json
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_at']=0.1;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "stop：budget.switch_at 不再使用（設 0.1 也不擋）" "[ -z \"\$(stop t2.jsonl s11)\" ]"
 cp pj.bak .flywheel/project.json
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['context_tokens']=1000000;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
-check "stop：依 budget.context_tokens 計算" "[ -z \"\$(stop t2.jsonl s6)\" ]"
+check "stop：依 budget.context_tokens 計算" "[ -z \"\$(stop t2.jsonl s6)\" ] && [ \"\$(upct)\" = 14 ]"
 check "status：顯示上次估算的用量" "python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約 14%'"
 check "run/ 有自己的 .gitignore" "grep -qx '[*]' .flywheel/run/.gitignore"
 check "pre-compact：摘要指示保留 STATE 與換線待接" "echo '{}' | python3 .flywheel/bin/flywheel.py hook pre-compact | grep -q '換線待接'"
-check "session-start：壓縮且沒換線時提醒" "echo '{\"source\":\"compact\",\"session_id\":\"s9\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
-check "session-start：壓縮但已換線時不提醒" "! echo '{\"source\":\"compact\",\"session_id\":\"s2\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '換線沒有及時觸發'"
+cs() { printf '{"source":"%s","transcript_path":"%s/%s","session_id":"cs"}' "$1" "$(wp)" "$2" | python3 .flywheel/bin/flywheel.py hook session-start 2>&1; }
+SWM="這段對話已壓縮 3 次。做完手上這一步後依 fly-switch 交接並換線。"
+mkt tc1.jsonl 1000 c; cs compact tc1.jsonl > /tmp/cs1.txt; RC=$?
+check "R5-例2：第 1 次壓縮不提醒「沒有及時觸發」，也不提醒換線" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/cs1.txt && ! grep -q '沒有及時觸發' /tmp/cs1.txt && ! grep -q 'fly-switch 交接並換線' /tmp/cs1.txt"
+mkt tc2.jsonl 1000 c 1000 c
+check "R6-例2：第 2 次壓縮不提醒換線" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線'"
+mkt tc3.jsonl 1000 c 1000 c 1000 c 1000
+cs compact tc3.jsonl > /tmp/cs3.txt
+check "R6-例1：第 3 次壓縮，第一行提醒換線" "[ \"\$(head -1 /tmp/cs3.txt)\" = \"\$SWM\" ]"
+check "R6：提醒不超過 80 字" "python3 -c \"import sys;assert len(sys.argv[1])<=80\" \"\$SWM\""
+check "R6：source 不是 compact 時不提醒" "! cs resume tc3.jsonl | grep -q 'fly-switch 交接並換線'"
+cs compact nofile.jsonl > /tmp/cs0.txt; RC=$?
+check "R6：讀不到紀錄檔時當 0 次、不報錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/cs0.txt && ! grep -q 'fly-switch 交接並換線' /tmp/cs0.txt && ! grep -q Traceback /tmp/cs0.txt"
+for i in 1 2 3; do cat t6.jsonl; done > tc6.jsonl
+check "R6：內文提到 compact_boundary 不算壓縮" "! cs compact tc6.jsonl | grep -q 'fly-switch 交接並換線'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=2;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "R6：依 budget.switch_after_compacts 計算（設 2 時第 2 次就提醒）" "cs compact tc2.jsonl | head -1 | grep -q '已壓縮 2 次'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']='x';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "R6：switch_after_compacts 不合法時用預設 3" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線' && cs compact tc3.jsonl | head -1 | grep -q '已壓縮 3 次'"
+cp pj.bak .flywheel/project.json; rm -f pj.bak
 check "session-start：壓縮後接著做時保留用量紀錄" "[ -f .flywheel/run/usage.json ] && python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
 echo '{"source":"startup","session_id":"new1"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/ss_new.txt
 check "session-start：新對話清掉上一段對話的用量（F-018）" "[ ! -f .flywheel/run/usage.json ] && ! grep -q '對話用量約' /tmp/ss_new.txt && ! python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
