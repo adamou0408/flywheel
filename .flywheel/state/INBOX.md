@@ -5,6 +5,7 @@
 
 ## 未分類
 
+- 2026-12-10 adam：「https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents」（隨 P7 減法時機一起丟出，待讀後分類）
 
 ## 已分類
 
