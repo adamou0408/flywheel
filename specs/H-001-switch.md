@@ -1,6 +1,6 @@
 # spec: 換線（對話快滿時自動交接、接著做）
 
-> 類型：規格｜讀者：實作與驗收 H-001 的 agent｜結論：Stop hook 依紀錄檔估算用量，到 70% 擋下這一輪結束、要求用 `fly-switch` 交接並換線；壓縮前後的 hook 兜底。
+> 類型：規格｜讀者：實作與驗收 H-001 的 agent｜結論：主對話靠自動壓縮延續（2026-12-10 D-033）；同一段對話第 3 次壓縮後，SessionStart 提醒用 `fly-switch` 交接並換線；Stop hook 只記用量、不擋。
 
 ## 背景與術語
 
@@ -17,15 +17,15 @@ adam
 
 ## 追溯來源
 
-H-001（R1～R4）；情境檔 `specs/features/H-001-switch.feature`
+H-001（R1～R3、R5、R6；R4 已刪）；情境檔 `specs/features/H-001-switch.feature`
 
 ## 邊界
 
 ```mermaid
 flowchart LR
-    T[對話紀錄檔] --> E[用量估算]
-    E --> S[Stop hook]
-    S -- 到門檻 --> K[fly-switch skill]
+    T[對話紀錄檔] --> C[壓縮次數]
+    C --> R0[SessionStart hook<br/>source=compact]
+    R0 -- 第 3 次以上 --> K[fly-switch skill]
     K --> H[handoff skill]
     H --> F[.flywheel/state/]
     K -- 有工具 --> N[開新對話「repo main」<br/>舊的改名加日期]
@@ -40,12 +40,12 @@ flowchart LR
 
 ## 模型與不變式
 
-1. 用量 =（紀錄檔中最後一則 assistant 訊息的 `input_tokens + cache_read_input_tokens + cache_creation_input_tokens`）÷ 可用長度。讀不到這些數字時，退回用最後一次壓縮之後的位元組數 ÷ 4 估 token。（R4，D-010）
-2. 可用長度與門檻放在 `project.json` 的 `budget.context_tokens`（預設 200000）與 `budget.switch_at`（預設 0.70）。（R2、R4）
-3. 用量 ≥ 門檻、而且 `stop_hook_active` 不是 true 時，Stop hook 擋下這一輪結束，理由要求執行 `fly-switch`；同一段對話只擋一次。（R2，D-011）
-4. 擋下發生在這一輪結束時，所以手上的一步一定已經做完；`fly-switch` 開頭仍要先確認檢查是綠燈。（R2-例1）
+1. 用量估算照舊（D-010），Stop hook 只把用量寫進 `.flywheel/run/usage.json` 給 `fly status` 顯示，**不再擋下**這一輪結束；`budget.switch_at` 不再使用（讀到也忽略）。（R5，D-033）
+2. 壓縮次數 = 對話紀錄檔中 `type=system`、`subtype=compact_boundary` 的筆數。讀不到紀錄檔時當 0。（R6）
+3. SessionStart 的 `source` 是 `compact` 且壓縮次數 ≥ `budget.switch_after_compacts`（預設 3）時，輸出最前面加一行：「這段對話已壓縮 N 次。做完手上這一步後依 fly-switch 交接並換線。」；次數不足時不提醒，也不再提醒「換線沒有及時觸發」。（R6、R5-例2）
+4. 換線時機到了（不變式 3，或使用者說要換），手上的一步做完再換；`fly-switch` 開頭仍要先確認檢查是綠燈。（R2-例1）
 5. 有沒答完的問題時，寫進 `OQ.md`，並在 `STATE.md` 的「換線待接」寫下第一句；新對話的 SessionStart 輸出把第一句放在最前面。（R2-例2）
-6. PreCompact hook 輸出摘要指示：保留 `STATE.md` 的位置與「換線待接」。SessionStart 的 `source` 是 `compact` 而且沒有換線紀錄時，提醒「這次換線沒有及時觸發」。（R2-例3、R4-例2）
+6. PreCompact hook 輸出摘要指示：保留 `STATE.md` 的位置與「換線待接」。（R5-例2）
 7. 換線時，若已有「<repo> main」，先把它改名為「<repo> main（YYYY-MM-DD）」，再把新的命名為「<repo> main」；同一天已有該名稱就加「-2」「-3」。只改名，不封存、不刪除。（R1、R3，D-012）
 8. 環境沒有開新對話或改名的工具時，交接照寫，用一句話請使用者開新對話並命名。（R1-例2）
 
@@ -53,9 +53,9 @@ flowchart LR
 
 | 介面 | 輸入 | 輸出 |
 | --- | --- | --- |
-| `fly hook stop` | stdin：hook JSON（`transcript_path`、`stop_hook_active`） | 未到門檻：exit 0、無輸出。到門檻：stdout `{"decision":"block","reason":"對話用量約 N%，已到換線門檻。做完這一步後依 fly-switch 交接並換線。"}` |
+| `fly hook stop` | stdin：hook JSON（`transcript_path`） | 一律 exit 0、無輸出；只更新 `usage.json`（不變式 1） |
 | `fly hook pre-compact` | stdin：hook JSON | stdout：摘要指示（不變式 6） |
-| `fly hook session-start` | stdin：hook JSON（`source`） | 既有輸出；「換線待接」有內容時放在最前面；`source=compact` 時加提醒 |
+| `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；「換線待接」有內容時放在最前面；`source=compact` 且壓縮次數 ≥ 門檻時加換線提醒（不變式 3） |
 | `fly status` | 無 | 多一行「對話用量約 N%（估算）」，讀不到紀錄檔時不顯示 |
 | `hook_entries()` | — | 多加 `Stop` 與 `PreCompact` 兩項；`--no-hooks` 一樣全部不裝 |
 | `STATE.md` 範本 | — | 多一節「換線待接」（第一句、換線時間、舊對話名稱） |
@@ -64,13 +64,13 @@ skill `switch`（Claude Code 中為 `fly-switch`）步驟：確認檢查綠燈 �
 
 ## 驗收情境
 
-`specs/features/H-001-switch.feature`（8 個情境，對應 R1～R4 的每個例子）
+`specs/features/H-001-switch.feature`（對應 R1～R3、R5、R6 的每個例子）
 
 ## 非功能需求
 
 - `fly hook stop` 只讀紀錄檔最後 512 KB，在 4.9 MB 的紀錄檔上 1 秒內結束。
 - 只用 Python 標準函式庫；紀錄檔格式不認得時不擋、不報錯（exit 0）。
-- 擋下的理由不超過 80 字，不帶對話內容。
+- 換線提醒不超過 80 字，不帶對話內容。
 
 ## 假設中的 OQ
 

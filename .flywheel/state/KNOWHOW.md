@@ -21,6 +21,7 @@
 - 新 clone 沒有 `dist/`（被 .gitignore 排除），`fly gen` 會在寫 zip 時失敗：先 `mkdir -p dist` 再跑。（T-013）
 - 在 Claude Code 裡跑 fly 指令，這段對話沒被 session-start hook 記下時 stderr 會有一行 ⚠ 警告，不影響結果；test.sh 開頭已 unset `CLAUDE_CODE_SESSION_ID`，要測警告的測試自己帶假的 id。（T-013）
 - 測試資料往狀態檔塞表格列時要插在表格內：RETRO 的失敗紀錄表後面還有「各輪回顧」，接在檔尾會被當成另一個表格。（T-008）
+- Claude Code 的 `/autocompact` 顯示：1M 版模型預設在約 400K 時自動壓縮（auto 模式）。要壓在 200K 左右，得換 200K 版模型或調門檻（H-006 P5 要查設定方式）。（人：adam 2026-12-10）
 
 ## 這個專案的慣例（人教的優先）
 
