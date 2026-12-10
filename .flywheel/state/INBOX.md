@@ -5,14 +5,14 @@
 
 ## 未分類
 
-- 2026-12-06 adam：「舊的main session 我可以關掉嗎？ 還是？ 好想留著會讓人不知道要不要處理」（換線後舊對話的去留讓人困惑；switch 目前規定只改名、不封存）→ 待再討論（2026-12-06 adam 決定先手動封存舊對話）
-- 2026-12-06 adam（在 datagc 發現）：「上手練習明明 6 個都做完了，fly status 還顯示『上手還沒開始』」（初判：`next_lines()` 只要 `project.json` 的 `commands.check` 是空的就判定「還沒開始」，完全不看 ONBOARDING 的勾選；datagc 可能沒設 check 指令。待到 datagc 確認 project.json 與 ONBOARDING.md 再修）→ T-010（0.8.2）
-- 2026-12-06 adam：「https://github.com/obra/superpowers 幫我研究一下」（研究結果的可借鏡候選：① 用子代理跑「沒有 skill 先失敗、有 skill 才通過」的壓力情境測 skill；② 讀對話紀錄、每項發現附 `路徑:行號` 證據的診斷 skill，可給 retro 用；③ skill 大小測試：壓縮後 skill 只保留前 20,000 字元，kit 最大的 onboard 7,941 位元組，目前安全；④ 自行裁決時記「決定／理由／錯了的代價」）
-- 2026-12-08 adam：「把 P2＋P3 記進 INBOX」（來源：dc-ops 12-07 上游提案，kit 0.5.1。P2：AGENTS.md 規定 OQ 逾期照預設做並標 assumed，但 0.9.0 的 bin 與 oq／decision-card skill 都沒有任何檢查；提案在 status／next 或 check --fast 列出逾期 OQ，並加 `fly oq assume <ID>`。P3：通用的答案入帳入口 `fly answer <ID> <選項> [補充]`。lead 看法：兩者是同一個寫入動作（改 OQ 狀態＋DECISIONS 一列），合成一個入口設計；先做只讀的逾期列表；冪等鍵用 ID＋選項，不含時間，同一答案重送略過、改選記成改答並保留原列；網頁／手機入口先不進通用版。P1 只收「decision-card 必寫 OQ 列含期限與預設」，卡 JSON 留在 dc-ops；P4 不收）
-- 2026-12-08 adam：「把角色衝突和上線回饋記進 INBOX」（來源：adam 早期專案 github.com/adamou0408/mrpps，2026-04。① 角色衝突：mrpps 有 personas/ 與 conflicts/CONFLICT-NNN（例：大數據要開放探索、MIS 要最小權限；AI 只列 2–3 方案不裁決，人選定並記決策者與理由）；flywheel 沒有角色概念，example-mapping 只對單一使用者找例子，跨部門專案（dc-ops、datagc）會漏掉部門間對立的需求；可能做法：example-mapping 先列相關角色，再找互相對立的例子，對立點走 decision-card。② 上線回饋：mrpps 把監控告警、部署 rollback 自動建成 intake，30 分鐘內重複去重、24 小時 3 次以上升級；flywheel 循環停在 retro，process-guide 只有一行「上線後有指標」；等有專案真的上線再做，去重與升級數字可沿用。附帶：任務單「追溯」欄目前沒有檢查擋下空白，可併入之後的檢查）
-- 2026-12-09 adam：「我需要讓這個flywheel 給其他人安裝後，就有讓開發飛輪轉起來的能力！ 這些事我開發的經驗累積，可以share 給其他人直接套用」（現況：只有 kit/ 會發行，state/ 的 KNOWHOW、失敗紀錄不發行；經驗要先被 retro／teach 改進 skill 才會帶給別人；別的專案回饋到 kit 沒有固定管道，dc-ops 的提案是手動帶回來的）→ 待討論（A 級：方向）
-
 ## 已分類
+
+- 2026-12-06 adam：「舊的main session 我可以關掉嗎？ 還是？ 好想留著會讓人不知道要不要處理」（換線後舊對話的去留讓人困惑；switch 目前規定只改名、不封存）→ 待再討論（2026-12-06 adam 決定先手動封存舊對話） 〔2026-12-10 分類〕→ 併入 H-006 P2
+- 2026-12-06 adam（在 datagc 發現）：「上手練習明明 6 個都做完了，fly status 還顯示『上手還沒開始』」（初判：`next_lines()` 只要 `project.json` 的 `commands.check` 是空的就判定「還沒開始」，完全不看 ONBOARDING 的勾選；datagc 可能沒設 check 指令。待到 datagc 確認 project.json 與 ONBOARDING.md 再修）→ T-010（0.8.2） 〔2026-12-10 分類〕→ T-010 已完成
+- 2026-12-06 adam：「https://github.com/obra/superpowers 幫我研究一下」（研究結果的可借鏡候選：① 用子代理跑「沒有 skill 先失敗、有 skill 才通過」的壓力情境測 skill；② 讀對話紀錄、每項發現附 `路徑:行號` 證據的診斷 skill，可給 retro 用；③ skill 大小測試：壓縮後 skill 只保留前 20,000 字元，kit 最大的 onboard 7,941 位元組，目前安全；④ 自行裁決時記「決定／理由／錯了的代價」） 〔2026-12-10 分類〕→ ①併入 H-006 P3；②T-012；③T-011；④暫不處理（下一輪 retro 再決定）
+- 2026-12-08 adam：「把 P2＋P3 記進 INBOX」（來源：dc-ops 12-07 上游提案，kit 0.5.1。P2：AGENTS.md 規定 OQ 逾期照預設做並標 assumed，但 0.9.0 的 bin 與 oq／decision-card skill 都沒有任何檢查；提案在 status／next 或 check --fast 列出逾期 OQ，並加 `fly oq assume <ID>`。P3：通用的答案入帳入口 `fly answer <ID> <選項> [補充]`。lead 看法：兩者是同一個寫入動作（改 OQ 狀態＋DECISIONS 一列），合成一個入口設計；先做只讀的逾期列表；冪等鍵用 ID＋選項，不含時間，同一答案重送略過、改選記成改答並保留原列；網頁／手機入口先不進通用版。P1 只收「decision-card 必寫 OQ 列含期限與預設」，卡 JSON 留在 dc-ops；P4 不收） 〔2026-12-10 分類〕→ H-007（L1）
+- 2026-12-08 adam：「把角色衝突和上線回饋記進 INBOX」（來源：adam 早期專案 github.com/adamou0408/mrpps，2026-04。① 角色衝突：mrpps 有 personas/ 與 conflicts/CONFLICT-NNN（例：大數據要開放探索、MIS 要最小權限；AI 只列 2–3 方案不裁決，人選定並記決策者與理由）；flywheel 沒有角色概念，example-mapping 只對單一使用者找例子，跨部門專案（dc-ops、datagc）會漏掉部門間對立的需求；可能做法：example-mapping 先列相關角色，再找互相對立的例子，對立點走 decision-card。② 上線回饋：mrpps 把監控告警、部署 rollback 自動建成 intake，30 分鐘內重複去重、24 小時 3 次以上升級；flywheel 循環停在 retro，process-guide 只有一行「上線後有指標」；等有專案真的上線再做，去重與升級數字可沿用。附帶：任務單「追溯」欄目前沒有檢查擋下空白，可併入之後的檢查） 〔2026-12-10 分類〕→ ①OQ-008；②暫不處理（等有專案真的上線）
+- 2026-12-09 adam：「我需要讓這個flywheel 給其他人安裝後，就有讓開發飛輪轉起來的能力！ 這些事我開發的經驗累積，可以share 給其他人直接套用」（現況：只有 kit/ 會發行，state/ 的 KNOWHOW、失敗紀錄不發行；經驗要先被 retro／teach 改進 skill 才會帶給別人；別的專案回饋到 kit 沒有固定管道，dc-ops 的提案是手動帶回來的）→ 待討論（A 級：方向） 〔2026-12-10 分類〕→ OQ-009（A 級決策卡）
 
 - 2026-12-09 adam：「P7 沒錯 P7 什麼時候可以call 第一性原理與五步驟 什麼時候該減法 待辦事項與inbox什麼時候該處理」→ H-006 P7
 - 2026-12-09 adam（回答「想讓別人第一週少踩哪些坑」）：「「hook 沒載入」（F-019）／「換線後不知道舊對話怎麼處理」／skill 沒有正確觸發／b/c 類問題還是會一直問／context max 沒有下降到200K （費用的考量沒有設定好）／授權的部分也要初始化給flywheel／有些skill 很深入，需要在適當的時候建議使用，或自動使用」→ H-006（L1 草稿）
