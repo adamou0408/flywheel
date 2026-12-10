@@ -590,6 +590,45 @@ CLAUDE_CODE_SESSION_ID=sid-x fly status 2>/tmp/h6_er4.txt >/dev/null
 CLAUDE_CODE_SESSION_ID=sid-x fly doctor > /tmp/h6_d4.txt 2>&1
 check "不變式 7：generic target 不警告、doctor 沒有 hook 這一行" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && [ ! -s /tmp/h6_er4.txt ] && ! grep -q 'session-start hook' /tmp/h6_d4.txt"
 
+echo "== T4i P7 的時機（H-006 R7b、R7d）"
+mkproj; fly install --profile core >/dev/null
+inbox() { python3 - "$@" <<'P'  # 參數：項數 最舊一項幾天前；把「未分類」換成這幾項
+import datetime as dt, re, sys
+n, old = int(sys.argv[1]), int(sys.argv[2])
+day = lambda k: (dt.date.today() - dt.timedelta(days=k)).isoformat()
+rows = [f"- {day(0)} 甲：想法 {i}" for i in range(1, n)] + [f"- {day(old)} 甲：最舊的想法"]
+p = ".flywheel/state/INBOX.md"
+t = open(p, encoding="utf-8").read()
+t = re.sub(r"(?ms)^## 未分類\s*\n.*?(?=^## |\Z)", lambda m: "## 未分類\n\n" + "\n".join(rows) + "\n\n", t)
+open(p, "w", encoding="utf-8", newline="").write(t)
+P
+}
+TIDY="：第一則回報就提議『先花 5 分鐘整理 INBOX』"
+inbox 6 0; fly next > /tmp/p7_n1.txt; fly hook session-start < /dev/null > /tmp/p7_s1.txt
+check "R7b-例1：未分類 6 項 → next 第一項提議整理" "grep -qF ' 1. INBOX 有 6 項未分類（最舊 0 天）$TIDY' /tmp/p7_n1.txt"
+check "R7b-例1：session-start 建議的下一步第一項也是" "grep -A1 '建議的下一步' /tmp/p7_s1.txt | tail -1 | grep -qF -- '- INBOX 有 6 項未分類（最舊 0 天）$TIDY'"
+inbox 4 4; fly next > /tmp/p7_n2.txt
+check "R7b：4 項但最舊 4 天 → 提議整理" "grep -qF ' 1. INBOX 有 4 項未分類（最舊 4 天）$TIDY' /tmp/p7_n2.txt"
+inbox 2 1; fly next > /tmp/p7_n3.txt
+check "R7b：2 項最舊 1 天 → 一般提示" "! grep -q '先花 5 分鐘' /tmp/p7_n3.txt && grep -q 'INBOX 有 2 項還沒整理' /tmp/p7_n3.txt"
+inbox 5 0; fly next > /tmp/p7_n4.txt; inbox 4 3; fly next > /tmp/p7_n5.txt
+check "R7b 邊界：剛好 5 項提議；4 項最舊剛好 3 天不提議" "grep -qF ' 1. INBOX 有 5 項未分類' /tmp/p7_n4.txt && ! grep -q '先花 5 分鐘' /tmp/p7_n5.txt"
+N=$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l | tr -d ' ')
+pad() { mkdir -p .flywheel/kit/skills/zz; seq 1 $(($1 - N)) > .flywheel/kit/skills/zz/SKILL.md; }
+OVER="（超過 1100：下一輪 retro 先 refine，刪到 1100 以下才能加新規則）"
+pad 1098; fly status > /tmp/p7_t1.txt
+check "R7d-例1：1098 行不加註" "grep -qx 'kit 規則 1098 行' /tmp/p7_t1.txt"
+pad 1101; fly status > /tmp/p7_t2.txt
+check "R7d-例1：1101 行加註先 refine" "grep -qxF 'kit 規則 1101 行$OVER' /tmp/p7_t2.txt"
+python3 - <<'P'
+import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['rules_max']=1200;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
+P
+check "R7d：門檻讀 budget.rules_max" "python3 .flywheel/bin/flywheel.py status | grep -qx 'kit 規則 1101 行' && grep -q '\"rules_max\": 1100' '$SRC/kit/templates/project.json'"
+rm -rf .flywheel/kit/skills/zz
+check "沒有「規則來源」一節的 skill：fly rules 不報錯" "[ \"\$(python3 .flywheel/bin/flywheel.py rules)\" = '沒有刪除候選' ]"
+check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則總行數 < 1100" "! grep -qx -- '- 初版，尚無失敗紀錄。' '$SRC'/kit/skills/*/SKILL.md && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -lt 1100 ]"
+check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.2
+version: 0.9.3
 updated: 2026-12-10
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.2 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.3 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c2deb26feba74bfbba529ebcfbd8f85f07cefca02efd9696c22c3e94b72847c4`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `57aee9957eb25546737a71911404c6dcc88500fcc9e29fa1d5b73905f64662db`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -752,7 +752,9 @@ def status_lines() -> list:
     cost = cost_line()
     if cost:
         lines.append(cost)
-    lines.append(f"kit 規則 {kit_rule_lines()} 行")
+    n, cap = kit_rule_lines(), budget_num(budget_dict(), "rules_max", 1100, 0, 10 ** 6)
+    over = f"（超過 {cap}：下一輪 retro 先 refine，刪到 {cap} 以下才能加新規則）" if n > cap else ""  # H-006 R7d
+    lines.append(f"kit 規則 {n} 行{over}")
     return lines
 
 
@@ -1083,7 +1085,12 @@ def next_lines() -> list:
         ids = "、".join(r["ID"] for r in oq["late"][:3])
         out.append(f"{len(oq['late'])} 個問題逾期未答（{ids}）：回答它，或說「照預設」")
     pend = inbox_pending()
-    if pend:
+    days = [(dt.date.today() - d).days for d in (as_date(p) for p in pend if re.match(r"\d{4}-\d{2}-\d{2}", p)) if d]
+    oldest = max(days, default=0)
+    if len(pend) >= 5 or oldest > 3:  # H-006 R7b：堆積了就放第一項，第一則回報就提議整理
+        age = f"（最舊 {oldest} 天）" if days else ""
+        out.insert(0, f"INBOX 有 {len(pend)} 項未分類{age}：第一則回報就提議『先花 5 分鐘整理 INBOX』")
+    elif pend:
         out.append(f"INBOX 有 {len(pend)} 項還沒整理：說「整理 INBOX」")
     tasks = [(t["title"].split("：")[0], field(t["text"], "狀態")) for t in items("tasks")]
     for tid, st in tasks:
@@ -1615,7 +1622,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.2
+0.9.3
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1701,7 +1708,7 @@ if __name__ == "__main__":
 
 **OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
 
-**任務前三問**（決定做什麼的時候才問，照規格執行時不問）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
+**任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
 **派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。寫的人不自己驗收。
 
@@ -3087,7 +3094,8 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
-    "switch_after_compacts": 3
+    "switch_after_compacts": 3,
+    "rules_max": 1100
   }
 }
 ````
@@ -3402,10 +3410,6 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 - 不要重寫或搬動專案既有的文件、規則、目錄。
 - 不要替既有的程式碼回頭補假設卡或規格。
 - 不要在盤點階段修任何東西。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/brief/SKILL.md`
@@ -3456,10 +3460,6 @@ description: 向使用者回報進度、每段工作收尾、或使用者問「�
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
 - 需要細節時指向檔案，或問他要不要直接顯示。
 - 不重複上一次回報已經講過、而且沒有變化的事。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/build-loop/SKILL.md`
@@ -3504,6 +3504,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 - 所有分支都要處理：列舉的每個值、空值、錯誤回傳。
 - 錯誤不可吞掉。
 - 業務規則寫在核心邏輯裡，違反就明確失敗，不要靜靜地繼續。
+- 同一件事修 3 次還沒過就停，寫成 OQ 或重新拆任務。（H-006 R7g）
 
 ## 禁止
 
@@ -3523,10 +3524,6 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 - 在「結果」區寫下：改動的檔案、執行的指令與結果摘要、留下的資產（新的測試、腳本、KNOWHOW 條目）。
 - 把這次學到、下次用得到的事寫進 `KNOWHOW.md`。
 - 任務狀態改為「待驗收」。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/change-triage/SKILL.md`
@@ -3574,10 +3571,6 @@ description: 已經在 L2 以上的需求有變動、OQ 的答案和預設假設
 
 - 不要先改程式碼再回頭補規格。
 - 不要把變更默默吸收進進行中的任務。每個變更都要在 `DECISIONS.md` 留下一筆。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/change-triage/cases.md`
@@ -3654,10 +3647,6 @@ description: 需要使用者做 A 級決策時使用（方向、範圍、優先�
 1. 說出它背後的目的：「你是希望達到 <目的> 嗎？」
 2. 說明一次它和現有規格或限制的差異與代價。
 3. 他仍堅持就照做，記為 A 級決策，理由欄註明「使用者指定」。不重複爭論。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/example-mapping/SKILL.md`
@@ -3713,10 +3702,6 @@ description: 要把 L1 的假設卡磨成規則與具體例子、準備通過 Do
 - 不要替使用者發明規則或數字。
 - 不要一次問超過 3 個問題。
 - 不要在這個階段討論畫面或技術。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/handoff/SKILL.md`
@@ -3761,10 +3746,6 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
 ## 自我檢查
 
 問自己：如果這段對話現在消失，只剩檔案，接手者能不能不問任何人就做出下一個動作？不能就補寫。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/inbox-triage/SKILL.md`
@@ -3805,10 +3786,8 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 - 一次分類最多向使用者追問 3 個問題。其餘寫成 OQ。
 - 不要替使用者補完需求。他沒說的，不寫進假設卡。
 - 建立新假設卡時，在備註寫一句「換個問法」：這件事會不會根本不用做，或該做別的。只寫備註，不追問使用者。（src: 人：使用者，試行）
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
+- 進行中出現的新想法只記不打斷；這段工作收尾、handoff 前才問要不要分類。（H-006 R7a）
+- A 級（方向、範圍、不可逆、花錢）不等門檻，記下後就用 `decision-card`。（H-006 R7c）
 ````
 
 ## `.flywheel/kit/skills/onboard/SKILL.md`
@@ -3916,10 +3895,6 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 - 不要用假的範例需求。用他真的想做的事。
 - 不要在練習中途加碼教其他功能。七個做完就結束。
 - 他說「先這樣」就停，打勾到目前為止的進度。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/onboard/cases.md`
@@ -3993,10 +3968,6 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 - 同一個問題不要問第二次。提問前先搜尋 `OQ.md` 和 `fly decisions` 的輸出（只有現行的決定）。
 - 用例子提問，不要用抽象問題。「主管張三能不能看到李四負責的客戶 A 的訂單？」比「權限模型要多細？」好回答。
 - 接受「不知道」。那就用預設假設，並把期限往後訂。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/refine/SKILL.md`
@@ -4071,10 +4042,6 @@ skill 是為了彌補當時模型或流程的不足而寫的。模型變強之�
 ## 反過來的情況：模型變弱
 
 換成較弱的模型（例如只能用地端模型）時，方向相反：依 `.flywheel/kit/docs/models.md` 降低運作模式、把任務切小、把更多規則交給檢查指令。不要靠加長 skill 來彌補。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/resume/SKILL.md`
@@ -4193,15 +4160,15 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 
 新增或修改的規則，行尾標註 `（src: F-xxx）` 或 `（src: 人：<姓名>）`。
 
+- 新增檢查或規則前，要有它在真實紀錄裡擋過一次真錯的證據；沒有就記 INBOX。（H-006 R7e）
+- 某 skill 連續 3 輪 retro 都沒被用到 → 提議刪除或併入，由使用者決定。（H-006 R7f）
+- 同一種錯第 2 次出現或要改規則時，先對照 CHARTER 六個事實找出沒守住的那個，從那裡改，不直接補新規則。（H-006 R7j）
+
 ## 給使用者的回報
 
 一張表，三列：這輪最花注意力的事、已經用機制擋掉的事、需要他核准的修改。附上指標和上一輪的比較。
 
 規則總行數連續三輪增加，或換了更強的模型：建議執行 `refine`。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/spec-writer/SKILL.md`
@@ -4269,10 +4236,6 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 - [ ] 沒有多出規則沒要求的東西
 - [ ] `fly gen`（有設定的話）成功
 - [ ] 假設卡成熟度改為 L3
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/switch/SKILL.md`
@@ -4418,10 +4381,6 @@ description: <什麼情況下使用，用使用者自己的說法>
 - 不要把他的話改寫成你認為更完整的版本。他沒說的不加。
 - 不要當場追問一長串問題。
 - 不要把人教的做法因為「看起來不夠好」而擅自最佳化；有疑慮就問。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/skills/verify/SKILL.md`
@@ -4473,10 +4432,6 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## 交付報告（lead 在一輪結束時彙整）
 
 先執行 `fly board` 更新圖表。把本輪各任務的驗收結論彙整為：完成、未完成、證據、指標追蹤設定、需要使用者決定的事。放在 `.flywheel/state/tasks/` 下的 `REPORT-<日期>.md`，並用 `brief` 格式告知使用者。
-
-## 規則來源
-
-- 初版，尚無失敗紀錄。
 ````
 
 ## `.flywheel/kit/SHA256SUMS`
@@ -4484,12 +4439,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-f34248c2449a022d41c918d1e995ad85859a1e9f0e6f89d0af23ae4a55519f71  kit/VERSION
+38ecaa1e4c36c6691944c83df7671fca8b86f5cbf2d4e22c0012aa52df14b149  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-78f70dc8a0ebc4a2b1681c0a0cbf71511f22221e0176256dee63bc8cf409ab86  kit/agents-block.md
+753b8edc940c4859071aa57d1bbe20c0d746fc65140dd2dc648934196f203243  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -4498,25 +4453,25 @@ c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/exper
 b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboarding.md
 246bfaf85543ad9fcfe2251685b6964d65c6113386852d4dd925ea2357fdcb6d  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-37efdb0ec9a6ebe9aba6b701e4302a01af11c0322c760970f1df33b55f3666ed  kit/skills/adopt/SKILL.md
-a643852f1a653838d6e17836343bdc03a8984e2f4f1c6c6d358eda17958b7c72  kit/skills/brief/SKILL.md
-ccec2df1377414d4da166c4bb7564b8064ecf8be040dd7bf6858a6ffcb868e01  kit/skills/build-loop/SKILL.md
-725d2a85f5f76044e51a889d0e320b95b82414d46147b2d57964aa2929947f0f  kit/skills/change-triage/SKILL.md
+15436bb6062f16df3a563be816eec58b1d30ee83bef21180b68bab2ac8e83243  kit/skills/adopt/SKILL.md
+16b4dbdba402b7fb6ff222ce7c8174bdbb88687483faf17a317a27bc4a0b5b9c  kit/skills/brief/SKILL.md
+ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
+7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-b9db0c3061da1e6ee1672c97afbea2cdcf0b3ca7fae46863a920344a5941d685  kit/skills/decision-card/SKILL.md
-459302edb09fb2997fabbad196f0c5c716a295a8875c8052cbc06f8d256b8785  kit/skills/example-mapping/SKILL.md
-e6c4f1fe8b6881be94c97577524f37214241f8aa0d9496b7905b29cef1160c09  kit/skills/handoff/SKILL.md
-e530ed4d6a19bdcae0fea1d654cfaa43c0f9fb5c53f16c68d2f4260c555ac440  kit/skills/inbox-triage/SKILL.md
-c1a5d4ae1bf5879158721011c209d0209d8011794d3d04a44e1088b4051621f3  kit/skills/onboard/SKILL.md
+f1b2a2256cebcf632e3d2a370ce7f5ccd1762568048effc7c478a6ad34fe57b6  kit/skills/decision-card/SKILL.md
+607bd9609881938c6832475817f6be148ee503e27049b549abb400475b8f423e  kit/skills/example-mapping/SKILL.md
+d46c6efa2a5ee5af24b0cb922a548d9b717adb6a09bb8dff53a51eb1f488fbaa  kit/skills/handoff/SKILL.md
+30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
+438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-11bbf849ce37397527af54109c15010ed78bad8b9be37c448b74a525b08090a2  kit/skills/oq/SKILL.md
-5a26443e08e4455ebccdff61c9742faf4ce9c8242a480abaa26d382c6204c48e  kit/skills/refine/SKILL.md
+74f8612af7551e395d70495e2c47a78ce53d45b0b027d6a4d994eae88a780051  kit/skills/oq/SKILL.md
+9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
-04cf0d1c6f03d23c4ae274083ae1d4b1163605f14b1a593bf799ba94757dc99a  kit/skills/retro/SKILL.md
-b00df9857c171eb9f22dfed8068cb8d15b4971c08d68dd56d23f930f27ed3084  kit/skills/spec-writer/SKILL.md
+65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
+9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 0badbd9178f8e0dde6f07068d1a034da0322b31c4c4e431a7afe7bfe2f604782  kit/skills/switch/SKILL.md
-9635d2fc71e87967f0a995e187667df423a29f1d94a099b48301da95ec0223df  kit/skills/teach/SKILL.md
-c29bdfaf6b7a60eca1d6f0eef5dd2ff6b2a6d77f3ff41432cfb8da04f8acbc8a  kit/skills/verify/SKILL.md
+1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
+fc1d17d1b16f68e5a290f8d3af3f6abbc237ad382ad6d945a4991e103ed1f5d7  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
@@ -4526,7 +4481,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-65de3fcf86d70ef852495843af816aa8817e1459d9e3bf1409690b4889d84e25  kit/templates/project.json
+22d2e06921cc26cd40f79a31e3ea2e47c972f3f980c392302613c885fd58d364  kit/templates/project.json
 0c44ea884a1d5537f6d697a3fc985718b7bc8d2a1a7f2dd9cfa8962c7d2e53f9  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

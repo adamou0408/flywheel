@@ -588,7 +588,9 @@ def status_lines() -> list:
     cost = cost_line()
     if cost:
         lines.append(cost)
-    lines.append(f"kit 規則 {kit_rule_lines()} 行")
+    n, cap = kit_rule_lines(), budget_num(budget_dict(), "rules_max", 1100, 0, 10 ** 6)
+    over = f"（超過 {cap}：下一輪 retro 先 refine，刪到 {cap} 以下才能加新規則）" if n > cap else ""  # H-006 R7d
+    lines.append(f"kit 規則 {n} 行{over}")
     return lines
 
 
@@ -919,7 +921,12 @@ def next_lines() -> list:
         ids = "、".join(r["ID"] for r in oq["late"][:3])
         out.append(f"{len(oq['late'])} 個問題逾期未答（{ids}）：回答它，或說「照預設」")
     pend = inbox_pending()
-    if pend:
+    days = [(dt.date.today() - d).days for d in (as_date(p) for p in pend if re.match(r"\d{4}-\d{2}-\d{2}", p)) if d]
+    oldest = max(days, default=0)
+    if len(pend) >= 5 or oldest > 3:  # H-006 R7b：堆積了就放第一項，第一則回報就提議整理
+        age = f"（最舊 {oldest} 天）" if days else ""
+        out.insert(0, f"INBOX 有 {len(pend)} 項未分類{age}：第一則回報就提議『先花 5 分鐘整理 INBOX』")
+    elif pend:
         out.append(f"INBOX 有 {len(pend)} 項還沒整理：說「整理 INBOX」")
     tasks = [(t["title"].split("：")[0], field(t["text"], "狀態")) for t in items("tasks")]
     for tid, st in tasks:
