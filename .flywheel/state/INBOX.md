@@ -5,10 +5,10 @@
 
 ## 未分類
 
-- 2026-12-10 adam：「https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents」（隨 P7 減法時機一起丟出。讀後摘要：5 階段 13 步的 agent 上線流程；減法相關：①建之前先排除「其實是確定性規則／現成工具」的工作 ②準備度不足就暫緩並列待補 ③重設計流程時有些步驟會消失 ④反覆改進前先設預算與停止規則；其他可借鏡：驗收標準建置前書面確認、失敗先分群修最常見、凍結 golden set 另留 held-out。待 P7 減法例子確認後分類）
 
 ## 已分類
 
+- 2026-12-10 adam：「https://claude.com/resources/articles/how-anthropics-engineers-turn-ideas-into-ai-agents」（隨 P7 減法時機一起丟出。讀後摘要：5 階段 13 步的 agent 上線流程；減法相關：①建之前先排除「其實是確定性規則／現成工具」的工作 ②準備度不足就暫緩並列待補 ③重設計流程時有些步驟會消失 ④反覆改進前先設預算與停止規則；其他可借鏡：驗收標準建置前書面確認、失敗先分群修最常見、凍結 golden set 另留 held-out。待 P7 減法例子確認後分類） 〔2026-12-10 分類〕→ ④併入 H-006 R7g；①～③已有對應（任務前三問、DoR、refine）；其他借鏡暫不處理
 - 2026-12-10 adam：「自動壓縮應該算是在主MAIN SESSION 透過壓縮的方式, 節省TOKEN 使用量, 但1M太大了. 我覺得應該要壓在 200K 可能會合適一點. 所以有壓縮, 應該就不太用換線, 其餘都是開任務出去, 照理說session 都是新的 , 要用滿或者觸發compact 與換線規則應該是很小才對.」（與 OQ-002 答案「到點直接換」不同） 〔2026-12-10 分類〕→ H-001 R5、R6（D-033）；200K → H-006 P5
 - 2026-12-06 adam：「舊的main session 我可以關掉嗎？ 還是？ 好想留著會讓人不知道要不要處理」（換線後舊對話的去留讓人困惑；switch 目前規定只改名、不封存）→ 待再討論（2026-12-06 adam 決定先手動封存舊對話） 〔2026-12-10 分類〕→ 併入 H-006 P2
 - 2026-12-06 adam（在 datagc 發現）：「上手練習明明 6 個都做完了，fly status 還顯示『上手還沒開始』」（初判：`next_lines()` 只要 `project.json` 的 `commands.check` 是空的就判定「還沒開始」，完全不看 ONBOARDING 的勾選；datagc 可能沒設 check 指令。待到 datagc 確認 project.json 與 ONBOARDING.md 再修）→ T-010（0.8.2） 〔2026-12-10 分類〕→ T-010 已完成
