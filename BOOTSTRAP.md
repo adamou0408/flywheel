@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.3
-updated: 2026-12-10
+version: 0.9.4
+updated: 2026-12-11
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.3 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.4 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `57aee9957eb25546737a71911404c6dcc88500fcc9e29fa1d5b73905f64662db`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `e7465c6b7756ce717d5ce64764e21d5e576d134777ec0a427f2ea966e7f50caf`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -408,6 +408,15 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
                     lst.append(r)
                     if r not in added[kind]:
                         added[kind].append(r)
+    # 壓縮門檻（H-006 R5a）：不是 hook，不受 --no-hooks 影響；使用者自己設的不覆蓋
+    want = budget_num(budget_dict(), "context_tokens", 200000, 0, 10 ** 8)
+    ours = plan.man.get("auto_compact_added")
+    cur = cfg.get("autoCompactWindow")
+    if cur is None or (ours is not None and cur == ours):
+        cfg["autoCompactWindow"] = want
+        plan.man["auto_compact_added"] = want
+    else:
+        plan.man.pop("auto_compact_added", None)
     plan.write_shared(rel, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 
 
@@ -481,8 +490,7 @@ def cmd_install(a):
                 plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
                                                every - projected).encode("utf-8"))
                 wanted.add(rel)
-        if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
-            merge_settings(plan, not no_hooks, not no_perms)
+        merge_settings(plan, not no_hooks, not no_perms)
 
     # 3. 不再需要的投影（換 profile、停用 skill）就移除
     for rel in sorted(set(man["files"]) - wanted):
@@ -667,6 +675,9 @@ def clean_settings(text: str, man: dict) -> str:
                 del pm[kind]
     if "permissions" in cfg and not pm:
         del cfg["permissions"]
+    ours = man.get("auto_compact_added")
+    if ours is not None and cfg.get("autoCompactWindow") == ours:
+        del cfg["autoCompactWindow"]
     return json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -1538,6 +1549,12 @@ def cmd_doctor(a):
         if man.get("target") == "claude":
             s = read(ROOT / ".claude/settings.json")
             line(".flywheel/bin/flywheel.py" in s, ".claude/settings.json 含 fly hook", warn=True)
+            try:
+                acw = json.loads(s).get("autoCompactWindow") if s.strip() else None
+            except (ValueError, AttributeError):
+                acw = None
+            line(acw is not None, f"自動壓縮門檻 autoCompactWindow={acw}" if acw is not None
+                 else "沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮", warn=True)
     cmds = cfg.get("commands") or {}
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
@@ -1622,7 +1639,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.3
+0.9.4
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4439,7 +4456,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-38ecaa1e4c36c6691944c83df7671fca8b86f5cbf2d4e22c0012aa52df14b149  kit/VERSION
+a61cc7a990558a2b76c4a814eb233267e219158dcf184b6b30ce458d27027674  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

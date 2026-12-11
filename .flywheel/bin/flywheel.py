@@ -244,6 +244,15 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
                     lst.append(r)
                     if r not in added[kind]:
                         added[kind].append(r)
+    # 壓縮門檻（H-006 R5a）：不是 hook，不受 --no-hooks 影響；使用者自己設的不覆蓋
+    want = budget_num(budget_dict(), "context_tokens", 200000, 0, 10 ** 8)
+    ours = plan.man.get("auto_compact_added")
+    cur = cfg.get("autoCompactWindow")
+    if cur is None or (ours is not None and cur == ours):
+        cfg["autoCompactWindow"] = want
+        plan.man["auto_compact_added"] = want
+    else:
+        plan.man.pop("auto_compact_added", None)
     plan.write_shared(rel, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
 
 
@@ -317,8 +326,7 @@ def cmd_install(a):
                 plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
                                                every - projected).encode("utf-8"))
                 wanted.add(rel)
-        if not (no_hooks and no_perms) or (ROOT / ".claude/settings.json").exists():
-            merge_settings(plan, not no_hooks, not no_perms)
+        merge_settings(plan, not no_hooks, not no_perms)
 
     # 3. 不再需要的投影（換 profile、停用 skill）就移除
     for rel in sorted(set(man["files"]) - wanted):
@@ -503,6 +511,9 @@ def clean_settings(text: str, man: dict) -> str:
                 del pm[kind]
     if "permissions" in cfg and not pm:
         del cfg["permissions"]
+    ours = man.get("auto_compact_added")
+    if ours is not None and cfg.get("autoCompactWindow") == ours:
+        del cfg["autoCompactWindow"]
     return json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
 
 
@@ -1374,6 +1385,12 @@ def cmd_doctor(a):
         if man.get("target") == "claude":
             s = read(ROOT / ".claude/settings.json")
             line(".flywheel/bin/flywheel.py" in s, ".claude/settings.json 含 fly hook", warn=True)
+            try:
+                acw = json.loads(s).get("autoCompactWindow") if s.strip() else None
+            except (ValueError, AttributeError):
+                acw = None
+            line(acw is not None, f"自動壓縮門檻 autoCompactWindow={acw}" if acw is not None
+                 else "沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮", warn=True)
     cmds = cfg.get("commands") or {}
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)

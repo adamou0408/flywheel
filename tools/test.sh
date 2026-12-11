@@ -629,6 +629,52 @@ check "沒有「規則來源」一節的 skill：fly rules 不報錯" "[ \"\$(py
 check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則總行數 < 1100" "! grep -qx -- '- 初版，尚無失敗紀錄。' '$SRC'/kit/skills/*/SKILL.md && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -lt 1100 ]"
 check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
 
+echo "== T4j 壓縮門檻（H-006 R5a）"
+acw() { python3 -c "import json;print(json.load(open('.claude/settings.json')).get('autoCompactWindow'))"; }
+setbudget() { python3 - "$1" <<'P'
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p)); c['budget']['context_tokens'] = int(sys.argv[1])
+json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
+P
+}
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
+fly install --target claude --profile core --dry-run >/dev/null
+check "dry-run 不寫 settings.json" "[ ! -e .claude/settings.json ] && [ ! -f .flywheel/manifest.json ]"
+fly install --target claude --profile core >/dev/null
+check "R5a-例1：新安裝寫入 autoCompactWindow 200000，manifest 記為 fly 加的" "[ \"\$(acw)\" = 200000 ] && python3 -c \"import json;assert json.load(open('.flywheel/manifest.json'))['auto_compact_added']==200000\""
+fly doctor > /tmp/r5_d1.txt
+check "R5a-例4：doctor 顯示目前的壓縮門檻" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=200000' /tmp/r5_d1.txt"
+setbudget 150000; fly sync >/dev/null
+check "budget.context_tokens 改成 150000：sync 寫入 150000" "[ \"\$(acw)\" = 150000 ]"
+fly install --no-hooks --no-perms >/dev/null
+check "--no-hooks --no-perms 不影響壓縮門檻" "[ \"\$(acw)\" = 150000 ] && ! grep -q flywheel.py .claude/settings.json"
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['env']={'A':'1'};json.dump(c,open(p,'w'),indent=2)
+P
+fly uninstall >/dev/null
+check "R5a-例3：卸載移除 fly 加的壓縮門檻、保留使用者的其他設定" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert 'autoCompactWindow' not in c and c['env']=={'A':'1'}\""
+mkproj
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['autoCompactWindow']=300000;json.dump(c,open(p,'w'),indent=2)
+P
+fly install --profile core >/dev/null
+check "R5a-例2：使用者已有 300000 → 不覆蓋、manifest 不記為 fly 加的" "[ \"\$(acw)\" = 300000 ] && python3 -c \"import json;assert not json.load(open('.flywheel/manifest.json')).get('auto_compact_added')\""
+fly doctor > /tmp/r5_d2.txt
+check "R5a-例2：doctor 照實顯示 300000" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=300000' /tmp/r5_d2.txt"
+fly sync >/dev/null
+check "R5a-例2：sync 也不覆蓋" "[ \"\$(acw)\" = 300000 ]"
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['env']={'A':'1'};json.dump(c,open(p,'w'),indent=2)
+P
+fly uninstall >/dev/null
+check "R5a-例3：卸載保留使用者自己設的壓縮門檻" "[ \"\$(acw)\" = 300000 ]"
+mkproj; fly install --profile core >/dev/null
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));del c['autoCompactWindow'];json.dump(c,open(p,'w'),indent=2)
+P
+fly doctor > /tmp/r5_d3.txt; D3=$?
+check "R5a-例4：沒設時提示 1M 模型預設約 400K 才壓縮（不讓 doctor 失敗）" "grep -qF ' ! 沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮' /tmp/r5_d3.txt && [ $D3 -eq 0 ]"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt

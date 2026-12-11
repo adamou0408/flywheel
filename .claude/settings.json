@@ -51,5 +51,6 @@
         ]
       }
     ]
-  }
+  },
+  "autoCompactWindow": 200000
 }

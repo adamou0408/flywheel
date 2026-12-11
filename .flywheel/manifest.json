@@ -38,7 +38,7 @@
     ".claude/settings.json": {
       "created": true,
       "restore_ok": true,
-      "sha": "d4a70a5b50e2fea3df7264b01832bb6ece452592438f705eb5ba800700b424ca"
+      "sha": "60b442d1435567e7fc01c761376b664d93a7cd65b0c2ef8bf4e4f927b51f95c6"
     }
   },
   "settings_added": {
@@ -46,12 +46,13 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.3",
+  "version": "0.9.4",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",
   "options": {
     "no_hooks": false,
     "no_perms": true
-  }
+  },
+  "auto_compact_added": 200000
 }

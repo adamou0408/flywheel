@@ -48,3 +48,7 @@
 | D-041 | 2026-12-10 | B | `rules_max` 不合法或 ≤0 時用預設 1100（沿用 budget_num） | 與其他 budget 鍵一致 | agent（T-015） | 是 | — | H-006、T-015 |
 | D-042 | 2026-12-11 | A | 改為「使用者只定方向」：使用者在假設卡定做什麼、為什麼、怎樣算完成；lead 自己擬例子與門檻（當預設）、寫規格、派實作、獨立驗收，只在花錢、不可逆、超出範圍時停下用決策卡；做完一次回報並附「自己定了哪些」清單供推翻。驗收通過就自動合併到 main | adam：「我只能一步一步做嗎？不是透過假設卡我訂方向就好了？」「照這樣做，驗收通過就自動合併到 main」 | adam | 是 | — | H-006 P4、INBOX 2026-12-10 |
 | D-043 | 2026-12-11 | B | P5 用 settings 的 `autoCompactWindow` 控制壓縮門檻，不用 `CLAUDE_CODE_DISABLE_1M_CONTEXT`、不改 model | 只改壓縮時點，不動使用者選的模型與費用方案；官方文件有此鍵（model-config 頁）；可逆，解除安裝會移除 | lead | 是 | — | H-006 P5、D-042 |
+| D-044 | 2026-12-11 | B | manifest 用頂層鍵 `auto_compact_added` 記 fly 寫入的值，不放進 settings_added | settings_added 是權限清單，--no-perms 會清空 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
+| D-045 | 2026-12-11 | B | 沒有 settings.json 的專案用 --no-hooks --no-perms 安裝時，也建立只含 autoCompactWindow 的 settings.json；卸載時未被改過就整檔刪 | P5 要在任何安裝方式都生效 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
+| D-046 | 2026-12-11 | B | doctor 只讀專案 `.claude/settings.json`，沒設時警告不失敗 | 使用者層級設定不歸 fly 管 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
+| D-047 | 2026-12-11 | B | fly 加的 autoCompactWindow 被使用者刪掉，下次 sync 會加回（與 hook 一致）；使用者改成別的值則不再碰 | 與既有 hook 行為一致；要停用可改值 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
