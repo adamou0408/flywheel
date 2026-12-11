@@ -327,7 +327,7 @@ echo "== T4d 上手時的授權（H-002）"
 mkproj; fly install --profile full >/dev/null
 check "新安裝不預先放行 git 的寫入指令" "! grep -Eq 'Bash\(git (add|commit|switch|worktree) \*\)' .claude/settings.json"
 check "fly 入口、唯讀 git、ask、deny 不變" "python3 -c \"import json;p=json.load(open('.claude/settings.json'))['permissions'];a=p['allow'];assert 'Bash(python3 .flywheel/bin/flywheel.py *)' in a and all('Bash(git %s *)' % c in a for c in ('status','diff','log','branch'));assert 'Bash(git push *)' in p['ask'] and 'Edit(/.flywheel/project.json)' in p['ask'];assert 'Read(./.env)' in p['deny'] and 'Bash(git push --force *)' in p['deny'] and 'Bash(git reset --hard *)' in p['deny']\""
-check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True}\""
+check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True,'merge':False}\""
 check "ONBOARDING 範本有練習 7" "grep -q '^- \[ \] 7 決定哪些事不用問，看設定被寫進專案' .flywheel/state/ONBOARDING.md"
 python3 - <<'P'  # 模擬 0.7 以前的安裝：fly 加過 git add／commit
 import json
@@ -628,6 +628,18 @@ rm -rf .flywheel/kit/skills/zz
 check "沒有「規則來源」一節的 skill：fly rules 不報錯" "[ \"\$(python3 .flywheel/bin/flywheel.py rules)\" = '沒有刪除候選' ]"
 check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則總行數 < 1100" "! grep -qx -- '- 初版，尚無失敗紀錄。' '$SRC'/kit/skills/*/SKILL.md && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -lt 1100 ]"
 check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
+
+echo "== T4k 少問 B／C、自動合併、換線後舊對話（H-006 R4a～R4d、R2a）"
+check "R4d：範本 autonomy.merge 預設 false" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy']['merge'] is False\""
+check "R4a：example-mapping 可逆細節 lead 自擬、src 標 lead 擬" "grep -q 'H-006 R4a' '$SRC/kit/skills/example-mapping/SKILL.md' && grep -q 'lead 擬' '$SRC/kit/skills/example-mapping/SKILL.md'"
+check "R4c：brief 附『我自己定了哪些』表、推翻走 change-triage" "grep -q 'H-006 R4c' '$SRC/kit/skills/brief/SKILL.md' && grep -q '我自己定了哪些' '$SRC/kit/skills/brief/SKILL.md' && grep -q 'change-triage' '$SRC/kit/skills/brief/SKILL.md'"
+check "R4d：驗收通過後依 autonomy.merge 合併或先問" "grep -q 'H-006 R4d' '$SRC/kit/skills/verify/SKILL.md' && grep -q 'autonomy.merge' '$SRC/kit/skills/verify/SKILL.md'"
+check "R2a：switch 換線後告訴使用者舊對話可以封存或關掉" "grep -q 'H-006 R2a' '$SRC/kit/skills/switch/SKILL.md' && grep -q '可以直接封存或關掉' '$SRC/kit/skills/switch/SKILL.md'"
+check "R4b：example-mapping 只在 A 級問使用者" "grep -q 'R4a、R4b' '$SRC/kit/skills/example-mapping/SKILL.md'"
+check "R4d：授權練習的環節選項有 merge" "grep -q '\`merge\`' '$SRC/kit/docs/permissions.md'"
+check "R4c：brief 的表不計入 12 行" "grep -q '不計入 12 行' '$SRC/kit/skills/brief/SKILL.md'"
+check "R4c：brief 的表放在下一步之前" "grep -q '我自己定了哪些.*下一步.*之前' '$SRC/kit/skills/brief/SKILL.md'"
+check "R2a：封存提醒在下一步之前一句" "grep -q '在「下一步」之前一句' '$SRC/kit/skills/switch/SKILL.md'"
 
 echo "== T4j 壓縮門檻（H-006 R5a）"
 acw() { python3 -c "import json;print(json.load(open('.claude/settings.json')).get('autoCompactWindow'))"; }

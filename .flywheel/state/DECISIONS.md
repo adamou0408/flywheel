@@ -52,3 +52,9 @@
 | D-045 | 2026-12-11 | B | 沒有 settings.json 的專案用 --no-hooks --no-perms 安裝時，也建立只含 autoCompactWindow 的 settings.json；卸載時未被改過就整檔刪 | P5 要在任何安裝方式都生效 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
 | D-046 | 2026-12-11 | B | doctor 只讀專案 `.claude/settings.json`，沒設時警告不失敗 | 使用者層級設定不歸 fly 管 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
 | D-047 | 2026-12-11 | B | fly 加的 autoCompactWindow 被使用者刪掉，下次 sync 會加回（與 hook 一致）；使用者改成別的值則不再碰 | 與既有 hook 行為一致；要停用可改值 | agent（T-016） | 是 | — | H-006 R5a、T-016 |
+| D-048 | 2026-12-11 | B | 自動合併規則寫在 verify skill，不寫在 agents-block | 規則區塊不變長；合併發生在驗收之後 | agent／lead（T-017） | 是 | — | H-006 P4、T-017 |
+| D-049 | 2026-12-11 | B | example-mapping「不要發明規則或數字」改為「不要發明規則；可逆的數字、措辭可自擬，但標『lead 擬』」 | 與 R4a 矛盾 | agent／lead（T-017） | 是 | — | H-006 P4、T-017 |
+| D-050 | 2026-12-11 | B | onboard 不改；環節選項表在 kit/docs/permissions.md，lead 補一列 merge（預設 false） | onboard 引用該表，補表即可 | agent／lead（T-017） | 是 | — | H-006 P4、T-017 |
+| D-051 | 2026-12-11 | B | T4d 預期的 autonomy 物件加 merge:false | 跟著 R4d 規格改，不是放寬 | agent／lead（T-017） | 是 | — | H-006 P4、T-017 |
+| D-052 | 2026-12-11 | B | R4c 的「我自己定了哪些」表不計入 brief 的 12 行 | 只在一批工作做完時出現；表是給使用者推翻用的 | agent／lead（T-017） | 是 | — | H-006 P4、T-017 | 〔例外寫在 brief skill；agents-block 的 12 行以 skill 細則為準〕
+| D-053 | 2026-12-11 | B | switch 的封存提醒放在「下一步」之前一句，不當最後一句（R2a 例 1 的「最後一句」依此調整） | 全 kit 規定最後一行是下一步 | lead（T-017 驗收退回） | 是 | — | H-006 R2a、T-017 |

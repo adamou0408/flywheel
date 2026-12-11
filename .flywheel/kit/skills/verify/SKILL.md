@@ -41,6 +41,8 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 給使用者的一句話（業務語言）：<現在可以做到什麼>
 ```
 
+通過後由 lead 處理合併：`project.json` 的 `autonomy.merge` 為 true 就合併到預設分支，否則先問使用者。（H-006 R4d）
+
 ## 交付報告（lead 在一輪結束時彙整）
 
 先執行 `fly board` 更新圖表。把本輪各任務的驗收結論彙整為：完成、未完成、證據、指標追蹤設定、需要使用者決定的事。放在 `.flywheel/state/tasks/` 下的 `REPORT-<日期>.md`，並用 `brief` 格式告知使用者。

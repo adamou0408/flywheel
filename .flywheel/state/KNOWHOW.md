@@ -26,6 +26,8 @@
 - 測 kit 規則行數相關的行為（`fly status` 的「kit 規則 N 行」）時，在 test.sh 的暫存專案裡加一個 `.flywheel/kit/skills/zz/SKILL.md` 用 `seq` 填到要的行數，不動 repo 的 kit；INBOX 的日期用 python 依今天往回推（見 T4i 的 `inbox`）。（T-015）
 - 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）
 - 壓縮門檻由 fly 寫進 `.claude/settings.json` 的 `autoCompactWindow`（值＝`budget.context_tokens`）；manifest 的 `auto_compact_added` 記 fly 寫入的值，現值等於它才算 fly 的（sync 會跟著 budget 更新、uninstall 會移除），不等就當使用者的、不動。（T-016）
+- `autonomy` 加新鍵時，test.sh T4d「新安裝的 project.json 有 autonomy 預設」是整個 dict 相等比對，要一起更新；環節選項的逐鍵清單在 `kit/docs/permissions.md`「授權練習的選項」，不在 onboard。flywheel.py 目前不讀 `autonomy`。（T-017）
+- 新增 kit 規則前先 grep「最後一句／後面附／12 行」等全域格式規則，避免與「最後一行是下一步」衝突；假設卡要改舊例子時保留原句、行尾加〔依 D-xxx …〕，不直接改寫。（T-017 退回 3 次）
 
 ## 這個專案的慣例（人教的優先）
 

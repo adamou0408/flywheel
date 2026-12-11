@@ -21,7 +21,8 @@
   "autonomy": {
     "retro": false,
     "branch": false,
-    "b_decisions": true
+    "b_decisions": true,
+    "merge": false
   },
   "models": {
     "strong": "",

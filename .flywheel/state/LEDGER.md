@@ -27,3 +27,4 @@
 | 2026-12-10 | T-014 H-001 改以壓縮為主，第 3 次壓縮才提醒換線（0.9.2） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4b 新測試（R5／R6 等 11 項）、任務單範本補允許路徑 | verifier 一次通過；需求變更由 adam 一句話觸發（D-033），INBOX 整理 6 項、P7 INBOX 時機 3 例確認 |
 | 2026-12-10 | T-015 H-006 P7 放進 kit，刪空的規則來源（0.9.3） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4i 11 個測試、`fly next` INBOX 門檻提示、`fly status` 規則行數門檻 | verifier 一次通過；kit 規則 1098→1045（先刪後加，R7d 第一次實踐）；P7 十條規則三輪例子各一次確認 |
 | 2026-12-11 | T-016 H-006 P5 安裝時壓縮門檻設 200K（0.9.4） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4j 11 個測試、doctor 壓縮門檻檢查 | D-042 後第一個自主任務：規則 lead 擬、不問使用者；verifier 一次通過，自動合併 main |
+| 2026-12-11 | T-017 H-006 P4（少問 B／C、autonomy.merge）＋P2（換線後封存提醒）（0.9.5） | lead | full | strong | 雲端 | S | 0 | 3 | 0 | T4k 10 個測試、permissions.md merge 選項、KNOWHOW 一條 | verifier 退回 3 次，都由 lead 的修正引起（新規則與全域格式衝突 2 次、改寫假設卡 1 次）；第 4 次通過 |

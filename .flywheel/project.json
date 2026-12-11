@@ -24,6 +24,9 @@
     "contracts": ""
   },
   "disabled": [],
+  "autonomy": {
+    "merge": true
+  },
   "models": {
     "strong": "",
     "standard": "",
