@@ -40,3 +40,4 @@
 | 事情 | 次數 | 下一步 |
 | --- | --- | --- |
 | Bash heredoc 裡的 Python 字串 `\t`、`\n` 被轉成真的字元（T-005；T-009 兩次：程式碼、本列） | 3 | 交給 retro：做成檢查或改寫法（例如 lead 一律用 Edit／Write 改含反斜線的內容） |
+- fly 裝在大 repo 子目錄時，H-008 R3 的 `git status --porcelain -- ":(exclude).flywheel/run"` 範圍是整個 repo，可能把別人的修改也算進「沒提交」；目前無規格無測試，遇到再補（src: T-018 驗收）

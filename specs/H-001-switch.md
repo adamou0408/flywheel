@@ -40,11 +40,11 @@ flowchart LR
 
 ## 模型與不變式
 
-1. 用量估算照舊（D-010），Stop hook 只把用量寫進 `.flywheel/run/usage.json` 給 `fly status` 顯示，**不再擋下**這一輪結束；`budget.switch_at` 不再使用（讀到也忽略）。（R5，D-033）
+1. 用量估算照舊（D-010），Stop hook 只把用量寫進 `.flywheel/run/usage.json` 給 `fly status` 顯示，**不再擋下**這一輪結束；`budget.switch_at` 不再使用（讀到也忽略）。（R5，D-033） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 2. 壓縮次數 = 對話紀錄檔中 `type=system`、`subtype=compact_boundary` 的筆數。讀不到紀錄檔時當 0。（R6）
-3. SessionStart 的 `source` 是 `compact` 且壓縮次數 ≥ `budget.switch_after_compacts`（預設 3）時，輸出最前面加一行：「這段對話已壓縮 N 次。做完手上這一步後依 fly-switch 交接並換線。」；次數不足時不提醒，也不再提醒「換線沒有及時觸發」。（R6、R5-例2）
+3. SessionStart 的 `source` 是 `compact` 且壓縮次數 ≥ `budget.switch_after_compacts`（預設 3）時，輸出最前面加一行：「這段對話已壓縮 N 次。做完手上這一步後依 fly-switch 交接並換線。」；次數不足時不提醒，也不再提醒「換線沒有及時觸發」。（R6、R5-例2） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 4. 換線時機到了（不變式 3，或使用者說要換），手上的一步做完再換；`fly-switch` 開頭仍要先確認檢查是綠燈。（R2-例1）
-5. 有沒答完的問題時，寫進 `OQ.md`，並在 `STATE.md` 的「換線待接」寫下第一句；新對話的 SessionStart 輸出把第一句放在最前面。（R2-例2）
+5. 有沒答完的問題時，寫進 `OQ.md`，並在 `STATE.md` 的「換線待接」寫下第一句；新對話的 SessionStart 輸出把第一句放在最前面。（R2-例2） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 6. PreCompact hook 輸出摘要指示：保留 `STATE.md` 的位置與「換線待接」。（R5-例2）
 7. 換線時，若已有「<repo> main」，先把它改名為「<repo> main（YYYY-MM-DD）」，再把新的命名為「<repo> main」；同一天已有該名稱就加「-2」「-3」。只改名，不封存、不刪除。（R1、R3，D-012）
 8. 環境沒有開新對話或改名的工具時，交接照寫，用一句話請使用者開新對話並命名。（R1-例2）
@@ -53,7 +53,7 @@ flowchart LR
 
 | 介面 | 輸入 | 輸出 |
 | --- | --- | --- |
-| `fly hook stop` | stdin：hook JSON（`transcript_path`） | 一律 exit 0、無輸出；只更新 `usage.json`（不變式 1） |
+| `fly hook stop` | stdin：hook JSON（`transcript_path`） | 一律 exit 0、無輸出；只更新 `usage.json`（不變式 1） | 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 | `fly hook pre-compact` | stdin：hook JSON | stdout：摘要指示（不變式 6） |
 | `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；兩者都有時，換線提醒第一行、「換線待接」緊接其後（D-034）；`source=compact` 且壓縮次數 ≥ 門檻時才加換線提醒（不變式 3） |
 | `fly status` | 無 | 多一行「對話用量約 N%（估算）」，讀不到紀錄檔時不顯示 |
