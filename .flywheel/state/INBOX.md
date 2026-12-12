@@ -30,3 +30,4 @@
 - 2026-12-12 adam：「ZPD 最常見的意思是「近側發展區」（Zone of Proximal Development）與 query rewriting / query expansion，再加上圖書資訊學的 controlled vocabulary（受控詞彙）。醫學界的 UMLS 和 MeSH 做的就是「白話症狀 → 專業術語」這件事 有加入flywheel的必要性嗎？ 概念是我想要搜集各領域的專有名詞字典，讓使用者白話問問題的時候可以找相似的專有名詞名詞改寫prompt 給ai做出更專業的判斷。」 → 已回判斷，待 adam 定方向〔2026-12-12 adam 澄清：任務單用術語、回話探測 ZPD → H-009〕
 - 2026-12-12 adam：「H8 做完」 → H-008 加 R5～R7（推送失敗做法、hook 出錯紀錄、完成沒驗收紅燈），T-020
 - 2026-12-12 lead（T-020 verifier 觀察）：R7 用子字串比對，「未通過」「不通過」也會被當成通過；閘門擋下時最後一行仍印「check_fast：通過」容易看錯 → 待 retro 決定要不要收緊
+- 2026-12-12 adam：「目前所有的 context window 是在两百 K 的长度，其实不用再换线。」 → lead 不再因用量百分比主動提換線；靠自動壓縮接續（同 D-033）。壓縮 3 次的換線提醒暫留，待 adam 定
