@@ -567,6 +567,45 @@ def oq_summary() -> dict:
     return {"open": op, "late": late, "assumed": [r for r in rows if r.get("狀態") == "assumed"]}
 
 
+def open_oq_lines(cap: int = 5) -> list:
+    """每個 open OQ 一行，逾期的排前面，最多 cap 條（T-029）。"""
+    oq = oq_summary()
+    late = [r for r in oq["open"] if r in oq["late"]]
+    rows = late + [r for r in oq["open"] if r not in oq["late"]]
+    out = [f"- {r['ID']}：{r.get('問題', '')[:30]}（期限 {r.get('期限') or '-'}，逾期就照預設）" for r in rows[:cap]]
+    if len(rows) > cap:
+        out.append(f"另有 {len(rows) - cap} 條：見 .flywheel/state/OQ.md")
+    return out
+
+
+KH_PATH = re.compile(r"[\w.\-]+(?:/[\w.\-]+)+")
+
+
+def knowhow_paths(entry: str) -> list:
+    """KNOWHOW 條目裡反引號內容按空白切開，看起來像相對路徑的片段（T-029）：要含 /、只由字母數字 . - _ 組成；
+    絕對路徑、萬用字元、`<…>`、任一段以 - 開頭或結尾（如 `user.name/-c`）的不算；只有檔名的不檢查（本 repo 實測多半是狀態檔或執行期檔案，會誤報）。"""
+    out = []
+    for s in (p for code in re.findall(r"`([^`]+)`", entry) for p in code.split()):
+        s = s[2:] if s.startswith("./") else s
+        if KH_PATH.fullmatch(s) and not any(x.startswith("-") or x.endswith("-") for x in s.split("/")):
+            out.append(s)
+    return out
+
+
+def stale_knowhow_lines(cap: int = 3) -> list:
+    """沒標〔已過時 的 KNOWHOW 條目提到的路徑不存在時各印一行，最多 cap 條（T-029、E2 陷阱 C）。
+    相對專案根目錄或 .flywheel/ 任一存在就算存在；.flywheel/run/ 是執行期檔案，不檢查。"""
+    entries = [ln for ln in read(STATE / "KNOWHOW.md").splitlines() if re.match(r"^- \S", ln)]
+    hits = [f"KNOWHOW 第 {i} 條提到的 `{s}` 不存在：照做前先核對，對不上就標〔已過時 日期〕"
+            for i, ln in enumerate(entries, 1) if "〔已過時" not in ln
+            for s in knowhow_paths(ln)
+            if not s.startswith(".flywheel/run/") and not (ROOT / s).exists() and not (FW / s).exists()]
+    out = hits[:cap]
+    if len(hits) > cap:
+        out.append(f"另有 {len(hits) - cap} 條 KNOWHOW 提到的路徑不存在")
+    return out
+
+
 def inbox_pending() -> list:
     m = re.search(r"(?ms)^## 未分類\s*\n(.*?)(?=^## |\Z)", read(STATE / "INBOX.md"))
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
@@ -1538,7 +1577,6 @@ PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
 LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
-PROMPT_HEAD = "（給 agent：照做即可，回覆中不要提這段提醒）"  # T-028：模型會把提醒用英文複述給使用者
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
 B_REMINDER = ("可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；"
               "若是方向、花錢、不可逆（A 類）才做成選項讓他選")  # R2b（T-028）
@@ -1562,7 +1600,6 @@ def hook_prompt() -> int:
     except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
         log_hook_error("prompt", e)
     try:
-        say(PROMPT_HEAD)
         say(PROMPT_REMINDER)
         text = inp.get("prompt")
         if looks_lost(text):
@@ -1609,11 +1646,13 @@ def cmd_hook(a):
         say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln]))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
-        oq = oq_summary()
-        if oq["late"]:
-            say("=== 逾期未答的 OQ（請依 oq 規則改為 assumed 並照預設假設進行）===")
-            for r in oq["late"]:
-                say(f"- {r['ID']} {r.get('問題', '')}｜預設：{r.get('預設假設', '')}")
+        oq_lines = open_oq_lines()
+        if oq_lines:
+            say("=== 未結 OQ（逾期的請依 oq 規則改為 assumed 並照預設假設進行）===")
+            say("\n".join(oq_lines))
+        kh = stale_knowhow_lines()
+        if kh:
+            say("\n".join(kh))
         pend = inbox_pending()
         if pend:
             say(f"=== INBOX 有 {len(pend)} 項未分類 ===")

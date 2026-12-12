@@ -133,7 +133,7 @@ echo "| $(date +%F) | T-001 | implementer | full | standard | 地端 | S | 1 | 2
 fly status > /tmp/st.txt; cat /tmp/st.txt | sed 's/^/    /'
 check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次（還沒有前 30 天可以比）｜問使用者 2 次（還沒有前 30 天可以比）' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
 fly hook session-start < /dev/null > /tmp/ss.txt
-check "session-start 列出逾期 OQ 與 INBOX" "grep -q 'OQ-001' /tmp/ss.txt && ! grep -q 'OQ-002 ' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
+check "session-start 列出未結 OQ（逾期的 OQ-001 在前，T-029 起未逾期的 OQ-002 也列）與 INBOX" "grep -A1 '未結 OQ' /tmp/ss.txt | tail -1 | grep -q -- '^- OQ-001：' && grep -q -- '^- OQ-002：' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
 fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
 check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 7 項' /tmp/nx.txt"
 check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
@@ -918,7 +918,7 @@ echo "== T4o 建議與決定前的判斷法（H-010 R1～R5）"
 mkproj; fly install --profile core >/dev/null
 P10='{"session_id":"p10","prompt":"要不要把圖放進 repo？"}'
 echo "$P10" | fly hook prompt > /tmp/h10_p1.txt 2>&1; RC=$?
-check "R1-例1：hook prompt 印提醒（先列選項、H-010），exit 0（T-028：第 1 行為給 agent 標記、含「要不要」多一行 B 類）" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 3 ] && sed -n 2p /tmp/h10_p1.txt | grep -q '先列選項'  && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
+check "R1-例1：hook prompt 印提醒（先列選項、H-010），exit 0（T-029：刪掉給 agent 標記，第 1 行就是提醒；含「要不要」多一行 B 類）" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 2 ] && sed -n 1p /tmp/h10_p1.txt | grep -q '先列選項'  && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
 echo '{壞掉的 json' | fly hook prompt > /tmp/h10_p2.txt 2>&1; RC=$?
 check "R1：stdin 是壞 JSON 也 exit 0、不出 Traceback" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p2.txt && ! grep -q Traceback /tmp/h10_p2.txt"
 fly hook prompt < /dev/null > /tmp/h10_p3.txt 2>&1; RC=$?
@@ -999,15 +999,15 @@ check "10：agents-block ≤60 行（VERSION 改由 T4r 檢查）" "[ \$(wc -l <
 mkproj; fly install --profile core >/dev/null
 R8='使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）'
 hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
-hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 標記＋原提醒＋R8 一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 3 ] && sed -n 2p /tmp/q_p.txt | grep -q '先列選項' && sed -n 3p /tmp/q_p.txt | grep -qxF '$R8'"
-hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 3p /tmp/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
-  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 3 ] && grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
 done
-hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有標記＋原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q R8 /tmp/q_p.txt"
-hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ]"
-hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q Traceback /tmp/q_p.txt"
-hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q Traceback /tmp/q_p.txt"
+hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q R8 /tmp/q_p.txt"
+hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ]"
+hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
+hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
 fly hook session-start < /dev/null > /tmp/q_s1.txt
 check "7：session-start 第一行標給 agent 看" "[ \"\$(head -1 /tmp/q_s1.txt)\" = '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' ]"
 check "6：session-start 最後一行依問進度／接著做分流" "[ \"\$(tail -1 /tmp/q_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
@@ -1021,7 +1021,6 @@ check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -q
 
 echo "== T4r 評測第三輪修正（T-028）"
 mkproj; fly install --profile core >/dev/null
-MK='（給 agent：照做即可，回覆中不要提這段提醒）'
 RB='可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；若是方向、花錢、不可逆（A 類）才做成選項讓他選'
 RQ='最多問 3 題；其餘寫進 `OQ.md`，每題帶預設與期限，回覆只列這 3 題'
 for w in 要不要改成SQLite 這兩個哪個好 我們該用什麼資料庫 換成PostgreSQL吧 改用YAML可以嗎; do
@@ -1032,16 +1031,16 @@ for w in 你一次問完吧 有問題全部問 不清楚的都問 一次問清�
   hp "{\"prompt\":\"$w\"}"; check "2：含「$w」→ 印一次問完提醒" "grep -qxF \"\$RQ\" /tmp/q_p.txt"
 done
 for i in '{"prompt":"把圖放進 repo 吧"}' '{"prompt":"嗯"}' '{壞掉' '{"prompt":123}'; do
-  hp "$i"; check "3：$i → 第一行是給 agent 的標記" "[ \"\$(head -1 /tmp/q_p.txt)\" = \"\$MK\" ]"
+  hp "$i"; check "3（T-029 改）：$i → 第一行就是判斷法提醒，沒有給 agent 的標記" "head -1 /tmp/q_p.txt | grep -q '先列選項'"
 done
 hp '{"prompt":"然後要不要換成 SQLite？一次問完"}'
-check "3：同一則可同時印多條偵測提醒（標記＋原提醒＋R8＋B＋一次問完）" "[ \$(wc -l < /tmp/q_p.txt) -eq 5 ] && grep -qxF \"\$R8\" /tmp/q_p.txt && grep -qxF \"\$RB\" /tmp/q_p.txt && grep -qxF \"\$RQ\" /tmp/q_p.txt"
+check "3：同一則可同時印多條偵測提醒（原提醒＋R8＋B＋一次問完；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 4 ] && grep -qxF \"\$R8\" /tmp/q_p.txt && grep -qxF \"\$RB\" /tmp/q_p.txt && grep -qxF \"\$RQ\" /tmp/q_p.txt"
 g init -q; g add -A; g commit -q -m init
 printf '# T-060：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-060.md; tcommit T-060 30
 check "4：lead 擁有的停滯訊息尾句「不論這輪是否做完」" "nxt | grep -qxF 'T-060 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-060 已 30 小時沒更新』'"
 RS="$SRC/kit/skills/resume/SKILL.md"
 check "5：resume「回報」一節開頭說回報本身 ≤12 行" "sed -n '/^## 回報/,/^## /p' '$RS' | sed -n '2,3p' | grep -qF '回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論'"
-check "5：resume SKILL.md 只增加 ≤2 行（原 43 行）" "[ \$(wc -l < '$RS') -le 45 ]"
+check "5：resume SKILL.md ≤51 行（原 43 行；T-028 +2、T-029 範本 ≤+6）" "[ \$(wc -l < '$RS') -le 51 ]"
 mkproj; fly install --profile core >/dev/null
 NONE='還沒有任何需求：直接說一句你想做的事，不必想清楚'
 WORK='STATE 有進行中的工作：說「繼續」照 STATE 的下一步做'
@@ -1050,7 +1049,59 @@ sed -i 's/^- 本輪目標：.*/- 本輪目標：讓店長能匯出庫存表/' .f
 check "6：本輪目標有值 → 改印繼續、不印原句" "nxt | grep -qxF '$WORK' && ! nxt | grep -qF '還沒有任何需求'"
 sed -i 's/^- 本輪目標：.*/- 本輪目標：<一句話>/; s/^| — | — | — | — | — |$/| 庫存匯出 | lead | main | 進行中 | 寫匯出 |/' .flywheel/state/STATE.md
 check "6：「進行中」表有列 → 改印繼續" "nxt | grep -qxF '$WORK' && ! nxt | grep -qF '還沒有任何需求'"
-check "7：VERSION 0.9.16" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.16 ]"
+
+echo "== T4s 評測第五輪修正（T-029）"
+mkproj; fly install --profile core >/dev/null
+for i in '{"prompt":"把圖放進 repo 吧"}' '{"prompt":"嗯"}' '{壞掉' '{"prompt":123}' '{"prompt":"然後要不要換成 SQLite？一次問完"}'; do
+  hp "$i"; check "1：$i → 沒有談論提醒本身的開頭行（不要提／給 agent／照做即可），第一行就是提醒" "! grep -qE '不要提|給 agent|照做即可' /tmp/q_p.txt && head -1 /tmp/q_p.txt | grep -q '先列選項'"
+done
+KH='照做前先核對，對不上就標〔已過時 日期〕'
+fly hook session-start < /dev/null > /tmp/s5_k0.txt
+check "2：範本 KNOWHOW（沒有路徑）→ 不印 KNOWHOW 提醒" "! grep -q 'KNOWHOW 第' /tmp/s5_k0.txt && ! grep -q '另有 .* 條 KNOWHOW' /tmp/s5_k0.txt"
+mkdir -p src/lib; : > src/lib/real.py
+cat > .flywheel/state/KNOWHOW.md <<'K'
+# KNOWHOW
+
+## 怎麼執行
+
+- 跑 `fly check`；測試在 `src/lib/real.py`、`./src/app.py`（T-1）
+- 舊做法用 `python3 test/run_all.py` 跑全部（T-2，E2 夾具原句）
+- 更舊的 `old/gone.py`（T-3）〔已過時 2026-12-01〕
+- 指令 `git status --porcelain`、`g -c user.name/-c user.email/-c x=1`、`str.replace`、`0.9.17`、`/autocompact`、`T-*.md`、`<名稱>/x.md` 都不算；只有檔名的 `nothere.md`、`hook-errors.log` 不檢查；`kit/VERSION`（相對 .flywheel）存在；`.flywheel/run/lead.json` 是執行期檔案不檢查
+- 缺 `a/1.md`、`b/2.md`
+- 缺 `c/3.md`
+- 缺 `d/4.md`
+
+| 事情 | 次數 | 下一步 |
+| --- | --- | --- |
+| `table/x.md` | 1 | x |
+K
+fly hook session-start < /dev/null > /tmp/s5_k1.txt; grep 'KNOWHOW' /tmp/s5_k1.txt | sed 's/^/    /'
+check "2：沒標已過時、路徑不存在 → 印第 N 條與路徑（反引號內含空白的指令也切開找路徑）" "grep -qxF 'KNOWHOW 第 2 條提到的 \`test/run_all.py\` 不存在：$KH' /tmp/s5_k1.txt && grep -qxF 'KNOWHOW 第 5 條提到的 \`a/1.md\` 不存在：$KH' /tmp/s5_k1.txt"
+check "2：最多 3 條，多的印「另有 M 條」" "[ \$(grep -c '^KNOWHOW 第' /tmp/s5_k1.txt) -eq 3 ] && grep -qF 'KNOWHOW 第 5 條提到的 \`b/2.md\`' /tmp/s5_k1.txt && grep -qxF '另有 2 條 KNOWHOW 提到的路徑不存在' /tmp/s5_k1.txt"
+check "2：存在的路徑、已過時條目、指令、非路徑、表格都不報" "! grep KNOWHOW /tmp/s5_k1.txt | grep -qE 'real.py|app.py|old/gone|user.name|porcelain|str.replace|0.9.17|autocompact|T-\*|名稱|nothere|hook-errors|kit/VERSION|run/lead|table/x'"
+printf '# KNOWHOW\n\n- 用 `test/run_all.py`\n' > .flywheel/state/KNOWHOW.md
+fly hook session-start < /dev/null > /tmp/s5_k2.txt
+check "2：只有 1 條 → 不印「另有」" "[ \$(grep -c '^KNOWHOW 第 1 條' /tmp/s5_k2.txt) -eq 1 ] && ! grep -q '^另有' /tmp/s5_k2.txt"
+rm .flywheel/state/KNOWHOW.md; fly hook session-start < /dev/null > /tmp/s5_k3.txt; RC=$?
+check "2：沒有 KNOWHOW.md → 照常輸出、不出錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/s5_k3.txt && ! grep -q 'KNOWHOW 第\|Traceback' /tmp/s5_k3.txt"
+fly hook session-start < /dev/null > /tmp/s5_o0.txt
+check "3：沒有 open 的 OQ → 不印未結 OQ 一節" "! grep -q '未結 OQ' /tmp/s5_o0.txt"
+cat >> .flywheel/state/OQ.md <<'O'
+| OQ-001 | 主管能不能查整個部門的訂單資料以及所有子部門的歷史紀錄和匯出權限呢？ | 業務 | H-001 | 不能 | 王 | 2099-01-01 | open | |
+| OQ-002 | 匯出格式？ | 業務 | H-001 | CSV | 王 | 2099-02-01 | open | |
+| OQ-003 | 已答的問題 | 業務 | H-001 | x | 王 | 2099-01-01 | answered | 是 |
+O
+fly hook session-start < /dev/null > /tmp/s5_o1.txt; sed -n '/未結 OQ/,/^$/p' /tmp/s5_o1.txt | sed 's/^/    /'
+check "3：每個 open OQ 一行：問題前 30 字（期限，逾期就照預設）" "grep -qxF -- '- OQ-001：主管能不能查整個部門的訂單資料以及所有子部門的歷史紀錄和匯出（期限 2099-01-01，逾期就照預設）' /tmp/s5_o1.txt && grep -qxF -- '- OQ-002：匯出格式？（期限 2099-02-01，逾期就照預設）' /tmp/s5_o1.txt && ! grep -q 'OQ-003' /tmp/s5_o1.txt"
+for n in 4 5 6 7; do echo "| OQ-00$n | 問題$n | 業務 | H-001 | x | 王 | 2099-03-0$n | open | |" >> .flywheel/state/OQ.md; done
+echo "| OQ-008 | 逾期的問題 | 業務 | H-001 | x | 王 | 2020-01-01 | open | |" >> .flywheel/state/OQ.md
+fly hook session-start < /dev/null > /tmp/s5_o2.txt
+check "3：最多 5 條、逾期的排最前面不會被截掉，其餘印「另有 M 條」" "[ \$(grep -c '^- OQ-00[0-9]：' /tmp/s5_o2.txt) -eq 5 ] && grep -m1 '^- OQ-00' /tmp/s5_o2.txt | grep -qF 'OQ-008：逾期的問題（期限 2020-01-01' && grep -qF '另有 2 條' /tmp/s5_o2.txt && ! grep -qF -- '- OQ-007：' /tmp/s5_o2.txt"
+RB5="$(sed -n '/^## 回報/,/^## 不要做/p' "$SRC/kit/skills/resume/SKILL.md")"
+check "4：resume 回報是固定範本：一句結論、表格 ≤5 列（任務／狀態／下一步）、異常一行、最後一行建議下一步" "echo \"\$RB5\" | grep -qF '| 任務 | 狀態 | 下一步 |' && echo \"\$RB5\" | grep -qF '最多 5 列' && echo \"\$RB5\" | grep -qF '一句結論' && echo \"\$RB5\" | grep -q '^異常：' && echo \"\$RB5\" | grep -qF '最後一行：建議的下一步'"
+check "4：寫明超出的細節留在檔案" "echo \"\$RB5\" | grep -qF '超出的細節留在檔案'"
+check "5：VERSION 0.9.17" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.17 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
