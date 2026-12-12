@@ -78,3 +78,5 @@
 | D-071 | 2026-12-12 | B | R7 只加在 `fly check --fast`，完整 `fly check` 不加 | 照 R7 字面；--fast 每次編輯後都跑，擋得最早 | implementer（T-020） | 是 | — | H-008 R7、T-020 |
 | D-072 | 2026-12-12 | B | hook 錯誤紀錄的事件名用 stop／session-start／permission；時間解析不了的行略過 | 與 hook 子指令同名，好對照 | implementer（T-020） | 是 | — | H-008 R6、T-020 |
 | D-073 | 2026-12-12 | B | R7 抓到 T-012、T-013 沒有驗收通過紀錄：請獨立 verifier 補驗，不由 lead 補寫「通過」 | 補寫等於繞過驗收，正是 R7 要擋的事 | lead（T-020） | 是 | — | H-008 R7、T-012、T-013 |
+| D-074 | 2026-12-12 | A | 換線與壓縮兩條路都支援，預設壓縮：`budget.switch_after_compacts` 預設 0＝不提醒；設 N≥1 才在第 N 次壓縮起提醒；說「換線」隨時可換 | adam 定方向 | adam | 是 | — | H-001 R7、T-021 |
+| D-075 | 2026-12-12 | B | 本 repo 的 project.json 也改成 0；不合法值當 0 | 跟 adam 的預設一致；壞設定不該意外打開提醒 | lead | 是 | — | H-001 R7、T-021 |〔本 repo project.json 沒設此鍵，直接跟著預設，不用改〕
