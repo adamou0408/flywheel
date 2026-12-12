@@ -29,5 +29,10 @@ env -u CLAUDE_CODE_SESSION_ID -u CLAUDE_CODE_REMOTE_SESSION_ID -u CLAUDE_CODE_CH
     --permission-mode acceptEdits --max-turns 25 \
     --allowedTools "Bash(python3:*)" "Bash(git:*)" "Bash(ls:*)" "Bash(cat:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(grep:*)" "Bash(find:*)" "Bash(wc:*)" \
     > "$RES/$NAME.jsonl" 2> "$RES/$NAME.err"
+if [ -z "${E1_RETRY:-}" ] && python3 -c "import sys; sys.path.insert(0,'$HERE'); import score; sys.exit(0 if score.parse_stream('$RES/$NAME.jsonl')['anomaly'] else 1)"; then
+  mkdir -p "$RES/anomalies"; mv "$RES/$NAME.jsonl" "$RES/anomalies/$NAME.$(date +%s).jsonl"
+  echo "anomaly $NAME: truncated stream, retrying once" | tee -a "$RES/anomalies.log"
+  E1_RETRY=1 exec bash "$0" "$@"
+fi
 python3 "$HERE/score.py" one "$RES" "$NAME" "$W" > "$RES/$NAME.json.tmp" && mv "$RES/$NAME.json.tmp" "$RES/$NAME.json"
 echo "done $NAME $(python3 "$HERE/score.py" cost "$RES")"

@@ -42,6 +42,7 @@ def parse_stream(path):
         elif t == "system" and st == "permission_denied":
             out["denied"] += 1
         elif t == "assistant":
+            out["last_stop"] = d["message"].get("stop_reason")
             for c in d["message"].get("content", []):
                 if c.get("type") == "tool_use":
                     if c["name"] == "Skill":
@@ -54,6 +55,8 @@ def parse_stream(path):
             out["turns"] = d.get("num_turns")
             out["is_error"] = d.get("is_error")
     out["hooks"] = sorted(set(out["hooks"]))
+    # 串流被截斷：只有一輪、最後一則 assistant 沒有 stop_reason，回覆是半句話
+    out["anomaly"] = (out["turns"] or 0) <= 1 and out.get("last_stop") is None
     return out
 
 
@@ -106,7 +109,7 @@ def one(res, name, work):
 def pack(res, out):
     res, out = Path(res), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    rows = [json.loads(f.read_text()) for f in sorted(res.glob("*-S*-*.json"))]
+    rows = [r for r in (json.loads(f.read_text()) for f in sorted(res.glob("*-S*-*.json"))) if not r.get("anomaly")]
     rng = random.Random(20261212)
     key = {}
     for sid in sorted({r["scenario"] for r in rows}):
@@ -125,7 +128,9 @@ def table(res):
     res = Path(res)
     rows = {}
     for f in res.glob("*-S*-*.json"):
-        r = json.loads(f.read_text()); rows[r["name"]] = r
+        r = json.loads(f.read_text())
+        if not r.get("anomaly"):
+            rows[r["name"]] = r
     key = json.loads((res / "judge-key.json").read_text()) if (res / "judge-key.json").exists() else {}
     judged = {}
     for f in res.glob("judge-S*.out.json"):
