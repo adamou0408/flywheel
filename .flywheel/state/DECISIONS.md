@@ -94,3 +94,8 @@
 | D-087 | 2026-12-12 | B | `hook prompt` 讀輸入與印提醒分兩段各自 try；讀輸入失敗仍印提醒，例外記進 hook-errors.log，一律 exit 0 | 依：誰要的（H-010 R1 每則訊息都要有提醒）、簡化（沿用 log_hook_error） | implementer（T-025） | 是 | — | T-025、H-010 |
 | D-088 | 2026-12-12 | B | 評測先跑 E1（鐵則：無 kit／bare／full 對照，縮成約 8 情境×3 組×2 次）、E2（冷接手）、E4（skill 觸發），E3／E5 看結果再定；用 `claude -p` 在 scratchpad 隔離目錄跑，總花費控制在約 US$30 | 依：誰要的（adam 要評測與實驗回饋）、刪除縮小（顧問的 135 次 E1 先縮到約 48 次，夠看出大差異；E3 最貴且模擬器偏差最大，延後）、可逆（不及格再加次數） | lead | 是 | — | specs/eval/2026-12-12-advisor.md |
 | D-089 | 2026-12-12 | B | 評測後的修正先做 T-026 的 10 項（安裝 target、完整指令寫法、開場自跑檢查與未提交提示、停滯訊息分對象、開場最後一句、R8／R2b 改寫、4 個 skill description）；R2a／R3／R4／R5／R6a 先不刪 | 依：誰要的（E1／E2／E4 有證據的失敗）、刪除縮小（KNOWHOW 路徑掃描、fly shim 延後）、可逆性（刪規則只有單模型單輪證據，等 sonnet／haiku 與多輪重測） | lead | 是 | — | T-026、specs/eval/results-E*.md |
+| D-090 | 2026-12-12 | B | session-start 的「shell 裡沒有 fly 指令」說明每次固定印一行（接在建議的下一步後），不判斷輸出裡有沒有 fly 字樣；開場快速檢查直接跑 `commands.check_fast`（不含 `fly check --fast` 的任務單掃描），逾時用常數 30 秒不讀 budget | 依：簡化（任務單要求只在一處說明、30 秒寫死在任務單）、刪除縮小（不加條件判斷與新設定）、可逆性（只動 cmd_hook 幾行） | implementer（T-026） | 是 | — | T-026、E2 |
+| D-091 | 2026-12-12 | B | 開場「工作區有 N 個未提交的檔案」與既有 ⚠ 未提交提醒並存，計數同樣排除 `.flywheel/run/`；install／sync 都印「選定的 target」那一行 | 依：誰要的（任務單第 4、1 項）、簡化（沿用既有 git status 參數與同一個 cmd_install 輸出）、可逆性 | implementer（T-026） | 是 | — | T-026、E2、E4 |
+| D-092 | 2026-12-12 | A | kit 往精簡走：E1 中無 kit 也做得到的規則（R2a／R3／R4／R5／R6a），用 sonnet、haiku 與多輪情境重測，確認沒差就刪 | adam 選 A | adam | 是 | — | results-E1.md、D-089 |
+| D-093 | 2026-12-12 | A | 暫不找真人試用，先只用模擬；E3 結果標明是模擬上限 | adam 選 B | adam | 是 | — | 顧問風險 2 |
+| D-094 | 2026-12-12 | A | T-026 驗收後除重跑失敗項，加跑 E3「模擬新使用者全流程」（約 US$15），評分加「人的注意力」指標（打擾次數、要讀字數、方向題比例） | adam 選 B；注意力指標依 adam 2026-12-12 的問題 | adam | 是 | — | INBOX 2026-12-12 |

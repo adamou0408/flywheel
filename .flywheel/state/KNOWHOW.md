@@ -9,7 +9,7 @@
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 10 秒，52 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-002）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 15 秒，88 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-008）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 25 秒；項目數每個任務都會變，以輸出為準）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-009）〔確認 2026-12-09〕
-- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-09〕
+- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-12〕
 
 ## 踩過的坑
 
@@ -24,11 +24,11 @@
 - Claude Code 的 `/autocompact` 顯示：1M 版模型預設在約 400K 時自動壓縮（auto 模式）。要壓在 200K 左右，得換 200K 版模型或調門檻（H-006 P5 要查設定方式）。（人：adam 2026-12-10）
 - 改了 `.flywheel/kit/skills/` 底下的 skill 後，`fly gen` 只更新 BOOTSTRAP、SHA256SUMS、dist；`.claude/skills/fly-*` 要再跑 `fly sync` 才會更新（會一併改 `.flywheel/manifest.json` 的雜湊與版本）。（T-014）〔確認 2026-12-11〕〔確認 2026-12-12〕
 - 測 kit 規則行數相關的行為（`fly status` 的「kit 規則 N 行」）時，在 test.sh 的暫存專案裡加一個 `.flywheel/kit/skills/zz/SKILL.md` 用 `seq` 填到要的行數，不動 repo 的 kit；INBOX 的日期用 python 依今天往回推（見 T4i 的 `inbox`）。（T-015）
-- 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）
+- 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）〔確認 2026-12-12〕
 - 壓縮門檻由 fly 寫進 `.claude/settings.json` 的 `autoCompactWindow`（值＝`budget.context_tokens`）；manifest 的 `auto_compact_added` 記 fly 寫入的值，現值等於它才算 fly 的（sync 會跟著 budget 更新、uninstall 會移除），不等就當使用者的、不動。（T-016）
 - `autonomy` 加新鍵時，test.sh T4d「新安裝的 project.json 有 autonomy 預設」是整個 dict 相等比對，要一起更新；環節選項的逐鍵清單在 `kit/docs/permissions.md`「授權練習的選項」，不在 onboard。flywheel.py 目前不讀 `autonomy`。（T-017）
 - 新增 kit 規則前先 grep「最後一句／後面附／12 行」等全域格式規則，避免與「最後一行是下一步」衝突；假設卡要改舊例子時保留原句、行尾加〔依 D-xxx …〕，不直接改寫。（T-017 退回 3 次）〔確認 2026-12-12〕
-- 測試裡要 git 情境（未提交、ahead、提交時間）時，照 test.sh T4l：在暫存專案 `git init`，用 `g()` 帶 `-c user.name/-c user.email/-c commit.gpgsign=false`，提交時間用 `GIT_COMMITTER_DATE`，ahead 用暫存目錄的 `git init --bare` 當 origin；沒有 git／git 失敗用只放 python3 symlink（與假 git）的 PATH 模擬。不動本 repo 的 git。（T-018）
+- 測試裡要 git 情境（未提交、ahead、提交時間）時，照 test.sh T4l：在暫存專案 `git init`，用 `g()` 帶 `-c user.name/-c user.email/-c commit.gpgsign=false`，提交時間用 `GIT_COMMITTER_DATE`，ahead 用暫存目錄的 `git init --bare` 當 origin；沒有 git／git 失敗用只放 python3 symlink（與假 git）的 PATH 模擬。不動本 repo 的 git。（T-018）〔確認 2026-12-12〕
 - 用 python `str.replace` 批次改 test.sh 時，短樣式（如 `nl > /tmp`）會誤中既有程式（`tc1.jsonl > /tmp`）；改完先 `git diff | grep '^-'` 確認只動到自己的段落。（T-018）〔確認 2026-12-12〕
 - `agents-block.md` 有 60 行上限（test.sh T4「規則區塊在 60 行以內」），已滿：新規則接在既有段落／條目的同一行尾，不另起一行；新增狀態檔要把檔名加進 flywheel.py `STATE_FILES` 的最後面（doctor 用 `[:7]` 取前 7 個）。（T-019）〔確認 2026-12-12〕
 - `fly check --fast` 會先掃 `state/tasks/T-*.md`：狀態「完成」但「## 驗收」一節與「- 驗收：」行都沒有「通過」就紅燈（H-008 R7），快速檢查指令本身仍會印「通過」；看到紅燈先找「標了完成但沒有驗收通過」那幾行。test.sh 的暫存專案要測它時把 `commands.check_fast` 設成 `true`（core 安裝預設是空的，會回 3）。（T-020）
@@ -53,3 +53,6 @@
 - 記帳本用 `fly ledger --task … --assets …`（其餘欄位有預設：lead／full／strong／雲端／S／0／0／0），不手寫 12 欄；測試裡只在 test.sh 暫存專案跑，不要在本 repo 試（會真的寫進 LEDGER.md）（src: T-024）
 - skill 規則行尾的來源標記用全形括號「（src: F-xxx）」；test.sh 用 grep 檢查時樣式也要全形，寫成半形會白紅一次（src: T-024）
 - 2026-12-13 Windows 上用 Python 改 repo 檔案：`open(p,'w')` 文字模式會把 `\n` 寫成 `\r\n`，且這次 `.gitattributes` 的 `eol=lf` 沒有擋下，CRLF 進了 GitHub（STATE.md 整檔顯示 76 行變更）。改檔用編輯工具，或用 `open(p,'w',encoding='utf-8',newline='\n')`；提交前 `git diff --stat` 看行數是否異常
+- 在 Claude Code 裡環境變數 `CLAUDECODE=1`，`fly install` 會因此判成 target claude；test.sh 開頭已 unset，要測就在呼叫前帶 `CLAUDECODE=1 fly install`（src: T-026）
+- session-start 會跑 `commands.check_fast`（逾時 `SS_CHECK_TIMEOUT`＝30 秒）；測逾時或例外別真的等 30 秒，用 `python3 -c` import flywheel 改 `SS_CHECK_TIMEOUT` 或換掉 `run_tree` 再呼叫 `check_fast_line()`（src: T-026）
+- 2026-12-12 子代理還在改檔時，lead 提交狀態檔不要用 `git commit -a`／`-am`：會把子代理改到一半的程式一起提交（c22611b 誤帶 T-026 的 flywheel.py、test.sh）。只 `git add` 自己改的檔案（src: T-026）
