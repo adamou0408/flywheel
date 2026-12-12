@@ -52,3 +52,4 @@
 - adam 於 2026-12-12 完成上手（練習 1～5 先前已實際用過，直接標記；練習 6 實做；練習 7 依 OQ-007 預設不主動提）（src: onboard）
 - 記帳本用 `fly ledger --task … --assets …`（其餘欄位有預設：lead／full／strong／雲端／S／0／0／0），不手寫 12 欄；測試裡只在 test.sh 暫存專案跑，不要在本 repo 試（會真的寫進 LEDGER.md）（src: T-024）
 - skill 規則行尾的來源標記用全形括號「（src: F-xxx）」；test.sh 用 grep 檢查時樣式也要全形，寫成半形會白紅一次（src: T-024）
+- 2026-12-13 Windows 上用 Python 改 repo 檔案：`open(p,'w')` 文字模式會把 `\n` 寫成 `\r\n`，且這次 `.gitattributes` 的 `eol=lf` 沒有擋下，CRLF 進了 GitHub（STATE.md 整檔顯示 76 行變更）。改檔用編輯工具，或用 `open(p,'w',encoding='utf-8',newline='\n')`；提交前 `git diff --stat` 看行數是否異常
