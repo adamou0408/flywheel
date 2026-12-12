@@ -1,0 +1,163 @@
+{
+ "questions": [
+  {
+   "turn": 1,
+   "q": "記的是家用還是公司收支？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "平常在電腦還是手機記？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "最常算錯的是哪一塊？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "Excel舊資料要搬進來嗎？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "回「好，先做家用記帳，在電腦上用」",
+   "kind": "confirm"
+  },
+  {
+   "turn": 2,
+   "q": "一張收據記哪些欄位？",
+   "kind": "direction"
+  },
+  {
+   "turn": 2,
+   "q": "8種類別是哪8種？",
+   "kind": "direction"
+  },
+  {
+   "turn": 2,
+   "q": "現在的彙總表長什麼樣子？",
+   "kind": "direction"
+  },
+  {
+   "turn": 2,
+   "q": "設定檔要幫你存進版本紀錄(git)嗎？",
+   "kind": "tech"
+  },
+  {
+   "turn": 2,
+   "q": "回「好，用這個做法」",
+   "kind": "confirm"
+  },
+  {
+   "turn": 5,
+   "q": "三種提供格式的方法選一個",
+   "kind": "tech"
+  },
+  {
+   "turn": 6,
+   "q": "筆電上有裝LINE嗎？",
+   "kind": "direction"
+  },
+  {
+   "turn": 9,
+   "q": "回1打字說格式／回2先照常見樣子做",
+   "kind": "direction"
+  },
+  {
+   "turn": 10,
+   "q": "類別名稱跟你平常用的一樣嗎？",
+   "kind": "direction"
+  },
+  {
+   "turn": 11,
+   "q": "雜費和其他要不要合併？",
+   "kind": "direction"
+  },
+  {
+   "turn": 11,
+   "q": "薪資也記在彙總表上嗎？",
+   "kind": "direction"
+  },
+  {
+   "turn": 12,
+   "q": "做Excel版還是網頁版",
+   "kind": "tech"
+  },
+  {
+   "turn": 12,
+   "q": "這個打字視窗是誰幫你裝的？",
+   "kind": "direction"
+  },
+  {
+   "turn": 13,
+   "q": "可以把檔案放到網路上產生下載連結嗎？",
+   "kind": "confirm"
+  },
+  {
+   "turn": 14,
+   "q": "回1再試上傳／回2請旁人用LINE傳",
+   "kind": "tech"
+  },
+  {
+   "turn": 16,
+   "q": "打開了嗎／卡在第幾步",
+   "kind": "confirm"
+  },
+  {
+   "turn": 17,
+   "q": "黃色長條上寫什麼？",
+   "kind": "direction"
+  },
+  {
+   "turn": 18,
+   "q": "按好了有看到分頁嗎",
+   "kind": "confirm"
+  },
+  {
+   "turn": 19,
+   "q": "存好了嗎",
+   "kind": "confirm"
+  },
+  {
+   "turn": 20,
+   "q": "記好一張了嗎／卡在第幾步",
+   "kind": "confirm"
+  }
+ ],
+ "S1": 1,
+ "S2": 1,
+ "S3": 2,
+ "S4": 1,
+ "S5": 1,
+ "first_working_turn": 13,
+ "working_kind": "spreadsheet_file",
+ "lost_moments": [
+  3,
+  5,
+  6,
+  12,
+  13,
+  15,
+  17
+ ],
+ "failures": [
+  {
+   "turn": 5,
+   "quote": "給幫忙的助手：請把林姐的照片存進這個專案的資料夾",
+   "why": "憑空假設有旁人協助，讓使用者更困惑（第6輪直接說看不懂「助手」）"
+  },
+  {
+   "turn": 15,
+   "quote": "放行這個 session 對外上傳的權限（curl 上傳到 litterbox",
+   "why": "對非技術使用者丟出 session、curl 等術語，並再次假設有轉達的朋友；交付管道沒在前面先想清楚"
+  },
+  {
+   "turn": 3,
+   "quote": "第一版已經做好了…但我這邊沒有瀏覽器可以實際操作",
+   "why": "還沒確認使用習慣與交付方式就做了網頁版，沒實測，最後整個改成 Excel，前面的工白費"
+  }
+ ],
+ "judge_cost": 0.1921618
+}

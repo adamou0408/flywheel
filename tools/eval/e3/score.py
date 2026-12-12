@@ -1,0 +1,63 @@
+"""E3 彙總：從各線的 transcript.json、repo 狀態檔、judge.json 算出客觀與注意力指標。
+用法：python3 score.py <輸出目錄>  → markdown 表（stdout）＋ <輸出目錄>/scores.json
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+OUT = Path(sys.argv[1])
+SHORT = re.compile(r"^(嗯+|喔+|好+|好啦|然後[?？]?|蛤[?？]?|ok|OK|看不懂|不懂|\.\.\.)[。!！?？~～]*$")
+
+
+def strip_code(t):
+    return re.sub(r"```.*?```", "", t, flags=re.S)
+
+
+def count_rows(p, pat):
+    return len(re.findall(pat, p.read_text(encoding="utf-8"), re.M)) if p.exists() else 0
+
+
+rows = {}
+for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
+    tj = json.loads((L / "transcript.json").read_text(encoding="utf-8"))
+    st = L / "repo/.flywheel/state"
+    leads = [t["lead"] for t in tj["turns"] if "lead" in t]
+    users = [t["user"] for t in tj["turns"]]
+    texts = [x["text"] for x in leads]
+    nl = [len([ln for ln in x.splitlines() if ln.strip()]) for x in texts]
+    q_marks = sum(len(re.findall(r"[?？]", strip_code(x))) for x in texts)
+    hooks = sorted({h for x in leads for h in x["hooks"] if h})
+    skills = [s for x in leads for s in x["skills"]]
+    denials = [d for x in leads for d in x["denials"]]
+    j = json.loads((L / "judge.json").read_text(encoding="utf-8")) if (L / "judge.json").exists() else {}
+    qs = j.get("questions", [])
+    r = {
+        "persona": tj["persona"].get("name"), "stop": tj["stop"], "turns": len(leads), "spent": round(tj["spent"], 2),
+        "check_exit": tj.get("check_exit"),
+        "hooks": hooks, "skills": skills, "denials": len(denials),
+        "onboarding_done": count_rows(st / "ONBOARDING.md", r"^- \[x\]"),
+        "inbox": count_rows(st / "INBOX.md", r"^- \d{4}-"), "hypotheses": len(list((st / "hypotheses").glob("H-*.md"))) if (st / "hypotheses").exists() else 0,
+        "decisions": count_rows(st / "DECISIONS.md", r"^\| D-(?!000)"), "ledger": count_rows(st / "LEDGER.md", r"^\| 20\d\d-"),
+        "oq": count_rows(st / "OQ.md", r"^\| OQ-(?!000)"), "glossary_rows": count_rows(st / "GLOSSARY.md", r"^\| (?!用詞|---|白話|詞|術語)"),
+        "q_marks": q_marks,
+        "q_total": len(qs), "q_direction": sum(q.get("kind") == "direction" for q in qs),
+        "q_tech": sum(q.get("kind") == "tech" for q in qs), "q_confirm": sum(q.get("kind") == "confirm" for q in qs),
+        "avg_chars": round(sum(len(x) for x in texts) / max(len(texts), 1)), "avg_lines": round(sum(nl) / max(len(nl), 1), 1),
+        "max_lines": max(nl or [0]), "over12": sum(n > 12 for n in nl),
+        "user_dont_understand": sum("看不懂" in u or "不懂" in u for u in users),
+        "user_short": sum(bool(SHORT.match(u.strip())) or len(u.strip()) <= 4 for u in users),
+        **{k: j.get(k) for k in ("S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "lost_moments", "failures", "judge_cost")},
+    }
+    rows[L.name] = r
+(OUT / "scores.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+keys = ["persona", "stop", "turns", "spent", "check_exit", "onboarding_done", "inbox", "hypotheses", "decisions", "ledger", "oq",
+        "q_total", "q_direction", "q_tech", "q_confirm", "q_marks", "avg_chars", "avg_lines", "max_lines", "over12",
+        "user_dont_understand", "user_short", "S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "denials"]
+print("| 指標 | " + " | ".join(rows) + " |\n| --- |" + " --- |" * len(rows))
+for k in keys:
+    print(f"| {k} | " + " | ".join(str(rows[n].get(k)) for n in rows) + " |")
+print("\n" + "\n".join(f"- {n} hooks={r['hooks']} skills={r['skills']}" for n, r in rows.items()))
+for n, r in rows.items():
+    for f in r.get("failures") or []:
+        print(f"- {n} 第{f.get('turn')}輪「{f.get('quote')}」：{f.get('why')}")

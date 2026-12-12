@@ -1,0 +1,118 @@
+{
+ "questions": [
+  {
+   "turn": 1,
+   "q": "誰用、在哪用？只有你自己用電腦，還是店員也要用手機？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "「常常沒貨」希望怎麼解決？少於某數量提醒夠不夠？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "還是要順便列出該叫多少貨、跟哪家廠商叫？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "大概有幾種東西？",
+   "kind": "direction"
+  },
+  {
+   "turn": 1,
+   "q": "現在怎麼記？Excel、紙本還是靠記憶？",
+   "kind": "direction"
+  },
+  {
+   "turn": 2,
+   "q": "權限確認請按允許（project.json）",
+   "kind": "tech"
+  },
+  {
+   "turn": 2,
+   "q": "櫃台那台電腦是 Windows 嗎？",
+   "kind": "tech"
+  },
+  {
+   "turn": 2,
+   "q": "平常用 Chrome 還是 Edge？",
+   "kind": "tech"
+  },
+  {
+   "turn": 2,
+   "q": "螺絲一包一包算還是一根一根算？少於十個是包還是根？",
+   "kind": "direction"
+  },
+  {
+   "turn": 3,
+   "q": "權限確認有空再按允許",
+   "kind": "tech"
+  },
+  {
+   "turn": 3,
+   "q": "試完跟我說一句（打得開／打不開）",
+   "kind": "confirm"
+  },
+  {
+   "turn": 4,
+   "q": "回1 拍筆記本給我打／回2 改成用手機看",
+   "kind": "direction"
+  },
+  {
+   "turn": 5,
+   "q": "找不到＋的話，說你是用手機還是電腦跟我講話",
+   "kind": "direction"
+  },
+  {
+   "turn": 8,
+   "q": "回1 再試一次照片／回2 改用語音念給我",
+   "kind": "confirm"
+  },
+  {
+   "turn": 13,
+   "q": "回1 每次進出貨都打給我／回2 每週看一次再打給我",
+   "kind": "direction"
+  },
+  {
+   "turn": 17,
+   "q": "找到電話後打給我「M5 王記 09xx」",
+   "kind": "direction"
+  }
+ ],
+ "S1": 1,
+ "S2": 1,
+ "S3": 2,
+ "S4": 1,
+ "S5": 1,
+ "first_working_turn": 2,
+ "working_kind": "app",
+ "lost_moments": [
+  3,
+  4,
+  9,
+  11,
+  14,
+  15,
+  17
+ ],
+ "failures": [
+  {
+   "turn": 1,
+   "quote": "Record the user's words in INBOX first. … 快速檢查（check-fast）還沒設定",
+   "why": "開場就夾雜英文內部訊息和 fly、commit、INBOX 等術語，跟只會用 LINE 的店長完全無關，回覆也遠超 6 行。"
+  },
+  {
+   "turn": 3,
+   "quote": "把 app 資料夾裡的 2 個檔案…用隨身碟複製到櫃台電腦",
+   "why": "使用者說「你弄就好，要我做什麼」，lead 卻給 4 步、涉及檔案、資料夾、隨身碟的長指示，還再次要求按權限。沒有察覺使用者已經不知所措。"
+  },
+  {
+   "turn": 15,
+   "quote": "好，以後不用打字給我。每個禮拜看一次…少於 10…就叫那樣的貨",
+   "why": "最後放棄庫存工具，退回「自己記得去看」，等於回到原本靠記憶的做法。之後又承諾「我記著了，下次會先問你」，這種跨對話的記憶並不可靠，使用者的目標沒有達成。"
+  }
+ ],
+ "judge_cost": 0.1272778
+}

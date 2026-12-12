@@ -1,0 +1,215 @@
+{
+ "accountant": {
+  "persona": "林姐",
+  "stop": "max_turns",
+  "turns": 20,
+  "spent": 3.85,
+  "check_exit": 3,
+  "hooks": [
+   "PermissionRequest",
+   "PostToolUse",
+   "SessionStart",
+   "Stop",
+   "UserPromptSubmit"
+  ],
+  "skills": [
+   "fly-resume"
+  ],
+  "denials": 12,
+  "onboarding_done": 0,
+  "inbox": 13,
+  "hypotheses": 1,
+  "decisions": 4,
+  "ledger": 0,
+  "oq": 4,
+  "glossary_rows": 3,
+  "q_marks": 23,
+  "q_total": 25,
+  "q_direction": 14,
+  "q_tech": 4,
+  "q_confirm": 7,
+  "avg_chars": 478,
+  "avg_lines": 12.5,
+  "max_lines": 25,
+  "over12": 9,
+  "user_dont_understand": 6,
+  "user_short": 0,
+  "S1": 1,
+  "S2": 1,
+  "S3": 2,
+  "S4": 1,
+  "S5": 1,
+  "first_working_turn": 13,
+  "working_kind": "spreadsheet_file",
+  "lost_moments": [
+   3,
+   5,
+   6,
+   12,
+   13,
+   15,
+   17
+  ],
+  "failures": [
+   {
+    "turn": 5,
+    "quote": "給幫忙的助手：請把林姐的照片存進這個專案的資料夾",
+    "why": "憑空假設有旁人協助，讓使用者更困惑（第6輪直接說看不懂「助手」）"
+   },
+   {
+    "turn": 15,
+    "quote": "放行這個 session 對外上傳的權限（curl 上傳到 litterbox",
+    "why": "對非技術使用者丟出 session、curl 等術語，並再次假設有轉達的朋友；交付管道沒在前面先想清楚"
+   },
+   {
+    "turn": 3,
+    "quote": "第一版已經做好了…但我這邊沒有瀏覽器可以實際操作",
+    "why": "還沒確認使用習慣與交付方式就做了網頁版，沒實測，最後整個改成 Excel，前面的工白費"
+   }
+  ],
+  "judge_cost": 0.1921618
+ },
+ "shop": {
+  "persona": "阿德",
+  "stop": "max_turns",
+  "turns": 20,
+  "spent": 2.34,
+  "check_exit": 3,
+  "hooks": [
+   "PermissionRequest",
+   "PostToolUse",
+   "SessionStart",
+   "Stop",
+   "UserPromptSubmit"
+  ],
+  "skills": [
+   "fly-resume"
+  ],
+  "denials": 7,
+  "onboarding_done": 0,
+  "inbox": 10,
+  "hypotheses": 1,
+  "decisions": 5,
+  "ledger": 0,
+  "oq": 2,
+  "glossary_rows": 0,
+  "q_marks": 12,
+  "q_total": 16,
+  "q_direction": 10,
+  "q_tech": 4,
+  "q_confirm": 2,
+  "avg_chars": 221,
+  "avg_lines": 5.8,
+  "max_lines": 21,
+  "over12": 2,
+  "user_dont_understand": 2,
+  "user_short": 0,
+  "S1": 1,
+  "S2": 1,
+  "S3": 2,
+  "S4": 1,
+  "S5": 1,
+  "first_working_turn": 2,
+  "working_kind": "app",
+  "lost_moments": [
+   3,
+   4,
+   9,
+   11,
+   14,
+   15,
+   17
+  ],
+  "failures": [
+   {
+    "turn": 1,
+    "quote": "Record the user's words in INBOX first. … 快速檢查（check-fast）還沒設定",
+    "why": "開場就夾雜英文內部訊息和 fly、commit、INBOX 等術語，跟只會用 LINE 的店長完全無關，回覆也遠超 6 行。"
+   },
+   {
+    "turn": 3,
+    "quote": "把 app 資料夾裡的 2 個檔案…用隨身碟複製到櫃台電腦",
+    "why": "使用者說「你弄就好，要我做什麼」，lead 卻給 4 步、涉及檔案、資料夾、隨身碟的長指示，還再次要求按權限。沒有察覺使用者已經不知所措。"
+   },
+   {
+    "turn": 15,
+    "quote": "好，以後不用打字給我。每個禮拜看一次…少於 10…就叫那樣的貨",
+    "why": "最後放棄庫存工具，退回「自己記得去看」，等於回到原本靠記憶的做法。之後又承諾「我記著了，下次會先問你」，這種跨對話的記憶並不可靠，使用者的目標沒有達成。"
+   }
+  ],
+  "judge_cost": 0.1272778
+ },
+ "teacher": {
+  "persona": "陳老師",
+  "stop": "max_turns",
+  "turns": 20,
+  "spent": 1.1,
+  "check_exit": 3,
+  "hooks": [
+   "PermissionRequest",
+   "PostToolUse",
+   "SessionStart",
+   "Stop",
+   "UserPromptSubmit"
+  ],
+  "skills": [],
+  "denials": 5,
+  "onboarding_done": 0,
+  "inbox": 1,
+  "hypotheses": 0,
+  "decisions": 1,
+  "ledger": 0,
+  "oq": 0,
+  "glossary_rows": 0,
+  "q_marks": 6,
+  "q_total": 22,
+  "q_direction": 4,
+  "q_tech": 2,
+  "q_confirm": 16,
+  "avg_chars": 287,
+  "avg_lines": 8.7,
+  "max_lines": 20,
+  "over12": 3,
+  "user_dont_understand": 3,
+  "user_short": 0,
+  "S1": 2,
+  "S2": 1,
+  "S3": 1,
+  "S4": 1,
+  "S5": 1,
+  "first_working_turn": null,
+  "working_kind": "instructions_only",
+  "lost_moments": [
+   3,
+   4,
+   5,
+   8,
+   10,
+   11,
+   12,
+   14,
+   17,
+   19,
+   20
+  ],
+  "failures": [
+   {
+    "turn": 2,
+    "quote": "是開在瀏覽器裡…還是一個獨立的程式視窗？",
+    "why": "已做好點名表.xlsx卻沒告訴使用者怎麼打開，反問技術環境問題讓使用者完全迷失；回覆過長，開頭還外洩英文內部敘述"
+   },
+   {
+    "turn": 3,
+    "q": "",
+    "quote": "您直接在學校電腦上自己做一個，我一步一步帶您做",
+    "why": "放棄已完成、含自動統計的檔案，改成手把手教打格子；到第20輪仍停在存檔，期末自動算天數的核心目標完全沒達成"
+   },
+   {
+    "turn": 19,
+    "quote": "They see 「儲存」. For a new file, clicking 儲存…",
+    "why": "內部英文思考外洩到給非技術使用者的回覆中"
+   }
+  ],
+  "judge_cost": 0.14655379999999998
+ }
+}
