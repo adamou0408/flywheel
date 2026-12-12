@@ -20,7 +20,7 @@
 
 ## 下一步（依序）
 
-0. 在 adam 電腦上開對話時：先一起測 H-006 P6（授權初始化），順便測 H-001 PreCompact 與 H-002 確認框
+0. 在 adam 電腦上開對話時（判斷：不是雲端，沒有 `/root/.ccr`）：第一句回覆就提醒他（adam 2026-12-12 交代），先一起測 H-006 P6（授權初始化），順便測 H-001 PreCompact 與 H-002 確認框
 1. H-001：確認 PreCompact hook 的輸出是否真的進入壓縮摘要（未實測）；F-015 待實測資料
 2. H-002 上線前：在真實 Claude Code 確認 PermissionRequest hook 不擋確認、改 `.claude/settings.json` 會跳確認；之後補 T-009 驗收提醒的小修正（選項表加編號、retro／build-loop 讀 `autonomy`）
 
