@@ -88,3 +88,5 @@
 | D-081 | 2026-12-12 | B | 規格把 R8 寫成新的不變式 9，不重寫不變式 7（舊行加標記） | 符合只增不改 | implementer（T-022） | 是 | — | H-001 R8、T-022 |
 | D-082 | 2026-12-12 | B | `.flywheel/state/BOARD.md` 加進 .gitignore，不提交 | `fly board` 每次重新產生、標明請勿手改；提交只會多雜訊 | lead | 是 | — | 練習 6 |
 | D-083 | 2026-12-12 | B | 看板全部任務完成時，任務表留一列「目前沒有進行中的任務」 | 保持表格結構合法 | implementer（T-023） | 是 | — | T-023 |
+| D-084 | 2026-12-12 | B | `fly ledger` 也驗證 `--date`（須為 YYYY-MM-DD 的有效日期，否則不寫入、exit 1）；表頭有但參數沒對應的欄留空；找不到表頭就不寫入、exit 1 | 寫壞的日期會讓 `cost_line` 靜靜略過該列；與 `--rejects` 等驗證同一做法 | implementer（T-024） | 是 | — | T-024、F-022 |
+| D-085 | 2026-12-12 | B | evidence 的雲端 hook 判斷掃 SessionStart attachment 的所有字串欄位，有「=== fly 現況」即算載入 | 任務單列 `stdout`、`content` 等；不綁特定欄位名，雲端格式變動時較穩 | implementer（T-024） | 是 | — | T-024、F-024 |

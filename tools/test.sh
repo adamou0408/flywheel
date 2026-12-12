@@ -451,6 +451,11 @@ elif kind == "hook":    # aaaaaaaa 有 fly 的 SessionStart；bbbbbbbb 沒有（
     rows = [rec(type="attachment", isSidechain=True, attachment=H["attachment"]), U("嗨"), T("好")]
     write("bbbbbbbb-2.jsonl", rows)
     sys.exit(0)
+elif kind == "cloudhook":  # 雲端版 command 只寫 command hook：輸出含「=== fly 現況」算有載入（dddddddd），沒有就不算（eeeeeeee）（F-024）
+    CH = {"type": "hook_success", "hookEvent": "SessionStart", "command": "command hook"}
+    write("dddddddd-1.jsonl", [rec(type="attachment", attachment=dict(CH, stdout="=== fly 現況（0.9）===\nx")), U("嗨"), T("好")])
+    write("eeeeeeee-2.jsonl", [rec(type="attachment", attachment=dict(CH, stdout="別的 hook")), U("嗨"), T("好")])
+    sys.exit(0)
 elif kind == "rework":  # heredoc 寫壞後重改（old_string 含 tab）算 1；沒控制字元的、不同處的不算
     rows += [U("改"), C("Bash", command="python - <<'EOF'\np='x.md'\nopen(p,'w').write(s)\nEOF"),
              C("Edit", file_path="/w/x.md", old_string="a\tb", new_string="a b"),
@@ -491,11 +496,12 @@ write("aaaaaaaa-1.jsonl", rows)
 P
 }
 ev() { python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 --transcripts "$1"; }
-for k in ask hook rework overlap reject red quiet junk meta; do mktr $k tr_$k; ev tr_$k > /tmp/ev_$k.txt; done
+for k in ask hook cloudhook rework overlap reject red quiet junk meta; do mktr $k tr_$k; ev tr_$k > /tmp/ev_$k.txt; done
 sed 's/^/    /' /tmp/ev_ask.txt
 check "R1-例1：問使用者 8 次（用例子問 6、其他 2），建議下一步與範圍外的不算" "grep -q '問使用者 8 次（用例子問 6、其他 2）' /tmp/ev_ask.txt"
 check "R1-例1：每次附位置，超過 5 處寫另有" "grep '問使用者' /tmp/ev_ask.txt | grep -q 'aaaaaaaa:[0-9].*另有 3 處'"
 check "R1-例2：沒有 fly 的 SessionStart 的紀錄檔算 hook 沒載入，附檔名" "grep -q 'hook 沒載入：1 段 | bbbbbbbb:1 |' /tmp/ev_hook.txt"
+check "F-024：雲端版 SessionStart 輸出含「=== fly 現況」算有載入，沒有的仍列" "grep -q 'hook 沒載入：1 段 | eeeeeeee:1 |' /tmp/ev_cloudhook.txt"
 check "R1-例3：heredoc 寫壞後重改算 1 次，附位置" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_rework.txt"
 check "R1-例3：改到剛寫進去的字也算" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_overlap.txt"
 check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 次 | aaaaaaaa:4 |' /tmp/ev_reject.txt"
@@ -540,6 +546,31 @@ P
 check "50 MB 紀錄在 5 秒內跑完（$(cat /tmp/ev_big.txt) 秒）" "awk '\$1<5' /tmp/ev_big.txt | grep -q ."
 check "R2：retro 先跑 fly evidence，失敗紀錄行尾寫發現方式與無紀錄證據" "grep -q '先執行 \`fly evidence\`' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 位置〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔事後發現〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔無紀錄證據〕' .flywheel/kit/skills/retro/SKILL.md"
 check "R2：回顧段範本有「事後才發現」一行；RETRO 範本說明行尾寫法" "grep -q '^- 事後才發現：' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 紀錄檔:行號〕' .flywheel/kit/templates/RETRO.md"
+check "F-023：verify 第 3 步說明照角色定義改動不算越界" "grep -q '不算越界' .flywheel/kit/skills/verify/SKILL.md && grep -q '（src: F-023）' .flywheel/kit/skills/verify/SKILL.md"
+
+echo "== T4g2 fly ledger 依表頭組帳本列（F-022）"
+cp .flywheel/state/LEDGER.md /tmp/led0.md
+fly ledger --task 'T-9 甲|乙' --rejects 2 --asks 3 --assets '測試 1 個' --note "$(printf '一\n二')" --date 2026-06-01 > /tmp/led1.txt; RC=$?
+python3 - > /tmp/led2.txt <<'P'
+import sys
+sys.path.insert(0, ".flywheel/bin")
+import flywheel as f
+t = open(".flywheel/state/LEDGER.md", encoding="utf-8").read()
+head = [ln for ln in t.splitlines() if ln.startswith("| 日期")][0]
+last = t.splitlines()[-1]
+r = f.table_rows(t)[-1]
+ok = (last.count("|") == head.count("|") and r["日期"] == "2026-06-01" and r["任務"] == "T-9 甲／乙" and r["角色"] == "lead"
+      and r["模式"] == "full" and r["模型層級"] == "strong" and r["地端或雲端"] == "雲端" and r["規模"] == "S"
+      and r["退回次數"] == "2" and r["問使用者次數"] == "3" and r["中斷次數"] == "0" and r["留下的資產"] == "測試 1 個"
+      and r["備註"] == "一 二")
+print("ok" if ok else "bad " + last)
+P
+check "ledger：附加一列，欄數與表頭相同、退回與問使用者落在正確欄、預設值、| 與換行被換掉" "[ $RC -eq 0 ] && grep -qx ok /tmp/led2.txt && grep -q '| 2026-06-01 | T-9 甲／乙 |' /tmp/led1.txt"
+check "ledger：只增不改（原內容不變）" "head -c \$(wc -c < /tmp/led0.md) .flywheel/state/LEDGER.md | cmp -s - /tmp/led0.md"
+cp .flywheel/state/LEDGER.md /tmp/led3.md
+check "ledger：--rejects 不是非負整數時拒絕、檔案不變" "! fly ledger --task x --rejects abc --assets y && ! fly ledger --task x --asks -1 --assets y && ! fly ledger --task x --interrupts 1.5 --assets y && cmp -s .flywheel/state/LEDGER.md /tmp/led3.md"
+check "ledger：--assets 空字串時拒絕、檔案不變" "! fly ledger --task x --assets '' && ! fly ledger --task x --assets '  ' && cmp -s .flywheel/state/LEDGER.md /tmp/led3.md"
+check "ledger：handoff 與 AGENTS 區塊改用 fly ledger 記帳" "grep -q 'fly ledger' .flywheel/kit/skills/handoff/SKILL.md && grep -q 'fly ledger' .flywheel/kit/agents-block.md"
 
 echo "== T4f skill 大小（T-011）"
 # 對話壓縮後，Claude Code 只把用過的 skill 前 20,000 字元放回對話，後面的內容就讀不到了。

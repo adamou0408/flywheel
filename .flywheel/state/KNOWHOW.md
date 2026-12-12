@@ -49,3 +49,5 @@
 - `budget_num(b, key, default, lo, hi)` 的 lo 是開區間：0 與負數都回 default；要讓 0 有「停用」意義，就把 default 設 0 並在呼叫端 `if not k: return`（src: T-021）
 - `tools/test.sh` 要檢查 skill 某一節（例如「## 新對話接手時」）有沒有某段文字時，用 `sed -n '/^## 節名/,/^## /p' 檔案 | grep -q 文字` 限定範圍，避免別節的同名字詞讓測試誤綠（src: T-022）
 - adam 於 2026-12-12 完成上手（練習 1～5 先前已實際用過，直接標記；練習 6 實做；練習 7 依 OQ-007 預設不主動提）（src: onboard）
+- 記帳本用 `fly ledger --task … --assets …`（其餘欄位有預設：lead／full／strong／雲端／S／0／0／0），不手寫 12 欄；測試裡只在 test.sh 暫存專案跑，不要在本 repo 試（會真的寫進 LEDGER.md）（src: T-024）
+- skill 規則行尾的來源標記用全形括號「（src: F-xxx）」；test.sh 用 grep 檢查時樣式也要全形，寫成半形會白紅一次（src: T-024）

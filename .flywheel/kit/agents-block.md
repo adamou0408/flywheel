@@ -37,7 +37,7 @@
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。
 
-**資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
+**資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束用 `fly ledger` 在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
 
 **Skill 索引**（檔案在 `.flywheel/kit/skills/<名稱>/SKILL.md`；在 Claude Code 中名稱帶 `fly-` 前綴；沒有安裝的就略過）
 

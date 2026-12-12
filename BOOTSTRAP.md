@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.11
+version: 0.9.12
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.11 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.12 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `466d812df4f53b15c32a61ea7d1e6a9dae2c3038e99b87059d3ddabc30e6defb`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7661eee7d4382acc4d6b67f689db3868b657ef00684f4aa6cd151c5e1f24c3da`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -805,6 +805,37 @@ def cost_line(today: "dt.date | None" = None) -> str:
     return f"成本（最近 30 天）：{part('退回', '退回次數')}｜{part('問使用者', '問使用者次數')}"
 
 
+def cmd_ledger(a):
+    """依 LEDGER.md 表頭的欄位順序組一列，附加到檔尾（F-022）。只增不改。"""
+    p = STATE / "LEDGER.md"
+    head = next((ln for ln in read(p).splitlines() if ln.strip().startswith("|")), "")
+    cols = [c.strip() for c in head.strip().strip("|").split("|")] if head else []
+    if not cols:
+        say(f"找不到帳本表頭：{p}")
+        return 1
+    for flag, v in (("--rejects", a.rejects), ("--asks", a.asks), ("--interrupts", a.interrupts)):
+        if not re.fullmatch(r"\d+", v.strip()):
+            say(f"{flag} 要是非負整數，收到「{v}」；沒有寫入")
+            return 1
+    if not a.assets.strip():
+        say("--assets 不能空白：每個任務要留下至少一項資產；沒有寫入")
+        return 1
+    date = a.date or dt.date.today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not as_date(date):
+        say(f"--date 要是 YYYY-MM-DD，收到「{date}」；沒有寫入")
+        return 1
+    val = {"日期": date, "任務": a.task, "角色": a.role, "模式": a.mode, "模型層級": a.model, "地端或雲端": a.where,
+           "規模": a.size, "退回次數": a.rejects.strip(), "問使用者次數": a.asks.strip(),
+           "中斷次數": a.interrupts.strip(), "留下的資產": a.assets, "備註": a.note}
+    clean = lambda s: re.sub(r"\r\n|\r|\n", " ", s).replace("|", "／").strip()
+    row = "| " + " | ".join(clean(val.get(c, "")) for c in cols) + " |"
+    text = read(p)
+    with open(p, "a", encoding="utf-8", newline="") as f:
+        f.write(("" if not text or text.endswith("\n") else "\n") + row + "\n")
+    say(row)
+    return 0
+
+
 def kit_rule_lines() -> int:
     """kit 的所有 SKILL.md 加上 agents-block.md 的行數（H-003 成功指標 2）。"""
     files = sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "agents-block.md"]
@@ -964,7 +995,9 @@ def scan_transcript(p: Path, since, marks) -> dict:
             if d.get("isSidechain") is True:
                 continue
             a = d.get("attachment")
-            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and "flywheel.py" in str(a.get("command", "")):
+            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and (
+                    "flywheel.py" in str(a.get("command", ""))
+                    or any(isinstance(v, str) and "=== fly 現況" in v for v in a.values())):  # F-024：雲端版 command 只寫 command hook
                 out["hook"] = True  # 不受範圍限制：長對話的 hook 紀錄在開頭
             t = parse_ts(d.get("timestamp", "")) if d.get("timestamp") else None
             if since and (t is None or t < since):
@@ -1791,6 +1824,13 @@ def main():
     p.add_argument("--since")
     p.add_argument("--transcripts")
     p.set_defaults(fn=cmd_evidence)
+    p = sub.add_parser("ledger")
+    p.add_argument("--task", required=True)
+    p.add_argument("--assets", required=True)
+    for k, v in (("role", "lead"), ("mode", "full"), ("model", "strong"), ("where", "雲端"), ("size", "S"),
+                 ("rejects", "0"), ("asks", "0"), ("interrupts", "0"), ("note", ""), ("date", "")):
+        p.add_argument("--" + k, default=v)
+    p.set_defaults(fn=cmd_ledger)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)
@@ -1813,7 +1853,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.11
+0.9.12
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1905,7 +1945,7 @@ if __name__ == "__main__":
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。
 
-**資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
+**資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束用 `fly ledger` 在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
 
 **Skill 索引**（檔案在 `.flywheel/kit/skills/<名稱>/SKILL.md`；在 Claude Code 中名稱帶 `fly-` 前綴；沒有安裝的就略過）
 
@@ -3957,7 +3997,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
     - 還沒答案的問題 → `OQ.md`（依 `oq` skill，必須有預設假設）
     - 已經做的決定 → `DECISIONS.md`
 3. **STATE.md**：更新「最後更新」「目前時期」「進行中」「下一步」「等使用者」。刪掉已經過時的內容，保持 40 行以內。
-4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數。
+4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，用 `fly ledger --task … --assets …`（其餘欄位見 `fly ledger -h`）在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數。
 5. **提交**：能提交的就提交。不能提交的（紅燈、做到一半）在「還沒提交的東西」寫明原因。
     - 推送失敗：間隔 2、4、8、16 秒重試，最多 4 次；仍失敗就在 STATE.md「換線待接」寫「未推送：分支、N 個提交、錯誤一句話」並回報使用者。（H-008 R5）
     - 遠端有自己沒有的提交：先合併再推，不強制推送；合併衝突寫成 OQ，不自己挑一邊。
@@ -4623,7 +4663,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 
 1. 讀任務單：目標、允許修改的路徑、完成條件。
 2. **完成條件**：逐項自己驗證。執行 `fly check`，記下實際輸出。`fly check` 回報「尚未設定」時，結論只能是「無法驗證」，不能是通過。
-3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。
+3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。執行者角色定義（`.flywheel/kit/agents/<角色>.md`「可以寫入」）允許的檔，照該定義的方式改動（例如 `KNOWHOW.md` 只新增）不算越界；改了既有內容仍算違反只增不改。（src: F-023）
 4. **禁止事項**：檢查差異中是否有
     - 被刪除、略過、弱化的測試或 Scenario（搜尋 `skip`、`@wip`、被移除的斷言）
     - 實作者修改了 `project.json` 的 `paths.protected` 或 `paths.generated` 底下的檔案
@@ -4663,12 +4703,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-afb95cbb6514aced3e091a5d8e7e017db52ed7b7faa4dbcdce9685a8f4365c09  kit/VERSION
+71e12a378ec002955b38b9bdfdbc8fda0fd6c2b34a505d24d6288f1e727f5911  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-2a708d83291f52b3f78c1ded8bace9d82371f58709fc7adabd9c27c349e8c555  kit/agents-block.md
+93b9254e6222bb9454dcebd645f104dee916453c08fd182fd0c1c46dbc9a7f27  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -4684,7 +4724,7 @@ ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/bui
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 f1b2a2256cebcf632e3d2a370ce7f5ccd1762568048effc7c478a6ad34fe57b6  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
-b44d35e726b7e2b702be550be21189e5c869be4716307a3a90d6daf19f6a9845  kit/skills/handoff/SKILL.md
+3c64b602abb8f69882efd836558669a75919c30d0742b38840b2cf4968cbcb42  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
@@ -4695,7 +4735,7 @@ f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/res
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
-5ce6b33b866ebcda21888fd6ed56f8e685fa01063f7dfbcc1fda5788816fba04  kit/skills/verify/SKILL.md
+c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md

@@ -640,6 +640,37 @@ def cost_line(today: "dt.date | None" = None) -> str:
     return f"成本（最近 30 天）：{part('退回', '退回次數')}｜{part('問使用者', '問使用者次數')}"
 
 
+def cmd_ledger(a):
+    """依 LEDGER.md 表頭的欄位順序組一列，附加到檔尾（F-022）。只增不改。"""
+    p = STATE / "LEDGER.md"
+    head = next((ln for ln in read(p).splitlines() if ln.strip().startswith("|")), "")
+    cols = [c.strip() for c in head.strip().strip("|").split("|")] if head else []
+    if not cols:
+        say(f"找不到帳本表頭：{p}")
+        return 1
+    for flag, v in (("--rejects", a.rejects), ("--asks", a.asks), ("--interrupts", a.interrupts)):
+        if not re.fullmatch(r"\d+", v.strip()):
+            say(f"{flag} 要是非負整數，收到「{v}」；沒有寫入")
+            return 1
+    if not a.assets.strip():
+        say("--assets 不能空白：每個任務要留下至少一項資產；沒有寫入")
+        return 1
+    date = a.date or dt.date.today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) or not as_date(date):
+        say(f"--date 要是 YYYY-MM-DD，收到「{date}」；沒有寫入")
+        return 1
+    val = {"日期": date, "任務": a.task, "角色": a.role, "模式": a.mode, "模型層級": a.model, "地端或雲端": a.where,
+           "規模": a.size, "退回次數": a.rejects.strip(), "問使用者次數": a.asks.strip(),
+           "中斷次數": a.interrupts.strip(), "留下的資產": a.assets, "備註": a.note}
+    clean = lambda s: re.sub(r"\r\n|\r|\n", " ", s).replace("|", "／").strip()
+    row = "| " + " | ".join(clean(val.get(c, "")) for c in cols) + " |"
+    text = read(p)
+    with open(p, "a", encoding="utf-8", newline="") as f:
+        f.write(("" if not text or text.endswith("\n") else "\n") + row + "\n")
+    say(row)
+    return 0
+
+
 def kit_rule_lines() -> int:
     """kit 的所有 SKILL.md 加上 agents-block.md 的行數（H-003 成功指標 2）。"""
     files = sorted((KIT / "skills").glob("*/SKILL.md")) + [KIT / "agents-block.md"]
@@ -799,7 +830,9 @@ def scan_transcript(p: Path, since, marks) -> dict:
             if d.get("isSidechain") is True:
                 continue
             a = d.get("attachment")
-            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and "flywheel.py" in str(a.get("command", "")):
+            if isinstance(a, dict) and a.get("hookEvent") == "SessionStart" and (
+                    "flywheel.py" in str(a.get("command", ""))
+                    or any(isinstance(v, str) and "=== fly 現況" in v for v in a.values())):  # F-024：雲端版 command 只寫 command hook
                 out["hook"] = True  # 不受範圍限制：長對話的 hook 紀錄在開頭
             t = parse_ts(d.get("timestamp", "")) if d.get("timestamp") else None
             if since and (t is None or t < since):
@@ -1626,6 +1659,13 @@ def main():
     p.add_argument("--since")
     p.add_argument("--transcripts")
     p.set_defaults(fn=cmd_evidence)
+    p = sub.add_parser("ledger")
+    p.add_argument("--task", required=True)
+    p.add_argument("--assets", required=True)
+    for k, v in (("role", "lead"), ("mode", "full"), ("model", "strong"), ("where", "雲端"), ("size", "S"),
+                 ("rejects", "0"), ("asks", "0"), ("interrupts", "0"), ("note", ""), ("date", "")):
+        p.add_argument("--" + k, default=v)
+    p.set_defaults(fn=cmd_ledger)
     p = sub.add_parser("check")
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)

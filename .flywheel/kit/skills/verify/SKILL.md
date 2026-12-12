@@ -13,7 +13,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 
 1. 讀任務單：目標、允許修改的路徑、完成條件。
 2. **完成條件**：逐項自己驗證。執行 `fly check`，記下實際輸出。`fly check` 回報「尚未設定」時，結論只能是「無法驗證」，不能是通過。
-3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。
+3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。執行者角色定義（`.flywheel/kit/agents/<角色>.md`「可以寫入」）允許的檔，照該定義的方式改動（例如 `KNOWHOW.md` 只新增）不算越界；改了既有內容仍算違反只增不改。（src: F-023）
 4. **禁止事項**：檢查差異中是否有
     - 被刪除、略過、弱化的測試或 Scenario（搜尋 `skip`、`@wip`、被移除的斷言）
     - 實作者修改了 `project.json` 的 `paths.protected` 或 `paths.generated` 底下的檔案
