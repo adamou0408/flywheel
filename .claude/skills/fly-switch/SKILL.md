@@ -33,7 +33,7 @@ description: 要換線時使用：自動壓縮後 session-start 提醒「這段�
 
 ## 新對話接手時
 
-session-start hook 會把「換線待接」放在最前面。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
+session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
 1. 照 `resume` skill 接手。
 2. 先對使用者說「第一句」。

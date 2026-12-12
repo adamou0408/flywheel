@@ -779,6 +779,19 @@ echo '{"session_id":"sid-e"}' | python3 .flywheel/bin/flywheel.py hook stop > /t
 check "R4：鎖寫入失敗 → hook 照常輸出、exit 0" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' /tmp/h8_l8.txt && ! grep -q Traceback /tmp/h8_l8.txt && [ ! -s /tmp/h8_l9.txt ]"
 rmdir $LK
 
+echo "== T4m 白話進、專業出（H-009 R1～R4）"
+GL="$SRC/kit/templates/GLOSSARY.md"; AB="$SRC/kit/agents-block.md"
+check "R2/R4：GLOSSARY 範本有詞彙表與使用者程度表" "grep -qx '## 詞彙' '$GL' && grep -qxF '| 白話 | 術語 | 領域 | src |' '$GL' && grep -qx '## 使用者程度' '$GL' && grep -qxF '| 術語 | 懂／半懂／不懂 | 證據 |' '$GL' && grep -q '只增不改' '$GL'"
+mkproj; fly install --profile core >/dev/null
+check "install 後有 state/GLOSSARY.md" "[ -f .flywheel/state/GLOSSARY.md ]"
+echo '| 自動登出 | idle timeout | 資安 | 測試 |' >> .flywheel/state/GLOSSARY.md; fly sync >/dev/null
+check "sync 不覆蓋已存在的 GLOSSARY.md" "grep -q '^# GLOSSARY' .flywheel/state/GLOSSARY.md && tail -1 .flywheel/state/GLOSSARY.md | grep -qF '| 自動登出 | idle timeout |'"
+check "R1/R2：派工有任務單用術語、原話留追溯、先查 GLOSSARY" "grep -q '^\*\*派工\*\*.*術語.*原話.*追溯.*GLOSSARY.md.*（H-009 R1、R2）$' '$AB'"
+check "R3/R4：對使用者有白話在前術語在括號、程度記 GLOSSARY 不出題" "grep -A8 '^\*\*對使用者\*\*' '$AB' | grep '（H-009 R3、R4）$' | grep '白話在前' | grep '括號' | grep 'GLOSSARY.md' | grep -q '不出題'"
+check "狀態檔清單列出 GLOSSARY.md" "grep '^\*\*狀態檔\*\*' '$AB' | grep -qF '\`GLOSSARY.md\`'"
+check "R1：兩份任務單範本的追溯下有原話" "grep -A1 '^- 追溯：' '$SRC/kit/templates/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$' && grep -A1 '^- 追溯：' '$SRC/state/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$'"
+check "switch：換線待接不再說放在最前面（H-008 提醒更前面）" "! grep -q '放在最前面' '$SRC/kit/skills/switch/SKILL.md' && grep -q '換線待接.*fly 現況.*之前.*H-008' '$SRC/kit/skills/switch/SKILL.md'"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt

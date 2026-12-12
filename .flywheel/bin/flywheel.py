@@ -39,7 +39,7 @@ END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
 CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
-               "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md"]
+               "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md", "GLOSSARY.md"]
 PERMS = {
     "allow": ["Bash(python3 .flywheel/bin/flywheel.py *)", "Bash(python .flywheel/bin/flywheel.py *)",
               "Bash(git status *)", "Bash(git status)", "Bash(git diff *)", "Bash(git diff)",

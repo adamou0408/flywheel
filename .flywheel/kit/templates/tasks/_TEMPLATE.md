@@ -5,6 +5,7 @@
 - 擁有者：<session 或人>
 - 分支：<branch>
 - 追溯：<H-xxx／規則 Rx／features 檔案／spec 檔案>
+- 原話：<使用者原話；正文用領域術語>（H-009 R1）
 
 ## 目標
 

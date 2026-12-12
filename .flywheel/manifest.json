@@ -22,13 +22,13 @@
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
     ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9",
-    ".claude/skills/fly-switch/SKILL.md": "8a90ff73484f545fd0fd1a4d0fd455d9a91345b09534051cf0889d9f39670b78"
+    ".claude/skills/fly-switch/SKILL.md": "4ae776e334f56a22d3dd981b0162e664b538d5526d7461ea16e9ac9cf526f5f4"
   },
   "shared": {
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "610d4c92b8e66668ce2859e17ca48163bad09db74823f4d7c61ab313be7514ec"
+      "sha": "e67c53e3681f26487a745ec37e448f7a98943098f5073298e059978a6d7d2f3b"
     },
     "CLAUDE.md": {
       "created": true,
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.6",
+  "version": "0.9.7",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

@@ -1,8 +1,8 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.6
+version: 0.9.7
 updated: 2026-12-12
-files: 49
+files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
 
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.6 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.7 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8a2004616e61e12ac588c4bb3e7017fa86739f8117152fb8a7444af11bb801a5`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `80d67f943b643ea027c454546a58c47effd3308a474cad803e9e4eda7fff2451`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -67,6 +67,7 @@ flowchart LR
 - `.flywheel/kit/docs/permissions.md`
 - `.flywheel/kit/docs/process-guide.md`
 - `.flywheel/kit/templates/DECISIONS.md`
+- `.flywheel/kit/templates/GLOSSARY.md`
 - `.flywheel/kit/templates/INBOX.md`
 - `.flywheel/kit/templates/KNOWHOW.md`
 - `.flywheel/kit/templates/LEDGER.md`
@@ -203,7 +204,7 @@ END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
 CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
-               "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md"]
+               "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md", "GLOSSARY.md"]
 PERMS = {
     "allow": ["Bash(python3 .flywheel/bin/flywheel.py *)", "Bash(python .flywheel/bin/flywheel.py *)",
               "Bash(git status *)", "Bash(git status)", "Bash(git diff *)", "Bash(git diff)",
@@ -1740,7 +1741,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.6
+0.9.7
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1802,7 +1803,7 @@ if __name__ == "__main__":
 2. 使用者只對 lead（他正在對話的主 session）說話。其他角色不向使用者提問，缺資訊就寫成 OQ。
 3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
 
-**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
+**狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`GLOSSARY.md` 用詞與使用者程度｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
 
 **學這套做法的唯一入口是對話。** 不要請使用者去讀教學文件或網頁。上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
 
@@ -1819,7 +1820,7 @@ if __name__ == "__main__":
 
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
-- 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。
+- 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，一句話說明現在在哪，把下一步縮成兩個可以直接回的選項；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
@@ -1828,7 +1829,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。寫的人不自己驗收。
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。
 
@@ -2978,6 +2979,26 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 | D-000 | <日期> | A | （範例）採用 fly，profile core，階段 mid | 需要跨 session 交接與 OQ 管理 | 使用者 | 是 | — | — |
 ````
 
+## `.flywheel/kit/templates/GLOSSARY.md`
+
+````markdown
+# GLOSSARY：白話與術語、使用者程度
+
+> lead 寫任務單前先查這裡，正文用術語、原話留在追溯。只增不改；改判時原列不動，在行尾加 `〔…〕` 再另寫一列。
+> 詞彙：同一組「白話 → 術語」第二次出現才記（只出現一次不記）。（H-009 R2）
+> 使用者程度：從他的回話判斷，不出題、不為此加問題；連續兩次用對標「半懂」的詞就改「懂」。（H-009 R4）
+
+## 詞彙
+
+| 白話 | 術語 | 領域 | src |
+| --- | --- | --- | --- |
+
+## 使用者程度
+
+| 術語 | 懂／半懂／不懂 | 證據 |
+| --- | --- | --- |
+````
+
 ## `.flywheel/kit/templates/INBOX.md`
 
 ````markdown
@@ -3232,6 +3253,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 - 擁有者：<session 或人>
 - 分支：<branch>
 - 追溯：<H-xxx／規則 Rx／features 檔案／spec 檔案>
+- 原話：<使用者原話；正文用領域術語>（H-009 R1）
 
 ## 目標
 
@@ -4400,7 +4422,7 @@ description: 要換線時使用：自動壓縮後 session-start 提醒「這段�
 
 ## 新對話接手時
 
-session-start hook 會把「換線待接」放在最前面。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
+session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
 1. 照 `resume` skill 接手。
 2. 先對使用者說「第一句」。
@@ -4565,12 +4587,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-fd51233354c9a61adaf49572b45f44f7e9cc76fc2465ea25beca00ef95856ee1  kit/VERSION
+6c38d2d8c19dec053f658ac7e8963ce25e98f2ab00fe058e62c07010c1988c6c  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-753b8edc940c4859071aa57d1bbe20c0d746fc65140dd2dc648934196f203243  kit/agents-block.md
+2a708d83291f52b3f78c1ded8bace9d82371f58709fc7adabd9c27c349e8c555  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -4595,10 +4617,11 @@ c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onb
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-30ae48f4c01ada4f1f136b60e9705424c8711c6b1e3a39a352223e3afd6b41d3  kit/skills/switch/SKILL.md
+ffdfab812645bc3cef1f280a38a7e14e14300a673b3e5a0f01ed5ce73e9cbda9  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 5ce6b33b866ebcda21888fd6ed56f8e685fa01063f7dfbcc1fda5788816fba04  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
+d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
@@ -4608,7 +4631,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 5a28ec1e0525f145225f58b6e670c5c9de27b93b658907e0d255a2d010a66b59  kit/templates/project.json
-0c44ea884a1d5537f6d697a3fc985718b7bc8d2a1a7f2dd9cfa8962c7d2e53f9  kit/templates/tasks/_TEMPLATE.md
+265a673a767199bf881aa587ce1d6df7706c1abcb2cc82cd9c1454844854decf  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 
