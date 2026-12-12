@@ -47,3 +47,4 @@
 - 回報時不要因「對話用量 N%」主動提議換線或寫「快滿了」：用量估算以 200K 為準，滿了會自動壓縮、狀態在檔案，adam 2026-12-12 明確說不用換線（src: INBOX 2026-12-12）
 - `tools/test.sh` 的測試工作區 project.json 來自 kit 範本，`budget` 鍵預設有值；要測「未設定時的預設」得先 `c['budget'].pop(鍵)` 再測，否則測到的是範本值不是程式預設（src: T-021）
 - `budget_num(b, key, default, lo, hi)` 的 lo 是開區間：0 與負數都回 default；要讓 0 有「停用」意義，就把 default 設 0 並在呼叫端 `if not k: return`（src: T-021）
+- `tools/test.sh` 要檢查 skill 某一節（例如「## 新對話接手時」）有沒有某段文字時，用 `sed -n '/^## 節名/,/^## /p' 檔案 | grep -q 文字` 限定範圍，避免別節的同名字詞讓測試誤綠（src: T-022）

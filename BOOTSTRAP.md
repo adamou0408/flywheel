@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.9
+version: 0.9.10
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.9 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.10 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -1806,7 +1806,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.9
+0.9.10
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4469,38 +4469,39 @@ description: 要換線時使用：使用者說要換線、開新對話；或 `bu
 
 1. **先做完手上這一步**：檔案不改到一半；有改程式就跑 `fly check --fast`。紅燈時不修了，把紅燈和錯誤訊息寫進交接，照樣換線。
 2. **交接**：照 `handoff` skill 做完整的交接（任務單、散落資訊、STATE、帳本、提交）。
-3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列三項（沒有這一節就在「等使用者」前面加上）：
+3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列四項（沒有這一節就在「等使用者」前面加上）：
     ```
     - 第一句：<新對話開頭要先對使用者說的話>
     - 換線時間：<YYYY-MM-DD HH:MM>
     - 舊對話：<改名後的名稱>
+    - 舊對話 ID：<目前這段對話的 session ID，可用 get_session 取得；取不到寫「無」>
     ```
     - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
     - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
 4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
     - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
     - 新名：「<repo> main」。
-5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具。
+5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
     - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
     - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
-    - 只改名，不封存、不刪除舊對話。
 6. **記帳**：在 `LEDGER.md` 這一列的備註寫「換線」。
-7. 用 `brief` 格式告訴使用者已換線、新對話叫什麼名稱，在「下一步」之前一句說「舊的『<舊名>』內容都在檔案，可以直接封存或關掉」；fly 不替他封存。（H-006 R2a）之後在這段對話不再開始新的工作。
+7. 用 `brief` 格式告訴使用者已換線、新對話叫什麼名稱，在「下一步」之前一句說「新對話接手後會封存舊的『<舊名>』，內容都在檔案」。這段對話不封存自己（D-078），之後也不再開始新的工作。
 
 ## 新對話接手時
 
 session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
 1. 照 `resume` skill 接手。
-2. 先對使用者說「第一句」。
-3. 把「換線待接」改回（無）。
-4. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
+2. **封存舊對話**：檔案接得上、「換線待接」有「舊對話 ID」時，用 `archive_session` 封存舊對話（工具沒直接列出時同樣先用 ToolSearch 找）。（H-001 R8）
+3. 先對使用者說「第一句」；在「下一步」之前一句回報「舊對話已封存」；沒有工具或沒有 ID 時，改用一句話請使用者自己封存舊的『<舊名>』。（D-053）
+4. 把「換線待接」改回（無）。
+5. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
 
 ## 不要做
 
 - 不要在檔案改到一半、測試跑到一半時換線。
 - 不要為了換線再問使用者要不要換。
-- 不要封存或刪除舊對話。
+- 舊對話不要封存自己：封存會收掉它的機器，交接可能還沒推送完；由新對話封存。
 
 ## 規則來源
 
@@ -4508,6 +4509,7 @@ session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 
 - D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
 - F-016：repo 放在子資料夾時名稱變成「repo main」。
 - F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
+- H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。
 ````
 
 ## `.flywheel/kit/skills/teach/SKILL.md`
@@ -4654,7 +4656,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-050990d5e9bd0494fa852a4a9ab0d60b91c583a63307920c7887a39e692f9998  kit/VERSION
+cd8f34a6873bdd24cb055e5d97d11fc0dac541a6939c13ef3b700c6bd28344e4  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4684,7 +4686,7 @@ c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onb
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-36336a262f20cd5f1e7c2d977180625c007362504de6b0a81c2f34fbad43cbd6  kit/skills/switch/SKILL.md
+485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 5ce6b33b866ebcda21888fd6ed56f8e685fa01063f7dfbcc1fda5788816fba04  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md

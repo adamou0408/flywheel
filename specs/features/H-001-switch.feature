@@ -37,7 +37,8 @@ Feature: 主對話靠壓縮延續，壓縮多次後才換線
     When 2026-12-06 在 flywheel 換線
     Then 舊的對話名稱變成「flywheel main（2026-12-06）」
     And 新的對話叫「flywheel main」
-    And 舊的對話沒有被封存或刪除
+    And 舊的對話沒有被刪除
+    And 舊的對話由新對話接手後封存，不由舊對話自己封存
 
   Scenario: R5-例1 用量高時不擋
     Given 用量約 72%
@@ -85,3 +86,28 @@ Feature: 主對話靠壓縮延續，壓縮多次後才換線
     And 同一段對話第 3 次被自動壓縮
     When 壓縮後 agent 接手
     Then 不提醒換線
+
+  Scenario: R8-例1 工具清單沒直接列出換線工具
+    Given 工具清單沒直接列出 create_session、set_session_title、archive_session
+    When 換線
+    Then agent 先用 ToolSearch 搜尋這些工具
+    And 搜過仍沒有才請使用者手動開新對話
+    And 不停在「沒有工具換線」
+
+  Scenario: R8-例2 新對話接手後封存舊對話
+    Given 舊對話換線時把自己的 session ID 寫進「換線待接」的「舊對話 ID」
+    And 環境有 archive_session
+    When 新對話 resume、確認檔案接得上
+    Then 新對話用 archive_session 封存舊對話
+    And 回報「舊對話已封存」
+
+  Scenario: R8-例3 沒有封存工具或沒有 ID
+    Given 環境沒有 archive_session，或「換線待接」沒有舊對話 ID
+    When 新對話接手
+    Then 新對話用一句話請使用者自己封存舊對話
+
+  Scenario: R8-例4 舊對話不封存自己
+    Given 舊對話已寫好交接並開了新對話
+    When 舊對話告訴使用者已換線
+    Then 舊對話不封存自己
+    And 說明新對話接手後會封存它

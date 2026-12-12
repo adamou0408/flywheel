@@ -17,7 +17,7 @@ adam
 
 ## 追溯來源
 
-H-001（R1～R3、R5～R7；R4 已刪）；情境檔 `specs/features/H-001-switch.feature`
+H-001（R1～R3、R5～R8；R4 已刪）；情境檔 `specs/features/H-001-switch.feature`
 
 ## 邊界
 
@@ -46,8 +46,9 @@ flowchart LR
 4. 換線時機到了（不變式 3，或使用者說要換），手上的一步做完再換；`fly-switch` 開頭仍要先確認檢查是綠燈。（R2-例1）
 5. 有沒答完的問題時，寫進 `OQ.md`，並在 `STATE.md` 的「換線待接」寫下第一句；新對話的 SessionStart 輸出把第一句放在最前面。（R2-例2） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 6. PreCompact hook 輸出摘要指示：保留 `STATE.md` 的位置與「換線待接」。（R5-例2）
-7. 換線時，若已有「<repo> main」，先把它改名為「<repo> main（YYYY-MM-DD）」，再把新的命名為「<repo> main」；同一天已有該名稱就加「-2」「-3」。只改名，不封存、不刪除。（R1、R3，D-012）
+7. 換線時，若已有「<repo> main」，先把它改名為「<repo> main（YYYY-MM-DD）」，再把新的命名為「<repo> main」；同一天已有該名稱就加「-2」「-3」。只改名，不封存、不刪除。（R1、R3，D-012） 〔依 D-077／D-078：舊對話不封存自己，由新對話接手後封存，見不變式 9〕
 8. 環境沒有開新對話或改名的工具時，交接照寫，用一句話請使用者開新對話並命名。（R1-例2）
+9. 換線一定走到底：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才走不變式 8，不停在「沒有工具」。舊對話把自己的 session ID 寫進「換線待接」的「舊對話 ID」；新對話 resume、確認檔案接得上後用 `archive_session` 封存舊對話，在「下一步」之前一句回報「舊對話已封存」；沒有工具或沒有 ID 時，用一句話請使用者自己封存。舊對話不封存自己。（R8，D-077、D-078、D-053）
 
 ## 介面契約
 
@@ -58,13 +59,13 @@ flowchart LR
 | `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；兩者都有時，換線提醒第一行、「換線待接」緊接其後（D-034）；門檻 N≥1、`source=compact` 且壓縮次數 ≥ N 時才加換線提醒；門檻 0 或不合法不提醒（不變式 3） |
 | `fly status` | 無 | 多一行「對話用量約 N%（估算）」，讀不到紀錄檔時不顯示 |
 | `hook_entries()` | — | 多加 `Stop` 與 `PreCompact` 兩項；`--no-hooks` 一樣全部不裝 |
-| `STATE.md` 範本 | — | 多一節「換線待接」（第一句、換線時間、舊對話名稱） |
+| `STATE.md` 範本 | — | 多一節「換線待接」（第一句、換線時間、舊對話名稱） | 〔依 D-077／D-078：換線待接另有「舊對話 ID」，由 fly-switch 寫入；範本本身仍是（無）〕
 
-skill `switch`（Claude Code 中為 `fly-switch`）步驟：確認檢查綠燈 → 執行 `handoff` → 寫「換線待接」→ 改舊名、開新對話（有工具時）或請使用者開（沒工具時）→ 在 `LEDGER.md` 備註記「換線」。新對話接手後第一個任務的 LEDGER 列記「補充 N／1 次」：N 是使用者重講了檔案裡沒有的事的次數。
+skill `switch`（Claude Code 中為 `fly-switch`）步驟：確認檢查綠燈 → 執行 `handoff` → 寫「換線待接」→ 改舊名、開新對話（有工具時）或請使用者開（沒工具時）→ 在 `LEDGER.md` 備註記「換線」。新對話接手後先封存舊對話（不變式 9），第一個任務的 LEDGER 列記「補充 N／1 次」：N 是使用者重講了檔案裡沒有的事的次數。
 
 ## 驗收情境
 
-`specs/features/H-001-switch.feature`（對應 R1～R3、R5～R7 的每個例子）
+`specs/features/H-001-switch.feature`（對應 R1～R3、R5～R8 的每個例子）
 
 ## 非功能需求
 
@@ -79,5 +80,6 @@ skill `switch`（Claude Code 中為 `fly-switch`）步驟：確認檢查綠燈 �
 ## 不做的事
 
 - 只支援 Claude Code；其他 agent 工具只走手動流程。
-- 不自動封存或刪除舊對話，只改名。
+- 不自動封存或刪除舊對話，只改名。 〔依 D-077／D-078：改由新對話封存舊對話〕
+- 舊對話不封存自己；不刪除任何對話。
 - 不加狀態列，不另外計算精確 token 數。
