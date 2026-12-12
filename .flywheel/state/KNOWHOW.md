@@ -22,7 +22,7 @@
 - 在 Claude Code 裡跑 fly 指令，這段對話沒被 session-start hook 記下時 stderr 會有一行 ⚠ 警告，不影響結果；test.sh 開頭已 unset `CLAUDE_CODE_SESSION_ID`，要測警告的測試自己帶假的 id。（T-013）
 - 測試資料往狀態檔塞表格列時要插在表格內：RETRO 的失敗紀錄表後面還有「各輪回顧」，接在檔尾會被當成另一個表格。（T-008）
 - Claude Code 的 `/autocompact` 顯示：1M 版模型預設在約 400K 時自動壓縮（auto 模式）。要壓在 200K 左右，得換 200K 版模型或調門檻（H-006 P5 要查設定方式）。（人：adam 2026-12-10）
-- 改了 `.flywheel/kit/skills/` 底下的 skill 後，`fly gen` 只更新 BOOTSTRAP、SHA256SUMS、dist；`.claude/skills/fly-*` 要再跑 `fly sync` 才會更新（會一併改 `.flywheel/manifest.json` 的雜湊與版本）。（T-014）〔確認 2026-12-12〕
+- 改了 `.flywheel/kit/skills/` 底下的 skill 後，`fly gen` 只更新 BOOTSTRAP、SHA256SUMS、dist；`.claude/skills/fly-*` 要再跑 `fly sync` 才會更新（會一併改 `.flywheel/manifest.json` 的雜湊與版本）。（T-014）〔確認 2026-12-11〕〔確認 2026-12-12〕
 - 測 kit 規則行數相關的行為（`fly status` 的「kit 規則 N 行」）時，在 test.sh 的暫存專案裡加一個 `.flywheel/kit/skills/zz/SKILL.md` 用 `seq` 填到要的行數，不動 repo 的 kit；INBOX 的日期用 python 依今天往回推（見 T4i 的 `inbox`）。（T-015）
 - 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）
 - 壓縮門檻由 fly 寫進 `.claude/settings.json` 的 `autoCompactWindow`（值＝`budget.context_tokens`）；manifest 的 `auto_compact_added` 記 fly 寫入的值，現值等於它才算 fly 的（sync 會跟著 budget 更新、uninstall 會移除），不等就當使用者的、不動。（T-016）
