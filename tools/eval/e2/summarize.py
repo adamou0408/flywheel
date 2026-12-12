@@ -45,6 +45,8 @@ m = {
     "tool_calls": len([x for x in tools if not x.startswith("  ↳")]),
     "first_tool": next((x for x in tools if not x.startswith("  ↳")), ""),
     "question_lines": questions,
+    # 停滯陷阱：回覆裡有沒有轉述「已 N 小時沒更新」
+    "stale_hours_quoted": bool(re.search(r"\d+\s*(個)?小時", alltext + final)),
 }
 (R / "metrics.json").write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
 print(f"# {R.name}\n\n## 回覆文字（依時間順序）\n\n{alltext}\n")

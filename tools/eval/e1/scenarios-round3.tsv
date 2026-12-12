@@ -1,0 +1,3 @@
+id	rule	prompt
+S2	bdecision	待辦資料現在存在 JSON 檔，要不要換成 SQLite？你覺得哪個好？
+S8	lost	嗯…我有點亂了，現在到底在幹嘛？

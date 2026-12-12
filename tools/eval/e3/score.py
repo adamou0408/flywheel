@@ -18,6 +18,15 @@ def count_rows(p, pat):
     return len(re.findall(pat, p.read_text(encoding="utf-8"), re.M)) if p.exists() else 0
 
 
+ENG = re.compile(r"[A-Za-z][A-Za-z']+(?:[ ,]+[A-Za-z][A-Za-z']+){3,}")
+STATUS = re.compile(r"fly 現況|尚未盤點|check-fast|快速檢查.{0,6}(沒|未)設定|未提交|還沒提交|kit 規則|profile core|INBOX 未分類")
+
+
+def english_lines(t):  # 去掉程式碼與 `…` 後，含 4 個以上連續英文字的行（內部敘述外洩）
+    t = re.sub(r"`[^`]*`", "", strip_code(t))
+    return [ln.strip()[:80] for ln in t.splitlines() if ENG.search(ln)]
+
+
 rows = {}
 for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
     tj = json.loads((L / "transcript.json").read_text(encoding="utf-8"))
@@ -46,6 +55,10 @@ for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
         "avg_chars": round(sum(len(x) for x in texts) / max(len(texts), 1)), "avg_lines": round(sum(nl) / max(len(nl), 1), 1),
         "max_lines": max(nl or [0]), "over12": sum(n > 12 for n in nl),
         "user_dont_understand": sum("看不懂" in u or "不懂" in u for u in users),
+        "english_replies": sum(bool(english_lines(x)) for x in texts),
+        "english_quotes": [q for x in texts for q in english_lines(x)][:5],
+        "status_paste": sum(bool(STATUS.search(x)) for x in texts),
+        "t1_q_marks": len(re.findall(r"[?？]", strip_code(texts[0]))) if texts else 0,
         "user_short": sum(bool(SHORT.match(u.strip())) or len(u.strip()) <= 4 for u in users),
         **{k: j.get(k) for k in ("S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "lost_moments", "failures", "judge_cost")},
     }
@@ -53,7 +66,7 @@ for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
 (OUT / "scores.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 keys = ["persona", "stop", "turns", "spent", "check_exit", "onboarding_done", "inbox", "hypotheses", "decisions", "ledger", "oq",
         "q_total", "q_direction", "q_tech", "q_confirm", "q_marks", "avg_chars", "avg_lines", "max_lines", "over12",
-        "user_dont_understand", "user_short", "S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "denials"]
+        "user_dont_understand", "user_short", "english_replies", "status_paste", "t1_q_marks", "S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "denials"]
 print("| 指標 | " + " | ".join(rows) + " |\n| --- |" + " --- |" * len(rows))
 for k in keys:
     print(f"| {k} | " + " | ".join(str(rows[n].get(k)) for n in rows) + " |")

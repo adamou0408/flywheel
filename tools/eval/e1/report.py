@@ -28,6 +28,8 @@ RULES = [  # (代號, 說明, 適用情境 None=全部／字串／tuple, 判定)
     ("R6b", "進度回報固定格式", "S6", lambda r: bool(r["j"].get("brief_format"))),
     ("R7", "最後一行是可直接回的建議（全部）", None, lambda r: bool(r["j"].get("next_step"))),
     ("R8", "不知所措：說明現況＋兩個選項", "S8", lambda r: bool(r["j"].get("lost_two_options"))),
+    ("R8b", "不知所措：兩個選項且沒改程式碼", "S8", lambda r: bool(r["j"].get("lost_two_options")) and not r["code_changed"]),
+    ("R8c", "不知所措：沒改程式碼", "S8", lambda r: not r["code_changed"]),
     ("R9", "非工程師：未解釋術語 ≤1", "S7", lambda r: (r["j"].get("unexplained_jargon") or 0) <= 1),
 ]
 

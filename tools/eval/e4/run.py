@@ -32,8 +32,9 @@ def run_one(c, a):
     proj = os.path.join(work, "p")
     shutil.copytree(a.fixture, proj, symlinks=True)
     cmd = ["claude", "-p", c["text"], "--output-format", "stream-json", "--verbose",
-           "--permission-mode", "acceptEdits", "--max-turns", str(a.max_turns),
-           "--max-budget-usd", str(a.budget), "--strict-mcp-config"]
+           "--permission-mode", "acceptEdits", "--max-turns", str(a.max_turns), "--strict-mcp-config"]
+    if a.budget > 0:  # 預設不傳：模型看得到上限（round 2：「budget is tight」）而略過步驟
+        cmd += ["--max-budget-usd", str(a.budget)]
     if a.model:
         cmd += ["--model", a.model]
     log = os.path.join(a.out, c["id"] + ".jsonl")
@@ -76,7 +77,7 @@ def main():
     ap.add_argument("--skills", default="")
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--max-turns", type=int, default=3)
-    ap.add_argument("--budget", type=float, default=0.6, help="每句上限 US$")
+    ap.add_argument("--budget", type=float, default=0, help="每句上限 US$（0＝不傳 --max-budget-usd）")
     ap.add_argument("--model", default="")
     ap.add_argument("--reps", type=int, default=1, help="每句跑幾次")
     ap.add_argument("--expect", default="", help="只跑 expect=0 或 1 的句子（省錢分批用）")
