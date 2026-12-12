@@ -27,3 +27,4 @@
 - 2026-12-03 adam：「評估 repo 是否需要或者可以加上圖片中的skill（llm-council）？我需要有跳脫思維的 agent 功能」 → D-008
 - 2026-12-06 adam：「當作這個案子轉了三年後，哪些資料或者檔案會持續長大，最後失去意義，也就是那個環節沒有被好好的管理，讓一開始好用，但會越來越難用的地方呢？」 → H-003
 - 2026-12-12 adam：「main session的執掌應該要有哪些，現在有哪些了呢？ 閉環要注意哪些項目，目前做到哪些呢？ main 會有哪些突發狀況，包含error handle，與HA 要怎麼做呢？」 → 已回盤點；缺口待 adam 定方向（候選 H-008）
+- 2026-12-12 adam：「ZPD 最常見的意思是「近側發展區」（Zone of Proximal Development）與 query rewriting / query expansion，再加上圖書資訊學的 controlled vocabulary（受控詞彙）。醫學界的 UMLS 和 MeSH 做的就是「白話症狀 → 專業術語」這件事 有加入flywheel的必要性嗎？ 概念是我想要搜集各領域的專有名詞字典，讓使用者白話問問題的時候可以找相似的專有名詞名詞改寫prompt 給ai做出更專業的判斷。」 → 已回判斷，待 adam 定方向
