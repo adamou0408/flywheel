@@ -13,7 +13,7 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "2870c33d39b4f91bb7cc76afaee0e0a15748b698f2cf126225d34839bde890db",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "06d74144315103be39eca1f29e8d79d6c4fd8625958af8e50a88b70e49d88874",
+    ".claude/skills/fly-resume/SKILL.md": "cbbacbfd40a65b7ef4f82ed3eb785a4de94c5d8581a06ff8cc94354dacf56050",
     ".claude/skills/fly-retro/SKILL.md": "fececabbff73114f19f9887256009a767c58f832d979819d73e994e89d01ee15",
     ".claude/skills/fly-spec-writer/SKILL.md": "094ea20ad63723cfebcbf511b88d30234d0a4dd8bbb9b1372389f6e988ddc40f",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.15",
+  "version": "0.9.16",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

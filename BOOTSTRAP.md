@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.15
+version: 0.9.16
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.15 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.16 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2c4ad075cc7f84c72329e417f2b73bb0015a8b26ea60b30b3002fab8ca010aea`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `423867370f1c7dacec043c4fa2f3da86fe3f62cca9a669139547caea1eaa51f7`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1152,7 +1152,7 @@ def stale_tasks(tasks) -> list:
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
-                       f"回報第一行要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：模型照做卻沒轉述（T-027）
+                       f"不論這輪是否做完，回報第一行都要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：做完才回報時跳過轉述（T-027、T-028）
         elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
@@ -1163,6 +1163,15 @@ def result_unfilled(text: str) -> bool:
     sec = re.search(r"(?ms)^## 結果.*?(?=^## |\Z)", text)
     f = re.search(r"(?m)^- 改動的檔案[：:][ \t]*(\S.*)?$", sec.group(0)) if sec else None
     return bool(f) and not f.group(1)
+
+
+def state_has_work() -> bool:
+    """STATE.md 的「本輪目標」有值，或「進行中」表有列（範本的 <…>、— 不算）（T-028）。"""
+    st = read(STATE / "STATE.md")
+    blank = lambda v: not v or v.startswith("<") or set(v) <= set("—-")
+    sec = re.search(r"(?ms)^## 進行中.*?(?=^## |\Z)", st)
+    rows = table_rows(sec.group(0)) if sec else []
+    return not blank(field(st, "本輪目標")) or any(not blank(r.get("任務", "")) for r in rows)
 
 
 def next_lines() -> list:
@@ -1221,7 +1230,9 @@ def next_lines() -> list:
                 continue
         if lv in say_for:
             out.append(f"{hid} 在 {lv}：" + say_for[lv].format(hid))
-    if not hyps and not pend:
+    if not hyps and not pend and state_has_work():
+        out.append("STATE 有進行中的工作：說「繼續」照 STATE 的下一步做")  # T-028：只看假設卡會和 STATE 矛盾
+    elif not hyps and not pend:
         out.append("還沒有任何需求：直接說一句你想做的事，不必想清楚")
     led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
     rounds = len(re.findall(r"(?m)^## \d{4}-\d{2}-\d{2}", read(STATE / "RETRO.md")))
@@ -1692,6 +1703,12 @@ PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
 LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
+PROMPT_HEAD = "（給 agent：照做即可，回覆中不要提這段提醒）"  # T-028：模型會把提醒用英文複述給使用者
+B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
+B_REMINDER = ("可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；"
+              "若是方向、花錢、不可逆（A 類）才做成選項讓他選")  # R2b（T-028）
+ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
+ASK_REMINDER = "最多問 3 題；其餘寫進 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）
 
 
 def looks_lost(prompt) -> bool:
@@ -1703,16 +1720,22 @@ def looks_lost(prompt) -> bool:
 
 
 def hook_prompt() -> int:
-    """每則使用者訊息前給 main 一行判斷法提醒，像不知所措時多一行（R8）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    """每則使用者訊息前給 main 判斷法提醒，偵測到不知所措（R8）、B 類、一次問完時各多一行（T-028）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
     inp = {}
     try:
         inp = hook_input()
     except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
         log_hook_error("prompt", e)
     try:
+        say(PROMPT_HEAD)
         say(PROMPT_REMINDER)
-        if looks_lost(inp.get("prompt")):
+        text = inp.get("prompt")
+        if looks_lost(text):
             say(LOST_REMINDER)
+        if isinstance(text, str) and any(w in text for w in B_WORDS):
+            say(B_REMINDER)
+        if isinstance(text, str) and any(w in text for w in ASK_WORDS):
+            say(ASK_REMINDER)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("prompt", e)
     return 0
@@ -1919,7 +1942,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.15
+0.9.16
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4398,6 +4421,8 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 ## 回報（用 brief 的格式，12 行以內）
 
+回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論。
+
 ```
 目前時期：
 接手的任務：T-xxx（做到哪裡）
@@ -4769,7 +4794,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-38434c327552d062c85674f0be63c86d6c8f20acf1b59b0413d2be98e0047ee0  kit/VERSION
+9c0d5d34c06e0fa610dceaa515619f8998225d4908a76c22213753cb7c1af922  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4796,7 +4821,7 @@ c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/exa
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-d4453c55b33fd03d64a2d48dab3e11e0ec1116ddb2822d192be765650fd503a3  kit/skills/resume/SKILL.md
+e2f05a748524269769787635139826fbad09ccd451cbd61cdad0679aa349ee72  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md

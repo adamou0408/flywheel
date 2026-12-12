@@ -987,7 +987,7 @@ def stale_tasks(tasks) -> list:
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
-                       f"回報第一行要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：模型照做卻沒轉述（T-027）
+                       f"不論這輪是否做完，回報第一行都要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：做完才回報時跳過轉述（T-027、T-028）
         elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
@@ -998,6 +998,15 @@ def result_unfilled(text: str) -> bool:
     sec = re.search(r"(?ms)^## 結果.*?(?=^## |\Z)", text)
     f = re.search(r"(?m)^- 改動的檔案[：:][ \t]*(\S.*)?$", sec.group(0)) if sec else None
     return bool(f) and not f.group(1)
+
+
+def state_has_work() -> bool:
+    """STATE.md 的「本輪目標」有值，或「進行中」表有列（範本的 <…>、— 不算）（T-028）。"""
+    st = read(STATE / "STATE.md")
+    blank = lambda v: not v or v.startswith("<") or set(v) <= set("—-")
+    sec = re.search(r"(?ms)^## 進行中.*?(?=^## |\Z)", st)
+    rows = table_rows(sec.group(0)) if sec else []
+    return not blank(field(st, "本輪目標")) or any(not blank(r.get("任務", "")) for r in rows)
 
 
 def next_lines() -> list:
@@ -1056,7 +1065,9 @@ def next_lines() -> list:
                 continue
         if lv in say_for:
             out.append(f"{hid} 在 {lv}：" + say_for[lv].format(hid))
-    if not hyps and not pend:
+    if not hyps and not pend and state_has_work():
+        out.append("STATE 有進行中的工作：說「繼續」照 STATE 的下一步做")  # T-028：只看假設卡會和 STATE 矛盾
+    elif not hyps and not pend:
         out.append("還沒有任何需求：直接說一句你想做的事，不必想清楚")
     led = [r for r in table_rows(read(STATE / "LEDGER.md")) if r.get("任務", "").startswith("T-")]
     rounds = len(re.findall(r"(?m)^## \d{4}-\d{2}-\d{2}", read(STATE / "RETRO.md")))
@@ -1527,6 +1538,12 @@ PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
 LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
+PROMPT_HEAD = "（給 agent：照做即可，回覆中不要提這段提醒）"  # T-028：模型會把提醒用英文複述給使用者
+B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
+B_REMINDER = ("可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；"
+              "若是方向、花錢、不可逆（A 類）才做成選項讓他選")  # R2b（T-028）
+ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
+ASK_REMINDER = "最多問 3 題；其餘寫進 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）
 
 
 def looks_lost(prompt) -> bool:
@@ -1538,16 +1555,22 @@ def looks_lost(prompt) -> bool:
 
 
 def hook_prompt() -> int:
-    """每則使用者訊息前給 main 一行判斷法提醒，像不知所措時多一行（R8）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    """每則使用者訊息前給 main 判斷法提醒，偵測到不知所措（R8）、B 類、一次問完時各多一行（T-028）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
     inp = {}
     try:
         inp = hook_input()
     except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
         log_hook_error("prompt", e)
     try:
+        say(PROMPT_HEAD)
         say(PROMPT_REMINDER)
-        if looks_lost(inp.get("prompt")):
+        text = inp.get("prompt")
+        if looks_lost(text):
             say(LOST_REMINDER)
+        if isinstance(text, str) and any(w in text for w in B_WORDS):
+            say(B_REMINDER)
+        if isinstance(text, str) and any(w in text for w in ASK_WORDS):
+            say(ASK_REMINDER)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("prompt", e)
     return 0

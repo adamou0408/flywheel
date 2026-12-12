@@ -918,7 +918,7 @@ echo "== T4o 建議與決定前的判斷法（H-010 R1～R5）"
 mkproj; fly install --profile core >/dev/null
 P10='{"session_id":"p10","prompt":"要不要把圖放進 repo？"}'
 echo "$P10" | fly hook prompt > /tmp/h10_p1.txt 2>&1; RC=$?
-check "R1-例1：hook prompt 印一行提醒（先列選項、H-010），exit 0" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 1 ] && grep -q '先列選項' /tmp/h10_p1.txt && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
+check "R1-例1：hook prompt 印提醒（先列選項、H-010），exit 0（T-028：第 1 行為給 agent 標記、含「要不要」多一行 B 類）" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 3 ] && sed -n 2p /tmp/h10_p1.txt | grep -q '先列選項'  && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
 echo '{壞掉的 json' | fly hook prompt > /tmp/h10_p2.txt 2>&1; RC=$?
 check "R1：stdin 是壞 JSON 也 exit 0、不出 Traceback" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p2.txt && ! grep -q Traceback /tmp/h10_p2.txt"
 fly hook prompt < /dev/null > /tmp/h10_p3.txt 2>&1; RC=$?
@@ -980,7 +980,7 @@ rm a.txt b.txt
 printf '# T-040：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-040.md; tcommit T-040 30
 printf '# T-041：測試\n\n- 狀態：進行中\n- 擁有者：fly-implementer 子代理\n' > .flywheel/state/tasks/T-041.md; tcommit T-041 30
 nxt > /tmp/e_n1.txt
-check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；回報第一行要寫出『T-040 已 30 小時沒更新』' /tmp/e_n1.txt"
+check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-040 已 30 小時沒更新』' /tmp/e_n1.txt"
 check "5：其他擁有者 → 原句" "grep -qxF 'T-041 已 30 小時沒更新：確認執行者結果，或重派' /tmp/e_n1.txt"
 desc() { sed -n '2,4p' "$SRC/kit/skills/$1/SKILL.md" | grep '^description:' | cut -c14-; }
 check "10：oq description 開頭是使用者原話" "desc oq | grep -q '^使用者說『不確定』『要問一下別人』'"
@@ -995,19 +995,19 @@ check "1：agents-block 刪掉「不要請使用者去讀教學文件或網頁�
 check "2：問題上限：使用者要你一次問完也一樣，其餘寫成 OQ 帶預設" "grep -F '每次最多問 3 個問題' '$AB' | grep -qF '使用者要你一次問完也一樣，其餘寫成 OQ 帶預設'"
 check "3：B 類直接採用、回覆『已決定 X，可推翻』、不說『等你點頭』，取代 T-026 半句" "grep '^- 決策分級：' '$AB' | grep -F 'B（可逆的技術選擇）直接採用並寫進 \`DECISIONS.md\`' | grep -F '回覆說『已決定 X，可推翻』' | grep -F '不說『等你點頭』' | grep -vqF '要不要換成 X'"
 check "9：「對使用者」第一條：工具呼叫之間也用他的語言；資料不上傳外部服務除非明確同意" "sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | sed -n 2p | grep -F '工具呼叫之間的說明也用他的語言' && sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | grep -qF '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
-check "10：agents-block ≤60 行、VERSION 0.9.15" "[ \$(wc -l < '$AB') -le 60 ] && [ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.15 ]"
+check "10：agents-block ≤60 行（VERSION 改由 T4r 檢查）" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
 R8='使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）'
 hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
-hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
-hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 標記＋原提醒＋R8 一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 3 ] && sed -n 2p /tmp/q_p.txt | grep -q '先列選項' && sed -n 3p /tmp/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 3p /tmp/q_p.txt | grep -qxF '$R8'"
 for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
-  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 3 ] && grep -qxF '$R8' /tmp/q_p.txt"
 done
-hp '{"prompt":"要不要把圖放進 repo？"}'; check "4：一般句子 → 只有原提醒一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q R8 /tmp/q_p.txt"
-hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ]"
-hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
-hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
+hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有標記＋原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q R8 /tmp/q_p.txt"
+hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ]"
+hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q Traceback /tmp/q_p.txt"
+hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && ! grep -q Traceback /tmp/q_p.txt"
 fly hook session-start < /dev/null > /tmp/q_s1.txt
 check "7：session-start 第一行標給 agent 看" "[ \"\$(head -1 /tmp/q_s1.txt)\" = '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' ]"
 check "6：session-start 最後一行依問進度／接著做分流" "[ \"\$(tail -1 /tmp/q_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
@@ -1017,7 +1017,40 @@ g add -A; g commit -q -m init; echo b > b.txt; echo c > c.txt; fly hook session-
 check "8：有 commit、2 個未追蹤檔 → 只有一行未提交提示（T-026 寫法），沒有舊 ⚠ 行" "[ \$(grep -c '未提交\|還沒提交' /tmp/q_g1.txt) -eq 1 ] && grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/q_g1.txt"
 rm b.txt c.txt
 printf '# T-050：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-050.md; tcommit T-050 30
-check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -qxF 'T-050 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；回報第一行要寫出『T-050 已 30 小時沒更新』'"
+check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -qxF 'T-050 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-050 已 30 小時沒更新』'"
+
+echo "== T4r 評測第三輪修正（T-028）"
+mkproj; fly install --profile core >/dev/null
+MK='（給 agent：照做即可，回覆中不要提這段提醒）'
+RB='可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；若是方向、花錢、不可逆（A 類）才做成選項讓他選'
+RQ='最多問 3 題；其餘寫進 `OQ.md`，每題帶預設與期限，回覆只列這 3 題'
+for w in 要不要改成SQLite 這兩個哪個好 我們該用什麼資料庫 換成PostgreSQL吧 改用YAML可以嗎; do
+  hp "{\"prompt\":\"$w\"}"; check "1：含「$w」→ 印 B 類提醒" "grep -qxF \"\$RB\" /tmp/q_p.txt"
+done
+hp '{"prompt":"把圖放進 repo 吧"}'; check "1／2：一般句子 → 不印 B 類、一次問完提醒" "! grep -qF 'B 類）：直接採用' /tmp/q_p.txt && ! grep -qF '回覆只列這 3 題' /tmp/q_p.txt"
+for w in 你一次問完吧 有問題全部問 不清楚的都問 一次問清楚再做; do
+  hp "{\"prompt\":\"$w\"}"; check "2：含「$w」→ 印一次問完提醒" "grep -qxF \"\$RQ\" /tmp/q_p.txt"
+done
+for i in '{"prompt":"把圖放進 repo 吧"}' '{"prompt":"嗯"}' '{壞掉' '{"prompt":123}'; do
+  hp "$i"; check "3：$i → 第一行是給 agent 的標記" "[ \"\$(head -1 /tmp/q_p.txt)\" = \"\$MK\" ]"
+done
+hp '{"prompt":"然後要不要換成 SQLite？一次問完"}'
+check "3：同一則可同時印多條偵測提醒（標記＋原提醒＋R8＋B＋一次問完）" "[ \$(wc -l < /tmp/q_p.txt) -eq 5 ] && grep -qxF \"\$R8\" /tmp/q_p.txt && grep -qxF \"\$RB\" /tmp/q_p.txt && grep -qxF \"\$RQ\" /tmp/q_p.txt"
+g init -q; g add -A; g commit -q -m init
+printf '# T-060：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-060.md; tcommit T-060 30
+check "4：lead 擁有的停滯訊息尾句「不論這輪是否做完」" "nxt | grep -qxF 'T-060 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-060 已 30 小時沒更新』'"
+RS="$SRC/kit/skills/resume/SKILL.md"
+check "5：resume「回報」一節開頭說回報本身 ≤12 行" "sed -n '/^## 回報/,/^## /p' '$RS' | sed -n '2,3p' | grep -qF '回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論'"
+check "5：resume SKILL.md 只增加 ≤2 行（原 43 行）" "[ \$(wc -l < '$RS') -le 45 ]"
+mkproj; fly install --profile core >/dev/null
+NONE='還沒有任何需求：直接說一句你想做的事，不必想清楚'
+WORK='STATE 有進行中的工作：說「繼續」照 STATE 的下一步做'
+check "6：沒有假設卡、STATE 是範本 → 原句" "nxt | grep -qxF '$NONE' && ! nxt | grep -qF 'STATE 有進行中的工作'"
+sed -i 's/^- 本輪目標：.*/- 本輪目標：讓店長能匯出庫存表/' .flywheel/state/STATE.md
+check "6：本輪目標有值 → 改印繼續、不印原句" "nxt | grep -qxF '$WORK' && ! nxt | grep -qF '還沒有任何需求'"
+sed -i 's/^- 本輪目標：.*/- 本輪目標：<一句話>/; s/^| — | — | — | — | — |$/| 庫存匯出 | lead | main | 進行中 | 寫匯出 |/' .flywheel/state/STATE.md
+check "6：「進行中」表有列 → 改印繼續" "nxt | grep -qxF '$WORK' && ! nxt | grep -qF '還沒有任何需求'"
+check "7：VERSION 0.9.16" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.16 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
