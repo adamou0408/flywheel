@@ -986,7 +986,8 @@ def stale_tasks(tasks) -> list:
         u = task_updated(t["path"])
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
-            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區")
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
+                       f"回報第一行要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：模型照做卻沒轉述（T-027）
         elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
@@ -1423,12 +1424,9 @@ def record_session(inp: dict):
 
 
 def unsaved_lines() -> list:
-    """未提交／未推送的提醒（H-008 R3、D-057）。git 不可用、沒有上游或指令失敗時該項略過。"""
+    """未推送的提醒（H-008 R3、D-057）；未提交改由 dirty_line 印一行（T-027）。git 不可用、沒有上游或指令失敗時略過。"""
     out = []
     try:
-        st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
-        if st:
-            out.append(f"⚠ 有 {len(st.splitlines())} 個檔案還沒提交：先提交並推送，主機被回收就會遺失")
         n = git_out("rev-list", "--count", "@{u}..HEAD")
         if n and n.isdigit() and int(n) > 0:
             out.append(f"⚠ 有 {int(n)} 個提交還沒推上去：先推送")
@@ -1456,7 +1454,9 @@ def check_fast_line() -> str:
 
 
 def dirty_line() -> str:
-    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄或 git 失敗回空字串。"""
+    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄、還沒有任何 commit 或 git 失敗回空字串。"""
+    if git_out("rev-parse", "--verify", "-q", "HEAD") is None:  # 全新專案：檔案本來就都還沒提交（T-027）
+        return ""
     st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
     if not st:
         return ""
@@ -1525,15 +1525,31 @@ def warn_if_hook_missing(cmd: str):
 
 PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
+LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
+LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
+
+
+def looks_lost(prompt) -> bool:
+    """使用者訊息去掉空白後 ≤3 字或含不知所措的詞（R8、T-027）；不是字串回 False。"""
+    if not isinstance(prompt, str):
+        return False
+    s = "".join(prompt.split())
+    return bool(s) and (len(s) <= 3 or any(w in s for w in LOST_WORDS))
 
 
 def hook_prompt() -> int:
-    """每則使用者訊息前給 main 一行判斷法提醒；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
-    for step in (hook_input, lambda: say(PROMPT_REMINDER)):  # 讀不到輸入也照樣提醒
-        try:
-            step()
-        except Exception as e:  # noqa: BLE001 — hook 一律放行
-            log_hook_error("prompt", e)
+    """每則使用者訊息前給 main 一行判斷法提醒，像不知所措時多一行（R8）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    inp = {}
+    try:
+        inp = hook_input()
+    except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
+        log_hook_error("prompt", e)
+    try:
+        say(PROMPT_REMINDER)
+        if looks_lost(inp.get("prompt")):
+            say(LOST_REMINDER)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("prompt", e)
     return 0
 
 
@@ -1551,6 +1567,7 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
         alerts = [ln for ln in unsaved_lines() + [lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
@@ -1583,7 +1600,7 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n使用者開口後，用 brief 格式回報現況，最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
             "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
-        say("先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼")
+        say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:

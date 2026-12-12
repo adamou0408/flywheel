@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.14
+version: 0.9.15
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.14 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.15 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `f5f56fc4e3687e782ecd950ae5450e1f533da756caf6e42fee3612b8f9b40e37`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0382bac71560f0030f8163f744c33d9418b3b198daea26908edc695154fc48e2`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1151,7 +1151,8 @@ def stale_tasks(tasks) -> list:
         u = task_updated(t["path"])
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
-            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區")
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
+                       f"回報第一行要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：模型照做卻沒轉述（T-027）
         elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
@@ -1588,12 +1589,9 @@ def record_session(inp: dict):
 
 
 def unsaved_lines() -> list:
-    """未提交／未推送的提醒（H-008 R3、D-057）。git 不可用、沒有上游或指令失敗時該項略過。"""
+    """未推送的提醒（H-008 R3、D-057）；未提交改由 dirty_line 印一行（T-027）。git 不可用、沒有上游或指令失敗時略過。"""
     out = []
     try:
-        st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
-        if st:
-            out.append(f"⚠ 有 {len(st.splitlines())} 個檔案還沒提交：先提交並推送，主機被回收就會遺失")
         n = git_out("rev-list", "--count", "@{u}..HEAD")
         if n and n.isdigit() and int(n) > 0:
             out.append(f"⚠ 有 {int(n)} 個提交還沒推上去：先推送")
@@ -1621,7 +1619,9 @@ def check_fast_line() -> str:
 
 
 def dirty_line() -> str:
-    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄或 git 失敗回空字串。"""
+    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄、還沒有任何 commit 或 git 失敗回空字串。"""
+    if git_out("rev-parse", "--verify", "-q", "HEAD") is None:  # 全新專案：檔案本來就都還沒提交（T-027）
+        return ""
     st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
     if not st:
         return ""
@@ -1690,15 +1690,31 @@ def warn_if_hook_missing(cmd: str):
 
 PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
+LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
+LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
+
+
+def looks_lost(prompt) -> bool:
+    """使用者訊息去掉空白後 ≤3 字或含不知所措的詞（R8、T-027）；不是字串回 False。"""
+    if not isinstance(prompt, str):
+        return False
+    s = "".join(prompt.split())
+    return bool(s) and (len(s) <= 3 or any(w in s for w in LOST_WORDS))
 
 
 def hook_prompt() -> int:
-    """每則使用者訊息前給 main 一行判斷法提醒；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
-    for step in (hook_input, lambda: say(PROMPT_REMINDER)):  # 讀不到輸入也照樣提醒
-        try:
-            step()
-        except Exception as e:  # noqa: BLE001 — hook 一律放行
-            log_hook_error("prompt", e)
+    """每則使用者訊息前給 main 一行判斷法提醒，像不知所措時多一行（R8）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    inp = {}
+    try:
+        inp = hook_input()
+    except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
+        log_hook_error("prompt", e)
+    try:
+        say(PROMPT_REMINDER)
+        if looks_lost(inp.get("prompt")):
+            say(LOST_REMINDER)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("prompt", e)
     return 0
 
 
@@ -1716,6 +1732,7 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
         alerts = [ln for ln in unsaved_lines() + [lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
@@ -1748,7 +1765,7 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n使用者開口後，用 brief 格式回報現況，最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
             "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
-        say("先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼")
+        say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:
@@ -1903,7 +1920,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.14
+0.9.15
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1967,7 +1984,7 @@ if __name__ == "__main__":
 
 **狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`GLOSSARY.md` 用詞與使用者程度｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
 
-**學這套做法的唯一入口是對話。** 不要請使用者去讀教學文件或網頁。上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
+**學這套做法的唯一入口是對話。** 上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
 
 使用者可以自己執行 `fly` 指令，也可以用說的由你代為執行並轉述：
 
@@ -1981,9 +1998,9 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
-- 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`，使用者問「要不要換成 X」這類可逆技術問題，回答即是 B 類決定，同一輪寫進 `DECISIONS.md`（不是 INBOX）；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
+- 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的單一建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
@@ -4753,12 +4770,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-0bbd754a956078db0f30b9046e487973e5a69cc7c2897332993386315f108d00  kit/VERSION
+38434c327552d062c85674f0be63c86d6c8f20acf1b59b0413d2be98e0047ee0  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-bf128db9955c5a2c84b02cddd87c5a819829599e6a72d82420f2ae24a58540e1  kit/agents-block.md
+c69c1e2fc56f5040f261c8de9cd5b86a7594272655b1424fa80143069ae3f3a9  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md

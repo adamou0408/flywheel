@@ -221,7 +221,7 @@ check "R5-例2：第 1 次壓縮不提醒「沒有及時觸發」，也不提醒
 mkt tc2.jsonl 1000 c 1000 c
 check "R6-例2：第 2 次壓縮不提醒換線" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線'"
 cs compact tc3.jsonl > /tmp/cs3.txt
-check "R7-例2／R6-例1：設 3 時第 3 次壓縮，第一行提醒換線" "[ \"\$(head -1 /tmp/cs3.txt)\" = \"\$SWM\" ]"
+check "R7-例2／R6-例1：設 3 時第 3 次壓縮，第一行（標籤之後）提醒換線" "[ \"\$(sed -n 2p /tmp/cs3.txt)\" = \"\$SWM\" ]"
 check "R6：提醒不超過 80 字" "python3 -c \"import sys;assert len(sys.argv[1])<=80\" \"\$SWM\""
 check "R6：source 不是 compact 時不提醒" "! cs resume tc3.jsonl | grep -q 'fly-switch 交接並換線'"
 cs compact nofile.jsonl > /tmp/cs0.txt; RC=$?
@@ -229,7 +229,7 @@ check "R6：讀不到紀錄檔時當 0 次、不報錯" "[ $RC -eq 0 ] && grep -
 for i in 1 2 3; do cat t6.jsonl; done > tc6.jsonl
 check "R6：內文提到 compact_boundary 不算壓縮" "! cs compact tc6.jsonl | grep -q 'fly-switch 交接並換線'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=2;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
-check "R6：依 budget.switch_after_compacts 計算（設 2 時第 2 次就提醒）" "cs compact tc2.jsonl | head -1 | grep -q '已壓縮 2 次'"
+check "R6：依 budget.switch_after_compacts 計算（設 2 時第 2 次就提醒）" "cs compact tc2.jsonl | sed -n 2p | grep -q '已壓縮 2 次'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']='x';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
 check "R7-例4：switch_after_compacts 是字串時當 0，不提醒" "! cs compact tc3.jsonl | grep -q 'fly-switch 交接並換線'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=-1;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
@@ -246,7 +246,7 @@ p = ".flywheel/state/STATE.md"
 t = open(p, encoding="utf-8").read().replace("## 換線待接\n\n（無）", "## 換線待接\n\n- 第一句：匯出要 CSV 還是 Excel？")
 open(p, "w", encoding="utf-8").write(t)
 P
-check "session-start：換線待接放在最前面" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | head -2 | grep -q '第一句：匯出要 CSV 還是 Excel'"
+check "session-start：換線待接放在最前面" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | head -3 | grep -q '第一句：匯出要 CSV 還是 Excel'"
 check "settings 含 Stop、PreCompact、PermissionRequest hook" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert 'Stop' in c['hooks'] and 'PreCompact' in c['hooks'] and 'PermissionRequest' in c['hooks']\""
 fly install --profile core --no-hooks >/dev/null
 check "--no-hooks 移除 Stop、PreCompact、PermissionRequest hook" "python3 -c \"import json;h=json.load(open('.claude/settings.json')).get('hooks',{});assert 'Stop' not in h and 'PreCompact' not in h and 'SessionStart' not in h and 'PermissionRequest' not in h\""
@@ -778,28 +778,28 @@ check "範本 budget 有 task_stale_hours 24、lead_lock_minutes 30" "python3 -c
 rm -f .flywheel/state/tasks/T-02*.md; g add -A; g commit -q -m clean
 ss() { echo "$1" | python3 .flywheel/bin/flywheel.py hook session-start; }
 ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r0.txt; RC=$?
-check "R3-例3：沒有上游分支、工作區乾淨 → 不提醒" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去' /tmp/h8_r0.txt && grep -q 'fly 現況' /tmp/h8_r0.txt"
+check "R3-例3：沒有上游分支、工作區乾淨 → 不提醒" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r0.txt && grep -q 'fly 現況' /tmp/h8_r0.txt"
 echo a > a.txt; echo b > b.txt
 ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r1.txt
-check "R3-例1：2 個檔案沒提交 → 輸出第一行提醒" "[ \"\$(head -1 /tmp/h8_r1.txt)\" = '⚠ 有 2 個檔案還沒提交：先提交並推送，主機被回收就會遺失' ]"
+check "R3-例1：2 個檔案沒提交 → 印一行未提交提示（T-027 合併成 T-026 寫法）" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/h8_r1.txt && ! grep -q '還沒提交' /tmp/h8_r1.txt"
 g add -A; g commit -q -m ab; RM="$(dirname "$W")/remote.git"; rm -rf "$RM"; g init -q --bare "$RM"; g remote add origin "$RM"; g push -q -u origin HEAD 2>/dev/null
 for i in 1 2 3; do g commit -q --allow-empty -m "c$i"; done
 ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r2.txt
-check "R3-例2：乾淨但比遠端多 3 個提交 → 第一行提醒推送" "[ \"\$(head -1 /tmp/h8_r2.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
+check "R3-例2：乾淨但比遠端多 3 個提交 → 第一行（給 agent 看的標籤之後）提醒推送" "[ \"\$(sed -n 2p /tmp/h8_r2.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
 echo c > c.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r3.txt
-check "R3：兩者都有 → 兩行都印，未提交在前" "[ \"\$(sed -n 1p /tmp/h8_r3.txt)\" = '⚠ 有 1 個檔案還沒提交：先提交並推送，主機被回收就會遺失' ] && [ \"\$(sed -n 2p /tmp/h8_r3.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
+check "R3：兩者都有 → 推送提醒在最前、未提交提示在現況裡" "[ \"\$(sed -n 2p /tmp/h8_r3.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ] && grep -qxF '工作區有 1 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/h8_r3.txt"
 FB="$(dirname "$W")/nogit"; FB2="$(dirname "$W")/badgit"; mkdir -p "$FB" "$FB2"; ln -sf "$(command -v python3)" "$FB/python3"; ln -sf "$(command -v python3)" "$FB2/python3"
 printf '#!/bin/sh\nexit 1\n' > "$FB2/git"; chmod +x "$FB2/git"
 (PATH="$FB"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r4.txt 2>&1; RC=$?
-check "R3-例3：沒有 git → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去\|Traceback' /tmp/h8_r4.txt && grep -q 'fly 現況' /tmp/h8_r4.txt"
+check "R3-例3：沒有 git → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' /tmp/h8_r4.txt && grep -q 'fly 現況' /tmp/h8_r4.txt"
 (PATH="$FB2"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r5.txt 2>&1; RC=$?
-check "R3-例3：git 指令失敗 → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去\|Traceback' /tmp/h8_r5.txt && grep -q 'fly 現況' /tmp/h8_r5.txt"
+check "R3-例3：git 指令失敗 → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' /tmp/h8_r5.txt && grep -q 'fly 現況' /tmp/h8_r5.txt"
 rm c.txt; g push -q 2>/dev/null; rm -f .flywheel/run/.gitignore; echo x > .flywheel/run/zz.txt
 check "R3-例4 前提：run/ 的檔案出現在 git status" "[ -n \"\$(git status --porcelain)\" ]"
 ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r6.txt
-check "R3-例4：只有 .flywheel/run/ 底下的檔案 → 不算" "! grep -q '還沒提交\|還沒推上去' /tmp/h8_r6.txt"
+check "R3-例4：只有 .flywheel/run/ 底下的檔案 → 不算" "! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r6.txt"
 rm -rf .git; echo d > d.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r7.txt; RC=$?
-check "R3-例3：不是 git repo → 不提醒、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去' /tmp/h8_r7.txt && grep -q 'fly 現況' /tmp/h8_r7.txt"
+check "R3-例3：不是 git repo → 不提醒、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r7.txt && grep -q 'fly 現況' /tmp/h8_r7.txt"
 LK=.flywheel/run/lead.json
 lock() { python3 - "$1" "$2" <<'P'
 import datetime as dt, json, sys
@@ -810,7 +810,7 @@ P
 lk() { python3 -c "import json;print(json.load(open('.flywheel/run/lead.json'))['session'])"; }
 LOCKMSG="還在用這個 repo：先確認它已結束，避免兩邊同時改狀態檔"
 lock a1b2c3d4e5f6 10.5; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l1.txt
-check "R4-例1：A 10 分鐘前還在用 → B 第一行看到提醒" "[ \"\$(head -1 /tmp/h8_l1.txt)\" = '⚠ 另一段對話（a1b2c3d4）10 分鐘前$LOCKMSG' ]"
+check "R4-例1：A 10 分鐘前還在用 → B 第一行（標籤之後）看到提醒" "[ \"\$(sed -n 2p /tmp/h8_l1.txt)\" = '⚠ 另一段對話（a1b2c3d4）10 分鐘前$LOCKMSG' ]"
 check "R4-例1：提醒後鎖改成 B" "[ \"\$(lk)\" = sid-b ]"
 lock a1b2c3d4e5f6 120; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l2.txt
 check "R4-例2：A 2 小時前最後一輪 → 不提醒" "! grep -q '另一段對話' /tmp/h8_l2.txt"
@@ -874,7 +874,7 @@ P
 HEMSG="⚠ fly 的 hook 最近出錯 2 次（最後：stop，$(cat /tmp/h8n_last.txt)）：細節在 .flywheel/run/hook-errors.log"
 lock a1b2c3d4e5f6 3; ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s1.txt; RC=$?
 check "R6-例2：7 天內 2 筆 → ⚠ 區印 hook 出錯提醒（超過 7 天與壞行不算）" "[ $RC -eq 0 ] && grep -qxF '$HEMSG' /tmp/h8n_s1.txt"
-check "R6-例2：排在 H-008 既有 ⚠ 行之後、fly 現況之前" "[ \"\$(sed -n 1p /tmp/h8n_s1.txt)\" = '⚠ 另一段對話（a1b2c3d4）3 分鐘前$LOCKMSG' ] && [ \"\$(sed -n 2p /tmp/h8n_s1.txt)\" = '$HEMSG' ]"
+check "R6-例2：排在 H-008 既有 ⚠ 行之後、fly 現況之前" "[ \"\$(sed -n 2p /tmp/h8n_s1.txt)\" = '⚠ 另一段對話（a1b2c3d4）3 分鐘前$LOCKMSG' ] && [ \"\$(sed -n 3p /tmp/h8n_s1.txt)\" = '$HEMSG' ]"
 printf '# STATE\n\n## 換線待接\n\n- 第一句：測試\n' > .flywheel/state/STATE.md
 echo '{"source":"compact","session_id":"sid-y"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/h8n_s2.txt
 check "R6-例2：在換線待接之前" "[ \$(grep -nF '$HEMSG' /tmp/h8n_s2.txt | cut -d: -f1) -lt \$(grep -n '換線待接' /tmp/h8n_s2.txt | head -1 | cut -d: -f1) ]"
@@ -945,12 +945,12 @@ check "1：CLAUDECODE 空字串 → 仍判 generic" "grep -q '\"target\": \"gene
 AB="$SRC/kit/agents-block.md"
 check "2：agents-block 第 3 行說明 shell 沒有 fly 指令、打完整寫法、單獨執行" "sed -n 3p '$AB' | grep -F 'shell 裡沒有 \`fly\` 指令' | grep -F 'python3 .flywheel/bin/flywheel.py <指令>' | grep -qF '不接 \`|\`、\`&&\`'"
 check "8：agents-block 第 30 行不知所措：最多 3 行、回 1／回 2、取代最後一行" "sed -n 30p '$AB' | grep -F '不知所措' | grep -F '最多 3 行' | grep -F '回 1：' | grep -F '回 2：' | grep -qF '取代最後一行'"
-check "9：決策分級：要不要換成 X 即 B 類、同一輪寫進 DECISIONS（不是 INBOX）" "grep '^- 決策分級：' '$AB' | grep -F '要不要換成 X' | grep -qF '同一輪寫進 \`DECISIONS.md\`（不是 INBOX）'"
+check "9（T-027 改寫半句）：決策分級 B 類寫進 DECISIONS" "grep '^- 決策分級：' '$AB' | grep -F 'B（可逆的技術選擇）' | grep -qF '寫進 \`DECISIONS.md\`'"
 check "2／8／9：agents-block 仍在 60 行以內" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
 check "7：摘要用「任務單：」標籤" "fly status | grep -q '^任務單：' && ! fly status | grep -q '^任務：'"
 fly hook session-start < /dev/null > /tmp/e_s1.txt
-check "6：session-start 最後一行是 resume 指示" "[ \"\$(tail -1 /tmp/e_s1.txt)\" = '先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼' ]"
+check "6（T-027 改成分流）：session-start 最後一行提到 brief 與 resume" "tail -1 /tmp/e_s1.txt | grep -F brief | grep -qF resume"
 check "2：session-start 說明一次 fly 的完整寫法" "[ \$(grep -c 'shell 裡沒有 \`fly\` 指令' /tmp/e_s1.txt) -eq 1 ] && grep 'shell 裡沒有' /tmp/e_s1.txt | grep -qF 'python3 .flywheel/bin/flywheel.py'"
 check "3：check_fast 沒設 → 不印快速檢查" "! grep -q '快速檢查' /tmp/e_s1.txt"
 check "4：非 git 目錄 → 不印未提交提示" "! grep -q '工作區有' /tmp/e_s1.txt"
@@ -980,14 +980,44 @@ rm a.txt b.txt
 printf '# T-040：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-040.md; tcommit T-040 30
 printf '# T-041：測試\n\n- 狀態：進行中\n- 擁有者：fly-implementer 子代理\n' > .flywheel/state/tasks/T-041.md; tcommit T-041 30
 nxt > /tmp/e_n1.txt
-check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區' /tmp/e_n1.txt"
+check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；回報第一行要寫出『T-040 已 30 小時沒更新』' /tmp/e_n1.txt"
 check "5：其他擁有者 → 原句" "grep -qxF 'T-041 已 30 小時沒更新：確認執行者結果，或重派' /tmp/e_n1.txt"
 desc() { sed -n '2,4p' "$SRC/kit/skills/$1/SKILL.md" | grep '^description:' | cut -c14-; }
 check "10：oq description 開頭是使用者原話" "desc oq | grep -q '^使用者說『不確定』『要問一下別人』'"
 check "10：decision-card description 開頭是使用者原話" "desc decision-card | grep -q '^使用者問『要不要…』『先做 A 還是 B』'"
 check "10：resume description 開頭是使用者原話" "desc resume | grep -q '^使用者說『我回來了』『上次做到哪』'"
 check "10：brief description 開頭是使用者原話" "desc brief | grep -q '^使用者問『現在怎樣』『進度』'"
-check "11：VERSION 0.9.14、kit 規則行數 ≤ 1063（原 1053 +10）" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.14 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ]"
+check "11：kit 規則行數 ≤ 1063（原 1053 +10；VERSION 改由 T4q 檢查）" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ]"
+
+echo "== T4q 評測第二輪修正（T-027）"
+AB="$SRC/kit/agents-block.md"
+check "1：agents-block 刪掉「不要請使用者去讀教學文件或網頁」，保留唯一入口" "! grep -qF '不要請使用者去讀教學文件或網頁' '$AB' && grep -qF '學這套做法的唯一入口是對話' '$AB'"
+check "2：問題上限：使用者要你一次問完也一樣，其餘寫成 OQ 帶預設" "grep -F '每次最多問 3 個問題' '$AB' | grep -qF '使用者要你一次問完也一樣，其餘寫成 OQ 帶預設'"
+check "3：B 類直接採用、回覆『已決定 X，可推翻』、不說『等你點頭』，取代 T-026 半句" "grep '^- 決策分級：' '$AB' | grep -F 'B（可逆的技術選擇）直接採用並寫進 \`DECISIONS.md\`' | grep -F '回覆說『已決定 X，可推翻』' | grep -F '不說『等你點頭』' | grep -vqF '要不要換成 X'"
+check "9：「對使用者」第一條：工具呼叫之間也用他的語言；資料不上傳外部服務除非明確同意" "sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | sed -n 2p | grep -F '工具呼叫之間的說明也用他的語言' && sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | grep -qF '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
+check "10：agents-block ≤60 行、VERSION 0.9.15" "[ \$(wc -l < '$AB') -le 60 ] && [ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.15 ]"
+mkproj; fly install --profile core >/dev/null
+R8='使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）'
+hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
+hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
+for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
+done
+hp '{"prompt":"要不要把圖放進 repo？"}'; check "4：一般句子 → 只有原提醒一行" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q R8 /tmp/q_p.txt"
+hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ]"
+hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
+hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
+fly hook session-start < /dev/null > /tmp/q_s1.txt
+check "7：session-start 第一行標給 agent 看" "[ \"\$(head -1 /tmp/q_s1.txt)\" = '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' ]"
+check "6：session-start 最後一行依問進度／接著做分流" "[ \"\$(tail -1 /tmp/q_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
+g init -q; echo a > a.txt; fly hook session-start < /dev/null > /tmp/q_g0.txt
+check "8：全新專案（沒有任何 commit）→ 不印未提交提示" "! grep -q '工作區有\|還沒提交' /tmp/q_g0.txt"
+g add -A; g commit -q -m init; echo b > b.txt; echo c > c.txt; fly hook session-start < /dev/null > /tmp/q_g1.txt
+check "8：有 commit、2 個未追蹤檔 → 只有一行未提交提示（T-026 寫法），沒有舊 ⚠ 行" "[ \$(grep -c '未提交\|還沒提交' /tmp/q_g1.txt) -eq 1 ] && grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/q_g1.txt"
+rm b.txt c.txt
+printf '# T-050：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-050.md; tcommit T-050 30
+check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -qxF 'T-050 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；回報第一行要寫出『T-050 已 30 小時沒更新』'"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

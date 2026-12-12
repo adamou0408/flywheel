@@ -40,3 +40,4 @@
 | 2026-12-12 | T-025 main 判斷法提醒 hook（H-010） | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | UserPromptSubmit hook；test.sh T4o 8 項；KNOWHOW 新增 hook 要改三處 |  |
 | 2026-12-13 | H-006 P6 本機實測 | lead | full | strong | 本機 | S | 0 | 4 | 0 | INBOX 三項實測發現；STATE 第 0 項本機待測清單 | auto mode 下確認框不出現，H-002 指標需重想 |
 | 2026-12-12 | T-026 | implementer | full | strong | 雲端 | M | 0 | 3 | 0 | tools/test.sh T4p 26 項；tools/eval/e1,e2,e4 harness | 評測 E1/E2/E4 約 US$20；adam 選 ABB |
+| 2026-12-12 | T-027 | implementer | full | strong | 雲端 | M | 0 | 1 | 0 | tools/test.sh T4q 22 項；hook prompt R8 提醒 | 第二輪評測約 US$20；刪 R4、改 R5/R2b |

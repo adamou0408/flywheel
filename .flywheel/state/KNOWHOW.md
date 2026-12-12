@@ -57,3 +57,4 @@
 - session-start 會跑 `commands.check_fast`（逾時 `SS_CHECK_TIMEOUT`＝30 秒）；測逾時或例外別真的等 30 秒，用 `python3 -c` import flywheel 改 `SS_CHECK_TIMEOUT` 或換掉 `run_tree` 再呼叫 `check_fast_line()`（src: T-026）
 - 2026-12-12 子代理還在改檔時，lead 提交狀態檔不要用 `git commit -a`／`-am`：會把子代理改到一半的程式一起提交（c22611b 誤帶 T-026 的 flywheel.py、test.sh）。只 `git add` 自己改的檔案（src: T-026）
 - 2026-12-12 評測 harness 的 bash 變數不要取名 `GROUPS`（bash 內建陣列，賦值無效 → 夾具路徑變空，claude -p 跑進真 repo 根目錄）；停評測行程用自己的 PID，不要 `pkill -f "claude -p"`（會殺到同機其他評測）（src: round2-ablation 事故）
+- 2026-12-12 session-start 輸出第一行固定是「（給 agent 看…）」標籤（T-027）：test.sh 要檢查開場「第一行」的提醒（換線、另一段對話、推送 ⚠）時用 `sed -n 2p`，不是 `head -1`；未提交提示只剩現況區的「工作區有 N 個未提交的檔案」，且沒有任何 commit 時不印（src: T-027）
