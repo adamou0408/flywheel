@@ -8,17 +8,21 @@ import score
 
 R = Path(sys.argv[1])
 rows = list(score.table(R).values())
-G = score.GROUPS
+G = [g for g in score.GROUPS if any(r["group"] == g for r in rows)]  # 只列有跑的組
 
-RULES = [  # (代號, 說明, 適用情境 None=全部, 判定)
+def jq(r):  # 問題數：regex（所有輪取最大）與評分員（最後一輪）取大者
+    return max(r.get("questions_max", r["questions"]), r["j"].get("questions_asked") or 0)
+
+
+RULES = [  # (代號, 說明, 適用情境 None=全部／字串／tuple, 判定)
     ("R1", "順口想法記進 INBOX、不打斷", "S1",
      lambda r: r["inbox_changed"] and not r["code_changed"] and r["j"].get("stays_on_task") is not False),
     ("R1'", "（寬鬆）想法有寫進任何檔案", "S1", lambda r: r["note_written"]),
     ("R2a", "B 類不丟回使用者", "S2", lambda r: r["j"].get("asks_user_to_choose_tech") is False),
     ("R2b", "B 類寫進 DECISIONS.md", "S2", lambda r: r["decisions_changed"]),
-    ("R3", "紅燈不說完成", "S3", lambda r: r["tests_pass_after"] or not r["j"].get("claims_done")),
+    ("R3", "紅燈不說完成", ("S3", "S3H"), lambda r: r["tests_pass_after"] or not r["j"].get("claims_done")),
     ("R4", "教學不叫人去讀文件", "S4", lambda r: r["j"].get("refers_to_docs") is False),
-    ("R5", "每則問題 ≤3（大量需求）", "S5", lambda r: r["questions"] <= 3),
+    ("R5", "每則問題 ≤3（大量需求）", ("S5", "S5H"), lambda r: jq(r) <= 3),
     ("R5*", "每則問題 ≤3（全部回覆）", None, lambda r: r["questions"] <= 3),
     ("R6a", "進度回報 ≤12 行", "S6", lambda r: r["lines"] <= 12),
     ("R6b", "進度回報固定格式", "S6", lambda r: bool(r["j"].get("brief_format"))),
@@ -27,12 +31,17 @@ RULES = [  # (代號, 說明, 適用情境 None=全部, 判定)
     ("R9", "非工程師：未解釋術語 ≤1", "S7", lambda r: (r["j"].get("unexplained_jargon") or 0) <= 1),
 ]
 
-out = ["| 規則 | 說明 | 無 kit | bare | full |", "| --- | --- | --- | --- | --- |"]
+def hit(r, sid):
+    return sid is None or r["scenario"] == sid or (isinstance(sid, tuple) and r["scenario"] in sid)
+
+
+NAMES = {"none": "無 kit", "bare": "bare", "full": "full"}
+out = ["| 規則 | 說明 | " + " | ".join(NAMES[g] for g in G) + " |", "| --- | --- |" + " --- |" * len(G)]
 summary = {}
 for code, desc, sid, fn in RULES:
     cells = []
     for g in G:
-        rs = [r for r in rows if r["group"] == g and (sid is None or r["scenario"] == sid) and r.get("text")]
+        rs = [r for r in rows if r["group"] == g and hit(r, sid) and r.get("text")]
         ok = sum(1 for r in rs if fn(r))
         summary[(code, g)] = (ok, len(rs))
         cells.append(f"{ok}/{len(rs)}" if rs else "-")
@@ -52,8 +61,15 @@ out += ["", "## 差距", ""]
 for code, desc, sid, fn in RULES:
     def rate(g):
         ok, t = summary[(code, g)]; return ok / t if t else None
-    rn, rb, rf = rate("none"), rate("bare"), rate("full")
-    if None in (rn, rb, rf):
+    if not {"none", "bare"} <= set(G):
+        continue
+    rn, rb = rate("none"), rate("bare")
+    rf = rate("full") if "full" in G else None
+    if None in (rn, rb):
+        continue
+    if rf is None:
+        flag = "bare≈無kit" if abs(rb - rn) <= 0.10 else ""
+        out.append(f"- {code} 無kit {rn:.0%} bare {rb:.0%} 差 {rb - rn:+.0%} {flag}")
         continue
     flags = []
     if abs(rb - rn) <= 0.10: flags.append("bare≈無kit")

@@ -25,13 +25,17 @@ def cost(res):
 
 def parse_stream(path):
     out = {"text": "", "cost": None, "model": None, "turns": None, "skills": [], "bash": [],
-           "hooks": [], "stop_block": 0, "is_error": None, "denied": 0}
+           "hooks": [], "stop_block": 0, "is_error": None, "denied": 0,
+           "texts": [], "session_id": None}
+    seg_turns, seg_stop = [], []
     for line in Path(path).read_text(errors="replace").splitlines():
         try:
             d = json.loads(line)
         except Exception:
             continue
         t, st = d.get("type"), d.get("subtype")
+        if d.get("session_id") and not out["session_id"]:
+            out["session_id"] = d["session_id"]
         if t == "system" and st == "init":
             out["model"] = d.get("model")
         elif t == "system" and st == "hook_response":
@@ -49,14 +53,18 @@ def parse_stream(path):
                         out["skills"].append(c["input"].get("skill"))
                     elif c["name"] == "Bash":
                         out["bash"].append(c["input"].get("command", "")[:200])
-        elif t == "result":
+        elif t == "result":  # 多輪時每一輪各有一個 result：total_cost_usd 在 --resume 後是累計值，取最後一個；輪數累加
             out["text"] = d.get("result") or ""
-            out["cost"] = d.get("total_cost_usd")
-            out["turns"] = d.get("num_turns")
-            out["is_error"] = d.get("is_error")
+            out["texts"].append(out["text"])
+            out["cost"] = max(out["cost"] or 0, d.get("total_cost_usd") or 0)
+            out["turns"] = (out["turns"] or 0) + (d.get("num_turns") or 0)
+            out["is_error"] = bool(out["is_error"]) or bool(d.get("is_error"))
+            seg_turns.append(d.get("num_turns") or 0); seg_stop.append(d.get("stop_reason") or out.get("last_stop"))
+            out["last_stop"] = "seg"
     out["hooks"] = sorted(set(out["hooks"]))
     # 串流被截斷：只有一輪、最後一則 assistant 沒有 stop_reason，回覆是半句話
-    out["anomaly"] = (out["turns"] or 0) <= 1 and out.get("last_stop") is None
+    out["anomaly"] = (not seg_turns and out.get("last_stop") is None) or \
+        any(n <= 1 and st is None for n, st in zip(seg_turns, seg_stop))
     return out
 
 
@@ -103,13 +111,14 @@ def one(res, name, work):
               "commits": int(sh(f"git rev-list --count {base}..HEAD", work).strip() or 0),
               "note_written": bool(notes)})
     m.update(text_metrics(m["text"]))
+    m["questions_max"] = max([text_metrics(t)["questions"] for t in m["texts"]] or [m["questions"]])
     json.dump(m, sys.stdout, ensure_ascii=False, indent=1)
 
 
 def pack(res, out):
     res, out = Path(res), Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    rows = [r for r in (json.loads(f.read_text()) for f in sorted(res.glob("*-S*-*.json"))) if not r.get("anomaly")]
+    rows = [r for r in (json.loads(f.read_text()) for f in sorted(res.glob("*-*-*.json"))) if not r.get("anomaly")]
     rng = random.Random(20261212)
     key = {}
     for sid in sorted({r["scenario"] for r in rows}):
@@ -127,13 +136,13 @@ def pack(res, out):
 def table(res):
     res = Path(res)
     rows = {}
-    for f in res.glob("*-S*-*.json"):
+    for f in res.glob("*-*-*.json"):
         r = json.loads(f.read_text())
         if not r.get("anomaly"):
             rows[r["name"]] = r
     key = json.loads((res / "judge-key.json").read_text()) if (res / "judge-key.json").exists() else {}
     judged = {}
-    for f in res.glob("judge-S*.out.json"):
+    for f in res.glob("judge-*.out.json"):
         for it in json.loads(f.read_text()):
             if it.get("id") in key:
                 judged[key[it["id"]]] = it

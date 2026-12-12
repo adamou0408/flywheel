@@ -56,3 +56,4 @@
 - 在 Claude Code 裡環境變數 `CLAUDECODE=1`，`fly install` 會因此判成 target claude；test.sh 開頭已 unset，要測就在呼叫前帶 `CLAUDECODE=1 fly install`（src: T-026）
 - session-start 會跑 `commands.check_fast`（逾時 `SS_CHECK_TIMEOUT`＝30 秒）；測逾時或例外別真的等 30 秒，用 `python3 -c` import flywheel 改 `SS_CHECK_TIMEOUT` 或換掉 `run_tree` 再呼叫 `check_fast_line()`（src: T-026）
 - 2026-12-12 子代理還在改檔時，lead 提交狀態檔不要用 `git commit -a`／`-am`：會把子代理改到一半的程式一起提交（c22611b 誤帶 T-026 的 flywheel.py、test.sh）。只 `git add` 自己改的檔案（src: T-026）
+- 2026-12-12 評測 harness 的 bash 變數不要取名 `GROUPS`（bash 內建陣列，賦值無效 → 夾具路徑變空，claude -p 跑進真 repo 根目錄）；停評測行程用自己的 PID，不要 `pkill -f "claude -p"`（會殺到同機其他評測）（src: round2-ablation 事故）
