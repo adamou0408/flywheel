@@ -43,3 +43,4 @@
 - 2026-12-13 P6 實測（adam 電腦，Claude 桌面版 Code 分頁、auto mode、worktree）：hook 用 `python3` 可執行（WindowsApps 的 python3），先前的 python3 風險未發生；adam 練習 7 選「5 要問，其他不用問」並寫入；agent 改 `.claude/settings.json` 沒有跳確認框（推測 auto mode 自動放行，adam 未回覆畫面上有沒有看到）；`prompts.log` 沒有產生 → auto mode 下 H-002 的「確認次數」指標量不到（H-002、H-006 P6）
 - 2026-12-13 P6 實測發現：在 worktree 裡開對話，`$CLAUDE_PROJECT_DIR` 指向主 checkout（D:\flywheel\repo），hook 把紀錄寫進主 checkout 的 `.flywheel/run/`，worktree 裡的 `fly check --fast` 找不到 → 誤報「這段對話沒有跑過 session-start hook」（H-006 P1）
 - 2026-12-13 adam：「把這個 repo 搬到 D:\flywheel」 → repo 根目錄從 D:\flywheel\repo 改為 D:\flywheel（也解掉 F-019 開在上層資料夾 hook 沒載入的坑）
+- 2026-12-12 adam：「請派 advisor 建議怎麼評測這個flywheel 專案. 也允許派多個測試實驗來feedback . 後迭代改進專案.」 → 雲端 session：先派 advisor 提評測框架與實驗設計，再派子代理跑實驗，依結果改 kit
