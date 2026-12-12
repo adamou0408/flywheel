@@ -23,15 +23,16 @@
 | 2026-12-06 | T-010 修 fly next／status 三個誤判（datagc 回報，0.8.2） | lead | single | strong | 雲端 | S | 1 | 1 | 0 | T4e 7 個測試、假設編號比對寫法 | verifier 退回 1 次（archive 測試沒驗到）；問使用者 1 次（datagc 在哪） |
 | 2026-12-06 | T-011 fly check 加 skill 大小測試 | lead | single | strong | 雲端 | S | 0 | 0 | 0 | T4f 2 個測試（20,000 位元組上限） | verifier 一次通過，順手修輸出亂碼；H-004 假設卡 L1 已開，等使用者回 3 個例子 |
 | 2026-12-06 | T-012 H-004 fly evidence 與 retro 證據（0.9.0） | lead | single | strong | 雲端 | M | 1 | 1 | 0 | `fly evidence`、T4g 21 個測試、手工紀錄檔產生器 | 例子 3 題一次確認；規格用真的紀錄校準（advisor 提醒）；verifier 退回 1 次（規格被改未記錄、null 欄位崩潰等）；heredoc 寫檔再犯一次（F-017，內容無反斜線未出事） |
-| 2026-12-09 | T-013 H-006 P1 看得出 hook 有沒有載入（0.9.1） | lead | full | strong | 雲端 | S | 3 | 1 | 0 | `run/sessions.txt`、T4h 18 個測試、H-006 假設卡（7 個坑） | verifier 退回 1 次：implementer 改了允許路徑外的 KNOWHOW（同 F-013 類：任務單沒想到執行者會寫狀態檔）；換線 2／5 次 |
+| 2026-12-09 | T-013 H-006 P1 看得出 hook 有沒有載入（0.9.1） | lead | full | strong | 雲端 | S | 3 | 1 | 0 | `run/sessions.txt`、T4h 18 個測試、H-006 假設卡（7 個坑） | verifier 退回 1 次：implementer 改了允許路徑外的 KNOWHOW（同 F-013 類：任務單沒想到執行者會寫狀態檔）；換線 2／5 次〔更正 2026-12-12：退回 1、問使用者待查；退回欄誤填 3，見 F-022〕 |
 | 2026-12-10 | T-014 H-001 改以壓縮為主，第 3 次壓縮才提醒換線（0.9.2） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4b 新測試（R5／R6 等 11 項）、任務單範本補允許路徑 | verifier 一次通過；需求變更由 adam 一句話觸發（D-033），INBOX 整理 6 項、P7 INBOX 時機 3 例確認 |
 | 2026-12-10 | T-015 H-006 P7 放進 kit，刪空的規則來源（0.9.3） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4i 11 個測試、`fly next` INBOX 門檻提示、`fly status` 規則行數門檻 | verifier 一次通過；kit 規則 1098→1045（先刪後加，R7d 第一次實踐）；P7 十條規則三輪例子各一次確認 |
 | 2026-12-11 | T-016 H-006 P5 安裝時壓縮門檻設 200K（0.9.4） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4j 11 個測試、doctor 壓縮門檻檢查 | D-042 後第一個自主任務：規則 lead 擬、不問使用者；verifier 一次通過，自動合併 main |
-| 2026-12-11 | T-017 H-006 P4（少問 B／C、autonomy.merge）＋P2（換線後封存提醒）（0.9.5） | lead | full | strong | 雲端 | S | 0 | 3 | 0 | T4k 10 個測試、permissions.md merge 選項、KNOWHOW 一條 | verifier 退回 3 次，都由 lead 的修正引起（新規則與全域格式衝突 2 次、改寫假設卡 1 次）；第 4 次通過 |
+| 2026-12-11 | T-017 H-006 P4（少問 B／C、autonomy.merge）＋P2（換線後封存提醒）（0.9.5） | lead | full | strong | 雲端 | S | 0 | 3 | 0 | T4k 10 個測試、permissions.md merge 選項、KNOWHOW 一條 | verifier 退回 3 次，都由 lead 的修正引起（新規則與全域格式衝突 2 次、改寫假設卡 1 次）；第 4 次通過〔更正 2026-12-12：退回 3、問使用者 0；兩欄填反，見 F-022〕 |
 | 2026-12-12 | T-018 H-008 主對話不掉東西：卡住任務、未推送、同時兩段對話提醒（0.9.6） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | T4l 30 個測試、H-008 規格與情境、KNOWHOW 兩條 | 方向由 adam 定、規則 lead 擬；verifier 一次通過，自動合併 main |
-| 2026-12-12 | T-019 H-009 任務單用術語、GLOSSARY、回話貼著使用者程度（0.9.7） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4m 8 個測試、GLOSSARY 範本、KNOWHOW 一條 | 退回 1 次：執行者改了 KNOWHOW 既有確認標記（只增不改）；lead 修正後第 2 輪通過 |
+| 2026-12-12 | T-019 H-009 任務單用術語、GLOSSARY、回話貼著使用者程度（0.9.7） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4m 8 個測試、GLOSSARY 範本、KNOWHOW 一條 | 退回 1 次：執行者改了 KNOWHOW 既有確認標記（只增不改）；lead 修正後第 2 輪通過〔更正 2026-12-12：退回 1、問使用者 0；兩欄填反，見 F-022〕 |
 | 2026-12-12 | T-020 H-008 R5～R7 推送失敗做法、hook 錯誤紀錄、完成沒驗收紅燈（0.9.8） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | T4n 19 個測試、`run/hook-errors.log`、R7 驗收閘門（當場抓到 T-012、T-013 未驗收，已補驗） | 實作者 B 級決定 3 項記 D-070～D-072 |
 | 2026-12-12 | T-021 H-001 R7 換線提醒改選用、預設靠壓縮（0.9.9） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | test.sh 6 項 R7 檢查、KNOWHOW 2 條（測試工作區預設值來自範本） | adam 定方向 D-074 |
 | 2026-12-12 | 換線測試（adam 要求） | lead | full | light | 雲端 | S | 0 | 0 | 0 | 首次實際用 create_session 換線的紀錄 | 換線；新對話接手後補「補充 N／1 次」 |
 | 2026-12-12 | T-022 H-001 R8 換線走到底、新對話封存舊對話（0.9.10） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | test.sh 5 項新測試＋2 項改寫、KNOWHOW 1 條（sed 限定節再 grep） | adam 回報問題定方向 D-077；這次換線補充 1／1 次（舊對話沒收掉，由本對話手動封存） |
 | 2026-12-12 | T-023 fly board 泳道依等級歸欄、任務表只列未完成（0.9.11） | lead | full | standard | 雲端 | S | 0 | 0 | 0 | test.sh 4 項新檢查、夾具成熟度改真實寫法 | 練習 6 新手角度發現 |
+| 2026-12-12 | retro 第 2 輪 | lead | full | strong | 雲端 | S | 0 | 0 | 0 | F-022～F-025、帳本 3 列更正、2 項待核准修改 | 發現帳本錯欄與 evidence 誤報 |
