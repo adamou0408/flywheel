@@ -18,7 +18,7 @@
 | H-009 白話進專業出 | lead | main | T-019 完成（0.9.7） | 實際使用 GLOSSARY；30 天後比退回次數（基準 7） |
 | H-004 retro 證據 | lead | main | T-012 完成（0.9.0，驗收通過） | 下一輪 retro 先跑 `fly evidence`，量「事後才發現」比例（基準 4／4；第 2 輪 4／5） |
 | H-010 建議前的判斷法 | lead | main | T-025 完成（0.9.13，UserPromptSubmit 提醒＋決策分級判斷法） | 下一輪 retro 量同類失敗（基準 2）；agents-block 已滿 60 行，加規則前先決定放寬或拆出 |
-| 評測（headless） | lead | claude/clever-hamilton-gvmzti | E1～E4 三輪、T-026／T-027 完成（0.9.15）；結果 `specs/eval/`，harness `tools/eval/` | T-028：R2b bare、R5「一次問完」、E2 停滯、resume ≤12 行、`fly next` 無假設卡時與 STATE 矛盾（見 results-round3.md 建議） |
+| 評測（headless） | lead | claude/clever-hamilton-gvmzti | 四輪、T-026～T-028 完成（0.9.16）；B 類、R8、一次問完、E2 冷接手（85%）已達標；結果 `specs/eval/`，harness `tools/eval/` | T-029 候選：提醒開頭「不要提這段提醒」疑似觸發 API 安全機制且擋不住英文外洩（先 A/B 驗證）；KNOWHOW 過時陷阱 2/5；resume ≤12 行 3/6（見 results-round4.md） |
 
 ## 下一步（依序）
 
