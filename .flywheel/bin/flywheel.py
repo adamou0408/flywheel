@@ -1380,15 +1380,92 @@ def hook_error_line() -> str:
 
 
 def hook_stop(inp: dict) -> int:
-    """只記用量給 fly status、更新 lead 鎖（H-008 R4），不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
+    """記用量給 fly status、更新 lead 鎖（H-008 R4）；只有中文使用者收到英文開頭的回覆時輸出 block（T-030），
+    其餘不輸出（H-001 不變式 1）。任何意外都放行、exit 0。"""
     sid = "".join(str(inp.get("session_id") or "").split())
     if sid:
         write_lead_lock(sid, "stop")  # H-008 R4：Stop 一律把鎖覆寫成自己與現在時間
     try:
-        return stop_check(inp)
+        stop_check(inp)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
-        return 0
+    try:
+        if english_head_block(inp):
+            print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    return 0
+
+
+ENGLISH_HEAD_REASON = "回覆開頭是英文：請用使用者的語言重寫這則回覆，直接給結論，不要提到提醒或 hook"
+CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]")
+ENG_RUN_RE = re.compile(r"[A-Za-z][A-Za-z'’-]*(?:[\s,.:;!?\"()]+[A-Za-z][A-Za-z'’-]*){3}")
+NOT_PROSE_RES = [re.compile(r"(?s)```.*?(```|\Z)"), re.compile(r"`[^`\n]*`"), re.compile(r"\w+://\S+"),
+                 re.compile(r"\S*[/\\]\S*"), re.compile(r"\b[\w-]+\.[A-Za-z0-9]{1,5}\b")]
+
+
+def english_head(text: str) -> bool:
+    """去掉程式碼區塊、反引號、網址、路徑與檔名後，前 2 個非空行有 ≥4 個連續英文單字（T-030）。"""
+    for r in NOT_PROSE_RES:
+        text = r.sub(" ", text)
+    head = [ln for ln in text.splitlines() if ln.strip()][:2]
+    return any(ENG_RUN_RE.search(ln) for ln in head)
+
+
+def entry_text(d: dict, role: str) -> "str | None":
+    """對話紀錄一行若是主對話中 role 的文字訊息，回傳文字；tool_result、isMeta、sidechain、沒有文字回 None。"""
+    msg = d.get("message")
+    if d.get("type") != role or d.get("isSidechain") or d.get("isMeta") or not isinstance(msg, dict):
+        return None
+    c = msg.get("content")
+    if isinstance(c, str):
+        return c if c.strip() else None
+    if not isinstance(c, list):
+        return None
+    parts = [b.get("text") for b in c if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)]
+    return "\n".join(parts) if parts and "".join(parts).strip() else None
+
+
+def last_texts(path) -> tuple:
+    """從對話紀錄尾端找最後一則 assistant 文字與最後一則 user 文字；讀不到時對應值為 None。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None, None
+    asst = user = None
+    for raw in reversed(tail.split(b"\n")):
+        if not raw.strip():
+            continue
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        if asst is None:
+            asst = entry_text(d, "assistant")
+        if user is None:
+            user = entry_text(d, "user")
+        if asst is not None and user is not None:
+            break
+    return asst, user
+
+
+def english_head_block(inp: dict) -> bool:
+    """中文（中日韓）使用者＋回覆前 2 行英文時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
+    if inp.get("stop_hook_active"):
+        return False
+    asst, user = last_texts(inp.get("transcript_path"))
+    last = inp.get("last_assistant_message")
+    if isinstance(last, str):
+        asst = last
+    elif last is not None:
+        return False
+    return isinstance(asst, str) and isinstance(user, str) and bool(CJK_RE.search(user)) and english_head(asst)
 
 
 def budget_num(b: dict, key: str, default, lo, hi):
@@ -1576,12 +1653,12 @@ def warn_if_hook_missing(cmd: str):
 PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
-LOST_REMINDER = "使用者可能不知所措：最多 3 行，一句說明在哪，然後『回 1：…／回 2：…』，這輪不改程式碼（R8）"
+LOST_REMINDER = "使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
-B_REMINDER = ("可能是可逆技術選擇（B 類）：直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不等點頭；"
-              "若是方向、花錢、不可逆（A 類）才做成選項讓他選")  # R2b（T-028）
+B_REMINDER = ("這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；"
+              "只有方向、花錢、不可逆的事才做成選項讓他選")  # R2b（T-028）；T-030 拿掉代號
 ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
-ASK_REMINDER = "最多問 3 題；其餘寫進 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）
+ASK_REMINDER = "最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）；T-030
 
 
 def looks_lost(prompt) -> bool:

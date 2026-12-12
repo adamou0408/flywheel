@@ -62,3 +62,4 @@
 - 2026-12-12 `fly next` 的「還沒有任何需求」只在沒有假設卡、沒有 INBOX、且 STATE「本輪目標」與「進行中」表都是空的（範本的 `<…>`、`—` 算空）時才印；測這句要用剛 install 的範本 STATE（src: T-028）
 - 2026-12-12 `hook prompt` 不再印任何開頭標記（T-029 刪 PROMPT_HEAD：關於提醒的後設句會讓模型把推理用英文漏進回覆）：第 1 行就是 H-010 判斷法提醒，之後依序 R8、B 類、一次問完；一般句子 1 行。不要再加「給 agent／不要提這段提醒」之類的行（src: T-029、results-round5-ab.md）
 - 2026-12-12 session-start 會列 KNOWHOW 裡（沒有過時標記的條目）反引號內含 `/`、但相對專案根與 `.flywheel/` 都不存在的路徑；寫 KNOWHOW 時路徑寫成相對專案根（或 `kit/…`），測試夾具等「要新建的」路徑會被當成不存在，本 repo 第 15 條的 zz 測試 skill 路徑就是這樣，屬已知 1 條誤報（src: T-029）
+- 2026-12-12 `hook stop` 現在可能輸出一行 block JSON（中文使用者＋回覆前 2 個非空行有 ≥4 個連續英文字，T-030）；測 stop 的其他行為時夾具的 user 若是中文，assistant 文字別放英文句子，否則會多一行輸出。測新判定用 T4t 的寫法：python 產 `名稱.json` 輸入檔再 `fly hook stop < 名稱.json`，比在 bash 裡跳脫 JSON 省事。已知誤擋風險：中文句裡夾 4 個以上連續英文詞（如產品名「Claude Code Stop hook」）沒加反引號也會被擋（src: T-030、D-101）

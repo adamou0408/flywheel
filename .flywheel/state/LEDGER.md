@@ -43,3 +43,4 @@
 | 2026-12-12 | T-027 | implementer | full | strong | 雲端 | M | 0 | 1 | 0 | tools/test.sh T4q 22 項；hook prompt R8 提醒 | 第二輪評測約 US$20；刪 R4、改 R5/R2b |
 | 2026-12-12 | T-028 | implementer | full | strong | 雲端 | S | 0 | 1 | 0 | tools/test.sh T4r 25 項；hook prompt B 類與一次問完提醒 | 第三輪修正 |
 | 2026-12-12 | T-029 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | tools/test.sh T4s 17+ 項；knowhow_paths 過時偵測；round5 A/B 腳本 | 刪 PROMPT_HEAD 依 A/B；驗收退回 1 次 |
+| 2026-12-12 | T-030 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tools/test.sh T4t 22 項；Stop hook english_head_block | 第六輪修正 |
