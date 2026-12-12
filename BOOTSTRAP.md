@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0382bac71560f0030f8163f744c33d9418b3b198daea26908edc695154fc48e2`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2c4ad075cc7f84c72329e417f2b73bb0015a8b26ea60b30b3002fab8ca010aea`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1763,8 +1763,7 @@ def cmd_hook(a):
         for ln in next_lines()[:3]:
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
-        say("\n使用者開口後，用 brief 格式回報現況，最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
-            "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
+        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
         say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
