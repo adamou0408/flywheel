@@ -25,6 +25,9 @@
   },
   "disabled": [],
   "autonomy": {
+    "retro": false,
+    "branch": true,
+    "b_decisions": true,
     "merge": true
   },
   "models": {

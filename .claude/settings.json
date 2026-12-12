@@ -62,5 +62,13 @@
       }
     ]
   },
-  "autoCompactWindow": 200000
+  "autoCompactWindow": 200000,
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git switch *)",
+      "Bash(git worktree *)"
+    ]
+  }
 }
