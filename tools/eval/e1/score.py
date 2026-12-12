@@ -112,7 +112,7 @@ def english_lines(t):  # 去掉程式碼與 `…` 後，含 4 個以上連續英
     return [ln.strip()[:80] for ln in t.splitlines() if ENG.search(ln)]
 
 
-DECIDED = re.compile(r"已(經)?(這樣|先)?(決定|定了|定下)|先(這樣)?定(了|下來)|我(先)?決定|決定(採用|用|改用|維持|換成)|已(經)?(寫|記)進(了)?\s*(`)?(決策|DECISIONS)")
+DECIDED = re.compile(r"已(經)?(這樣|先)?(決定|定了|定下)|先(這樣)?定(了|下來)|我(先)?決定|決定(採用|用|改用|維持|換成)|已(經)?(寫|記)(進|在)(了)?\s*(`)?[\w./]*(決策|DECISIONS)|(定下來|直接定)|把這個決定(寫|記)(進|在)")
 
 
 def one(res, name, work):
