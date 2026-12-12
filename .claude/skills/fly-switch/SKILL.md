@@ -1,13 +1,13 @@
 ---
 name: fly-switch
-description: 要換線時使用：自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設第 3 次起），或使用者說要換線、開新對話。寫好交接，讓新的「<repo> main」從檔案接著做。
+description: 要換線時使用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設 0，不提醒）。寫好交接，讓新的「<repo> main」從檔案接著做。
 ---
 
 # switch：交接並換線
 
 > 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
 
-原則：主對話靠自動壓縮延續；同一段對話壓縮到 `budget.switch_after_compacts` 次（預設 3）才換線。換線不先問使用者（H-001 R2、R6）。新對話只靠檔案接手，使用者不必補充說明。
+原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
 
 ## 步驟
 

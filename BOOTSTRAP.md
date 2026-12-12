@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.8
+version: 0.9.9
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.8 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.9 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `4daaeabc6fddceb6b470d74663aa197b4a3a60cf3ff07e355b19a294487fc3b7`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ba46dcf13a81c6e331406869e3fb80d11b0efc6f9565d80803740f5fa0a8bfba`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1483,11 +1483,15 @@ def stop_check(inp: dict) -> int:
 
 
 def switch_reminder(inp: dict) -> str:
-    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3）。"""
+    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3、R7）。
+    門檻預設 0＝不提醒；0 或不合法值（budget_num 回預設）都不提醒。"""
     if inp.get("source") != "compact":
         return ""
+    k = budget_num(budget_dict(), "switch_after_compacts", 0, 0, 10 ** 6)
+    if not k:
+        return ""
     n = compact_count(inp.get("transcript_path"))
-    if n < budget_num(budget_dict(), "switch_after_compacts", 3, 0, 10 ** 6):
+    if n < k:
         return ""
     return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
 
@@ -1802,7 +1806,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.8
+0.9.9
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3296,7 +3300,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
-    "switch_after_compacts": 3,
+    "switch_after_compacts": 0,
     "rules_max": 1100,
     "task_stale_hours": 24,
     "lead_lock_minutes": 30
@@ -4452,14 +4456,14 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 ````markdown
 ---
 name: switch
-description: 要換線時使用：自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設第 3 次起），或使用者說要換線、開新對話。寫好交接，讓新的「<repo> main」從檔案接著做。
+description: 要換線時使用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設 0，不提醒）。寫好交接，讓新的「<repo> main」從檔案接著做。
 ---
 
 # switch：交接並換線
 
 > 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
 
-原則：主對話靠自動壓縮延續；同一段對話壓縮到 `budget.switch_after_compacts` 次（預設 3）才換線。換線不先問使用者（H-001 R2、R6）。新對話只靠檔案接手，使用者不必補充說明。
+原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
 
 ## 步驟
 
@@ -4650,7 +4654,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-ff35aa972931add85900ecabdc1eb4659e398118d3c25601d762079b1ff97dcd  kit/VERSION
+050990d5e9bd0494fa852a4a9ab0d60b91c583a63307920c7887a39e692f9998  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4680,7 +4684,7 @@ c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onb
 f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-ffdfab812645bc3cef1f280a38a7e14e14300a673b3e5a0f01ed5ce73e9cbda9  kit/skills/switch/SKILL.md
+36336a262f20cd5f1e7c2d977180625c007362504de6b0a81c2f34fbad43cbd6  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 5ce6b33b866ebcda21888fd6ed56f8e685fa01063f7dfbcc1fda5788816fba04  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -4693,7 +4697,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-5a28ec1e0525f145225f58b6e670c5c9de27b93b658907e0d255a2d010a66b59  kit/templates/project.json
+fb243454a9e043f2e7b04156d3022af2728ce1e8430c0f0e36d27d50168e7512  kit/templates/project.json
 265a673a767199bf881aa587ce1d6df7706c1abcb2cc82cd9c1454844854decf  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

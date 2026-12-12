@@ -52,11 +52,36 @@ Feature: 主對話靠壓縮延續，壓縮多次後才換線
     And agent 從檔案接手，不提醒「換線沒有及時觸發」
 
   Scenario: R6-例1 第 3 次壓縮後提醒換線
-    Given 同一段對話第 3 次被自動壓縮
+    Given budget.switch_after_compacts 設為 3
+    And 同一段對話第 3 次被自動壓縮
     When 壓縮後 agent 接手
     Then 第一段輸出提醒做完手上這一步就依 fly-switch 換線
 
   Scenario: R6-例2 第 2 次壓縮不提醒
-    Given 同一段對話第 2 次被自動壓縮
+    Given budget.switch_after_compacts 設為 3
+    And 同一段對話第 2 次被自動壓縮
+    When 壓縮後 agent 接手
+    Then 不提醒換線
+
+  Scenario: R7-例1 預設靠壓縮延續
+    Given 新安裝，budget.switch_after_compacts 預設 0
+    And 同一段對話已被自動壓縮 5 次
+    When 壓縮後 agent 接手
+    Then 不提醒換線
+
+  Scenario: R7-例2 設成 3 走換線路線
+    Given budget.switch_after_compacts 設為 3
+    And 同一段對話第 3 次被自動壓縮
+    When 壓縮後 agent 接手
+    Then 第一段輸出提醒做完手上這一步就依 fly-switch 換線
+
+  Scenario: R7-例3 說換線隨時可換
+    Given budget.switch_after_compacts 是任何值
+    When 使用者說「換線」
+    Then 照 R2 依 fly-switch 交接並換線
+
+  Scenario: R7-例4 不合法的值當成 0
+    Given budget.switch_after_compacts 是 -1 或 "x"
+    And 同一段對話第 3 次被自動壓縮
     When 壓縮後 agent 接手
     Then 不提醒換線

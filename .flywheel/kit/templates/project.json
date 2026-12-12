@@ -40,7 +40,7 @@
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
-    "switch_after_compacts": 3,
+    "switch_after_compacts": 0,
     "rules_max": 1100,
     "task_stale_hours": 24,
     "lead_lock_minutes": 30

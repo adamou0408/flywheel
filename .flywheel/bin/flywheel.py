@@ -1318,11 +1318,15 @@ def stop_check(inp: dict) -> int:
 
 
 def switch_reminder(inp: dict) -> str:
-    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3）。"""
+    """source=compact 且壓縮次數到門檻時的換線提醒；否則空字串（H-001 不變式 3、R7）。
+    門檻預設 0＝不提醒；0 或不合法值（budget_num 回預設）都不提醒。"""
     if inp.get("source") != "compact":
         return ""
+    k = budget_num(budget_dict(), "switch_after_compacts", 0, 0, 10 ** 6)
+    if not k:
+        return ""
     n = compact_count(inp.get("transcript_path"))
-    if n < budget_num(budget_dict(), "switch_after_compacts", 3, 0, 10 ** 6):
+    if n < k:
         return ""
     return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
 

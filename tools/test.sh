@@ -209,13 +209,19 @@ check "run/ 有自己的 .gitignore" "grep -qx '[*]' .flywheel/run/.gitignore"
 check "pre-compact：摘要指示保留 STATE 與換線待接" "echo '{}' | python3 .flywheel/bin/flywheel.py hook pre-compact | grep -q '換線待接'"
 cs() { printf '{"source":"%s","transcript_path":"%s/%s","session_id":"cs"}' "$1" "$(wp)" "$2" | python3 .flywheel/bin/flywheel.py hook session-start 2>&1; }
 SWM="這段對話已壓縮 3 次。做完手上這一步後依 fly-switch 交接並換線。"
+mkt tc3.jsonl 1000 c 1000 c 1000 c 1000
+mkt tc5.jsonl 1000 c 1000 c 1000 c 1000 c 1000 c 1000
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget'].pop('switch_after_compacts',None);json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "R7-例1：預設（未設 switch_after_compacts）壓縮幾次都不提醒換線" "! cs compact tc3.jsonl | grep -q 'fly-switch 交接並換線' && ! cs compact tc5.jsonl | grep -q 'fly-switch 交接並換線'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=0;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "R7：switch_after_compacts 設 0 不提醒換線" "! cs compact tc5.jsonl | grep -q 'fly-switch 交接並換線'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=3;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
 mkt tc1.jsonl 1000 c; cs compact tc1.jsonl > /tmp/cs1.txt; RC=$?
 check "R5-例2：第 1 次壓縮不提醒「沒有及時觸發」，也不提醒換線" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/cs1.txt && ! grep -q '沒有及時觸發' /tmp/cs1.txt && ! grep -q 'fly-switch 交接並換線' /tmp/cs1.txt"
 mkt tc2.jsonl 1000 c 1000 c
 check "R6-例2：第 2 次壓縮不提醒換線" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線'"
-mkt tc3.jsonl 1000 c 1000 c 1000 c 1000
 cs compact tc3.jsonl > /tmp/cs3.txt
-check "R6-例1：第 3 次壓縮，第一行提醒換線" "[ \"\$(head -1 /tmp/cs3.txt)\" = \"\$SWM\" ]"
+check "R7-例2／R6-例1：設 3 時第 3 次壓縮，第一行提醒換線" "[ \"\$(head -1 /tmp/cs3.txt)\" = \"\$SWM\" ]"
 check "R6：提醒不超過 80 字" "python3 -c \"import sys;assert len(sys.argv[1])<=80\" \"\$SWM\""
 check "R6：source 不是 compact 時不提醒" "! cs resume tc3.jsonl | grep -q 'fly-switch 交接並換線'"
 cs compact nofile.jsonl > /tmp/cs0.txt; RC=$?
@@ -225,7 +231,11 @@ check "R6：內文提到 compact_boundary 不算壓縮" "! cs compact tc6.jsonl 
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=2;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
 check "R6：依 budget.switch_after_compacts 計算（設 2 時第 2 次就提醒）" "cs compact tc2.jsonl | head -1 | grep -q '已壓縮 2 次'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']='x';json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
-check "R6：switch_after_compacts 不合法時用預設 3" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線' && cs compact tc3.jsonl | head -1 | grep -q '已壓縮 3 次'"
+check "R7-例4：switch_after_compacts 是字串時當 0，不提醒" "! cs compact tc3.jsonl | grep -q 'fly-switch 交接並換線'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=-1;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
+check "R7-例4：switch_after_compacts 是負數時當 0，不提醒" "! cs compact tc3.jsonl | grep -q 'fly-switch 交接並換線'"
+check "R7：範本 switch_after_compacts 預設 0" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['budget']['switch_after_compacts']==0\""
+check "R7-例3：switch skill 寫明預設不提醒、設 N 才提醒、說換線隨時可換" "grep -q '預設不提醒' '$SRC/kit/skills/switch/SKILL.md' && grep -q '設 N' '$SRC/kit/skills/switch/SKILL.md' && grep -q '說「換線」隨時可換' '$SRC/kit/skills/switch/SKILL.md' && grep -q 'H-001 R2、R6、R7' '$SRC/kit/skills/switch/SKILL.md'"
 cp pj.bak .flywheel/project.json; rm -f pj.bak
 check "session-start：壓縮後接著做時保留用量紀錄" "[ -f .flywheel/run/usage.json ] && python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
 echo '{"source":"startup","session_id":"new1"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/ss_new.txt
