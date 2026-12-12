@@ -92,3 +92,4 @@
 | D-085 | 2026-12-12 | B | evidence 的雲端 hook 判斷掃 SessionStart attachment 的所有字串欄位，有「=== fly 現況」即算載入 | 任務單列 `stdout`、`content` 等；不綁特定欄位名，雲端格式變動時較穩 | implementer（T-024） | 是 | — | T-024、F-024 |
 | D-086 | 2026-12-12 | B | H-010 的判斷法接在 agents-block「決策分級」同一個 bullet 行尾，不另開一行 | 依：簡化、可逆性。既有測試要求 agents-block ≤ 60 行，原本剛好 60 行；選項有另開一行（紅）、刪併其他規則（超出範圍）、併入同一行（內容不變、行數不變），取最後一個；要改回只動一行 | implementer（T-025） | 是 | — | T-025、H-010 |
 | D-087 | 2026-12-12 | B | `hook prompt` 讀輸入與印提醒分兩段各自 try；讀輸入失敗仍印提醒，例外記進 hook-errors.log，一律 exit 0 | 依：誰要的（H-010 R1 每則訊息都要有提醒）、簡化（沿用 log_hook_error） | implementer（T-025） | 是 | — | T-025、H-010 |
+| D-088 | 2026-12-12 | B | 評測先跑 E1（鐵則：無 kit／bare／full 對照，縮成約 8 情境×3 組×2 次）、E2（冷接手）、E4（skill 觸發），E3／E5 看結果再定；用 `claude -p` 在 scratchpad 隔離目錄跑，總花費控制在約 US$30 | 依：誰要的（adam 要評測與實驗回饋）、刪除縮小（顧問的 135 次 E1 先縮到約 48 次，夠看出大差異；E3 最貴且模擬器偏差最大，延後）、可逆（不及格再加次數） | lead | 是 | — | specs/eval/2026-12-12-advisor.md |
