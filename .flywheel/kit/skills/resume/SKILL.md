@@ -1,6 +1,6 @@
 ---
 name: resume
-description: Session 開始、接手別人的工作、或對話被壓縮之後使用。從檔案重建現況，核對 repo 實際狀態，回報後才開始工作。
+description: 使用者說『我回來了』『上次做到哪』『你接手看看』，或 session 開始、對話被壓縮後使用。從檔案重建現況，核對 repo 實際狀態，回報後才開始工作。
 ---
 
 # resume：從檔案接手

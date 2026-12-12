@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.13
+version: 0.9.14
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.13 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.14 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `30bd63ac6ae24138ef68ff37a4b93fc51e62d6f62c99b75d20f2c3386fc9d501`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `f5f56fc4e3687e782ecd950ae5450e1f533da756caf6e42fee3612b8f9b40e37`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -326,7 +326,10 @@ def strip_block(text: str) -> str:
 
 
 def detect_target() -> str:
-    return "claude" if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() else "generic"
+    """有 .claude/、CLAUDE.md，或在 Claude Code 的 shell 裡（CLAUDECODE 有值）就判成 claude（E4）。"""
+    if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() or os.environ.get("CLAUDECODE"):
+        return "claude"
+    return "generic"
 
 
 def skill_names(profile: str, disabled) -> list:
@@ -436,6 +439,7 @@ def cmd_install(a):
     no_perms = opts.get("no_perms", False) if a.no_perms is None else a.no_perms
     man["options"] = {"no_hooks": no_hooks, "no_perms": no_perms}
     say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
+    say(f"選定的 target：{target}（要換用 `--target claude|generic`）")
 
     # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
     if not (FW / "project.json").exists():
@@ -752,7 +756,7 @@ def status_lines() -> list:
         f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
         f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
         f"時期：{field(st, '目前時期') or '-'}｜本輪目標：{field(st, '本輪目標') or '-'}",
-        "任務：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
+        "任務單：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
         "需求成熟度：" + ("｜".join(f"{k}×{v}" for k, v in sorted(hyp.items())) or "無"),
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
@@ -1146,7 +1150,9 @@ def stale_tasks(tasks) -> list:
             continue
         u = task_updated(t["path"])
         hours = (now - u).total_seconds() / 3600 if u else 0
-        if hours > lim:
+        if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區")
+        elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
 
@@ -1596,6 +1602,32 @@ def unsaved_lines() -> list:
     return out
 
 
+SS_CHECK_TIMEOUT = 30
+
+
+def check_fast_line() -> str:
+    """開場跑 commands.check_fast 的紅綠燈（E2：模型自己跑 0/5）。沒設回空字串；例外記錄後回空字串。"""
+    try:
+        cmd = (project().get("commands") or {}).get("check_fast", "")
+        if not cmd:
+            return ""
+        r = run_tree(cmd, SS_CHECK_TIMEOUT)
+        if r is None:
+            return "快速檢查超時，請手動執行"
+        return "快速檢查：綠" if r.returncode == 0 else f"快速檢查：紅（exit {r.returncode}）"
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
+def dirty_line() -> str:
+    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄或 git 失敗回空字串。"""
+    st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
+    if not st:
+        return ""
+    return f"工作區有 {len(st.splitlines())} 個未提交的檔案：交接可能沒寫到，先 `git status` 確認"
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -1699,7 +1731,7 @@ def cmd_hook(a):
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines()))
+        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln]))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq = oq_summary()
@@ -1713,9 +1745,10 @@ def cmd_hook(a):
         say("\n=== 建議的下一步 ===")
         for ln in next_lines()[:3]:
             say(f"- {ln}")
-        say("\n先核對以上內容與 repo 實際狀態。使用者開口後，用 brief 格式回報現況，"
-            "最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
+        say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
+        say("\n使用者開口後，用 brief 格式回報現況，最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
             "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
+        say("先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼")
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:
@@ -1870,7 +1903,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.13
+0.9.14
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1925,7 +1958,7 @@ if __name__ == "__main__":
 ````markdown
 ## fly：開發飛輪協作規則
 
-本區塊與專案既有規則衝突時，以既有規則為準，並把衝突記入 `.flywheel/state/OQ.md`。`fly <指令>` 代表 `python3 .flywheel/bin/flywheel.py <指令>`。原則見 `.flywheel/kit/CHARTER.md`。
+本區塊與專案既有規則衝突時，以既有規則為準，並把衝突記入 `.flywheel/state/OQ.md`。shell 裡沒有 `fly` 指令：本文的 `fly <指令>` 執行時打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`。原則見 `.flywheel/kit/CHARTER.md`。
 
 **三條鐵則**
 1. 狀態在檔案，不在對話。沒寫進 `.flywheel/state/` 或 repo 的東西視為不存在。
@@ -1950,9 +1983,9 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
 - 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`，使用者問「要不要換成 X」這類可逆技術問題，回答即是 B 類決定，同一輪寫進 `DECISIONS.md`（不是 INBOX）；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
-- 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，一句話說明現在在哪，把下一步縮成兩個可以直接回的選項；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
+- 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的單一建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
 **OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
 
@@ -3690,7 +3723,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 ````markdown
 ---
 name: brief
-description: 向使用者回報進度、每段工作收尾、或使用者問「現在怎樣了」時使用。固定格式、12 行以內、圖表優先，讓使用者 30 秒內看完。
+description: 使用者問『現在怎樣』『進度』『幫我跟別人報告』，或每段工作收尾時使用。固定格式、12 行以內、圖表優先，30 秒看完。
 ---
 
 # brief：給使用者的固定格式回報
@@ -3868,7 +3901,7 @@ description: 已經在 L2 以上的需求有變動、OQ 的答案和預設假設
 ````markdown
 ---
 name: decision-card
-description: 需要使用者做 A 級決策時使用（方向、範圍、優先順序、不可逆、花錢、對外承諾、假設成立與否）。把問題翻譯成業務語言與結果差異，附建議與期限。
+description: 使用者問『要不要…』『先做 A 還是 B』『該不該收錢、花錢、對外承諾』時使用，或要定方向、範圍、優先順序、不可逆的事（A 級決策）。不要直接替他決定：做成決策卡，列選項、各自結果、建議與期限。
 ---
 
 # decision-card：請使用者做決定
@@ -4198,7 +4231,7 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 ````markdown
 ---
 name: oq
-description: 出現還沒有答案的問題、要追蹤或關閉待確認問題、或 OQ 到期時使用。確保每個問題都有預設假設與期限，工作不會因為等答案而停擺。
+description: 使用者說『不確定』『要問一下別人』『還沒想好』，或問『還有哪些問題沒回答、快到期』時使用；你遇到只有使用者能答的問題也用。記成待確認問題（OQ），附預設答案與期限，工作照預設繼續。
 ---
 
 # oq：管理待確認問題
@@ -4326,7 +4359,7 @@ skill 是為了彌補當時模型或流程的不足而寫的。模型變強之�
 ````markdown
 ---
 name: resume
-description: Session 開始、接手別人的工作、或對話被壓縮之後使用。從檔案重建現況，核對 repo 實際狀態，回報後才開始工作。
+description: 使用者說『我回來了』『上次做到哪』『你接手看看』，或 session 開始、對話被壓縮後使用。從檔案重建現況，核對 repo 實際狀態，回報後才開始工作。
 ---
 
 # resume：從檔案接手
@@ -4720,12 +4753,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-23ad3c232d30069d96ab8ff4c17471070cfba644e9543588efe9c53692b5ce59  kit/VERSION
+0bbd754a956078db0f30b9046e487973e5a69cc7c2897332993386315f108d00  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-f7779fc3479c6d5d8b3d29a5c1887946a8fd25200e9d8c5616f65432847c348f  kit/agents-block.md
+bf128db9955c5a2c84b02cddd87c5a819829599e6a72d82420f2ae24a58540e1  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -4735,19 +4768,19 @@ b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 15436bb6062f16df3a563be816eec58b1d30ee83bef21180b68bab2ac8e83243  kit/skills/adopt/SKILL.md
-4954ecd468d8d5a7a3aae0060e5ebfb97da0525be8ccda78605f9a5a66294c25  kit/skills/brief/SKILL.md
+9209cd35b0b516d2e656e0cfde8f2ecd1f31f82daca893d41c8889b1a52daba5  kit/skills/brief/SKILL.md
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-f1b2a2256cebcf632e3d2a370ce7f5ccd1762568048effc7c478a6ad34fe57b6  kit/skills/decision-card/SKILL.md
+2e51462862398f18e37b0ad15b364cce24368589b66e60a98885b1640c2f78d1  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 3c64b602abb8f69882efd836558669a75919c30d0742b38840b2cf4968cbcb42  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-74f8612af7551e395d70495e2c47a78ce53d45b0b027d6a4d994eae88a780051  kit/skills/oq/SKILL.md
+8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-f4e3466d677f46afd560b2164b7c5ce883033a29ff019402c0f779b2b6326936  kit/skills/resume/SKILL.md
+d4453c55b33fd03d64a2d48dab3e11e0ec1116ddb2822d192be765650fd503a3  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md

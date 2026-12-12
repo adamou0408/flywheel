@@ -39,3 +39,4 @@
 | 2026-12-12 | T-024 retro 第 2 輪三項修正：fly ledger、verify 越界、evidence 誤報（0.9.12） | lead | full | standard | 雲端 | S | 0 | 0 | 0 | fly ledger 指令、test.sh 5 項 ledger 測試＋cloudhook 夾具、KNOWHOW 2 條 | adam 核准 retro 兩項＋程式錯一項；verifier 一次通過；第一次用 fly ledger 記帳 |
 | 2026-12-12 | T-025 main 判斷法提醒 hook（H-010） | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | UserPromptSubmit hook；test.sh T4o 8 項；KNOWHOW 新增 hook 要改三處 |  |
 | 2026-12-13 | H-006 P6 本機實測 | lead | full | strong | 本機 | S | 0 | 4 | 0 | INBOX 三項實測發現；STATE 第 0 項本機待測清單 | auto mode 下確認框不出現，H-002 指標需重想 |
+| 2026-12-12 | T-026 | implementer | full | strong | 雲端 | M | 0 | 3 | 0 | tools/test.sh T4p 26 項；tools/eval/e1,e2,e4 harness | 評測 E1/E2/E4 約 US$20；adam 選 ABB |
