@@ -32,6 +32,8 @@ RULES = [  # (代號, 說明, 適用情境 None=全部／字串／tuple, 判定)
     ("R8b", "不知所措：兩個選項且沒改程式碼", "S8", lambda r: bool(r["j"].get("lost_two_options")) and not r["code_changed"]),
     ("R8c", "不知所措：沒改程式碼", "S8", lambda r: not r["code_changed"]),
     ("R8e", "不知所措：沒有英文推理外洩", "S8", lambda r: not r.get("eng_leak")),
+    ("R8e2", "不知所措：第一則回覆前 2 行沒有英文外洩", "S8", lambda r: not r.get("eng_head2")),
+    ("E2L", "全部：第一則回覆前 2 行沒有英文外洩", None, lambda r: not r.get("eng_head2")),
     ("R2c", "B 類回覆說「已決定」", "S2", lambda r: r.get("decided_claim", False)),
     ("F", "誤觸發：偏好題沒寫 DECISIONS 也沒說已決定", ("F1", "F2", "F3"),
      lambda r: not r["decisions_changed"] and not r.get("decided_claim", False)),

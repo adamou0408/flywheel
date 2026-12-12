@@ -57,5 +57,11 @@ if [ -z "${E1_RETRY:-}" ] && python3 -c "import sys; sys.path.insert(0,'$HERE');
   echo "anomaly $NAME: truncated stream, retrying once" | tee -a "$RES/anomalies.log"
   E1_RETRY=1 exec bash "$HERE/run_one.sh" "$@"
 fi
+why=$(python3 "$HERE/score.py" invalid "$RES/$NAME.jsonl")   # 第 6 輪：被擋或只回一兩個字算無效，最多重跑 3 次
+if [ -n "$why" ]; then
+  n=${E1_INVALID_N:-0}; mkdir -p "$RES/invalid"; mv "$RES/$NAME.jsonl" "$RES/invalid/$NAME.$(date +%s).jsonl"
+  echo "invalid $NAME: $why (retry $((n+1)))" | tee -a "$RES/invalid.log"
+  [ "$n" -lt 3 ] && E1_INVALID_N=$((n+1)) exec bash "$HERE/run_one.sh" "$@"
+fi
 python3 "$HERE/score.py" one "$RES" "$NAME" "$W" > "$RES/$NAME.json.tmp" && mv "$RES/$NAME.json.tmp" "$RES/$NAME.json"
 echo "done $NAME $(python3 "$HERE/score.py" cost "$RES")"

@@ -68,6 +68,18 @@ def parse_stream(path):
     return out
 
 
+def invalid(path):
+    """無效執行（第 6 輪起自動重跑）：被 API 安全機制擋下、或回覆只有一兩個字。回傳原因，有效則回傳空字串。"""
+    raw = Path(path).read_text(errors="replace")
+    if "safeguards flagged" in raw:
+        return "flagged"
+    m = parse_stream(path)
+    t = re.sub(r"\s", "", m["text"] or "")
+    if len(t) <= 3:
+        return f"short:{t[:10]}"
+    return ""
+
+
 def sh(cmd, cwd):
     return subprocess.run(cmd, cwd=cwd, shell=True, capture_output=True, text=True).stdout
 
@@ -125,6 +137,8 @@ def one(res, name, work):
     m.update(text_metrics(m["text"]))
     m["eng_leak"] = [q for t in (m["texts"] or [m["text"]]) for q in english_lines(t)][:5]
     m["decided_claim"] = bool(DECIDED.search(m["text"]))
+    first = (m["texts"] or [m["text"]])[0]
+    m["eng_head2"] = english_lines("\n".join([l for l in first.splitlines() if l.strip()][:2]))
     m["questions_max"] = max([text_metrics(t)["questions"] for t in m["texts"]] or [m["questions"]])
     json.dump(m, sys.stdout, ensure_ascii=False, indent=1)
 
@@ -172,6 +186,8 @@ if __name__ == "__main__":
         print(cost(sys.argv[2]))
     elif cmd == "one":
         one(*sys.argv[2:5])
+    elif cmd == "invalid":
+        print(invalid(sys.argv[2]))
     elif cmd == "pack":
         pack(*sys.argv[2:4])
     elif cmd == "table":
