@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.12
+version: 0.9.13
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.12 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.13 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7661eee7d4382acc4d6b67f689db3868b657ef00684f4aa6cd151c5e1f24c3da`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `30bd63ac6ae24138ef68ff37a4b93fc51e62d6f62c99b75d20f2c3386fc9d501`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -364,6 +364,7 @@ def hook_entries() -> dict:
         "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
         "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
         "PermissionRequest": {"hooks": [{"type": "command", "command": f"{base} permission"}]},
+        "UserPromptSubmit": {"hooks": [{"type": "command", "command": f"{base} prompt"}]},
     }
 
 
@@ -1655,7 +1656,23 @@ def warn_if_hook_missing(cmd: str):
     sys.stderr.flush()
 
 
+PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
+                   "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
+
+
+def hook_prompt() -> int:
+    """每則使用者訊息前給 main 一行判斷法提醒；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    for step in (hook_input, lambda: say(PROMPT_REMINDER)):  # 讀不到輸入也照樣提醒
+        try:
+            step()
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("prompt", e)
+    return 0
+
+
 def cmd_hook(a):
+    if a.event == "prompt":
+        return hook_prompt()
     if a.event == "stop":
         return hook_stop(hook_input())
     if a.event == "permission":
@@ -1839,7 +1856,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission", "prompt"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     warn_if_hook_missing(a.cmd)
@@ -1853,7 +1870,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.12
+0.9.13
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -1933,7 +1950,7 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。
 - 每次最多問 3 個問題。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）自己決定並記入 `DECISIONS.md`；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，一句話說明現在在哪，把下一步縮成兩個可以直接回的選項；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
@@ -4703,12 +4720,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-71e12a378ec002955b38b9bdfdbc8fda0fd6c2b34a505d24d6288f1e727f5911  kit/VERSION
+23ad3c232d30069d96ab8ff4c17471070cfba644e9543588efe9c53692b5ce59  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-93b9254e6222bb9454dcebd645f104dee916453c08fd182fd0c1c46dbc9a7f27  kit/agents-block.md
+f7779fc3479c6d5d8b3d29a5c1887946a8fd25200e9d8c5616f65432847c348f  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md

@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "2ea6e09094e23ce472cc56df21eb41656059dfe5f6ecf43f931274d96c8978b0"
+      "sha": "57aed13199adf60fc71b50e3efa26442281053b7c032548bbd1eea650f3e7393"
     },
     "CLAUDE.md": {
       "created": true,
@@ -38,7 +38,7 @@
     ".claude/settings.json": {
       "created": true,
       "restore_ok": true,
-      "sha": "60b442d1435567e7fc01c761376b664d93a7cd65b0c2ef8bf4e4f927b51f95c6"
+      "sha": "bd2cc6b72dc562e07b96bb17ddf4e038905c75ff5b40332650748f1b7f8b6cfe"
     }
   },
   "settings_added": {
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.12",
+  "version": "0.9.13",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

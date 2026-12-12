@@ -914,6 +914,26 @@ json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
 P
 check "R7：任務單都合格時快速檢查指令照常決定結果" "! fly check --fast"
 
+echo "== T4o 建議與決定前的判斷法（H-010 R1～R5）"
+mkproj; fly install --profile core >/dev/null
+P10='{"session_id":"p10","prompt":"要不要把圖放進 repo？"}'
+echo "$P10" | fly hook prompt > /tmp/h10_p1.txt 2>&1; RC=$?
+check "R1-例1：hook prompt 印一行提醒（先列選項、H-010），exit 0" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 1 ] && grep -q '先列選項' /tmp/h10_p1.txt && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
+echo '{壞掉的 json' | fly hook prompt > /tmp/h10_p2.txt 2>&1; RC=$?
+check "R1：stdin 是壞 JSON 也 exit 0、不出 Traceback" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p2.txt && ! grep -q Traceback /tmp/h10_p2.txt"
+fly hook prompt < /dev/null > /tmp/h10_p3.txt 2>&1; RC=$?
+check "R1：沒有 stdin 也 exit 0" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p3.txt"
+H10S="import json;c=json.load(open('.claude/settings.json'));h=c['hooks'];assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in h['PostToolUse']);assert all(e in h for e in ('SessionStart','Stop','PreCompact','PermissionRequest'));u=[g for g in h['UserPromptSubmit'] if 'flywheel.py' in json.dumps(g)];assert len(u)==1 and u[0]['hooks'][0]['command'].endswith('hook prompt')"
+check "R1：install 後 settings 有 UserPromptSubmit，原有 hook 與設定仍在" "python3 -c \"$H10S\""
+fly sync >/dev/null
+check "R1：sync 後 UserPromptSubmit 不重複，原有 hook 與設定仍在" "python3 -c \"$H10S\""
+fly install --profile core --no-hooks >/dev/null
+check "R1：--no-hooks 移除 UserPromptSubmit" "python3 -c \"import json;assert 'UserPromptSubmit' not in json.load(open('.claude/settings.json')).get('hooks',{})\""
+fly install --profile core >/dev/null
+AB="$SRC/kit/agents-block.md"
+check "R2～R5：agents-block 決策分級後有判斷法（從零設計、依：、只有他知道、src）" "grep '^- 決策分級：' '$AB' | grep '從零設計' | grep '三年後' | grep '依：' | grep '只有他知道' | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
+check "R2～R5：install 後 AGENTS.md 也有判斷法" "grep '從零設計' AGENTS.md | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt

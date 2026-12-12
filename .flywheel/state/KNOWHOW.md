@@ -30,9 +30,10 @@
 - 新增 kit 規則前先 grep「最後一句／後面附／12 行」等全域格式規則，避免與「最後一行是下一步」衝突；假設卡要改舊例子時保留原句、行尾加〔依 D-xxx …〕，不直接改寫。（T-017 退回 3 次）〔確認 2026-12-12〕
 - 測試裡要 git 情境（未提交、ahead、提交時間）時，照 test.sh T4l：在暫存專案 `git init`，用 `g()` 帶 `-c user.name/-c user.email/-c commit.gpgsign=false`，提交時間用 `GIT_COMMITTER_DATE`，ahead 用暫存目錄的 `git init --bare` 當 origin；沒有 git／git 失敗用只放 python3 symlink（與假 git）的 PATH 模擬。不動本 repo 的 git。（T-018）
 - 用 python `str.replace` 批次改 test.sh 時，短樣式（如 `nl > /tmp`）會誤中既有程式（`tc1.jsonl > /tmp`）；改完先 `git diff | grep '^-'` 確認只動到自己的段落。（T-018）〔確認 2026-12-12〕
-- `agents-block.md` 有 60 行上限（test.sh T4「規則區塊在 60 行以內」），已滿：新規則接在既有段落／條目的同一行尾，不另起一行；新增狀態檔要把檔名加進 flywheel.py `STATE_FILES` 的最後面（doctor 用 `[:7]` 取前 7 個）。（T-019）
+- `agents-block.md` 有 60 行上限（test.sh T4「規則區塊在 60 行以內」），已滿：新規則接在既有段落／條目的同一行尾，不另起一行；新增狀態檔要把檔名加進 flywheel.py `STATE_FILES` 的最後面（doctor 用 `[:7]` 取前 7 個）。（T-019）〔確認 2026-12-12〕
 - `fly check --fast` 會先掃 `state/tasks/T-*.md`：狀態「完成」但「## 驗收」一節與「- 驗收：」行都沒有「通過」就紅燈（H-008 R7），快速檢查指令本身仍會印「通過」；看到紅燈先找「標了完成但沒有驗收通過」那幾行。test.sh 的暫存專案要測它時把 `commands.check_fast` 設成 `true`（core 安裝預設是空的，會回 3）。（T-020）
 - 測 hook 吞例外的路徑（H-008 R6）時，用「把 `.flywheel/run/lead.json` 或 `hook-errors.log` 換成目錄」製造寫入失敗，不必改程式插故障點（見 T4n）。（T-020）
+- 新增 hook 事件要改三處：`hook_entries()`（settings 由 `merge_settings` 合併、`--no-hooks` 自動移除）、`cmd_hook` 分派、argparse `hook` 的 `choices`；改完 `fly sync` 才會寫進本 repo 的 `.claude/settings.json`（src: T-025）
 
 ## 這個專案的慣例（人教的優先）
 

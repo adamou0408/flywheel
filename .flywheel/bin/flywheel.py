@@ -199,6 +199,7 @@ def hook_entries() -> dict:
         "Stop": {"hooks": [{"type": "command", "command": f"{base} stop"}]},
         "PreCompact": {"hooks": [{"type": "command", "command": f"{base} pre-compact"}]},
         "PermissionRequest": {"hooks": [{"type": "command", "command": f"{base} permission"}]},
+        "UserPromptSubmit": {"hooks": [{"type": "command", "command": f"{base} prompt"}]},
     }
 
 
@@ -1490,7 +1491,23 @@ def warn_if_hook_missing(cmd: str):
     sys.stderr.flush()
 
 
+PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
+                   "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
+
+
+def hook_prompt() -> int:
+    """每則使用者訊息前給 main 一行判斷法提醒；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
+    for step in (hook_input, lambda: say(PROMPT_REMINDER)):  # 讀不到輸入也照樣提醒
+        try:
+            step()
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("prompt", e)
+    return 0
+
+
 def cmd_hook(a):
+    if a.event == "prompt":
+        return hook_prompt()
     if a.event == "stop":
         return hook_stop(hook_input())
     if a.event == "permission":
@@ -1674,7 +1691,7 @@ def main():
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
     p = sub.add_parser("hook")
-    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission"])
+    p.add_argument("event", choices=["session-start", "post-edit", "stop", "pre-compact", "permission", "prompt"])
     p.set_defaults(fn=cmd_hook)
     a = ap.parse_args()
     warn_if_hook_missing(a.cmd)

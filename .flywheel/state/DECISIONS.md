@@ -90,3 +90,5 @@
 | D-083 | 2026-12-12 | B | 看板全部任務完成時，任務表留一列「目前沒有進行中的任務」 | 保持表格結構合法 | implementer（T-023） | 是 | — | T-023 |
 | D-084 | 2026-12-12 | B | `fly ledger` 也驗證 `--date`（須為 YYYY-MM-DD 的有效日期，否則不寫入、exit 1）；表頭有但參數沒對應的欄留空；找不到表頭就不寫入、exit 1 | 寫壞的日期會讓 `cost_line` 靜靜略過該列；與 `--rejects` 等驗證同一做法 | implementer（T-024） | 是 | — | T-024、F-022 |
 | D-085 | 2026-12-12 | B | evidence 的雲端 hook 判斷掃 SessionStart attachment 的所有字串欄位，有「=== fly 現況」即算載入 | 任務單列 `stdout`、`content` 等；不綁特定欄位名，雲端格式變動時較穩 | implementer（T-024） | 是 | — | T-024、F-024 |
+| D-086 | 2026-12-12 | B | H-010 的判斷法接在 agents-block「決策分級」同一個 bullet 行尾，不另開一行 | 依：簡化、可逆性。既有測試要求 agents-block ≤ 60 行，原本剛好 60 行；選項有另開一行（紅）、刪併其他規則（超出範圍）、併入同一行（內容不變、行數不變），取最後一個；要改回只動一行 | implementer（T-025） | 是 | — | T-025、H-010 |
+| D-087 | 2026-12-12 | B | `hook prompt` 讀輸入與印提醒分兩段各自 try；讀輸入失敗仍印提醒，例外記進 hook-errors.log，一律 exit 0 | 依：誰要的（H-010 R1 每則訊息都要有提醒）、簡化（沿用 log_hook_error） | implementer（T-025） | 是 | — | T-025、H-010 |
