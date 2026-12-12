@@ -39,3 +39,4 @@
 - 2026-12-12 adam：「把 H-001～H-004 改成 L4」 → 四張卡成熟度改 L4（任務皆驗收通過）
 - 2026-12-12 adam：「① ② 都核准，連同掃描誤報一起做」 → T-024（F-022 fly ledger、F-023 verify 越界、F-024 evidence 誤報）
 - 2026-12-12 adam：「下次在我電腦上開對話時，提醒我一起測授權初始化」 → STATE 下一步 0 加「第一句回覆就提醒」與判斷方式
+- 2026-12-12 實測 P6 前發現：adam 電腦是 Windows，D:\flywheel 不是 git repo（還沒 clone）；hook 指令寫死 `python3`，Windows 可能只有 `python` → hook 會全部失效，clone 後第一個要驗的就是這個（H-006）
