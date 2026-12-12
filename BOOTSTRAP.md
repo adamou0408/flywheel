@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.18
+version: 0.9.19
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.18 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.19 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9da0aac66a85baf4da337ed8ac3156e41890c2cbb40ceea92ef7390bfb7b114a`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `5c7bfbe93eef7e1c0e30808c2f16458a7d3b19b9cf38ce2ba43e352509bd0331`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1818,7 +1818,8 @@ def warn_if_hook_missing(cmd: str):
 PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
-LOST_REMINDER = "使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
+CONTINUE_WORDS = ("接著做", "繼續", "繼續做", "好", "好的", "好啊", "可以", "ok", "go", "對", "是", "沒問題")  # 接續語不算卡住（T-031）
+LOST_REMINDER ="使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
 B_REMINDER = ("這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；"
               "只有方向、花錢、不可逆的事才做成選項讓他選")  # R2b（T-028）；T-030 拿掉代號
@@ -1827,11 +1828,16 @@ ASK_REMINDER = "最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每�
 
 
 def looks_lost(prompt) -> bool:
-    """使用者訊息去掉空白後 ≤3 字或含不知所措的詞（R8、T-027）；不是字串回 False。"""
+    """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
         return False
     s = "".join(prompt.split())
-    return bool(s) and (len(s) <= 3 or any(w in s for w in LOST_WORDS))
+    if not s:
+        return False
+    core = "".join(c for c in s if c.isalnum()).lower()
+    if core in CONTINUE_WORDS:
+        return False
+    return len(s) <= 3 or (len(s) <= 20 and any(w in s for w in LOST_WORDS))
 
 
 def hook_prompt() -> int:
@@ -2058,7 +2064,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.18
+0.9.19
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4914,7 +4920,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-7ded9c540ff6500386a3f47cdd7a992c476adff0c127e167e651fefcba187b95  kit/VERSION
+2d7df264db9cbcf2eed4bb7b2f9e67f5a9200bb2fc670d6af87b2994cd77c49f  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

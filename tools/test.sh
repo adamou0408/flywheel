@@ -1005,6 +1005,13 @@ for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好�
   hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
 done
 hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
+for w in 嗯 '？' 然後呢 '然後?' 我有點亂了 看不懂 你在幹嘛; do
+  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：真的卡住「$w」→ 仍印 R8" "grep -qxF '$R8' /tmp/q_p.txt"
+done
+for w in 接著做 繼續 繼續做 好 OK ' 好 的 ' 'ok。' 沒問題; do
+  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：接續語「$w」→ 不印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
+done
+hp '{"prompt":"我想要先把登入頁做好，然後再處理報表匯出的部分，最後補上測試"}'; check "4（T-031）：>20 字含「然後」的需求描述 → 不印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
 hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ]"
 hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
 hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
@@ -1165,7 +1172,7 @@ done
 RS="$SRC/kit/skills/resume/SKILL.md"; RB6="$(sed -n '/^## 回報/,/^## 不要做/p' "$RS")"
 check "3：resume 範本固定一列「未結 OQ：逐條列編號與預設（沒有寫『無』）」" "echo \"\$RB6\" | grep -qF '未結 OQ：逐條列編號與預設（沒有寫『無』）'"
 check "3：resume SKILL.md ≤50 行（原 48 行，T-030 ≤+2）" "[ \$(wc -l < '$RS') -le 50 ]"
-check "4：VERSION 0.9.18" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.18 ]"
+check "4：VERSION 0.9.19" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.19 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

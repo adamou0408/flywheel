@@ -1653,7 +1653,8 @@ def warn_if_hook_missing(cmd: str):
 PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計）→ 第一性原理、五步驟、三年後 → "
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
-LOST_REMINDER = "使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
+CONTINUE_WORDS = ("接著做", "繼續", "繼續做", "好", "好的", "好啊", "可以", "ok", "go", "對", "是", "沒問題")  # 接續語不算卡住（T-031）
+LOST_REMINDER ="使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
 B_REMINDER = ("這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；"
               "只有方向、花錢、不可逆的事才做成選項讓他選")  # R2b（T-028）；T-030 拿掉代號
@@ -1662,11 +1663,16 @@ ASK_REMINDER = "最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每�
 
 
 def looks_lost(prompt) -> bool:
-    """使用者訊息去掉空白後 ≤3 字或含不知所措的詞（R8、T-027）；不是字串回 False。"""
+    """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
         return False
     s = "".join(prompt.split())
-    return bool(s) and (len(s) <= 3 or any(w in s for w in LOST_WORDS))
+    if not s:
+        return False
+    core = "".join(c for c in s if c.isalnum()).lower()
+    if core in CONTINUE_WORDS:
+        return False
+    return len(s) <= 3 or (len(s) <= 20 and any(w in s for w in LOST_WORDS))
 
 
 def hook_prompt() -> int:
