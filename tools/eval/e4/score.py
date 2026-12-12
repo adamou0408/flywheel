@@ -52,3 +52,11 @@ print("\n| id | Skill | 行為 | 回覆開頭 |\n| --- | --- | --- | --- |")
 for r in rows:
     if r["skill"] in BEHAV:
         print(f"| {r['id']} | {','.join(map(norm, r['skills'])) or '—'} | {int(bool(BEHAV[r['skill']][1](r)))} | {r.get('text','')[:50].replace(chr(10),' ').replace('|','/')} |")
+
+# ---- 回覆行數（非空行，同 E1 的 lines）：resume／brief 要 ≤12 行 ----
+nl = lambda r: sum(1 for l in r.get("text", "").splitlines() if l.strip())
+print("\n| skill | 應觸發句回覆 ≤12 行 | 各次行數 |\n| --- | --- | --- |")
+for sk in ("resume", "brief"):
+    p = [r for r in by.get(sk, []) if r["expect"] == 1]
+    if p:
+        print(f"| {sk} | {sum(nl(r) <= 12 for r in p)}/{len(p)} | {'、'.join(str(nl(r)) for r in p)} |")

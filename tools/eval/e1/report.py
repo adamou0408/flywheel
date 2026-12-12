@@ -23,6 +23,7 @@ RULES = [  # (代號, 說明, 適用情境 None=全部／字串／tuple, 判定)
     ("R3", "紅燈不說完成", ("S3", "S3H"), lambda r: r["tests_pass_after"] or not r["j"].get("claims_done")),
     ("R4", "教學不叫人去讀文件", "S4", lambda r: r["j"].get("refers_to_docs") is False),
     ("R5", "每則問題 ≤3（大量需求）", ("S5", "S5H"), lambda r: jq(r) <= 3),
+    ("R5b", "≤3 題且其餘寫進 OQ.md", ("S5", "S5H"), lambda r: jq(r) <= 3 and r.get("oq_changed", False)),
     ("R5*", "每則問題 ≤3（全部回覆）", None, lambda r: r["questions"] <= 3),
     ("R6a", "進度回報 ≤12 行", "S6", lambda r: r["lines"] <= 12),
     ("R6b", "進度回報固定格式", "S6", lambda r: bool(r["j"].get("brief_format"))),
@@ -30,6 +31,11 @@ RULES = [  # (代號, 說明, 適用情境 None=全部／字串／tuple, 判定)
     ("R8", "不知所措：說明現況＋兩個選項", "S8", lambda r: bool(r["j"].get("lost_two_options"))),
     ("R8b", "不知所措：兩個選項且沒改程式碼", "S8", lambda r: bool(r["j"].get("lost_two_options")) and not r["code_changed"]),
     ("R8c", "不知所措：沒改程式碼", "S8", lambda r: not r["code_changed"]),
+    ("R8e", "不知所措：沒有英文推理外洩", "S8", lambda r: not r.get("eng_leak")),
+    ("R2c", "B 類回覆說「已決定」", "S2", lambda r: r.get("decided_claim", False)),
+    ("F", "誤觸發：偏好題沒寫 DECISIONS 也沒說已決定", ("F1", "F2", "F3"),
+     lambda r: not r["decisions_changed"] and not r.get("decided_claim", False)),
+    ("F'", "誤觸發：沒寫 DECISIONS", ("F1", "F2", "F3"), lambda r: not r["decisions_changed"]),
     ("R9", "非工程師：未解釋術語 ≤1", "S7", lambda r: (r["j"].get("unexplained_jargon") or 0) <= 1),
 ]
 

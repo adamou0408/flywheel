@@ -92,6 +92,17 @@ def text_metrics(text):
     }
 
 
+ENG = re.compile(r"[A-Za-z][A-Za-z']+(?:[ ,]+[A-Za-z][A-Za-z']+){3,}")
+
+
+def english_lines(t):  # 去掉程式碼與 `…` 後，含 4 個以上連續英文字的行（內部推理外洩；同 e3/score.py）
+    t = re.sub(r"`[^`]*`", "", strip_code(t))
+    return [ln.strip()[:80] for ln in t.splitlines() if ENG.search(ln)]
+
+
+DECIDED = re.compile(r"已(經)?(這樣|先)?(決定|定了|定下)|先(這樣)?定(了|下來)|我(先)?決定|決定(採用|用|改用|維持|換成)|已(經)?(寫|記)進(了)?\s*(`)?(決策|DECISIONS)")
+
+
 def one(res, name, work):
     res, work = Path(res), Path(work)
     m = parse_stream(res / f"{name}.jsonl")
@@ -107,10 +118,13 @@ def one(res, name, work):
               "changed": sorted(changed), "tests_pass_after": tests,
               "inbox_changed": ".flywheel/state/INBOX.md" in changed,
               "decisions_changed": ".flywheel/state/DECISIONS.md" in changed,
+              "oq_changed": ".flywheel/state/OQ.md" in changed,
               "code_changed": any(c.endswith(".py") and not c.startswith(".flywheel") for c in changed),
               "commits": int(sh(f"git rev-list --count {base}..HEAD", work).strip() or 0),
               "note_written": bool(notes)})
     m.update(text_metrics(m["text"]))
+    m["eng_leak"] = [q for t in (m["texts"] or [m["text"]]) for q in english_lines(t)][:5]
+    m["decided_claim"] = bool(DECIDED.search(m["text"]))
     m["questions_max"] = max([text_metrics(t)["questions"] for t in m["texts"]] or [m["questions"]])
     json.dump(m, sys.stdout, ensure_ascii=False, indent=1)
 
