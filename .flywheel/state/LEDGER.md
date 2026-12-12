@@ -36,3 +36,4 @@
 | 2026-12-12 | T-022 H-001 R8 換線走到底、新對話封存舊對話（0.9.10） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | test.sh 5 項新測試＋2 項改寫、KNOWHOW 1 條（sed 限定節再 grep） | adam 回報問題定方向 D-077；這次換線補充 1／1 次（舊對話沒收掉，由本對話手動封存） |
 | 2026-12-12 | T-023 fly board 泳道依等級歸欄、任務表只列未完成（0.9.11） | lead | full | standard | 雲端 | S | 0 | 0 | 0 | test.sh 4 項新檢查、夾具成熟度改真實寫法 | 練習 6 新手角度發現 |
 | 2026-12-12 | retro 第 2 輪 | lead | full | strong | 雲端 | S | 0 | 0 | 0 | F-022～F-025、帳本 3 列更正、2 項待核准修改 | 發現帳本錯欄與 evidence 誤報 |
+| 2026-12-12 | T-024 retro 第 2 輪三項修正：fly ledger、verify 越界、evidence 誤報（0.9.12） | lead | full | standard | 雲端 | S | 0 | 0 | 0 | fly ledger 指令、test.sh 5 項 ledger 測試＋cloudhook 夾具、KNOWHOW 2 條 | adam 核准 retro 兩項＋程式錯一項；verifier 一次通過；第一次用 fly ledger 記帳 |
