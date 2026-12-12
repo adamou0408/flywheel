@@ -32,3 +32,4 @@
 | 2026-12-12 | T-019 H-009 任務單用術語、GLOSSARY、回話貼著使用者程度（0.9.7） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4m 8 個測試、GLOSSARY 範本、KNOWHOW 一條 | 退回 1 次：執行者改了 KNOWHOW 既有確認標記（只增不改）；lead 修正後第 2 輪通過 |
 | 2026-12-12 | T-020 H-008 R5～R7 推送失敗做法、hook 錯誤紀錄、完成沒驗收紅燈（0.9.8） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | T4n 19 個測試、`run/hook-errors.log`、R7 驗收閘門（當場抓到 T-012、T-013 未驗收，已補驗） | 實作者 B 級決定 3 項記 D-070～D-072 |
 | 2026-12-12 | T-021 H-001 R7 換線提醒改選用、預設靠壓縮（0.9.9） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | test.sh 6 項 R7 檢查、KNOWHOW 2 條（測試工作區預設值來自範本） | adam 定方向 D-074 |
+| 2026-12-12 | 換線測試（adam 要求） | lead | full | light | 雲端 | S | 0 | 0 | 0 | 首次實際用 create_session 換線的紀錄 | 換線；新對話接手後補「補充 N／1 次」 |
