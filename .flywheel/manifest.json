@@ -7,7 +7,7 @@
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
     ".claude/skills/fly-decision-card/SKILL.md": "4b5ab22dc63d10ad24fb3c1caa74c0201b67339d804bd62e930e6988558940a4",
     ".claude/skills/fly-example-mapping/SKILL.md": "e0a2d7ec108673f0cab5cb74a581629db29b2a63316d3bc54c7dc28d839cb4c0",
-    ".claude/skills/fly-handoff/SKILL.md": "20c9531cfc8b11993a842ad213eeccdd940d6fa751b241e2b691fa46f4c5f972",
+    ".claude/skills/fly-handoff/SKILL.md": "72324418d605f0eeeb528d7f8187c17fb3adabb37609d9a8ff702a553adb9968",
     ".claude/skills/fly-inbox-triage/SKILL.md": "c382bac9635d11ede94d45ea290262c82fbf124771df2ace4af5fdab8a97555c",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.7",
+  "version": "0.9.8",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

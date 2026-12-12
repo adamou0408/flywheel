@@ -1,4 +1,4 @@
-# 追溯：H-008 R1～R4、D-054～D-057
+# 追溯：H-008 R1～R7、D-054～D-057、D-067～D-069
 # 用詞：卡住＝進行中或待驗收超過 budget.task_stale_hours 沒更新；鎖＝.flywheel/run/lead.json
 
 Feature: 主對話出狀況時不掉東西
@@ -78,3 +78,51 @@ Feature: 主對話出狀況時不掉東西
     Given 鎖是很久以前的時間
     When 對話 B 的 Stop hook 執行
     Then 鎖是對話 B、時間是現在，Stop 不輸出
+
+  # R5～R7（追溯：H-008 R5～R7、D-067～D-069）
+
+  Scenario: R5-例1 推送網路錯誤時重試
+    Given git push 因網路錯誤失敗
+    When lead 依 handoff skill 提交
+    Then 間隔 2、4、8、16 秒重試，最多 4 次
+
+  Scenario: R5-例2 4 次都失敗
+    Given 重試 4 次仍推送失敗
+    When lead 依 handoff skill 提交
+    Then STATE.md「換線待接」寫「未推送：分支、N 個提交、錯誤一句話」並回報使用者
+
+  Scenario: R5-例3 遠端有自己沒有的提交
+    Given 遠端有自己沒有的提交
+    When lead 依 handoff skill 提交
+    Then 先合併再推，不強制推送；合併衝突寫成 OQ，不自己挑一邊
+
+  Scenario: R6-例1 stop hook 出例外留下紀錄
+    Given stop hook 內部出例外
+    When stop hook 執行
+    Then 照樣放行、不輸出、exit 0
+    And .flywheel/run/hook-errors.log 多一行「時間 stop 錯誤類型: 訊息」，只留最近 20 行
+
+  Scenario: R6-例2 7 天內有錯誤時開工提醒
+    Given hook-errors.log 有 2 筆 7 天內的錯誤，最後一筆是 stop
+    When session-start hook 執行
+    Then ⚠ 區（R3、R4 提醒之後）印「⚠ fly 的 hook 最近出錯 2 次（最後：stop，<時間>）：細節在 .flywheel/run/hook-errors.log」
+
+  Scenario: R6-例3 沒有近期錯誤或紀錄寫不進去
+    Given 沒有 hook-errors.log、或紀錄都超過 7 天、或紀錄檔寫不進去
+    When hook 執行
+    Then 沒有 hook 出錯的提醒；hook 照常輸出、exit 0
+
+  Scenario: R7-例1 完成但沒有驗收通過
+    Given T-030 狀態「完成」，驗收一節沒有「通過」
+    When 跑 fly check --fast
+    Then 印「T-030 標了完成但沒有驗收通過的紀錄：先請獨立 verifier 驗收」，結束碼非 0
+
+  Scenario: R7-例2 驗收通過
+    Given T-030 狀態「完成」，驗收結論「通過」或「退回 1 … 通過」
+    When 跑 fly check --fast
+    Then 沒有 T-030 的提醒，結束碼 0
+
+  Scenario: R7-例3 不檢查的任務單
+    Given 狀態「進行中」「待驗收」的任務單，或 tasks/archive/ 裡的任務單，驗收沒有「通過」
+    When 跑 fly check --fast
+    Then 不提醒，結束碼 0

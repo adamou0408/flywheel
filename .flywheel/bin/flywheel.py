@@ -1121,8 +1121,30 @@ def run_tree(cmd: str, timeout: int):
     return subprocess.CompletedProcess(cmd, p.returncode, out, err)
 
 
+def unverified_done() -> list:
+    """狀態「完成」但驗收紀錄沒有「通過」的任務單（H-008 R7、D-069）。不含 archive 與 _ 開頭。"""
+    out = []
+    d = STATE / "tasks"
+    for p in sorted(d.glob("T-*.md")) if d.exists() else []:
+        t = read(p)
+        if field(t, "狀態") != "完成":
+            continue
+        sec = re.search(r"(?ms)^## 驗收.*?(?=^## |\Z)", t)
+        rec = (sec.group(0) if sec else "") + "\n".join(re.findall(r"(?m)^- 驗收[：:].*$", t))
+        if "通過" not in rec:
+            tid = (re.search(r"(?m)^#\s+(.+)$", t) or [None, p.stem])[1].split("：")[0]
+            out.append(f"{tid} 標了完成但沒有驗收通過的紀錄：先請獨立 verifier 驗收")
+    return out
+
+
 def cmd_check(a):
-    return run_named("check_fast" if a.fast else "check")
+    if not a.fast:
+        return run_named("check")
+    bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
+    for ln in bad:
+        say(ln)
+    rc = run_named("check_fast")
+    return rc or (1 if bad else 0)
 
 
 def cmd_run(a):
@@ -1222,14 +1244,52 @@ def pending_handoff() -> str:
     return "" if body in ("", "（無）", "無", "- 無") else body
 
 
+HOOK_ERRORS_KEEP = 20
+
+
+def log_hook_error(event: str, e: BaseException):
+    """把 hook 吞掉的例外記到 run/hook-errors.log，只留最後 20 行；寫入失敗吞掉（H-008 R6、D-068）。"""
+    try:
+        p = run_file("hook-errors.log")
+        msg = " ".join(str(e).split())
+        lines = [ln for ln in read(p).splitlines() if ln.strip()] if p.exists() else []
+        lines.append(f"{dt.datetime.now().isoformat(timespec='seconds')} {event} {type(e).__name__}: {msg}")
+        p.write_text("\n".join(lines[-HOOK_ERRORS_KEEP:]) + "\n", encoding="utf-8")
+    except Exception:  # noqa: BLE001 — 紀錄失敗不能影響 hook
+        pass
+
+
+def hook_error_line() -> str:
+    """hook-errors.log 有 7 天內的錯誤時的開工提醒；否則空字串（H-008 R6）。"""
+    try:
+        since = dt.datetime.now() - dt.timedelta(days=7)
+        recent = []
+        for ln in read(RUN / "hook-errors.log").splitlines():
+            parts = ln.split(" ", 2)
+            try:
+                t = dt.datetime.fromisoformat(parts[0])
+            except ValueError:
+                continue
+            if t.tzinfo is None and t >= since and len(parts) >= 2:
+                recent.append((t, parts[1]))
+        if not recent:
+            return ""
+        t, ev = recent[-1]
+        return (f"⚠ fly 的 hook 最近出錯 {len(recent)} 次（最後：{ev}，{t.strftime('%Y-%m-%d %H:%M')}）："
+                "細節在 .flywheel/run/hook-errors.log")
+    except Exception:  # noqa: BLE001 — 讀不到就不提醒
+        return ""
+
+
 def hook_stop(inp: dict) -> int:
     """只記用量給 fly status、更新 lead 鎖（H-008 R4），不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
     sid = "".join(str(inp.get("session_id") or "").split())
     if sid:
-        write_lead_lock(sid)  # H-008 R4：Stop 一律把鎖覆寫成自己與現在時間
+        write_lead_lock(sid, "stop")  # H-008 R4：Stop 一律把鎖覆寫成自己與現在時間
     try:
         return stop_check(inp)
-    except Exception:  # noqa: BLE001 — hook 一律放行
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
         return 0
 
 
@@ -1273,8 +1333,8 @@ def hook_permission() -> int:
         tool = " ".join(str(hook_input().get("tool_name") or "?").split())
         with open(run_file("prompts.log"), "a", encoding="utf-8") as f:
             f.write(f"{dt.datetime.now().isoformat(timespec='seconds')}\t{tool}\n")
-    except Exception:  # 計數失敗不能擋住使用者的確認
-        pass
+    except Exception as e:  # 計數失敗不能擋住使用者的確認
+        log_hook_error("permission", e)
     return 0
 
 
@@ -1307,8 +1367,8 @@ def record_session(inp: dict):
         lines = [ln for ln in read(p).splitlines() if ln.strip()]
         lines.append(f"{dt.datetime.now().isoformat(timespec='seconds')} {sid}")
         p.write_text("\n".join(lines[-SESSIONS_KEEP:]) + "\n", encoding="utf-8")
-    except Exception:  # noqa: BLE001 — 紀錄失敗不能影響 hook
-        pass
+    except Exception as e:  # noqa: BLE001 — 紀錄失敗不能影響 hook
+        log_hook_error("session-start", e)
 
 
 def unsaved_lines() -> list:
@@ -1321,17 +1381,17 @@ def unsaved_lines() -> list:
         n = git_out("rev-list", "--count", "@{u}..HEAD")
         if n and n.isdigit() and int(n) > 0:
             out.append(f"⚠ 有 {int(n)} 個提交還沒推上去：先推送")
-    except Exception:  # noqa: BLE001 — 偵測失敗就不提醒，不能影響 hook
-        pass
+    except Exception as e:  # noqa: BLE001 — 偵測失敗就不提醒，不能影響 hook
+        log_hook_error("session-start", e)
     return out
 
 
-def write_lead_lock(sid: str):
+def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
             {"session": sid, "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
-    except Exception:  # noqa: BLE001 — 寫入失敗不能影響 hook
-        pass
+    except Exception as e:  # noqa: BLE001 — 寫入失敗不能影響 hook
+        log_hook_error(event, e)
 
 
 def lead_lock_line(inp: dict) -> str:
@@ -1349,9 +1409,10 @@ def lead_lock_line(inp: dict) -> str:
             if mins <= budget_num(budget_dict(), "lead_lock_minutes", 30, 0, 10 ** 6):
                 msg = (f"⚠ 另一段對話（{other[:8]}）{mins} 分鐘前還在用這個 repo："
                        "先確認它已結束，避免兩邊同時改狀態檔")
-    except Exception:  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("session-start", e)
         msg = ""
-    write_lead_lock(sid)
+    write_lead_lock(sid, "session-start")
     return msg
 
 
@@ -1397,7 +1458,7 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
-        alerts = unsaved_lines() + [ln for ln in [lead_lock_line(inp)] if ln]  # H-008：放在輸出最前面
+        alerts = [ln for ln in unsaved_lines() + [lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
         record_session(inp)

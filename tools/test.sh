@@ -792,6 +792,75 @@ check "狀態檔清單列出 GLOSSARY.md" "grep '^\*\*狀態檔\*\*' '$AB' | gre
 check "R1：兩份任務單範本的追溯下有原話" "grep -A1 '^- 追溯：' '$SRC/kit/templates/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$' && grep -A1 '^- 追溯：' '$SRC/state/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$'"
 check "switch：換線待接不再說放在最前面（H-008 提醒更前面）" "! grep -q '放在最前面' '$SRC/kit/skills/switch/SKILL.md' && grep -q '換線待接.*fly 現況.*之前.*H-008' '$SRC/kit/skills/switch/SKILL.md'"
 
+echo "== T4n H-008 補完：推送失敗做法、hook 出錯紀錄、完成沒驗收紅燈（R5～R7）"
+HO="$SRC/kit/skills/handoff/SKILL.md"
+check "R5-例1：handoff 推送失敗間隔 2、4、8、16 秒重試最多 4 次" "grep -q '2、4、8、16 秒.*最多 4 次' '$HO'"
+check "R5-例2：仍失敗寫 STATE 換線待接「未推送：分支、N 個提交、錯誤一句話」並回報" "grep '換線待接' '$HO' | grep -qF '未推送：分支、N 個提交、錯誤一句話'"
+check "R5-例3：遠端有新提交先合併、不強制推送、衝突寫 OQ" "grep '先合併' '$HO' | grep '不強制推送' | grep -q '衝突.*OQ'"
+mkproj; fly install --profile core >/dev/null
+EL=.flywheel/run/hook-errors.log; LK=.flywheel/run/lead.json
+mkdir -p .flywheel/run; rm -rf $LK; mkdir $LK
+OUT="$(echo '{"session_id":"sid-x"}' | python3 .flywheel/bin/flywheel.py hook stop 2>&1)"; RC=$?
+check "R6-例1：stop hook 出例外 → 照樣放行、不輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ]"
+check "R6-例1：hook-errors.log 加一行「時間 stop 錯誤類型: 訊息」" "[ \$(wc -l < $EL) -eq 1 ] && grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} stop [A-Za-z]+Error: .+' $EL"
+python3 -c "
+import datetime as d
+t=(d.datetime.now()-d.timedelta(days=1)).isoformat(timespec='seconds')
+open('$EL','w').write(''.join(f'{t} permission ValueError: old {i}\n' for i in range(25)))"
+echo '{"session_id":"sid-x"}' | python3 .flywheel/bin/flywheel.py hook stop >/dev/null 2>&1
+check "R6-例1：只留最近 20 行（最後一行是新的）" "[ \$(wc -l < $EL) -eq 20 ] && tail -1 $EL | grep -q ' stop ' && ! grep -q 'old [0-4]\$' $EL"
+rmdir $LK
+python3 - <<'P'
+import datetime as d
+n = d.datetime.now()
+f = lambda **k: (n - d.timedelta(**k)).isoformat(timespec='seconds')
+open('.flywheel/run/hook-errors.log', 'w').write(
+    f"{f(days=10)} stop OSError: too old\nbroken line\n{f(days=2)} session-start KeyError: 'x'\n{f(hours=1)} stop IsADirectoryError: lead.json\n")
+open('/tmp/h8n_last.txt', 'w').write((n - d.timedelta(hours=1)).strftime('%Y-%m-%d %H:%M'))
+P
+HEMSG="⚠ fly 的 hook 最近出錯 2 次（最後：stop，$(cat /tmp/h8n_last.txt)）：細節在 .flywheel/run/hook-errors.log"
+lock a1b2c3d4e5f6 3; ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s1.txt; RC=$?
+check "R6-例2：7 天內 2 筆 → ⚠ 區印 hook 出錯提醒（超過 7 天與壞行不算）" "[ $RC -eq 0 ] && grep -qxF '$HEMSG' /tmp/h8n_s1.txt"
+check "R6-例2：排在 H-008 既有 ⚠ 行之後、fly 現況之前" "[ \"\$(sed -n 1p /tmp/h8n_s1.txt)\" = '⚠ 另一段對話（a1b2c3d4）3 分鐘前$LOCKMSG' ] && [ \"\$(sed -n 2p /tmp/h8n_s1.txt)\" = '$HEMSG' ]"
+printf '# STATE\n\n## 換線待接\n\n- 第一句：測試\n' > .flywheel/state/STATE.md
+echo '{"source":"compact","session_id":"sid-y"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/h8n_s2.txt
+check "R6-例2：在換線待接之前" "[ \$(grep -nF '$HEMSG' /tmp/h8n_s2.txt | cut -d: -f1) -lt \$(grep -n '換線待接' /tmp/h8n_s2.txt | head -1 | cut -d: -f1) ]"
+python3 -c "
+import datetime as d
+open('$EL','w').write((d.datetime.now()-d.timedelta(days=8)).isoformat(timespec='seconds')+' stop OSError: x\n')"
+ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s3.txt
+check "R6-例3：紀錄都超過 7 天 → 不提醒" "! grep -q 'hook 最近出錯' /tmp/h8n_s3.txt && grep -q 'fly 現況' /tmp/h8n_s3.txt"
+rm -f $EL; ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s4.txt
+check "R6-例3：沒有紀錄 → 不提醒" "! grep -q 'hook 最近出錯' /tmp/h8n_s4.txt && grep -q 'fly 現況' /tmp/h8n_s4.txt"
+mkdir $EL; rm -rf $LK; mkdir $LK
+OUT="$(echo '{"session_id":"sid-z"}' | python3 .flywheel/bin/flywheel.py hook stop 2>&1)"; RC=$?
+ss '{"source":"startup","session_id":"sid-z"}' > /tmp/h8n_s5.txt 2>&1; RC2=$?
+check "R6-例3：紀錄檔寫不進去 → stop 照樣放行不輸出、session-start 照常輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' /tmp/h8n_s5.txt && ! grep -q 'Traceback\|hook 最近出錯' /tmp/h8n_s5.txt"
+rmdir $EL $LK
+python3 - <<'P'
+import json
+p = '.flywheel/project.json'; c = json.load(open(p)); c['commands']['check_fast'] = 'true'
+json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
+P
+dtask() { mkdir -p "$(dirname ".flywheel/state/tasks/$1.md")"; printf '# %s：測試\n\n- 狀態：%s\n\n## 結果（執行者填寫）\n\n- 改動的檔案：x\n%s\n## 驗收（lead 依 verifier 回報填寫）\n\n- 結論：%s\n' "$(basename "$1")" "$2" "$3" "$4" > ".flywheel/state/tasks/$1.md"; }
+R7MSG="標了完成但沒有驗收通過的紀錄：先請獨立 verifier 驗收"
+dtask T-030 完成 "- 證據：fly check 通過" ""; fly check --fast > /tmp/h8n_c1.txt 2>&1; RC=$?
+check "R7-例1：完成、驗收沒有「通過」→ 紅燈並印提醒（結果區的「通過」不算）" "[ $RC -ne 0 ] && grep -qxF 'T-030 $R7MSG' /tmp/h8n_c1.txt"
+dtask T-029 完成 "" "退回"; fly check --fast > /tmp/h8n_c2.txt 2>&1; RC=$?
+check "R7：多張不合格各印一行、依檔名排序" "[ $RC -ne 0 ] && [ \"\$(grep -F '$R7MSG' /tmp/h8n_c2.txt | cut -c1-5 | tr '\n' ' ')\" = 'T-029 T-030 ' ]"
+dtask T-029 完成 "" "通過（2026-12-12）"; dtask T-030 完成 "" "退回 1（原因）；第 2 輪通過"; fly check --fast > /tmp/h8n_c3.txt 2>&1; RC=$?
+check "R7-例2：驗收結論「通過」或「退回 1 … 通過」→ 綠燈" "[ $RC -eq 0 ] && ! grep -q '$R7MSG' /tmp/h8n_c3.txt"
+dtask T-030 完成 "- 驗收：第 1 次退回；修正後第 2 次通過" ""; check "R7：早期寫在結果區的「- 驗收：…通過」也算" "fly check --fast"
+dtask T-031 進行中 "" ""; dtask T-032 待驗收 "" ""; dtask archive/T-033 完成 "" ""
+check "R7-例3：進行中、待驗收、archive 不檢查" "fly check --fast"
+printf '# T-xxx：範本\n\n- 狀態：完成\n' > .flywheel/state/tasks/_TEMPLATE.md; check "R7：_TEMPLATE 不檢查" "fly check --fast"
+python3 - <<'P'
+import json
+p = '.flywheel/project.json'; c = json.load(open(p)); c['commands']['check_fast'] = 'false'
+json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
+P
+check "R7：任務單都合格時快速檢查指令照常決定結果" "! fly check --fast"
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
