@@ -161,7 +161,10 @@ def strip_block(text: str) -> str:
 
 
 def detect_target() -> str:
-    return "claude" if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() else "generic"
+    """有 .claude/、CLAUDE.md，或在 Claude Code 的 shell 裡（CLAUDECODE 有值）就判成 claude（E4）。"""
+    if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() or os.environ.get("CLAUDECODE"):
+        return "claude"
+    return "generic"
 
 
 def skill_names(profile: str, disabled) -> list:
@@ -271,6 +274,7 @@ def cmd_install(a):
     no_perms = opts.get("no_perms", False) if a.no_perms is None else a.no_perms
     man["options"] = {"no_hooks": no_hooks, "no_perms": no_perms}
     say(f"fly {version()} 安裝｜profile={profile}｜target={target}{'｜預演，不寫入' if a.dry_run else ''}")
+    say(f"選定的 target：{target}（要換用 `--target claude|generic`）")
 
     # 1. 專案設定與狀態檔：只在不存在時建立，永不覆蓋
     if not (FW / "project.json").exists():
@@ -587,7 +591,7 @@ def status_lines() -> list:
         f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
         f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
         f"時期：{field(st, '目前時期') or '-'}｜本輪目標：{field(st, '本輪目標') or '-'}",
-        "任務：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
+        "任務單：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
         "需求成熟度：" + ("｜".join(f"{k}×{v}" for k, v in sorted(hyp.items())) or "無"),
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
@@ -981,7 +985,9 @@ def stale_tasks(tasks) -> list:
             continue
         u = task_updated(t["path"])
         hours = (now - u).total_seconds() / 3600 if u else 0
-        if hours > lim:
+        if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區")
+        elif hours > lim:
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
     return out
 
@@ -1431,6 +1437,32 @@ def unsaved_lines() -> list:
     return out
 
 
+SS_CHECK_TIMEOUT = 30
+
+
+def check_fast_line() -> str:
+    """開場跑 commands.check_fast 的紅綠燈（E2：模型自己跑 0/5）。沒設回空字串；例外記錄後回空字串。"""
+    try:
+        cmd = (project().get("commands") or {}).get("check_fast", "")
+        if not cmd:
+            return ""
+        r = run_tree(cmd, SS_CHECK_TIMEOUT)
+        if r is None:
+            return "快速檢查超時，請手動執行"
+        return "快速檢查：綠" if r.returncode == 0 else f"快速檢查：紅（exit {r.returncode}）"
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
+def dirty_line() -> str:
+    """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄或 git 失敗回空字串。"""
+    st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
+    if not st:
+        return ""
+    return f"工作區有 {len(st.splitlines())} 個未提交的檔案：交接可能沒寫到，先 `git status` 確認"
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -1534,7 +1566,7 @@ def cmd_hook(a):
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines()))
+        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln]))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq = oq_summary()
@@ -1548,9 +1580,10 @@ def cmd_hook(a):
         say("\n=== 建議的下一步 ===")
         for ln in next_lines()[:3]:
             say(f"- {ln}")
-        say("\n先核對以上內容與 repo 實際狀態。使用者開口後，用 brief 格式回報現況，"
-            "最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
+        say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
+        say("\n使用者開口後，用 brief 格式回報現況，最後一行給上面第一項建議，寫成他可以直接照著回的一句話。"
             "上手練習還沒做完時主動提議帶他做；學這套做法只透過對話，不要請他去讀教學文件。")
+        say("先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼")
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     try:

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fly 安裝／卸載情境測試
 set -u
-unset CLAUDE_CODE_SESSION_ID  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）；需要時各測試自己帶
+unset CLAUDE_CODE_SESSION_ID CLAUDECODE  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
 SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
 W="$(mktemp -d)/proj"
 PASS=0; FAIL=0
@@ -933,6 +933,61 @@ fly install --profile core >/dev/null
 AB="$SRC/kit/agents-block.md"
 check "R2～R5：agents-block 決策分級後有判斷法（從零設計、依：、只有他知道、src）" "grep '^- 決策分級：' '$AB' | grep '從零設計' | grep '三年後' | grep '依：' | grep '只有他知道' | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
 check "R2～R5：install 後 AGENTS.md 也有判斷法" "grep '從零設計' AGENTS.md | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
+
+echo "== T4p 依 E1／E2／E4 評測修正（T-026）"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
+CLAUDECODE=1 fly install --profile core > /tmp/e_i1.txt
+check "1：沒有 .claude／CLAUDE.md 但 CLAUDECODE 有值 → target claude" "grep -q '\"target\": \"claude\"' .flywheel/manifest.json && [ -d .claude/skills/fly-resume ]"
+check "1：install 印出選定的 target 與換用方法" "grep -F 'target' /tmp/e_i1.txt | grep -F 'claude' | grep -qF '要換用 \`--target claude|generic\`'"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
+CLAUDECODE= fly install --profile core > /tmp/e_i2.txt
+check "1：CLAUDECODE 空字串 → 仍判 generic" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && grep -qF '要換用 \`--target claude|generic\`' /tmp/e_i2.txt"
+AB="$SRC/kit/agents-block.md"
+check "2：agents-block 第 3 行說明 shell 沒有 fly 指令、打完整寫法、單獨執行" "sed -n 3p '$AB' | grep -F 'shell 裡沒有 \`fly\` 指令' | grep -F 'python3 .flywheel/bin/flywheel.py <指令>' | grep -qF '不接 \`|\`、\`&&\`'"
+check "8：agents-block 第 30 行不知所措：最多 3 行、回 1／回 2、取代最後一行" "sed -n 30p '$AB' | grep -F '不知所措' | grep -F '最多 3 行' | grep -F '回 1：' | grep -F '回 2：' | grep -qF '取代最後一行'"
+check "9：決策分級：要不要換成 X 即 B 類、同一輪寫進 DECISIONS（不是 INBOX）" "grep '^- 決策分級：' '$AB' | grep -F '要不要換成 X' | grep -qF '同一輪寫進 \`DECISIONS.md\`（不是 INBOX）'"
+check "2／8／9：agents-block 仍在 60 行以內" "[ \$(wc -l < '$AB') -le 60 ]"
+mkproj; fly install --profile core >/dev/null
+check "7：摘要用「任務單：」標籤" "fly status | grep -q '^任務單：' && ! fly status | grep -q '^任務：'"
+fly hook session-start < /dev/null > /tmp/e_s1.txt
+check "6：session-start 最後一行是 resume 指示" "[ \"\$(tail -1 /tmp/e_s1.txt)\" = '先做 resume（有 fly-resume skill 就用它），回報現況後才改程式碼' ]"
+check "2：session-start 說明一次 fly 的完整寫法" "[ \$(grep -c 'shell 裡沒有 \`fly\` 指令' /tmp/e_s1.txt) -eq 1 ] && grep 'shell 裡沒有' /tmp/e_s1.txt | grep -qF 'python3 .flywheel/bin/flywheel.py'"
+check "3：check_fast 沒設 → 不印快速檢查" "! grep -q '快速檢查' /tmp/e_s1.txt"
+check "4：非 git 目錄 → 不印未提交提示" "! grep -q '工作區有' /tmp/e_s1.txt"
+setcf() { python3 - "$1" <<'P'
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p)); c['commands']['check_fast'] = sys.argv[1]
+json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
+P
+}
+setcf true; fly hook session-start < /dev/null > /tmp/e_s2.txt
+check "3：check_fast 通過 → 摘要印「快速檢查：綠」" "grep -qxF '快速檢查：綠' /tmp/e_s2.txt"
+setcf 'exit 3'; fly hook session-start < /dev/null > /tmp/e_s3.txt; RC=$?
+check "3：check_fast 失敗 → 「快速檢查：紅（exit 3）」，開場不擋" "[ $RC -eq 0 ] && grep -qxF '快速檢查：紅（exit 3）' /tmp/e_s3.txt"
+setcf 'sleep 5'
+check "3：逾時 → 印超時提示" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;f.SS_CHECK_TIMEOUT=1;assert f.check_fast_line()=='快速檢查超時，請手動執行'\""
+rm -f .flywheel/run/hook-errors.log
+check "3：例外不擋開場、記進 hook-errors.log" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f
+def boom(*a): raise OSError('x')
+f.run_tree=boom;assert f.check_fast_line()==''\" && grep -q 'session-start OSError' .flywheel/run/hook-errors.log"
+setcf ''
+g init -q; g add -A; g commit -q -m init
+fly hook session-start < /dev/null > /tmp/e_g0.txt
+check "4：git 工作區乾淨 → 不印" "! grep -q '工作區有' /tmp/e_g0.txt"
+echo a > a.txt; echo b > b.txt; fly hook session-start < /dev/null > /tmp/e_g1.txt
+check "4：2 個未追蹤檔 → 摘要印未提交提示" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/e_g1.txt"
+rm a.txt b.txt
+printf '# T-040：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-040.md; tcommit T-040 30
+printf '# T-041：測試\n\n- 狀態：進行中\n- 擁有者：fly-implementer 子代理\n' > .flywheel/state/tasks/T-041.md; tcommit T-041 30
+nxt > /tmp/e_n1.txt
+check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區' /tmp/e_n1.txt"
+check "5：其他擁有者 → 原句" "grep -qxF 'T-041 已 30 小時沒更新：確認執行者結果，或重派' /tmp/e_n1.txt"
+desc() { sed -n '2,4p' "$SRC/kit/skills/$1/SKILL.md" | grep '^description:' | cut -c14-; }
+check "10：oq description 開頭是使用者原話" "desc oq | grep -q '^使用者說『不確定』『要問一下別人』'"
+check "10：decision-card description 開頭是使用者原話" "desc decision-card | grep -q '^使用者問『要不要…』『先做 A 還是 B』'"
+check "10：resume description 開頭是使用者原話" "desc resume | grep -q '^使用者說『我回來了』『上次做到哪』'"
+check "10：brief description 開頭是使用者原話" "desc brief | grep -q '^使用者問『現在怎樣』『進度』'"
+check "11：VERSION 0.9.14、kit 規則行數 ≤ 1063（原 1053 +10）" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.14 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

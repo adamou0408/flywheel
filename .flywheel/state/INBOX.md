@@ -44,3 +44,4 @@
 - 2026-12-13 P6 實測發現：在 worktree 裡開對話，`$CLAUDE_PROJECT_DIR` 指向主 checkout（D:\flywheel\repo），hook 把紀錄寫進主 checkout 的 `.flywheel/run/`，worktree 裡的 `fly check --fast` 找不到 → 誤報「這段對話沒有跑過 session-start hook」（H-006 P1）
 - 2026-12-13 adam：「把這個 repo 搬到 D:\flywheel」 → repo 根目錄從 D:\flywheel\repo 改為 D:\flywheel（也解掉 F-019 開在上層資料夾 hook 沒載入的坑）
 - 2026-12-12 adam：「請派 advisor 建議怎麼評測這個flywheel 專案. 也允許派多個測試實驗來feedback . 後迭代改進專案.」 → 雲端 session：先派 advisor 提評測框架與實驗設計，再派子代理跑實驗，依結果改 kit
+- 2026-12-12 adam：「有維持著人的注意力是少得, 並且引導人給定方向嗎?」 → lead 自評：本 session 回報太碎（stop hook 觸發的「已 commit」訊息也回給他）；評測框架缺「人的注意力」維度（每任務打擾次數、要讀的字數、方向題 vs 細節題比例）；改為只在里程碑回報，並把方向題做成選項
