@@ -45,3 +45,4 @@
 | 2026-12-12 | T-029 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | tools/test.sh T4s 17+ 項；knowhow_paths 過時偵測；round5 A/B 腳本 | 刪 PROMPT_HEAD 依 A/B；驗收退回 1 次 |
 | 2026-12-12 | T-030 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | tools/test.sh T4t 22 項；Stop hook english_head_block | 第六輪修正 |
 | 2026-12-12 | T-031 | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | tools/test.sh T4q 16 項；CONTINUE_WORDS | 第七輪副作用修正 |
+| 2026-12-12 | T-032 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | tools/test.sh T4u 18 項；Stop 擋純英文 | 第八輪修正 |

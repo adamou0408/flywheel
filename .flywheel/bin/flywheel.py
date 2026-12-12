@@ -1404,12 +1404,26 @@ NOT_PROSE_RES = [re.compile(r"(?s)```.*?(```|\Z)"), re.compile(r"`[^`\n]*`"), re
                  re.compile(r"\S*[/\\]\S*"), re.compile(r"\b[\w-]+\.[A-Za-z0-9]{1,5}\b")]
 
 
-def english_head(text: str) -> bool:
-    """去掉程式碼區塊、反引號、網址、路徑與檔名後，前 2 個非空行有 ≥4 個連續英文單字（T-030）。"""
+ENG_WORD_RE = re.compile(r"[A-Za-z][A-Za-z'’-]*")
+
+
+def prose(text: str) -> str:
+    """去掉程式碼區塊、反引號、網址、路徑與檔名，只留文字（T-030）。"""
     for r in NOT_PROSE_RES:
         text = r.sub(" ", text)
-    head = [ln for ln in text.splitlines() if ln.strip()][:2]
+    return text
+
+
+def english_head(text: str) -> bool:
+    """前 2 個非空行（去掉非文字後）有 ≥4 個連續英文單字（T-030）。"""
+    head = [ln for ln in prose(text).splitlines() if ln.strip()][:2]
     return any(ENG_RUN_RE.search(ln) for ln in head)
+
+
+def all_english(text: str) -> bool:
+    """去掉非文字後完全沒有中日韓字、且有 ≥3 個英文單字（T-032：「Keep it to 3 lines.」被數字切斷）。"""
+    t = prose(text)
+    return not CJK_RE.search(t) and len(ENG_WORD_RE.findall(t)) >= 3
 
 
 def entry_text(d: dict, role: str) -> "str | None":
@@ -1456,7 +1470,7 @@ def last_texts(path) -> tuple:
 
 
 def english_head_block(inp: dict) -> bool:
-    """中文（中日韓）使用者＋回覆前 2 行英文時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
+    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
     if inp.get("stop_hook_active"):
         return False
     asst, user = last_texts(inp.get("transcript_path"))
@@ -1465,7 +1479,7 @@ def english_head_block(inp: dict) -> bool:
         asst = last
     elif last is not None:
         return False
-    return isinstance(asst, str) and isinstance(user, str) and bool(CJK_RE.search(user)) and english_head(asst)
+    return isinstance(asst, str) and isinstance(user, str) and bool(CJK_RE.search(user)) and (english_head(asst) or all_english(asst))
 
 
 def budget_num(b: dict, key: str, default, lo, hi):
@@ -1654,12 +1668,13 @@ PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
 CONTINUE_WORDS = ("接著做", "繼續", "繼續做", "好", "好的", "好啊", "可以", "ok", "go", "對", "是", "沒問題")  # 接續語不算卡住（T-031）
-LOST_REMINDER ="使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
+LOST_REMINDER = "使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。"  # 不放代號、不寫行數：會被複述（T-030、T-032）
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
 B_REMINDER = ("這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；"
               "只有方向、花錢、不可逆的事才做成選項讓他選")  # R2b（T-028）；T-030 拿掉代號
 ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
-ASK_REMINDER = "最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）；T-030
+ASK_REMINDER = ("即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），"
+                "都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`")  # R5（T-028）；給範本（T-032、D-102）
 
 
 def looks_lost(prompt) -> bool:

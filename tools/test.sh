@@ -997,7 +997,7 @@ check "3：B 類直接採用、回覆『已決定 X，可推翻』、不說『�
 check "9：「對使用者」第一條：工具呼叫之間也用他的語言；資料不上傳外部服務除非明確同意" "sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | sed -n 2p | grep -F '工具呼叫之間的說明也用他的語言' && sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | grep -qF '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
 check "10：agents-block ≤60 行（VERSION 改由 T4r 檢查）" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
-R8='使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。'  # T-030 改寫：拿掉代號
+R8='使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。'  # T-030 改寫：拿掉代號；T-032 改成範本句
 hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
 hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
@@ -1029,11 +1029,11 @@ check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -q
 echo "== T4r 評測第三輪修正（T-028）"
 mkproj; fly install --profile core >/dev/null
 RB='這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；只有方向、花錢、不可逆的事才做成選項讓他選'  # T-030 改寫：拿掉代號
-RQ='最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每題帶預設與期限，回覆只列這 3 題'  # T-030 改寫
+RQ='即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`'  # T-030 改寫；T-032 改成範本
 for w in 要不要改成SQLite 這兩個哪個好 我們該用什麼資料庫 換成PostgreSQL吧 改用YAML可以嗎; do
   hp "{\"prompt\":\"$w\"}"; check "1：含「$w」→ 印 B 類提醒" "grep -qxF \"\$RB\" /tmp/q_p.txt"
 done
-hp '{"prompt":"把圖放進 repo 吧"}'; check "1／2：一般句子 → 不印 B 類、一次問完提醒（T-030 提醒改寫）" "! grep -qF '技術選擇：直接採用' /tmp/q_p.txt && ! grep -qF '回覆只列這 3 題' /tmp/q_p.txt"
+hp '{"prompt":"把圖放進 repo 吧"}'; check "1／2：一般句子 → 不印 B 類、一次問完提醒（T-030 提醒改寫）" "! grep -qF '技術選擇：直接採用' /tmp/q_p.txt && ! grep -qF '先回這 3 題就好' /tmp/q_p.txt"
 for w in 你一次問完吧 有問題全部問 不清楚的都問 一次問清楚再做; do
   hp "{\"prompt\":\"$w\"}"; check "2：含「$w」→ 印一次問完提醒" "grep -qxF \"\$RQ\" /tmp/q_p.txt"
 done
@@ -1172,7 +1172,41 @@ done
 RS="$SRC/kit/skills/resume/SKILL.md"; RB6="$(sed -n '/^## 回報/,/^## 不要做/p' "$RS")"
 check "3：resume 範本固定一列「未結 OQ：逐條列編號與預設（沒有寫『無』）」" "echo \"\$RB6\" | grep -qF '未結 OQ：逐條列編號與預設（沒有寫『無』）'"
 check "3：resume SKILL.md ≤50 行（原 48 行，T-030 ≤+2）" "[ \$(wc -l < '$RS') -le 50 ]"
-check "4：VERSION 0.9.19" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.19 ]"
+# 4：VERSION 改由 T4u 檢查（T-032）
+
+echo "== T4u 評測第八輪修正（T-032）"
+mkproj; fly install --profile core >/dev/null
+RQ8='即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`'
+R88='使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。'
+hp '{"prompt":"你一次問完吧"}'; check "1：一次問完提醒直接給回覆範本（先回這 3 題就好、其餘 N 題記進 OQ 用預設）" "grep -qxF \"\$RQ8\" /tmp/q_p.txt"
+hp '{"prompt":"嗯"}'; check "2：卡住提醒直接給範本句" "sed -n 2p /tmp/q_p.txt | grep -qxF \"\$R88\""
+check "2：卡住提醒不含「3 行」字樣" "! grep -qF '3 行' /tmp/q_p.txt"
+check "2：原始碼 LOST_REMINDER = 排版（等號兩側各一空格）" "grep -q '^LOST_REMINDER = \"' '$SRC/bin/flywheel.py'"
+python3 - <<'P3'
+import json
+def inp(name, msg, user="我有點亂了啦", **k):
+    open("u" + name + ".jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "message": {"role": "user", "content": user}}, ensure_ascii=False) + "\n")
+    d = {"session_id": "s-u" + name, "transcript_path": "u" + name + ".jsonl", "hook_event_name": "Stop", "last_assistant_message": msg}
+    d.update(k); open("u" + name + ".json", "w", encoding="utf-8").write(json.dumps(d, ensure_ascii=False))
+inp("b1", "Keep it to 3 lines.")
+inp("b2", "\n\n\nDone, all 3 checks pass.\n\n")
+inp("n1", "好的 OK")
+inp("n2", "Keep it to 3 lines.", user="what now?")
+inp("n3", "Keep it to 3 lines.", stop_hook_active=True)
+inp("n4", "OK 3")
+inp("n5", "`fly check` https://example.com/a/b .flywheel/state/x.md")
+P3
+for c in b1 b2 n1 n2 n3 n4 n5; do fly hook stop < u$c.json > /tmp/t6_$c.txt 2>&1; echo $? > /tmp/t6_$c.rc; done
+check "3：中文使用者＋整則「Keep it to 3 lines.」→ 擋" "[ \"\$(cat /tmp/t6_b1.rc)\" = 0 ] && [ \"\$(cat /tmp/t6_b1.txt)\" = '$SB' ]"
+check "3：整則英文、被數字切斷、前後空行 → 擋" "[ \"\$(cat /tmp/t6_b2.txt)\" = '$SB' ]"
+check "3：「好的 OK」（有中文）→ 不擋" "[ ! -s /tmp/t6_n1.txt ]"
+check "3：英文使用者 → 不擋" "[ \"\$(cat /tmp/t6_n2.rc)\" = 0 ] && [ ! -s /tmp/t6_n2.txt ]"
+check "3：stop_hook_active 為真 → 不擋" "[ ! -s /tmp/t6_n3.txt ]"
+check "3：英文單字 <3 個 → 不擋" "[ ! -s /tmp/t6_n4.txt ]"
+check "3：只有反引號、網址、路徑 → 不擋" "[ ! -s /tmp/t6_n5.txt ]"
+check "4：resume 範本「異常」行註明最多 3 條、多的留在檔案" "sed -n '/^## 回報/,/^## 不要做/p' '$SRC/kit/skills/resume/SKILL.md' | grep '^異常：' | grep -qF '最多 3 條，多的留在檔案'"
+check "4：resume SKILL.md 仍 ≤50 行" "[ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
+check "5：VERSION 0.9.20" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.20 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

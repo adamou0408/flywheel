@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.19
+version: 0.9.20
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.19 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.20 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `5c7bfbe93eef7e1c0e30808c2f16458a7d3b19b9cf38ce2ba43e352509bd0331`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3f4e4e1fab451eb7b9def24276cacc703e491691912808406c8824e904a6526f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1569,12 +1569,26 @@ NOT_PROSE_RES = [re.compile(r"(?s)```.*?(```|\Z)"), re.compile(r"`[^`\n]*`"), re
                  re.compile(r"\S*[/\\]\S*"), re.compile(r"\b[\w-]+\.[A-Za-z0-9]{1,5}\b")]
 
 
-def english_head(text: str) -> bool:
-    """去掉程式碼區塊、反引號、網址、路徑與檔名後，前 2 個非空行有 ≥4 個連續英文單字（T-030）。"""
+ENG_WORD_RE = re.compile(r"[A-Za-z][A-Za-z'’-]*")
+
+
+def prose(text: str) -> str:
+    """去掉程式碼區塊、反引號、網址、路徑與檔名，只留文字（T-030）。"""
     for r in NOT_PROSE_RES:
         text = r.sub(" ", text)
-    head = [ln for ln in text.splitlines() if ln.strip()][:2]
+    return text
+
+
+def english_head(text: str) -> bool:
+    """前 2 個非空行（去掉非文字後）有 ≥4 個連續英文單字（T-030）。"""
+    head = [ln for ln in prose(text).splitlines() if ln.strip()][:2]
     return any(ENG_RUN_RE.search(ln) for ln in head)
+
+
+def all_english(text: str) -> bool:
+    """去掉非文字後完全沒有中日韓字、且有 ≥3 個英文單字（T-032：「Keep it to 3 lines.」被數字切斷）。"""
+    t = prose(text)
+    return not CJK_RE.search(t) and len(ENG_WORD_RE.findall(t)) >= 3
 
 
 def entry_text(d: dict, role: str) -> "str | None":
@@ -1621,7 +1635,7 @@ def last_texts(path) -> tuple:
 
 
 def english_head_block(inp: dict) -> bool:
-    """中文（中日韓）使用者＋回覆前 2 行英文時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
+    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
     if inp.get("stop_hook_active"):
         return False
     asst, user = last_texts(inp.get("transcript_path"))
@@ -1630,7 +1644,7 @@ def english_head_block(inp: dict) -> bool:
         asst = last
     elif last is not None:
         return False
-    return isinstance(asst, str) and isinstance(user, str) and bool(CJK_RE.search(user)) and english_head(asst)
+    return isinstance(asst, str) and isinstance(user, str) and bool(CJK_RE.search(user)) and (english_head(asst) or all_english(asst))
 
 
 def budget_num(b: dict, key: str, default, lo, hi):
@@ -1819,12 +1833,13 @@ PROMPT_REMINDER = ("建議或決定前：先列選項（含不做、從零設計
                    "只有不可逆、花錢、影響本機外或方向範圍（A 類）才問使用者（H-010）")
 LOST_WORDS = ("亂", "看不懂", "在幹嘛", "然後", "不知道")
 CONTINUE_WORDS = ("接著做", "繼續", "繼續做", "好", "好的", "好啊", "可以", "ok", "go", "對", "是", "沒問題")  # 接續語不算卡住（T-031）
-LOST_REMINDER ="使用者看起來卡住了。回覆最多 3 行：先一句說現在在哪，再給『回 1：…／回 2：…』兩個選項；這輪先不改程式碼。"  # 不放代號：會被複述（T-030）
+LOST_REMINDER = "使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。"  # 不放代號、不寫行數：會被複述（T-030、T-032）
 B_WORDS = ("要不要", "哪個好", "該用", "換成", "改用")
 B_REMINDER = ("這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；"
               "只有方向、花錢、不可逆的事才做成選項讓他選")  # R2b（T-028）；T-030 拿掉代號
 ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
-ASK_REMINDER = "最多問 3 題；其餘寫進待確認問題檔 `OQ.md`，每題帶預設與期限，回覆只列這 3 題"  # R5（T-028）；T-030
+ASK_REMINDER = ("即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），"
+                "都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`")  # R5（T-028）；給範本（T-032、D-102）
 
 
 def looks_lost(prompt) -> bool:
@@ -2064,7 +2079,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.19
+0.9.20
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4552,7 +4567,7 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 | --- | --- | --- |
 | T-xxx | 進行中 | … |
 | 未結 OQ | 未結 OQ：逐條列編號與預設（沒有寫『無』） | 照預設或等回覆 |（固定最後一列，不省略、不算在 5 列內）
-異常：check-fast 紅、未提交的變更、逾期 OQ、交接與 repo 不符（一行，頓號分隔；沒有就省略）
+異常：check-fast 紅、未提交的變更、逾期 OQ、交接與 repo 不符（一行，頓號分隔，最多 3 條，多的留在檔案；沒有就省略）
 需要你決定：最多 3 項，附決策卡編號（沒有就省略）
 最後一行：建議的下一步，寫成他可以直接照著回的一句話
 ```
@@ -4920,7 +4935,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-2d7df264db9cbcf2eed4bb7b2f9e67f5a9200bb2fc670d6af87b2994cd77c49f  kit/VERSION
+b0ff722841ca019a9b454fa14e8b30d9d34d84c3f74bd818095ee1bff872fabb  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4947,7 +4962,7 @@ c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/exa
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-7206f75cec1918cd121849676e5739b8b9c26a092c44148615a8ce2add11e1db  kit/skills/resume/SKILL.md
+cad36f880f10cc1f630f76ba98fdffd3d24c25e36b618ebbd7f7312e6e0e2845  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md
