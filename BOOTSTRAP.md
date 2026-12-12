@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.5
-updated: 2026-12-11
+version: 0.9.6
+updated: 2026-12-12
 files: 49
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.5 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.6 的全部 49 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `e7465c6b7756ce717d5ce64764e21d5e576d134777ec0a427f2ea966e7f50caf`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8a2004616e61e12ac588c4bb3e7017fa86739f8117152fb8a7444af11bb801a5`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1075,6 +1075,53 @@ def cmd_evidence(a):
     return 0
 
 
+def git_out(*args) -> "str | None":
+    """在專案根目錄跑 git，成功時回傳輸出；沒有 git、失敗或逾時回傳 None（H-008：偵測失敗就不提醒）。"""
+    try:
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                           errors="replace", timeout=5)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def task_updated(p: Path) -> "dt.datetime | None":
+    """任務單最後更新時間：最後一次提交的時間，沒有提交紀錄時用檔案修改時間（D-054）。"""
+    try:
+        rel = p.relative_to(ROOT).as_posix()
+    except ValueError:
+        rel = str(p)
+    t = parse_ts(git_out("log", "-1", "--format=%cI", "--", rel) or "")
+    if t:
+        return t
+    try:
+        return dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone()
+    except OSError:
+        return None
+
+
+def stale_tasks(tasks) -> list:
+    """進行中或待驗收、超過 budget.task_stale_hours 沒更新的任務單（H-008 R1）。"""
+    lim = budget_num(budget_dict(), "task_stale_hours", 24, 0, 10 ** 6)
+    now = dt.datetime.now().astimezone()
+    out = []
+    for tid, st, t in tasks:
+        if st not in ("進行中", "待驗收"):
+            continue
+        u = task_updated(t["path"])
+        hours = (now - u).total_seconds() / 3600 if u else 0
+        if hours > lim:
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
+    return out
+
+
+def result_unfilled(text: str) -> bool:
+    """任務單「## 結果」一節的「- 改動的檔案：」後面沒字（H-008 R2）。"""
+    sec = re.search(r"(?ms)^## 結果.*?(?=^## |\Z)", text)
+    f = re.search(r"(?m)^- 改動的檔案[：:][ \t]*(\S.*)?$", sec.group(0)) if sec else None
+    return bool(f) and not f.group(1)
+
+
 def next_lines() -> list:
     """依狀態檔推導下一步。純規則判斷，不花模型額度。"""
     if load_json(MANIFEST, None) is None:
@@ -1103,11 +1150,14 @@ def next_lines() -> list:
         out.insert(0, f"INBOX 有 {len(pend)} 項未分類{age}：第一則回報就提議『先花 5 分鐘整理 INBOX』")
     elif pend:
         out.append(f"INBOX 有 {len(pend)} 項還沒整理：說「整理 INBOX」")
-    tasks = [(t["title"].split("：")[0], field(t["text"], "狀態")) for t in items("tasks")]
-    for tid, st in tasks:
-        if st == "待驗收":
+    tasks = [(t["title"].split("：")[0], field(t["text"], "狀態"), t) for t in items("tasks")]
+    stale = stale_tasks(tasks)  # H-008 R1：卡住的任務排在所有建議之前
+    for tid, st, t in tasks:
+        if st == "待驗收" and result_unfilled(t["text"]):
+            out.append(f"{tid} 標了待驗收但結果沒填：執行者沒有回報，先補結果再驗收")
+        elif st == "待驗收":
             out.append(f"{tid} 等待驗收：開一個新的對話，說「驗收 {tid}」")
-    doing = [tid for tid, st in tasks if st == "進行中"]
+    doing = [tid for tid, st, _ in tasks if st == "進行中"]
     if doing:
         out.append(f"進行中的任務：說「繼續 {doing[0]}」")
     hyps = []
@@ -1134,6 +1184,7 @@ def next_lines() -> list:
     rounds = len(re.findall(r"(?m)^## \d{4}-\d{2}-\d{2}", read(STATE / "RETRO.md")))
     if len(led) >= 5 * (rounds + 1):
         out.append(f"帳本已有 {len(led)} 個任務：說「做 retro」檢討這一輪")
+    out = stale + out
     return out or ["目前沒有待辦：說一句你接下來想做的事"]
 
 
@@ -1336,7 +1387,10 @@ def pending_handoff() -> str:
 
 
 def hook_stop(inp: dict) -> int:
-    """只記用量給 fly status，不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
+    """只記用量給 fly status、更新 lead 鎖（H-008 R4），不擋、不輸出（H-001 不變式 1）。任何意外都 exit 0。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid:
+        write_lead_lock(sid)  # H-008 R4：Stop 一律把鎖覆寫成自己與現在時間
     try:
         return stop_check(inp)
     except Exception:  # noqa: BLE001 — hook 一律放行
@@ -1421,6 +1475,50 @@ def record_session(inp: dict):
         pass
 
 
+def unsaved_lines() -> list:
+    """未提交／未推送的提醒（H-008 R3、D-057）。git 不可用、沒有上游或指令失敗時該項略過。"""
+    out = []
+    try:
+        st = git_out("status", "--porcelain", "--", ":(exclude).flywheel/run")
+        if st:
+            out.append(f"⚠ 有 {len(st.splitlines())} 個檔案還沒提交：先提交並推送，主機被回收就會遺失")
+        n = git_out("rev-list", "--count", "@{u}..HEAD")
+        if n and n.isdigit() and int(n) > 0:
+            out.append(f"⚠ 有 {int(n)} 個提交還沒推上去：先推送")
+    except Exception:  # noqa: BLE001 — 偵測失敗就不提醒，不能影響 hook
+        pass
+    return out
+
+
+def write_lead_lock(sid: str):
+    try:
+        run_file("lead.json").write_text(json.dumps(
+            {"session": sid, "at": dt.datetime.now().isoformat(timespec="seconds")}), encoding="utf-8")
+    except Exception:  # noqa: BLE001 — 寫入失敗不能影響 hook
+        pass
+
+
+def lead_lock_line(inp: dict) -> str:
+    """先讀鎖判斷另一段對話是否近期還在用，再把鎖寫成自己（H-008 R4、D-056）。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return ""
+    msg = ""
+    try:
+        old = load_json(RUN / "lead.json", {})
+        other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
+        at = parse_ts(old.get("at")) if other else None
+        if other and other != sid and at:
+            mins = max(0, int((dt.datetime.now().astimezone() - at).total_seconds() // 60))
+            if mins <= budget_num(budget_dict(), "lead_lock_minutes", 30, 0, 10 ** 6):
+                msg = (f"⚠ 另一段對話（{other[:8]}）{mins} 分鐘前還在用這個 repo："
+                       "先確認它已結束，避免兩邊同時改狀態檔")
+    except Exception:  # noqa: BLE001
+        msg = ""
+    write_lead_lock(sid)
+    return msg
+
+
 def session_lines() -> list:
     try:
         return [ln.split() for ln in read(RUN / "sessions.txt").splitlines() if len(ln.split()) >= 2]
@@ -1463,6 +1561,9 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
+        alerts = unsaved_lines() + [ln for ln in [lead_lock_line(inp)] if ln]  # H-008：放在輸出最前面
+        if alerts:
+            say("\n".join(alerts) + "\n")
         record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
@@ -1639,7 +1740,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.5
+0.9.6
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3114,7 +3215,9 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "check_max_seconds": 300,
     "context_tokens": 200000,
     "switch_after_compacts": 3,
-    "rules_max": 1100
+    "rules_max": 1100,
+    "task_stale_hours": 24,
+    "lead_lock_minutes": 30
   }
 }
 ````
@@ -4462,7 +4565,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-8780409dbc52c96276102c5a079a7d3e325510d7bf87af5257508ecc088a3730  kit/VERSION
+fd51233354c9a61adaf49572b45f44f7e9cc76fc2465ea25beca00ef95856ee1  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4504,7 +4607,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-8aaf23525d421f35631cc55df4925b7d8f3b45ac0e6502bf2bcb327d840ee9ad  kit/templates/project.json
+5a28ec1e0525f145225f58b6e670c5c9de27b93b658907e0d255a2d010a66b59  kit/templates/project.json
 0c44ea884a1d5537f6d697a3fc985718b7bc8d2a1a7f2dd9cfa8962c7d2e53f9  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

@@ -28,6 +28,8 @@
 - 壓縮門檻由 fly 寫進 `.claude/settings.json` 的 `autoCompactWindow`（值＝`budget.context_tokens`）；manifest 的 `auto_compact_added` 記 fly 寫入的值，現值等於它才算 fly 的（sync 會跟著 budget 更新、uninstall 會移除），不等就當使用者的、不動。（T-016）
 - `autonomy` 加新鍵時，test.sh T4d「新安裝的 project.json 有 autonomy 預設」是整個 dict 相等比對，要一起更新；環節選項的逐鍵清單在 `kit/docs/permissions.md`「授權練習的選項」，不在 onboard。flywheel.py 目前不讀 `autonomy`。（T-017）
 - 新增 kit 規則前先 grep「最後一句／後面附／12 行」等全域格式規則，避免與「最後一行是下一步」衝突；假設卡要改舊例子時保留原句、行尾加〔依 D-xxx …〕，不直接改寫。（T-017 退回 3 次）
+- 測試裡要 git 情境（未提交、ahead、提交時間）時，照 test.sh T4l：在暫存專案 `git init`，用 `g()` 帶 `-c user.name/-c user.email/-c commit.gpgsign=false`，提交時間用 `GIT_COMMITTER_DATE`，ahead 用暫存目錄的 `git init --bare` 當 origin；沒有 git／git 失敗用只放 python3 symlink（與假 git）的 PATH 模擬。不動本 repo 的 git。（T-018）
+- 用 python `str.replace` 批次改 test.sh 時，短樣式（如 `nl > /tmp`）會誤中既有程式（`tc1.jsonl > /tmp`）；改完先 `git diff | grep '^-'` 確認只動到自己的段落。（T-018）
 
 ## 這個專案的慣例（人教的優先）
 

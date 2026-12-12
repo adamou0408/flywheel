@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.5",
+  "version": "0.9.6",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

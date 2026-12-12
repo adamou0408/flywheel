@@ -1,0 +1,80 @@
+# 追溯：H-008 R1～R4、D-054～D-057
+# 用詞：卡住＝進行中或待驗收超過 budget.task_stale_hours 沒更新；鎖＝.flywheel/run/lead.json
+
+Feature: 主對話出狀況時不掉東西
+
+  Scenario: R1-例1 任務單 30 小時沒更新排在第一項
+    Given T-020 狀態「進行中」，任務單最後一次提交在 30 小時前
+    When 跑 fly next
+    Then 第一項是「T-020 已 30 小時沒更新：確認執行者結果，或重派」
+
+  Scenario: R1-例2 剛提交的任務單不提醒
+    Given T-021 狀態「進行中」，2 小時前剛提交
+    When 跑 fly next
+    Then 沒有 T-021 的「沒更新」提醒
+
+  Scenario: R1-例3 沒有提交紀錄改用檔案修改時間
+    Given 任務單還沒提交過，檔案修改時間在 30 小時前
+    When 跑 fly next
+    Then 第一項是它的「已 30 小時沒更新」提醒
+
+  Scenario: R1-例4 已完成的任務單不提醒
+    Given 狀態「完成」的任務單，最後提交在 100 小時前
+    When 跑 fly next
+    Then 沒有它的「沒更新」提醒
+
+  Scenario: R2-例1 待驗收但結果沒填
+    Given T-022 狀態「待驗收」，「- 改動的檔案：」後面沒字
+    When 跑 fly next
+    Then 看到「T-022 標了待驗收但結果沒填：執行者沒有回報，先補結果再驗收」
+
+  Scenario: R2-例2 結果已填照原本提醒
+    Given T-022 狀態「待驗收」，結果已填
+    When 跑 fly next
+    Then 看到「T-022 等待驗收」，沒有「結果沒填」
+
+  Scenario: R3-例1 有檔案沒提交
+    Given git repo 裡有 2 個檔案沒提交
+    When session-start hook 執行
+    Then 輸出第一行是「⚠ 有 2 個檔案還沒提交：先提交並推送，主機被回收就會遺失」
+
+  Scenario: R3-例2 比遠端多提交
+    Given 工作區乾淨但比上游多 3 個提交
+    When session-start hook 執行
+    Then 輸出第一行是「⚠ 有 3 個提交還沒推上去：先推送」
+
+  Scenario: R3-例3 不是 git repo、沒有上游或 git 失敗
+    Given 不是 git repo、沒有上游分支、沒有 git 或 git 指令失敗
+    When session-start hook 執行
+    Then 沒有未提交／未推送的提醒，現況照常輸出，exit 0
+
+  Scenario: R3-例4 只有 run/ 底下的檔案
+    Given 只有 .flywheel/run/ 底下有新檔案
+    When session-start hook 執行
+    Then 沒有未提交的提醒
+
+  Scenario: R4-例1 另一段對話 10 分鐘前還在用
+    Given 鎖是對話 A（a1b2c3d4…），時間在 10 分鐘前
+    When 對話 B 的 session-start hook 執行
+    Then 看到「⚠ 另一段對話（a1b2c3d4）10 分鐘前還在用這個 repo：先確認它已結束，避免兩邊同時改狀態檔」
+    And 鎖改成對話 B
+
+  Scenario: R4-例2 另一段對話 2 小時前最後一輪
+    Given 鎖是對話 A，時間在 2 小時前
+    When 對話 B 的 session-start hook 執行
+    Then 沒有另一段對話的提醒
+
+  Scenario: R4-例3 同一段對話壓縮後重新開工
+    Given 鎖是對話 B 自己
+    When 對話 B 壓縮後 session-start hook 執行
+    Then 沒有另一段對話的提醒
+
+  Scenario: R4-例4 B 接手後換 A 被提醒
+    Given 對話 B 開工後鎖是 B
+    When 對話 A 再開工
+    Then A 看到另一段對話（B）的提醒
+
+  Scenario: R4 Stop 更新鎖的時間
+    Given 鎖是很久以前的時間
+    When 對話 B 的 Stop hook 執行
+    Then 鎖是對話 B、時間是現在，Stop 不輸出

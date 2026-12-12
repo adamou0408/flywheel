@@ -687,6 +687,98 @@ P
 fly doctor > /tmp/r5_d3.txt; D3=$?
 check "R5a-例4：沒設時提示 1M 模型預設約 400K 才壓縮（不讓 doctor 失敗）" "grep -qF ' ! 沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮' /tmp/r5_d3.txt && [ $D3 -eq 0 ]"
 
+echo "== T4l 主對話出狀況時不掉東西（H-008 R1～R4）"
+g()      { git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c init.defaultBranch=main "$@"; }
+ago()    { python3 -c "import datetime as d,sys;print((d.datetime.now().astimezone()-d.timedelta(hours=float(sys.argv[1]))).isoformat(timespec='seconds'))" "$1"; }
+mktask() { printf '# %s：測試\n\n- 狀態：%s\n\n## 結果（執行者填寫）\n\n- 改動的檔案：%s\n- 證據（指令與輸出摘要）：\n' "$1" "$2" "$3" > ".flywheel/state/tasks/$1.md"; }
+tcommit(){ g add ".flywheel/state/tasks/$1.md" && GIT_COMMITTER_DATE="$(ago "$2")" GIT_AUTHOR_DATE="$(ago "$2")" g commit -q -m "$1" -- ".flywheel/state/tasks/$1.md"; }
+nxt()    { python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel;print('\n'.join(flywheel.next_lines()))"; }
+setb()   { python3 - "$1" "$2" <<'P'
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p)); v = sys.argv[2]
+c['budget'][sys.argv[1]] = int(v) if v.isdigit() else v
+json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
+P
+}
+STALE="已 30 小時沒更新：確認執行者結果，或重派"
+mkproj; fly install --profile core >/dev/null; g init -q; g add -A; g commit -q -m init
+mktask T-022 待驗收 ""; tcommit T-022 1; nxt > /tmp/h8_n1.txt
+check "R2-例1：待驗收但結果沒填 → 提醒執行者沒回報" "grep -qxF 'T-022 標了待驗收但結果沒填：執行者沒有回報，先補結果再驗收' /tmp/h8_n1.txt && ! grep -q 'T-022 等待驗收' /tmp/h8_n1.txt"
+mktask T-022 待驗收 "tools/x.py"; tcommit T-022 1; nxt > /tmp/h8_n2.txt
+check "R2-例2：結果已填 → 照原本等待驗收" "grep -q '^T-022 等待驗收' /tmp/h8_n2.txt && ! grep -q '結果沒填' /tmp/h8_n2.txt"
+rm .flywheel/state/tasks/T-022.md
+mktask T-020 進行中 ""; tcommit T-020 30; mktask T-021 進行中 ""; tcommit T-021 2; mktask T-023 完成 ""; tcommit T-023 100
+fly next > /tmp/h8_n3.txt
+check "R1-例1：進行中、最後提交 30 小時前 → next 第一項（檔案時間是剛剛，以 git 為準）" "grep -qxF ' 1. T-020 $STALE' /tmp/h8_n3.txt"
+check "R1-例2：2 小時前剛提交 → 不提醒" "! nxt | grep -q 'T-021 已'"
+check "R1-例4：完成的任務單 100 小時也不提醒" "! nxt | grep -q 'T-023 已'"
+mktask T-024 進行中 ""; python3 -c "import os,time;t=time.time()-30*3600-60;os.utime('.flywheel/state/tasks/T-024.md',(t,t))"
+fly next > /tmp/h8_n4.txt
+check "R1-例3：沒有提交紀錄 → 用檔案修改時間" "grep -qxF ' 2. T-024 $STALE' /tmp/h8_n4.txt"
+fly hook session-start < /dev/null > /tmp/h8_s0.txt
+check "R1：session-start 建議的下一步第一項也是卡住的任務" "grep -A1 '建議的下一步' /tmp/h8_s0.txt | tail -1 | grep -qxF -- '- T-020 $STALE'"
+inbox 6 0; nxt > /tmp/h8_n5.txt
+check "R1：卡住的任務排在 INBOX 堆積提醒之前" "head -1 /tmp/h8_n5.txt | grep -qxF 'T-020 $STALE' && sed -n 3p /tmp/h8_n5.txt | grep -q '^INBOX 有 6 項未分類'"
+setb task_stale_hours 40; check "R1：門檻讀 budget.task_stale_hours" "! nxt | grep -q '小時沒更新'"
+setb task_stale_hours x; check "R1：budget 值不合法時用 24" "nxt | grep -qxF 'T-020 $STALE'"
+check "範本 budget 有 task_stale_hours 24、lead_lock_minutes 30" "python3 -c \"import json;b=json.load(open('$SRC/kit/templates/project.json'))['budget'];assert b['task_stale_hours']==24 and b['lead_lock_minutes']==30\""
+rm -f .flywheel/state/tasks/T-02*.md; g add -A; g commit -q -m clean
+ss() { echo "$1" | python3 .flywheel/bin/flywheel.py hook session-start; }
+ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r0.txt; RC=$?
+check "R3-例3：沒有上游分支、工作區乾淨 → 不提醒" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去' /tmp/h8_r0.txt && grep -q 'fly 現況' /tmp/h8_r0.txt"
+echo a > a.txt; echo b > b.txt
+ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r1.txt
+check "R3-例1：2 個檔案沒提交 → 輸出第一行提醒" "[ \"\$(head -1 /tmp/h8_r1.txt)\" = '⚠ 有 2 個檔案還沒提交：先提交並推送，主機被回收就會遺失' ]"
+g add -A; g commit -q -m ab; RM="$(dirname "$W")/remote.git"; rm -rf "$RM"; g init -q --bare "$RM"; g remote add origin "$RM"; g push -q -u origin HEAD 2>/dev/null
+for i in 1 2 3; do g commit -q --allow-empty -m "c$i"; done
+ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r2.txt
+check "R3-例2：乾淨但比遠端多 3 個提交 → 第一行提醒推送" "[ \"\$(head -1 /tmp/h8_r2.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
+echo c > c.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r3.txt
+check "R3：兩者都有 → 兩行都印，未提交在前" "[ \"\$(sed -n 1p /tmp/h8_r3.txt)\" = '⚠ 有 1 個檔案還沒提交：先提交並推送，主機被回收就會遺失' ] && [ \"\$(sed -n 2p /tmp/h8_r3.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
+FB="$(dirname "$W")/nogit"; FB2="$(dirname "$W")/badgit"; mkdir -p "$FB" "$FB2"; ln -sf "$(command -v python3)" "$FB/python3"; ln -sf "$(command -v python3)" "$FB2/python3"
+printf '#!/bin/sh\nexit 1\n' > "$FB2/git"; chmod +x "$FB2/git"
+(PATH="$FB"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r4.txt 2>&1; RC=$?
+check "R3-例3：沒有 git → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去\|Traceback' /tmp/h8_r4.txt && grep -q 'fly 現況' /tmp/h8_r4.txt"
+(PATH="$FB2"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r5.txt 2>&1; RC=$?
+check "R3-例3：git 指令失敗 → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去\|Traceback' /tmp/h8_r5.txt && grep -q 'fly 現況' /tmp/h8_r5.txt"
+rm c.txt; g push -q 2>/dev/null; rm -f .flywheel/run/.gitignore; echo x > .flywheel/run/zz.txt
+check "R3-例4 前提：run/ 的檔案出現在 git status" "[ -n \"\$(git status --porcelain)\" ]"
+ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r6.txt
+check "R3-例4：只有 .flywheel/run/ 底下的檔案 → 不算" "! grep -q '還沒提交\|還沒推上去' /tmp/h8_r6.txt"
+rm -rf .git; echo d > d.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r7.txt; RC=$?
+check "R3-例3：不是 git repo → 不提醒、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|還沒推上去' /tmp/h8_r7.txt && grep -q 'fly 現況' /tmp/h8_r7.txt"
+LK=.flywheel/run/lead.json
+lock() { python3 - "$1" "$2" <<'P'
+import datetime as dt, json, sys
+at = (dt.datetime.now() - dt.timedelta(minutes=float(sys.argv[2]))).isoformat(timespec="seconds")
+json.dump({"session": sys.argv[1], "at": at}, open(".flywheel/run/lead.json", "w"))
+P
+}
+lk() { python3 -c "import json;print(json.load(open('.flywheel/run/lead.json'))['session'])"; }
+LOCKMSG="還在用這個 repo：先確認它已結束，避免兩邊同時改狀態檔"
+lock a1b2c3d4e5f6 10.5; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l1.txt
+check "R4-例1：A 10 分鐘前還在用 → B 第一行看到提醒" "[ \"\$(head -1 /tmp/h8_l1.txt)\" = '⚠ 另一段對話（a1b2c3d4）10 分鐘前$LOCKMSG' ]"
+check "R4-例1：提醒後鎖改成 B" "[ \"\$(lk)\" = sid-b ]"
+lock a1b2c3d4e5f6 120; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l2.txt
+check "R4-例2：A 2 小時前最後一輪 → 不提醒" "! grep -q '另一段對話' /tmp/h8_l2.txt"
+lock sid-b 5; ss '{"source":"compact","session_id":"sid-b"}' > /tmp/h8_l3.txt
+check "R4-例3：同一段對話壓縮後重新開工 → 不提醒" "! grep -q '另一段對話' /tmp/h8_l3.txt"
+ss '{"source":"resume","session_id":"a1b2c3d4e5f6"}' > /tmp/h8_l4.txt
+check "R4-例4：B 接手後 A 再開工 → 換 A 被提醒" "grep -qxF '⚠ 另一段對話（sid-b）0 分鐘前$LOCKMSG' /tmp/h8_l4.txt && [ \"\$(lk)\" = a1b2c3d4e5f6 ]"
+setb lead_lock_minutes 5; lock other 10; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l5.txt
+check "R4：門檻讀 budget.lead_lock_minutes" "! grep -q '另一段對話' /tmp/h8_l5.txt"
+setb lead_lock_minutes 30
+lock sid-b 300; OUT="$(echo '{"session_id":"sid-c"}' | python3 .flywheel/bin/flywheel.py hook stop)"; RC=$?
+check "R4：Stop 把鎖更新成自己與現在時間、不輸出" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ] && [ \"\$(lk)\" = sid-c ] && python3 -c \"import json,datetime as d;t=d.datetime.fromisoformat(json.load(open('$LK'))['at']);assert abs((d.datetime.now()-t).total_seconds())<120\""
+lock other 5; ss '{"source":"startup"}' > /tmp/h8_l6.txt
+check "R4：沒有 session_id → 不提醒、不寫鎖" "! grep -q '另一段對話' /tmp/h8_l6.txt && [ \"\$(lk)\" = other ]"
+echo 'not json' > $LK; ss '{"source":"startup","session_id":"sid-d"}' > /tmp/h8_l7.txt 2>&1; RC=$?
+check "R4：鎖內容不合法 → 當作沒有鎖、改寫成自己" "[ $RC -eq 0 ] && ! grep -q '另一段對話\|Traceback' /tmp/h8_l7.txt && [ \"\$(lk)\" = sid-d ]"
+rm $LK; mkdir $LK; ss '{"source":"startup","session_id":"sid-e"}' > /tmp/h8_l8.txt 2>&1; RC=$?
+echo '{"session_id":"sid-e"}' | python3 .flywheel/bin/flywheel.py hook stop > /tmp/h8_l9.txt 2>&1; RC2=$?
+check "R4：鎖寫入失敗 → hook 照常輸出、exit 0" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' /tmp/h8_l8.txt && ! grep -q Traceback /tmp/h8_l8.txt && [ ! -s /tmp/h8_l9.txt ]"
+rmdir $LK
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt

@@ -41,6 +41,8 @@
     "check_max_seconds": 300,
     "context_tokens": 200000,
     "switch_after_compacts": 3,
-    "rules_max": 1100
+    "rules_max": 1100,
+    "task_stale_hours": 24,
+    "lead_lock_minutes": 30
   }
 }
