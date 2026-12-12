@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-13（P6 本機實測一半，練習 7 寫入授權）
+- 最後更新：2026-12-12 雲端（評測三輪＋T-026、T-027，kit 0.9.15）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標：讓 kit 在自己身上跑飛輪，累積 retro／refine 需要的紀錄
 
@@ -18,6 +18,7 @@
 | H-009 白話進專業出 | lead | main | T-019 完成（0.9.7） | 實際使用 GLOSSARY；30 天後比退回次數（基準 7） |
 | H-004 retro 證據 | lead | main | T-012 完成（0.9.0，驗收通過） | 下一輪 retro 先跑 `fly evidence`，量「事後才發現」比例（基準 4／4；第 2 輪 4／5） |
 | H-010 建議前的判斷法 | lead | main | T-025 完成（0.9.13，UserPromptSubmit 提醒＋決策分級判斷法） | 下一輪 retro 量同類失敗（基準 2）；agents-block 已滿 60 行，加規則前先決定放寬或拆出 |
+| 評測（headless） | lead | claude/clever-hamilton-gvmzti | E1～E4 三輪、T-026／T-027 完成（0.9.15）；結果 `specs/eval/`，harness `tools/eval/` | T-028：R2b bare、R5「一次問完」、E2 停滯、resume ≤12 行、`fly next` 無假設卡時與 STATE 矛盾（見 results-round3.md 建議） |
 
 ## 下一步（依序）
 
