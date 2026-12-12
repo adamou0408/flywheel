@@ -28,6 +28,7 @@
 | F-018 | 2026-12-06 | 換線後的新對話裡，`fly status` 仍顯示「對話用量約 97%」：那是上一段對話（甚至是手動測試 probe2）留下的 `run/usage.json` | 用量檔不分對話；新對話開始時沒有清掉 | 待使用者核准：session-start 遇到新對話時刪除舊的用量檔 |
 | F-019 | 2026-12-06 | 換線開的新對話工作目錄是 repo 的上層 `D:\flywheel`，repo 的 `.claude/` 沒有載入：session-start、Stop（換線）、PermissionRequest（計數）hook 都沒跑，`fly-verifier` 子代理也叫不到，只能靠 lead 手動讀檔與改用一般子代理 | switch skill 只規定新對話的名稱，沒規定要在 git 根目錄開；本 repo 又放在子資料夾（同 F-016 的背景） | 待使用者核准：switch 第 5 步寫明新對話要在 git 根目錄開；新對話接手時若沒看到 session-start 的輸出就提醒使用者 |
 | F-020 | 2026-12-06 | 再發生：F-017 套用 retro 修改時，用 heredoc 的 Python 寫 STATE，路徑 `D:\flywheel\repo` 裡的 `\f`、`\r` 變成控制字元 | 剛設的 check_fast 只檢查程式碼，管不到狀態檔；lead 仍沒改寫法 | 已修正；下輪 retro 考慮狀態檔控制字元檢查，或 lead 改含反斜線的內容一律用 Edit |
+| F-021 | 2026-12-12 | onboard：adam 早就用過 INBOX、假設卡、OQ、換線、KNOWHOW，練習清單仍全部未勾，他問「做練習我能獲得什麼？」，最後選「1～5 標成做過，只做 6」 | onboard 開始前沒看使用紀錄判斷哪些練習已實際發生 | 先不處理；再發生一次就改 onboard：開始前對照狀態檔，已發生過的練習直接打勾 |
 
 ## 各輪回顧
 

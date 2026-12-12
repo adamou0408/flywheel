@@ -48,3 +48,4 @@
 - `tools/test.sh` 的測試工作區 project.json 來自 kit 範本，`budget` 鍵預設有值；要測「未設定時的預設」得先 `c['budget'].pop(鍵)` 再測，否則測到的是範本值不是程式預設（src: T-021）
 - `budget_num(b, key, default, lo, hi)` 的 lo 是開區間：0 與負數都回 default；要讓 0 有「停用」意義，就把 default 設 0 並在呼叫端 `if not k: return`（src: T-021）
 - `tools/test.sh` 要檢查 skill 某一節（例如「## 新對話接手時」）有沒有某段文字時，用 `sed -n '/^## 節名/,/^## /p' 檔案 | grep -q 文字` 限定範圍，避免別節的同名字詞讓測試誤綠（src: T-022）
+- adam 於 2026-12-12 完成上手（練習 1～5 先前已實際用過，直接標記；練習 6 實做；練習 7 依 OQ-007 預設不主動提）（src: onboard）
