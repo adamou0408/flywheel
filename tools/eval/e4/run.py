@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """E4 skill 觸發精準度：每句從乾淨夾具副本跑一次 claude -p，記下 Skill 工具呼叫。
-用法：run.py --fixture DIR --out DIR [--skills a,b] [--jobs 6] [--max-turns 3]
+用法：run.py --fixture DIR --out DIR [--skills a,b] [--jobs 6] [--max-turns 3] [--reps 1]
+另記：最終回覆文字（text）與 .flywheel/state 的差異（state_diff），給 score.py 的「行為」指標用。
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,6 +19,14 @@ def load_cases(skills):
         out.append({"id": f"{sk}-{len([c for c in out if c['skill']==sk])+1}", "skill": sk, "expect": int(exp), "text": text})
     return out
 
+# 外層 session 的變數會把子行程接回遠端 session，先清掉（同 e2/run.sh）
+SCRUB = ["CLAUDE_ADDITIONAL_DIRECTORIES", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", "CLAUDE_CODE_REMOTE",
+         "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_REMOTE_SESSION_ID", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_ENTRYPOINT",
+         "CLAUDE_AFTER_LAST_COMPACT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN", "CLAUDE_CODE_DEBUG",
+         "CLAUDE_CODE_TEE_SDK_STDOUT", "CLAUDE_CODE_SYNC_SESSION_REFS", "CLAUDE_CODE_SYNC_SKILLS", "CLAUDE_CODE_SYNC_PLUGINS",
+         "CLAUDE_CODE_CHILD_NOTES_DIR", "CLAUDE_CODE_DIAGNOSTICS_FILE", "TRACEPARENT"]
+ENV = {k: v for k, v in os.environ.items() if k not in SCRUB}
+
 def run_one(c, a):
     work = tempfile.mkdtemp(prefix="e4-", dir=a.work)
     proj = os.path.join(work, "p")
@@ -28,10 +37,10 @@ def run_one(c, a):
     if a.model:
         cmd += ["--model", a.model]
     log = os.path.join(a.out, c["id"] + ".jsonl")
-    skills, tools, cost, stop_hooks, t0 = [], [], None, 0, time.time()
+    skills, tools, cost, stop_hooks, t0, text = [], [], None, 0, time.time(), ""
     with open(log, "w") as f:
         p = subprocess.Popen(cmd, cwd=proj, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, text=True)
+                             stderr=subprocess.STDOUT, text=True, env=ENV)
         for line in p.stdout:
             f.write(line)
             try:
@@ -48,9 +57,14 @@ def run_one(c, a):
                 stop_hooks += 1
             elif d.get("type") == "result":
                 cost = d.get("total_cost_usd")
+                text = d.get("result") or ""
         p.wait()
+    state_diff = subprocess.run(["git", "diff", "--", ".flywheel/state"], cwd=proj, capture_output=True, text=True).stdout
+    untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", ".flywheel/state"], cwd=proj,
+                               capture_output=True, text=True).stdout.split()
     shutil.rmtree(work, ignore_errors=True)
-    r = dict(c, skills=skills, tools=tools, cost=cost, stop_hooks=stop_hooks, secs=round(time.time() - t0))
+    r = dict(c, skills=skills, tools=tools, cost=cost, stop_hooks=stop_hooks, secs=round(time.time() - t0),
+             text=text, state_diff=state_diff[:6000], new_state_files=untracked)
     print(json.dumps(r, ensure_ascii=False), flush=True)
     return r
 
@@ -64,13 +78,17 @@ def main():
     ap.add_argument("--max-turns", type=int, default=3)
     ap.add_argument("--budget", type=float, default=0.6, help="每句上限 US$")
     ap.add_argument("--model", default="")
+    ap.add_argument("--reps", type=int, default=1, help="每句跑幾次")
+    ap.add_argument("--expect", default="", help="只跑 expect=0 或 1 的句子（省錢分批用）")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     a.work = a.work or a.out
-    cases = load_cases(set(filter(None, a.skills.split(","))))
+    cases = [dict(c, id=f"{c['id']}.{k}" if a.reps > 1 else c["id"], rep=k)
+             for c in load_cases(set(filter(None, a.skills.split(","))))
+             if a.expect == "" or c["expect"] == int(a.expect) for k in range(1, a.reps + 1)]
     with ThreadPoolExecutor(a.jobs) as ex:
         res = list(ex.map(lambda c: run_one(c, a), cases))
-    with open(os.path.join(a.out, "results.jsonl"), "w") as f:
+    with open(os.path.join(a.out, "results.jsonl"), "a") as f:  # 追加：分批跑同一個 OUT
         for r in res:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
 
