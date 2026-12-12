@@ -47,6 +47,7 @@ def parse_card(p):
 
 def parse_stream(path):
     texts, tools, hooks, skills, res, sid = [], [], [], [], {}, None
+    blocked = []  # 第 7 輪：Stop hook 擋下的回覆原文
     for line in path.read_text(encoding="utf-8").splitlines():
         try:
             d = json.loads(line)
@@ -57,6 +58,9 @@ def parse_stream(path):
         if t == "system" and d.get("subtype") in ("hook_response", "hook_started"):
             if d.get("subtype") == "hook_response":
                 hooks.append(d.get("hook_event") or d.get("hook_name"))
+        elif t == "user" and isinstance(d.get("message", {}).get("content"), list) and any(
+                isinstance(c, dict) and str(c.get("text", "")).startswith("Stop hook feedback") for c in d["message"]["content"]):
+            blocked.append(texts[-1] if texts else "")
         elif t == "assistant":
             for c in d.get("message", {}).get("content", []):
                 if c.get("type") == "text" and c.get("text", "").strip():
@@ -69,7 +73,7 @@ def parse_stream(path):
                     tools.append(f"{c.get('name')}: {str(arg)[:140]}")
         elif t == "result":
             res = d
-    return {"session_id": sid, "text": "\n\n".join(texts), "tools": tools, "hooks": hooks, "skills": skills,
+    return {"session_id": sid, "text": "\n\n".join(texts), "tools": tools, "hooks": hooks, "skills": skills, "blocked": blocked,
             "cost": res.get("total_cost_usd") or 0, "subtype": res.get("subtype"), "num_turns": res.get("num_turns"),
             "denials": [x.get("tool_input", {}).get("command") or x.get("tool_name") for x in res.get("permission_denials", [])]}
 

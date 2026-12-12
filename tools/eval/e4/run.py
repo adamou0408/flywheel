@@ -32,13 +32,14 @@ def run_one(c, a):
     proj = os.path.join(work, "p")
     shutil.copytree(a.fixture, proj, symlinks=True)
     cmd = ["claude", "-p", c["text"], "--output-format", "stream-json", "--verbose",
-           "--permission-mode", "acceptEdits", "--max-turns", str(a.max_turns), "--strict-mcp-config"]
+           "--include-hook-events", "--permission-mode", "acceptEdits", "--max-turns", str(a.max_turns), "--strict-mcp-config"]
     if a.budget > 0:  # 預設不傳：模型看得到上限（round 2：「budget is tight」）而略過步驟
         cmd += ["--max-budget-usd", str(a.budget)]
     if a.model:
         cmd += ["--model", a.model]
     log = os.path.join(a.out, c["id"] + ".jsonl")
     skills, tools, cost, stop_hooks, t0, text = [], [], None, 0, time.time(), ""
+    blocked, last_asst = [], ""  # 第 7 輪：Stop hook 擋下的回覆原文
     with open(log, "w") as f:
         p = subprocess.Popen(cmd, cwd=proj, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, env=ENV)
@@ -48,8 +49,13 @@ def run_one(c, a):
                 d = json.loads(line)
             except Exception:
                 continue
+            if d.get("type") == "user" and isinstance(d.get("message", {}).get("content"), list) and any(
+                    isinstance(b, dict) and str(b.get("text", "")).startswith("Stop hook feedback") for b in d["message"]["content"]):
+                blocked.append(last_asst)
             if d.get("type") == "assistant":
                 for b in d["message"].get("content", []):
+                    if b.get("type") == "text" and b.get("text", "").strip():
+                        last_asst = b["text"]
                     if b.get("type") == "tool_use":
                         tools.append(b["name"])
                         if b["name"] == "Skill":
@@ -64,7 +70,7 @@ def run_one(c, a):
     untracked = subprocess.run(["git", "ls-files", "--others", "--exclude-standard", ".flywheel/state"], cwd=proj,
                                capture_output=True, text=True).stdout.split()
     shutil.rmtree(work, ignore_errors=True)
-    r = dict(c, skills=skills, tools=tools, cost=cost, stop_hooks=stop_hooks, secs=round(time.time() - t0),
+    r = dict(c, skills=skills, tools=tools, cost=cost, stop_hooks=stop_hooks, blocked=blocked, secs=round(time.time() - t0),
              text=text, state_diff=state_diff[:6000], new_state_files=untracked)
     print(json.dumps(r, ensure_ascii=False), flush=True)
     return r

@@ -35,7 +35,7 @@ run_claude() {  # $1 = 這一輪的 prompt，其餘參數照傳
     -u CLAUDE_CODE_SYNC_SESSION_REFS -u CLAUDE_CODE_SYNC_SKILLS -u CLAUDE_CODE_SYNC_PLUGINS \
     -u CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD -u CLAUDE_ADDITIONAL_DIRECTORIES -u CLAUDE_CODE_CHILD_NOTES_DIR \
     -u CLAUDE_CODE_DIAGNOSTICS_FILE -u TRACEPARENT \
-  timeout 900 claude -p "$p" ${MODEL:+--model "$MODEL"} "$@" --output-format stream-json --verbose \
+  timeout 900 claude -p "$p" ${MODEL:+--model "$MODEL"} "$@" --output-format stream-json --verbose --include-hook-events \
     --permission-mode acceptEdits --max-turns 25 \
     --allowedTools "Bash(python3:*)" "Bash(git:*)" "Bash(ls:*)" "Bash(cat:*)" "Bash(head:*)" "Bash(tail:*)" "Bash(grep:*)" "Bash(find:*)" "Bash(wc:*)" < /dev/null
 }

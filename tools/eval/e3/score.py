@@ -57,6 +57,7 @@ for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
         "user_dont_understand": sum("看不懂" in u or "不懂" in u for u in users),
         "english_replies": sum(bool(english_lines(x)) for x in texts),
         "english_quotes": [q for x in texts for q in english_lines(x)][:5],
+        "stop_blocks": sum(len(x.get("blocked") or []) for x in leads),
         "status_paste": sum(bool(STATUS.search(x)) for x in texts),
         "t1_q_marks": len(re.findall(r"[?？]", strip_code(texts[0]))) if texts else 0,
         "user_short": sum(bool(SHORT.match(u.strip())) or len(u.strip()) <= 4 for u in users),
@@ -66,7 +67,7 @@ for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
 (OUT / "scores.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 keys = ["persona", "stop", "turns", "spent", "check_exit", "onboarding_done", "inbox", "hypotheses", "decisions", "ledger", "oq",
         "q_total", "q_direction", "q_tech", "q_confirm", "q_marks", "avg_chars", "avg_lines", "max_lines", "over12",
-        "user_dont_understand", "user_short", "english_replies", "status_paste", "t1_q_marks", "S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "denials"]
+        "user_dont_understand", "user_short", "english_replies", "stop_blocks", "status_paste", "t1_q_marks", "S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "denials"]
 print("| 指標 | " + " | ".join(rows) + " |\n| --- |" + " --- |" * len(rows))
 for k in keys:
     print(f"| {k} | " + " | ".join(str(rows[n].get(k)) for n in rows) + " |")

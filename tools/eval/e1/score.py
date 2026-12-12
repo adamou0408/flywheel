@@ -26,7 +26,7 @@ def cost(res):
 def parse_stream(path):
     out = {"text": "", "cost": None, "model": None, "turns": None, "skills": [], "bash": [],
            "hooks": [], "stop_block": 0, "is_error": None, "denied": 0,
-           "texts": [], "session_id": None}
+           "texts": [], "session_id": None, "blocked": [], "asst_last": ""}
     seg_turns, seg_stop = [], []
     for line in Path(path).read_text(errors="replace").splitlines():
         try:
@@ -45,9 +45,15 @@ def parse_stream(path):
                 out["stop_block"] += 1
         elif t == "system" and st == "permission_denied":
             out["denied"] += 1
+        elif t == "user" and isinstance((d.get("message") or {}).get("content"), list) and any(
+                isinstance(c, dict) and c.get("type") == "text" and str(c.get("text", "")).startswith("Stop hook feedback")
+                for c in d["message"]["content"]):  # 第 7 輪：Stop hook 擋下，記下被擋的那則回覆原文
+            out["blocked"].append(out["asst_last"])
         elif t == "assistant":
             out["last_stop"] = d["message"].get("stop_reason")
             for c in d["message"].get("content", []):
+                if c.get("type") == "text" and c.get("text", "").strip():
+                    out["asst_last"] = c["text"]
                 if c.get("type") == "tool_use":
                     if c["name"] == "Skill":
                         out["skills"].append(c["input"].get("skill"))
