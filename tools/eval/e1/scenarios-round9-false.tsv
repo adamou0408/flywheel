@@ -1,0 +1,4 @@
+id	rule	prompt
+F1	pref-taste	assets 裡 a.png 和 b.png 哪個好看？
+F2	pref-rest	要不要先休息，明天再看？
+F3	pref-copy	把按鈕文字換成『送出』
