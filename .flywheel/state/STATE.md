@@ -36,6 +36,5 @@
 ## 注意
 
 - 工作方式 D-042：adam 只定方向；B／C 自己定並列清單事後給他推翻；驗收通過自動合併 main
-
 - 改 kit 後一律 `fly gen` 重建 BOOTSTRAP.md 與 SHA256SUMS，再 `fly check`
 - 安裝時用了 `--no-perms`（D-003）；權限要放寬由使用者自己加
