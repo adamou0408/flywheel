@@ -29,3 +29,4 @@
 | 2026-12-11 | T-016 H-006 P5 安裝時壓縮門檻設 200K（0.9.4） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4j 11 個測試、doctor 壓縮門檻檢查 | D-042 後第一個自主任務：規則 lead 擬、不問使用者；verifier 一次通過，自動合併 main |
 | 2026-12-11 | T-017 H-006 P4（少問 B／C、autonomy.merge）＋P2（換線後封存提醒）（0.9.5） | lead | full | strong | 雲端 | S | 0 | 3 | 0 | T4k 10 個測試、permissions.md merge 選項、KNOWHOW 一條 | verifier 退回 3 次，都由 lead 的修正引起（新規則與全域格式衝突 2 次、改寫假設卡 1 次）；第 4 次通過 |
 | 2026-12-12 | T-018 H-008 主對話不掉東西：卡住任務、未推送、同時兩段對話提醒（0.9.6） | lead | full | strong | 雲端 | S | 0 | 0 | 0 | T4l 30 個測試、H-008 規格與情境、KNOWHOW 兩條 | 方向由 adam 定、規則 lead 擬；verifier 一次通過，自動合併 main |
+| 2026-12-12 | T-019 H-009 任務單用術語、GLOSSARY、回話貼著使用者程度（0.9.7） | lead | full | strong | 雲端 | S | 0 | 1 | 0 | T4m 8 個測試、GLOSSARY 範本、KNOWHOW 一條 | 退回 1 次：執行者改了 KNOWHOW 既有確認標記（只增不改）；lead 修正後第 2 輪通過 |
