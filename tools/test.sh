@@ -126,7 +126,7 @@ cat >> .flywheel/state/OQ.md <<'O'
 | OQ-002 | 匯出格式？ | 業務 | H-001 | CSV | 王小明 | 2099-01-01 | open | |
 O
 printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
-sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
+sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2（說明文字）/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-002.md
 echo "| $(date +%F) | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |" >> .flywheel/state/LEDGER.md  # 用今天：成本只算最近 30 天
@@ -253,6 +253,12 @@ check "--no-hooks 移除 Stop、PreCompact、PermissionRequest hook" "python3 -c
 fly install --profile core >/dev/null
 fly board >/dev/null
 check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
+check "board：成熟度帶說明的假設卡仍歸入對應泳道" "python3 -c \"import re;t=open('.flywheel/state/BOARD.md',encoding='utf-8').read();m=re.search(r'subgraph L2.*?\\n  end',t,re.S);assert m and 'H001' in m.group(0)\""
+check "status：需求成熟度只依等級計數，不含說明" "grep '需求成熟度' /tmp/st.txt | grep -q 'L2×1' && ! grep '需求成熟度' /tmp/st.txt | grep -q '說明文字'"
+check "board：完成的任務不列在表格，收成一行編號" "! grep -q '| T-001：權限過濾' .flywheel/state/BOARD.md && grep -q '已完成 1 張：T-001' .flywheel/state/BOARD.md"
+sed -i 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/T-002.md; fly board >/dev/null
+check "board：全部完成時寫目前沒有進行中的任務" "grep -q '目前沒有進行中的任務' .flywheel/state/BOARD.md && grep -q '已完成 2 張：T-001、T-002' .flywheel/state/BOARD.md"
+sed -i 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/T-002.md
 fly gc >/dev/null
 check "gc 歸檔完成的任務" "[ -f .flywheel/state/tasks/archive/T-001.md ] && [ -f .flywheel/state/tasks/T-002.md ]"
 mkdir -p .flywheel/local/skills/release-note

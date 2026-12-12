@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.10
+version: 0.9.11
 updated: 2026-12-12
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.10 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.11 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ba46dcf13a81c6e331406869e3fb80d11b0efc6f9565d80803740f5fa0a8bfba`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `466d812df4f53b15c32a61ea7d1e6a9dae2c3038e99b87059d3ddabc30e6defb`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -743,7 +743,8 @@ def status_lines() -> list:
         by[s] = by.get(s, 0) + 1
     hyp = {}
     for h in items("hypotheses"):
-        lv = field(h["text"], "成熟度") or "?"
+        m = re.match(r"L[1-5]", field(h["text"], "成熟度"))
+        lv = m.group(0) if m else "?"
         hyp[lv] = hyp.get(lv, 0) + 1
     oq = oq_summary()
     lines = [
@@ -1210,7 +1211,7 @@ def cmd_board(a):
     names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
-        got = [h for h in hyps if field(h["text"], "成熟度") == lv]
+        got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
             out.append(f'    {hid}["{h["title"].replace(chr(34), "")}"]')
@@ -1220,8 +1221,14 @@ def cmd_board(a):
     out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
             f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
-    for t in tasks:
+    live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
+    done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]
+    for t in live:
         out.append(f"| {t['title']} | {field(t['text'], '狀態')} | {field(t['text'], '執行角色')} | {field(t['text'], '追溯')} |")
+    if not live:
+        out.append("| 目前沒有進行中的任務 | | | |")
+    if done:
+        out += ["", f"已完成 {len(done)} 張：" + "、".join(done)]
     out += ["", "## 等待回答的問題", "", "| ID | 問題 | 期限 | 逾期 | 預設假設 |", "| --- | --- | --- | --- | --- |"]
     late_ids = {r["ID"] for r in oq["late"]}
     for r in oq["open"]:
@@ -1806,7 +1813,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.10
+0.9.11
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4656,7 +4663,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-cd8f34a6873bdd24cb055e5d97d11fc0dac541a6939c13ef3b700c6bd28344e4  kit/VERSION
+afb95cbb6514aced3e091a5d8e7e017db52ed7b7faa4dbcdce9685a8f4365c09  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

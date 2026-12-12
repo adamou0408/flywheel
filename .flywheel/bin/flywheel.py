@@ -578,7 +578,8 @@ def status_lines() -> list:
         by[s] = by.get(s, 0) + 1
     hyp = {}
     for h in items("hypotheses"):
-        lv = field(h["text"], "成熟度") or "?"
+        m = re.match(r"L[1-5]", field(h["text"], "成熟度"))
+        lv = m.group(0) if m else "?"
         hyp[lv] = hyp.get(lv, 0) + 1
     oq = oq_summary()
     lines = [
@@ -1045,7 +1046,7 @@ def cmd_board(a):
     names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
-        got = [h for h in hyps if field(h["text"], "成熟度") == lv]
+        got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
             out.append(f'    {hid}["{h["title"].replace(chr(34), "")}"]')
@@ -1055,8 +1056,14 @@ def cmd_board(a):
     out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
             f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
-    for t in tasks:
+    live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
+    done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]
+    for t in live:
         out.append(f"| {t['title']} | {field(t['text'], '狀態')} | {field(t['text'], '執行角色')} | {field(t['text'], '追溯')} |")
+    if not live:
+        out.append("| 目前沒有進行中的任務 | | | |")
+    if done:
+        out += ["", f"已完成 {len(done)} 張：" + "、".join(done)]
     out += ["", "## 等待回答的問題", "", "| ID | 問題 | 期限 | 逾期 | 預設假設 |", "| --- | --- | --- | --- | --- |"]
     late_ids = {r["ID"] for r in oq["late"]}
     for r in oq["open"]:
