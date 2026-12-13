@@ -30,6 +30,10 @@
     "b_decisions": true,
     "merge": true
   },
+  "hooks": {
+    "english_guard": true,
+    "prompt_reminders": true
+  },
   "models": {
     "strong": "",
     "standard": "",

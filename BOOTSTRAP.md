@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.20
-updated: 2026-12-12
+version: 0.9.21
+updated: 2026-12-13
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.20 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.21 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3f4e4e1fab451eb7b9def24276cacc703e491691912808406c8824e904a6526f`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `5be85130cec6222cb2197191c82821de6081c27764e8e56986a51dbc60ec0295`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -202,6 +202,8 @@ from pathlib import Path
 BEGIN = "<!-- flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall） -->"
 END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
+AT_AGENTS = re.compile(r"(?m)^@AGENTS\.md[ \t]*$")  # CLAUDE.md 真的引用了 AGENTS.md（只提到字樣不算，T-033 D7）
+HOOK_MARK = "flywheel.py"  # settings 裡指令含這個字樣的 hook／權限是 fly 的（新舊兩種 hook 指令都含）
 CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
                "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md", "GLOSSARY.md"]
@@ -267,20 +269,19 @@ class Plan:
     def note(self, kind: str, msg: str):
         self.notes.append(f"  [{kind}] {msg}")
 
-    def backup(self, rel: str):
-        src = ROOT / rel
+    def backup(self, rel: str, data: bytes):
         dst = BACKUP / rel
-        if self.dry or dst.exists() or not src.exists():
+        if self.dry or dst.exists():
             return
         dst.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dst)
+        dst.write_bytes(data)
 
     def write_owned(self, rel: str, data: bytes):
-        """寫入完全由 fly 擁有的檔案。已存在且不是我們的就跳過。"""
+        """寫入完全由 fly 擁有的檔案。不在 manifest 但內容與 kit 投影相同就認領；不同就跳過（T-033 D6）。"""
         dst = ROOT / rel
         owned = rel in self.man["files"]
-        if dst.exists() and not owned:
-            self.note("衝突", f"{rel} 已存在且不是 fly 建立的，跳過")
+        if dst.exists() and not owned and dst.read_bytes() != data:
+            self.note("衝突", f"{rel} 已存在、內容與 kit 不同：孤兒，保留未動")
             return
         if dst.exists() and dst.read_bytes() == data:
             self.man["files"][rel] = sha(data)
@@ -298,13 +299,18 @@ class Plan:
         existed = dst.exists()
         cur = dst.read_bytes() if existed else b""
         if rec is None:
-            rec = {"created": not existed, "restore_ok": True, "sha": ""}
-            self.backup(rel)
+            base = without_fly(rel, cur) if existed else b""  # manifest 遺失後重裝：備份前先剝掉上次的 fly 部分（D3）
+            created = not base.strip() or base.strip() == b"{}"
+            rec = {"created": created, "restore_ok": True, "sha": ""}
+            if not created:
+                self.backup(rel, base)
         elif rec["sha"] and sha(cur) != rec["sha"]:
             rec["restore_ok"] = False  # 安裝之後使用者改過，卸載時改用精準移除
+        if b"\r\n" in cur:  # 保留原本的 CRLF（D9）
+            new_text = new_text.replace("\r\n", "\n").replace("\n", "\r\n")
         data = new_text.encode("utf-8")
         if cur != data:
-            backed = existed and not rec["created"] and (self.dry or (BACKUP / rel).exists())
+            backed = existed and not rec["created"]
             self.note("建立" if not existed else "修改", f"{rel}（原檔已備份到 .flywheel/backup/）" if backed else rel)
             if not self.dry:
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -323,6 +329,99 @@ def inject_block(text: str, block: str) -> str:
 def strip_block(text: str) -> str:
     out = BLOCK_RE.sub("\n", text)
     return out if out.strip() else ""
+
+
+def without_fly(rel: str, cur: bytes) -> bytes:
+    """共用檔去掉 fly 的部分（區塊、含 flywheel.py 的 hook 與權限）；沒有 fly 的部分就原樣回傳。"""
+    try:
+        text = cur.decode("utf-8")
+    except UnicodeDecodeError:
+        return cur
+    crlf, t = "\r\n" in text, text.replace("\r\n", "\n")
+    if rel.endswith("settings.json"):
+        cfg, problem = parse_settings(t)
+        if problem or HOOK_MARK not in json.dumps([cfg.get("hooks", {}), cfg.get("permissions", {})]):
+            return cur
+        new = clean_settings(t, {})
+    elif BEGIN.split("（")[0] in t:
+        new = strip_block(t)
+    else:
+        return cur
+    return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
+
+
+def parse_settings(text: str) -> tuple:
+    """回傳 (設定, 問題)。問題非空時不要動這個檔：不合法 JSON 或形狀不對（T-033 D4、D5）。"""
+    try:
+        cfg = json.loads(text) if text.strip() else {}
+    except ValueError:
+        return None, "不是合法的 JSON"
+    if not isinstance(cfg, dict):
+        return None, "頂層不是物件"
+    h = cfg.get("hooks", {})
+    if not isinstance(h, dict):
+        return None, "hooks 不是物件"
+    bad = [ev for ev, gs in h.items() if not isinstance(gs, list)]
+    if bad:
+        return None, f"hooks.{bad[0]} 不是陣列"
+    pm = cfg.get("permissions", {})
+    if not isinstance(pm, dict):
+        return None, "permissions 不是物件"
+    bad = [k for k in ("allow", "ask", "deny") if k in pm and not isinstance(pm[k], list)]
+    if bad:
+        return None, f"permissions.{bad[0]} 不是陣列"
+    return cfg, ""
+
+
+def json_indent(text: str):
+    """沿用原檔的縮排（tab 或空白數），找不到就用 2（D9）。"""
+    m = re.search(r"\n([ \t]+)\S", text)
+    if not m:
+        return 2
+    return "\t" if m.group(1).startswith("\t") else len(m.group(1))
+
+
+def dump_settings(cfg: dict, like: str) -> str:
+    return json.dumps(cfg, ensure_ascii=False, indent=json_indent(like)) + "\n"
+
+
+def drop_fly_hooks(cfg: dict):
+    hooks = cfg.get("hooks", {})
+    for event in list(hooks):
+        hooks[event] = [g for g in hooks[event] if HOOK_MARK not in json.dumps(g)]
+        if not hooks[event]:
+            del hooks[event]
+    if "hooks" in cfg and not hooks:
+        del cfg["hooks"]
+
+
+def rule_parts(rule) -> tuple:
+    m = re.fullmatch(r"\s*(\w+)\((.*)\)\s*", rule) if isinstance(rule, str) else None
+    return (m.group(1), re.sub(r":\*$", " *", m.group(2))) if m else (rule, None)
+
+
+def covers(fly_rule: str, user_rule) -> bool:
+    """fly 的 ask／deny 規則會不會蓋掉使用者這條 allow（同工具、使用者的樣式落在 fly 的樣式裡）（D8）。"""
+    ft, fp = rule_parts(fly_rule)
+    ut, up = rule_parts(user_rule)
+    return ft == ut and fp is not None and up is not None and fnmatch.fnmatchcase(up, fp)
+
+
+def skill_files(src: Path, prefix: str) -> dict:
+    """一個 skill 投影到 .claude/skills/<prefix><名稱>/ 的檔案與內容。"""
+    out = {}
+    for f in sorted(src.rglob("*")):
+        if f.is_file():
+            data = f.read_bytes()
+            if f.name == "SKILL.md":
+                data = prefixed(data.decode("utf-8"), prefix, ()).encode("utf-8")
+            out[f".claude/skills/{prefix}{src.name}/{f.relative_to(src).as_posix()}"] = data
+    return out
+
+
+def agent_bytes(f: Path, projected: set) -> bytes:
+    every = set(skill_names("full", ()))
+    return prefixed(f.read_text(encoding="utf-8"), "fly-", projected, every - projected).encode("utf-8")
 
 
 def detect_target() -> str:
@@ -359,8 +458,13 @@ def py_cmd() -> str:
     return "python3" if shutil.which("python3") else "python"
 
 
+HOOK_RUN = ("import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');"
+            "sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')")
+
+
 def hook_entries() -> dict:
-    base = f'{py_cmd()} "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook'
+    """腳本不在（.flywheel 被刪）時 exit 0 且無輸出，不擋使用者（T-033 D1）；不靠 shell 語法，Windows 也能跑。"""
+    base = f'{py_cmd()} -I -c "{HOOK_RUN}" hook'
     return {
         "SessionStart": {"hooks": [{"type": "command", "command": f"{base} session-start"}]},
         "PostToolUse": {"matcher": "Edit|Write", "hooks": [{"type": "command", "command": f"{base} post-edit"}]},
@@ -375,24 +479,18 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
     rel = ".claude/settings.json"
     p = ROOT / rel
     raw = read(p)
-    try:
-        cfg = json.loads(raw) if raw.strip() else {}
-    except ValueError:
-        plan.note("衝突", f"{rel} 不是合法的 JSON，跳過 hook 與權限設定")
+    cfg, problem = parse_settings(raw)
+    if problem:  # 先驗後寫：形狀不對就整個跳過，其他檔照常（D4、D5）
+        plan.note("衝突", f"{rel} {problem}，跳過 hook 與權限設定（檔案未變動）")
         return
     added = plan.man.setdefault("settings_added", {"allow": [], "ask": [], "deny": []})
-    h = cfg.get("hooks", {})
-    for event in list(h) if not hooks else []:  # --no-hooks：移除之前加過的
-        h[event] = [g for g in h[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
-        if not h[event]:
-            del h[event]
-    if "hooks" in cfg and not h:
-        del cfg["hooks"]
+    if not hooks:  # --no-hooks：移除之前加過的
+        drop_fly_hooks(cfg)
     if hooks:
         h = cfg.setdefault("hooks", {})
         for event, entry in hook_entries().items():
             groups = h.setdefault(event, [])
-            groups[:] = [g for g in groups if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
+            groups[:] = [g for g in groups if HOOK_MARK not in json.dumps(g)]
             groups.append(entry)
     if not perms:  # --no-perms：移除之前加過的，只動 fly 加的規則
         pm = cfg.get("permissions", {})
@@ -409,10 +507,22 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         for kind, rules in PERMS.items():
             lst = pm.setdefault(kind, [])
             for r in rules:
+                hits = [u for u in pm.get("allow", []) if u not in added["allow"] and covers(r, u)] if kind != "allow" else []
+                if hits:  # 會蓋掉使用者既有的 allow：讓位（D8）
+                    plan.note("注意", f"權限衝突：保留你的設定。你允許了 {', '.join(hits)}，fly 的 {kind} 規則 {r} 會蓋掉它，這條不加")
+                    if r in added[kind]:
+                        added[kind].remove(r)
+                        lst[:] = [x for x in lst if x != r]
+                    continue
                 if r not in lst:
                     lst.append(r)
                     if r not in added[kind]:
                         added[kind].append(r)
+            if not lst:
+                del pm[kind]
+        envs = sorted(x.name for x in ROOT.glob(".env.*") if x.is_file())
+        if envs and "Read(./.env.*)" in pm.get("deny", []):
+            plan.note("注意", f"權限 Read(./.env.*) 也會擋 agent 讀 {', '.join(envs)}；要讓它讀，從 deny 刪掉這條")
     # 壓縮門檻（H-006 R5a）：不是 hook，不受 --no-hooks 影響；使用者自己設的不覆蓋
     want = budget_num(budget_dict(), "context_tokens", 200000, 0, 10 ** 8)
     ours = plan.man.get("auto_compact_added")
@@ -422,7 +532,7 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         plan.man["auto_compact_added"] = want
     else:
         plan.man.pop("auto_compact_added", None)
-    plan.write_shared(rel, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
+    plan.write_shared(rel, dump_settings(cfg, raw))
 
 
 def cmd_install(a):
@@ -463,38 +573,33 @@ def cmd_install(a):
     if target == "claude":
         claude_md = read(ROOT / "CLAUDE.md")
         outside = BLOCK_RE.sub("", claude_md)
-        if "AGENTS.md" not in outside:
+        if not AT_AGENTS.search(outside):
             plan.write_shared("CLAUDE.md", inject_block(claude_md, "@AGENTS.md"))
         names = skill_names(profile, disabled)
-        for s in names:
-            for f in sorted((KIT / "skills" / s).rglob("*")):
-                if f.is_file():
-                    rel = f".claude/skills/fly-{s}/{f.relative_to(KIT / 'skills' / s).as_posix()}"
-                    data = f.read_bytes()
-                    if f.name == "SKILL.md":
-                        data = prefixed(data.decode("utf-8"), "fly-", ()).encode("utf-8")
-                    plan.write_owned(rel, data)
-                    wanted.add(rel)
+        srcs = [(KIT / "skills" / s, "fly-") for s in names]
         local = FW / "local/skills"
         if profile != "bare" and local.exists():
-            for d in sorted(p for p in local.iterdir() if (p / "SKILL.md").exists() and p.name not in disabled):
-                for f in sorted(d.rglob("*")):
-                    if f.is_file():
-                        rel = f".claude/skills/flyl-{d.name}/{f.relative_to(d).as_posix()}"
-                        data = f.read_bytes()
-                        if f.name == "SKILL.md":
-                            data = prefixed(data.decode("utf-8"), "flyl-", ()).encode("utf-8")
-                        plan.write_owned(rel, data)
-                        wanted.add(rel)
+            srcs += [(d, "flyl-") for d in sorted(p for p in local.iterdir()
+                                                    if (p / "SKILL.md").exists() and p.name not in disabled)]
+        for src, prefix in srcs:
+            files = skill_files(src, prefix)
+            d = ROOT / f".claude/skills/{prefix}{src.name}"
+            foreign = [f for f in d.rglob("*") if f.is_file()
+                       and (f.relative_to(ROOT).as_posix() not in man["files"]
+                            and files.get(f.relative_to(ROOT).as_posix()) != f.read_bytes())] if d.is_dir() else []
+            if foreign:  # 同名目錄裡有不是 fly 的檔：整個 skill 跳過，一個檔都不寫（D14）
+                plan.note("衝突", f".claude/skills/{prefix}{src.name}/ 已存在、內容與 kit 不同：孤兒，保留未動（整個 skill 跳過）")
+                continue
+            for rel, data in files.items():
+                plan.write_owned(rel, data)
+                wanted.add(rel)
         if profile == "full":
             for f in sorted((KIT / "agents").glob("*.md")):
                 if f.stem in disabled:
                     continue
                 rel = f".claude/agents/fly-{f.stem}.md"
                 projected = {s for s in names if f".claude/skills/fly-{s}/SKILL.md" in man["files"]}
-                every = set(skill_names("full", ()))
-                plan.write_owned(rel, prefixed(f.read_text(encoding="utf-8"), "fly-", projected,
-                                               every - projected).encode("utf-8"))
+                plan.write_owned(rel, agent_bytes(f, projected))
                 wanted.add(rel)
         merge_settings(plan, not no_hooks, not no_perms)
 
@@ -514,7 +619,9 @@ def cmd_install(a):
     man.update({"version": version(), "profile": profile, "target": target,
                 "installed_at": man.get("installed_at") or dt.datetime.now().isoformat(timespec="seconds")})
     if not a.dry_run:
-        MANIFEST.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp = MANIFEST.with_name("manifest.json.tmp")  # 原子寫入：中途中斷不留半個 manifest
+        tmp.write_text(json.dumps(man, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, MANIFEST)
         cfg = project()
         if cfg.get("profile") != profile:
             cfg["profile"] = profile
@@ -603,8 +710,10 @@ def cmd_uninstall(a):
     man = load_json(MANIFEST, None)
     notes = []
     dry = a.dry_run
-    if man is None:
-        say("找不到 .flywheel/manifest.json：沒有已安裝的投影。")
+    later = onboard_allows(man)
+    if not isinstance(man, dict):
+        say("找不到 .flywheel/manifest.json：改依標記清理（規則區塊、含 flywheel.py 的 hook、與 kit 相同的 fly-* 投影）。")
+        notes += orphan_uninstall(dry, a.force)
     else:
         for rel, h in sorted(man.get("files", {}).items()):
             p = ROOT / rel
@@ -634,20 +743,21 @@ def cmd_uninstall(a):
                 if not dry:
                     shutil.copy2(bak, p)
             else:
-                new = clean_settings(cur.decode("utf-8"), man) if rel.endswith("settings.json") \
-                    else strip_block(cur.decode("utf-8"))
                 notes.append(f"  [清理] {rel}（安裝後被改過，只移除 fly 加入的部分）")
-                if not dry:
-                    if new.strip() in ("", "{}") and rec.get("created"):
+                new = clean_shared(rel, cur, man)
+                if not dry and new != cur:
+                    if new.strip() in (b"", b"{}") and rec.get("created"):
                         p.unlink()
                         prune_dirs(p.parent)
                     else:
-                        p.write_text(new, encoding="utf-8")
+                        p.write_bytes(new)
         if not dry:
             MANIFEST.unlink()
             shutil.rmtree(BACKUP, ignore_errors=True)
-            if (ROOT / ".claude").is_dir() and not any((ROOT / ".claude").iterdir()):
-                (ROOT / ".claude").rmdir()
+    if not dry and (ROOT / ".claude").is_dir() and not any((ROOT / ".claude").iterdir()):
+        (ROOT / ".claude").rmdir()
+    notes += [f"  [保留] 權限 {r}：上手時加的，仍保留（不要了就從 .claude/settings.json 刪掉）" for r in later]
+    notes += [f"  [注意] {rel} 仍引用 flywheel.py：卸載後那裡會失敗，請自行移除" for rel in ci_refs()]
     say("\n".join(notes))
     if a.purge:
         if not a.yes:
@@ -661,30 +771,115 @@ def cmd_uninstall(a):
     return 0
 
 
-def clean_settings(text: str, man: dict) -> str:
+def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
+    """只移除 fly 加入的部分，保留原本的換行（D9）。"""
     try:
-        cfg = json.loads(text)
-    except ValueError:
+        text = cur.decode("utf-8")
+    except UnicodeDecodeError:
+        return cur
+    crlf, t = "\r\n" in text, text.replace("\r\n", "\n")
+    new = clean_settings(t, man) if rel.endswith("settings.json") else strip_block(t)
+    return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
+
+
+def orphan_uninstall(dry: bool, force: bool) -> list:
+    """沒有 manifest 時依標記清理（D2）：區塊與 @AGENTS.md 引用、fly hook、內容與 kit 投影相同的 fly-*／flyl-*。"""
+    notes, exp = [], {}
+    for d in sorted((KIT / "skills").iterdir()):
+        if (d / "SKILL.md").exists():
+            exp.update(skill_files(d, "fly-"))
+    local = FW / "local/skills"
+    for d in sorted(local.iterdir()) if local.exists() else []:
+        if (d / "SKILL.md").exists():
+            exp.update(skill_files(d, "flyl-"))
+    projected = {s for s in skill_names("full", ())
+                 if (ROOT / f".claude/skills/fly-{s}/SKILL.md").is_file()
+                 and (ROOT / f".claude/skills/fly-{s}/SKILL.md").read_bytes() == exp.get(f".claude/skills/fly-{s}/SKILL.md")}
+    for f in sorted((KIT / "agents").glob("*.md")) if (KIT / "agents").exists() else []:
+        exp[f".claude/agents/fly-{f.stem}.md"] = agent_bytes(f, projected)
+    for rel, data in sorted(exp.items()):
+        p = ROOT / rel
+        if not p.is_file():
+            continue
+        if p.read_bytes() != data and not force:
+            notes.append(f"  [保留] {rel} 與 kit 不同（不是 fly 的或被改過；加 --force 可強制移除）")
+            continue
+        notes.append(f"  [移除] {rel}")
+        if not dry:
+            p.unlink()
+            prune_dirs(p.parent)
+    for rel in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json"):
+        p = ROOT / rel
+        if not p.is_file():
+            continue
+        cur = p.read_bytes()
+        new = without_fly(rel, cur)
+        if new == cur:
+            continue
+        gone = not new.strip() or new.strip() == b"{}"
+        notes.append(f"  [{'移除' if gone else '清理'}] {rel}（移除 fly 加入的部分）")
+        if not dry:
+            if gone:
+                p.unlink()
+                prune_dirs(p.parent)
+            else:
+                p.write_bytes(new)
+    cfg, problem = parse_settings(read(ROOT / ".claude/settings.json"))
+    pm = (cfg or {}).get("permissions", {}) if not problem else {}
+    left = [r for k, rules in PERMS.items() for r in pm.get(k, []) if r in rules]
+    if left:
+        notes.append(f"  [保留] 權限 {', '.join(left)}：和 fly 預設相同，沒有 manifest 無法確認是不是 fly 加的")
+    return notes
+
+
+def onboard_allows(man) -> list:
+    """settings 裡含 git、安裝前沒有、也不是 fly 加的 allow：上手練習 7 加的放行（D11）。"""
+    cfg, problem = parse_settings(read(ROOT / ".claude/settings.json"))
+    if problem or not isinstance(man, dict):
+        return []
+    orig, oproblem = parse_settings(read(BACKUP / ".claude/settings.json"))
+    before = (orig or {}).get("permissions", {}).get("allow", []) if not oproblem else []
+    ours = man.get("settings_added", {}).get("allow", []) + PERMS["allow"]
+    return [r for r in cfg.get("permissions", {}).get("allow", [])
+            if isinstance(r, str) and "git" in r and r not in before and r not in ours]
+
+
+def ci_refs() -> list:
+    """CI、pre-commit、Makefile 裡還引用 flywheel.py 的檔（U-8）。"""
+    cands = [ROOT / ".pre-commit-config.yaml", ROOT / "Makefile"]
+    if (ROOT / ".github").is_dir():
+        cands += sorted(p for p in (ROOT / ".github").rglob("*") if p.is_file())
+    out = []
+    for p in cands:
+        try:
+            if p.is_file() and HOOK_MARK in p.read_text(encoding="utf-8", errors="replace"):
+                out.append(p.relative_to(ROOT).as_posix())
+        except OSError:
+            pass
+    return out
+
+
+def clean_settings(text: str, man: dict) -> str:
+    cfg, problem = parse_settings(text)
+    if problem:
         return text
-    hooks = cfg.get("hooks", {})
-    for event in list(hooks):
-        hooks[event] = [g for g in hooks[event] if ".flywheel/bin/flywheel.py" not in json.dumps(g)]
-        if not hooks[event]:
-            del hooks[event]
-    if "hooks" in cfg and not hooks:
-        del cfg["hooks"]
+    drop_fly_hooks(cfg)
     pm = cfg.get("permissions", {})
-    for kind, rules in man.get("settings_added", {}).items():
-        if kind in pm:
-            pm[kind] = [r for r in pm[kind] if r not in rules]
-            if not pm[kind]:
+    for kind in list(pm):
+        if not isinstance(pm[kind], list):
+            continue
+        rules = man.get("settings_added", {}).get(kind, [])
+        kept = [r for r in pm[kind] if r not in rules and not (isinstance(r, str) and HOOK_MARK in r)]
+        if kept != pm[kind]:
+            pm[kind] = kept
+            if not kept:
                 del pm[kind]
     if "permissions" in cfg and not pm:
         del cfg["permissions"]
     ours = man.get("auto_compact_added")
     if ours is not None and cfg.get("autoCompactWindow") == ours:
         del cfg["autoCompactWindow"]
-    return json.dumps(cfg, ensure_ascii=False, indent=2) + "\n"
+    return dump_settings(cfg, text)
 
 
 # ------------------------------------------------------------ state parse
@@ -1634,9 +1829,15 @@ def last_texts(path) -> tuple:
     return asst, user
 
 
+def hook_on(key: str) -> bool:
+    """project.json 的 hooks 開關；只有明確寫 false 才關（A-3：既有規則要求英文回覆等情況讓位）。"""
+    h = project().get("hooks")
+    return not (isinstance(h, dict) and h.get(key) is False)
+
+
 def english_head_block(inp: dict) -> bool:
-    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 時一律 False（避免迴圈）。"""
-    if inp.get("stop_hook_active"):
+    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 或 hooks.english_guard 為 false 時一律 False。"""
+    if inp.get("stop_hook_active") or not hook_on("english_guard"):
         return False
     asst, user = last_texts(inp.get("transcript_path"))
     last = inp.get("last_assistant_message")
@@ -1863,6 +2064,8 @@ def hook_prompt() -> int:
     except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
         log_hook_error("prompt", e)
     try:
+        if not hook_on("prompt_reminders"):
+            return 0
         say(PROMPT_REMINDER)
         text = inp.get("prompt")
         if looks_lost(text):
@@ -1980,14 +2183,20 @@ def cmd_doctor(a):
                  if not (ROOT / r).exists() or sha((ROOT / r).read_bytes()) != h]
         line(not drift, "投影與 kit 一致" if not drift else f"投影被改過或遺失：{', '.join(drift[:5])}（執行 fly sync）", warn=True)
         if man.get("target") == "claude":
+            line(bool(AT_AGENTS.search(read(ROOT / "CLAUDE.md"))), "CLAUDE.md 引用 @AGENTS.md" if AT_AGENTS.search(read(ROOT / "CLAUDE.md"))
+                 else "CLAUDE.md 沒有引用 @AGENTS.md：Claude Code 不會載入 fly 規則（執行 fly sync）")
             s = read(ROOT / ".claude/settings.json")
-            line(".flywheel/bin/flywheel.py" in s, ".claude/settings.json 含 fly hook", warn=True)
+            line(HOOK_MARK in s, ".claude/settings.json 含 fly hook", warn=True)
             try:
                 acw = json.loads(s).get("autoCompactWindow") if s.strip() else None
             except (ValueError, AttributeError):
                 acw = None
             line(acw is not None, f"自動壓縮門檻 autoCompactWindow={acw}" if acw is not None
                  else "沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮", warn=True)
+    for p in [q for q in ROOT.parents if (q / ".flywheel").is_dir()]:
+        line(False, f"上層目錄 {p} 也有 .flywheel：在哪一層開對話就用哪一層的狀態，確認開對的那層", warn=True)
+    for rel in nested_flywheels():
+        line(False, f"下層 {rel} 也有 .flywheel：子目錄開的對話會用那一份狀態", warn=True)
     cmds = cfg.get("commands") or {}
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
@@ -2006,6 +2215,25 @@ def cmd_doctor(a):
             line(bool(seen), f"最近一次 session-start hook：{seen[-1][0]}" if seen
                  else f"session-start hook 從未執行：請在 {ROOT} 開 Claude Code 對話", warn=True)
     return 0 if ok else 1
+
+
+def nested_flywheels(limit: int = 3) -> list:
+    """往下最多 limit 層找另一個 .flywheel（monorepo，D12）；略過隱藏目錄與常見的大目錄。"""
+    out, skip = [], {"node_modules", "venv", "dist", "build", "__pycache__", "target", "vendor"}
+
+    def walk(d: Path, depth: int):
+        try:
+            entries = sorted(e for e in d.iterdir() if e.is_dir() and not e.is_symlink())
+        except OSError:
+            return
+        for e in entries:
+            if e.name == ".flywheel" and d != ROOT:
+                out.append(e.relative_to(ROOT).as_posix())
+            elif not e.name.startswith(".") and e.name not in skip and depth < limit:
+                walk(e, depth + 1)
+
+    walk(ROOT, 1)
+    return out
 
 
 def utf8_output():
@@ -2079,7 +2307,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.20
+0.9.21
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2485,7 +2713,8 @@ flowchart LR
     H --> I[開始使用]
 ```
 
-1. 把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
+1. 先看 `git status`：工作區有使用者未提交的修改時，安裝不碰它們；提交安裝結果時自成一個 commit，只 add fly 動到的具名檔案。
+   把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
@@ -2558,6 +2787,7 @@ flowchart LR
 
 共用檔案在安裝後沒被改過：還原成安裝前的內容，一字不差。安裝後被改過：只移除 fly 加入的部分，保留你的修改。
 被改過的 fly 投影檔會保留並回報；加 `--force` 才刪。
+`manifest.json` 不見時，改依標記清理：規則區塊與 `@AGENTS.md` 引用、指令含 `flywheel.py` 的 hook、內容和 kit 相同的 `fly-*` 投影；結尾會列出上手時加的 git 放行，以及 CI、`Makefile` 裡還引用 `flywheel.py` 的地方。
 卸載後想留下知識：`.flywheel/state/` 都是一般的 Markdown，可以直接搬到專案的文件目錄。
 
 ## 重新推導設定
@@ -3557,6 +3787,10 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "b_decisions": true,
     "merge": false
   },
+  "hooks": {
+    "english_guard": true,
+    "prompt_reminders": true
+  },
   "models": {
     "strong": "",
     "standard": "",
@@ -3851,7 +4085,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 ## 步驟三：處理重疊（刪除優先）
 
 - 專案已經有做同一件事的 skill 或規則：保留專案原有的，把 fly 對應的 skill 名稱加進 `project.json` 的 `disabled`。
-- 既有規則和 fly 規則衝突：以既有規則為準，把衝突寫成一筆 OQ，不要自己裁決。
+- 既有規則和 fly 規則衝突：以既有規則為準，把衝突寫成一筆 OQ，不要自己裁決。既有規則要求用英文回覆，就把 `project.json` 的 `hooks.english_guard` 設成 false；要求技術選擇都先問，就把 `hooks.prompt_reminders` 設成 false；兩者都記一筆 OQ。
 - 建議的起始 profile：
 
 | 情況 | profile |
@@ -3892,6 +4126,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 - 不要重寫或搬動專案既有的文件、規則、目錄。
 - 不要替既有的程式碼回頭補假設卡或規格。
 - 不要在盤點階段修任何東西。
+- 不提交不是自己改的檔案：安裝前先看 `git status`，fly 的安裝自成一個 commit，只 `git add` 具名檔案（`.flywheel/`、`AGENTS.md`、`CLAUDE.md`、`.claude/` 裡 fly 動到的），不用 `git add -A`。
 ````
 
 ## `.flywheel/kit/skills/brief/SKILL.md`
@@ -4935,7 +5170,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b0ff722841ca019a9b454fa14e8b30d9d34d84c3f74bd818095ee1bff872fabb  kit/VERSION
+5aa08859eba72c154410287ad72d7b857f35768a0eb4d29393c16c33970130ab  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -4944,12 +5179,12 @@ c69c1e2fc56f5040f261c8de9cd5b86a7594272655b1424fa80143069ae3f3a9  kit/agents-blo
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-43bffa80efb6053db30efcf1087d54aac57f373aa0fa57b862c9f148ae2e351b  kit/docs/install.md
+dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
 b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-15436bb6062f16df3a563be816eec58b1d30ee83bef21180b68bab2ac8e83243  kit/skills/adopt/SKILL.md
+53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
 9209cd35b0b516d2e656e0cfde8f2ecd1f31f82daca893d41c8889b1a52daba5  kit/skills/brief/SKILL.md
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
@@ -4978,7 +5213,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-fb243454a9e043f2e7b04156d3022af2728ce1e8430c0f0e36d27d50168e7512  kit/templates/project.json
+1b88dee5a5456c98156a6638c3dc762b607bbc7f727f64656646d28f9866b1e5  kit/templates/project.json
 265a673a767199bf881aa587ce1d6df7706c1abcb2cc82cd9c1454844854decf  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

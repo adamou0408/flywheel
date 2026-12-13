@@ -1206,7 +1206,130 @@ check "3：英文單字 <3 個 → 不擋" "[ ! -s /tmp/t6_n4.txt ]"
 check "3：只有反引號、網址、路徑 → 不擋" "[ ! -s /tmp/t6_n5.txt ]"
 check "4：resume 範本「異常」行註明最多 3 條、多的留在檔案" "sed -n '/^## 回報/,/^## 不要做/p' '$SRC/kit/skills/resume/SKILL.md' | grep '^異常：' | grep -qF '最多 3 條，多的留在檔案'"
 check "4：resume SKILL.md 仍 ≤50 行" "[ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
-check "5：VERSION 0.9.20" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.20 ]"
+# 5：VERSION 改由 T4v 檢查（T-033）
+
+echo "== T4v 卸載與中途安裝的穩健性（T-033，specs/eval/2026-12-13-advisor-uninstall-adopt.md D1～D14）"
+O="$(dirname "$W")/orig"; rm -rf "$O"; mkdir -p "$O"
+noTB(){ ! grep -q Traceback "$1"; }
+mkproj; fly install --profile core >/dev/null
+python3 - <<'P' > /tmp/v_cmds.txt
+import json
+for ev, gs in json.load(open('.claude/settings.json'))['hooks'].items():
+    for g in gs:
+        for h in g['hooks']:
+            if 'flywheel.py' in h['command']: print(ev + '\t' + h['command'])
+P
+check "D1：settings 有 6 個 fly hook 指令" "[ \$(wc -l < /tmp/v_cmds.txt) -eq 6 ]"
+(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{}' | bash -c "$(grep '^SessionStart' /tmp/v_cmds.txt | cut -f2-)" > /tmp/v_ss.txt 2>&1)
+check "D1：kit 在時 session-start hook 照常輸出" "grep -q 'fly 現況' /tmp/v_ss.txt"
+(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{"prompt":"嗨"}' | bash -c "$(grep '^UserPromptSubmit' /tmp/v_cmds.txt | cut -f2-)" > /tmp/v_pr.txt 2>&1)
+check "D1：kit 在時 prompt hook 照常印提醒" "grep -q '建議或決定前' /tmp/v_pr.txt"
+python3 - <<'P2'
+import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='python3 -c "import sys; sys.exit(1)"';c['paths']['source']=['src/*.py'];json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
+P2
+echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$(grep '^PostToolUse' /tmp/v_cmds.txt | cut -f2-)" > /dev/null 2>&1; D1PE=$?
+check "D1：kit 在時 post-edit 檢查失敗仍 exit 2（包裝不吞結束碼）" "[ $D1PE -eq 2 ]"
+mv .flywheel "$O/fw"; : > /tmp/v_d1.txt; D1RC=0
+while IFS="$(printf '\t')" read -r ev cmd; do echo '{"prompt":"嗨","tool_input":{"file_path":"src/app.py"}}' | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd" >> /tmp/v_d1.txt 2>&1 || D1RC=1; done < /tmp/v_cmds.txt
+check "D1：刪掉 .flywheel 後 6 個 hook 都 exit 0 且無輸出" "[ $D1RC -eq 0 ] && [ ! -s /tmp/v_d1.txt ]"
+mv "$O/fw" .flywheel
+
+mkproj; cp AGENTS.md CLAUDE.md "$O/"; fly install --profile full >/dev/null; rm .flywheel/manifest.json
+fly uninstall --purge --yes > /tmp/v_d2.txt 2>&1
+check "D2：無 manifest 的 purge 不丟 Traceback、.flywheel 已刪" "noTB /tmp/v_d2.txt && [ ! -d .flywheel ]"
+check "D2：AGENTS.md、CLAUDE.md 剝掉區塊與 @AGENTS.md 引用後與安裝前相同" "cmp -s AGENTS.md '$O/AGENTS.md' && cmp -s CLAUDE.md '$O/CLAUDE.md'"
+check "D2：settings 沒有 fly hook、保留使用者的 hook 與權限" "! grep -q flywheel.py .claude/settings.json && grep -q 'echo mine' .claude/settings.json && grep -q 'npm test' .claude/settings.json"
+check "D2：與 kit 相同的 fly-* 投影移除、同名的使用者 skill 保留" "[ ! -d .claude/skills/fly-resume ] && [ ! -d .claude/agents ] && grep -q mine .claude/skills/fly-oq/SKILL.md && grep -q ours .claude/skills/tdd/SKILL.md"
+
+mkproj; fly install --profile core >/dev/null; rm -rf .flywheel/manifest.json .flywheel/backup
+fly install --profile core > /tmp/v_d3i.txt 2>&1; fly uninstall > /tmp/v_d3.txt 2>&1
+check "D3：manifest 與 backup 遺失後重裝再卸載，共用檔還原成不含 fly 的內容" "cmp -s AGENTS.md '$O/AGENTS.md' && cmp -s CLAUDE.md '$O/CLAUDE.md' && ! grep -q flywheel.py .claude/settings.json"
+check "D6：內容與 kit 相同的孤兒投影直接認領、卸載時移除" "! grep -q '衝突.*fly-resume' /tmp/v_d3i.txt && [ ! -d .claude/skills/fly-resume ]"
+
+D4OK=0
+for shape in '[]' '{"hooks": []}' '{"hooks": {"Stop": {}}}' '{"permissions": []}' '{"permissions": {"allow": "Bash(ls)"}}'; do
+  mkproj; printf '%s\n' "$shape" > .claude/settings.json; cp .claude/settings.json "$O/s.json"
+  fly install --profile core > /tmp/v_d4.txt 2>&1
+  if noTB /tmp/v_d4.txt && grep -q 'settings.json.*跳過' /tmp/v_d4.txt && [ -f .flywheel/manifest.json ] && [ -f .claude/skills/fly-resume/SKILL.md ] && grep -q flywheel:begin AGENTS.md && cmp -s .claude/settings.json "$O/s.json"; then :; else D4OK=1; echo "    D4 失敗的形狀：$shape"; fi
+done
+check "D4：settings 形狀錯誤（5 種）不丟 Traceback、跳過 settings、其他檔照常、manifest 寫入" "[ $D4OK -eq 0 ]"
+mkproj; printf '{"hooks": ' > .claude/settings.json; cp .claude/settings.json "$O/s.json"
+fly install --profile core > /tmp/v_d5.txt 2>&1; fly uninstall > /tmp/v_d5u.txt 2>&1
+check "D5：不合法 JSON 跳過且位元組不變（安裝與卸載）" "noTB /tmp/v_d5.txt && noTB /tmp/v_d5u.txt && grep -q '不是合法的 JSON' /tmp/v_d5.txt && cmp -s .claude/settings.json '$O/s.json'"
+
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall >/dev/null; fly install --profile core > /tmp/v_d6.txt 2>&1
+check "D6：改過的投影卸載再裝會回報「孤兒，保留未動」且不覆蓋" "grep -q 'fly-brief.*孤兒，保留未動' /tmp/v_d6.txt && grep -q '我改過' .claude/skills/fly-brief/SKILL.md"
+
+mkproj; printf '# CLAUDE\n\n規則見 AGENTS.md。\n' > CLAUDE.md; fly install --profile core >/dev/null
+check "D7：CLAUDE.md 只提到 AGENTS.md 字樣仍加 @AGENTS.md 引用" "grep -q '^@AGENTS.md' CLAUDE.md"
+printf '# CLAUDE\n\n規則見 AGENTS.md。\n' > CLAUDE.md; fly doctor > /tmp/v_d7.txt 2>&1
+check "D7：doctor 在 CLAUDE.md 沒引用時報 ✗" "grep -q '✗.*CLAUDE.md' /tmp/v_d7.txt"
+
+mkproj; touch .env.example
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(git push *)');json.dump(c,open(p,'w'),indent=2)
+P
+fly install --profile core --dry-run > /tmp/v_d8d.txt 2>&1; fly install --profile core > /tmp/v_d8.txt 2>&1
+check "D8：dry-run 列出權限衝突（既有 allow 對上 fly 的 ask）" "grep -q '權限衝突：保留你的設定' /tmp/v_d8d.txt && grep -qF 'Bash(git push *)' /tmp/v_d8d.txt"
+check "D8：dry-run 列出 .env.* 會擋到 .env.example" "grep -qF '.env.example' /tmp/v_d8d.txt"
+check "D8：衝突那條不加、使用者的 allow 保留" "python3 -c \"import json;c=json.load(open('.claude/settings.json'))['permissions'];assert 'Bash(git push *)' in c['allow'];assert 'Bash(git push *)' not in c.get('ask',[]);assert 'Edit(/.flywheel/project.json)' in c['ask']\""
+
+mkproj; python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));open(p,'w').write(json.dumps(c,indent=4)+'\n')
+d=open('AGENTS.md','rb').read().replace(b'\n',b'\r\n');open('AGENTS.md','wb').write(d)
+P
+fly install --profile core >/dev/null
+crlf(){ python3 -c "import sys;d=open(sys.argv[1],'rb').read();sys.exit(0 if d.count(b'\n')==d.count(b'\r\n')>0 else 1)" "$1"; }
+check "D9：AGENTS.md 原本 CRLF，加區塊後全檔仍是 CRLF" "crlf AGENTS.md && grep -q flywheel:begin AGENTS.md"
+check "D9：settings.json 保留原本 4 格縮排" "python3 -c \"import json;t=open('.claude/settings.json').read();assert t==json.dumps(json.loads(t),ensure_ascii=False,indent=4)+'\n'\""
+printf '\r\n## 後加\r\n' >> AGENTS.md; fly uninstall >/dev/null
+check "D9：改過後卸載（精準移除）AGENTS.md 仍是 CRLF、沒有區塊" "crlf AGENTS.md && ! grep -q flywheel:begin AGENTS.md && grep -q '後加' AGENTS.md"
+
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md; snap . > /tmp/v_b.txt
+fly uninstall --dry-run > /tmp/v_d10.txt 2>&1; snap . > /tmp/v_a.txt
+check "D10：uninstall --dry-run 不寫入" "diff -q /tmp/v_b.txt /tmp/v_a.txt && [ -f .flywheel/manifest.json ]"
+fly uninstall --force >/dev/null
+check "D10：--force 刪掉改過的投影" "[ ! -d .claude/skills/fly-brief ]"
+
+mkproj; fly install --profile core >/dev/null; mkdir -p .github/workflows
+echo 'run: python3 .flywheel/bin/flywheel.py check' > .github/workflows/ci.yml; printf 'check:\n\tpython3 .flywheel/bin/flywheel.py check\n' > Makefile
+python3 - <<'P'
+import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(git commit *)');json.dump(c,open(p,'w'),indent=2)
+P
+fly uninstall > /tmp/v_d11.txt 2>&1
+check "D11：卸載列出上手時加的 git 放行並保留" "grep -F 'Bash(git commit *)' /tmp/v_d11.txt | grep -q '上手時加的，仍保留' && grep -qF 'Bash(git commit *)' .claude/settings.json"
+check "U-8：卸載回報 CI、Makefile 仍引用 flywheel.py" "grep -q '.github/workflows/ci.yml' /tmp/v_d11.txt && grep -q 'Makefile' /tmp/v_d11.txt"
+
+mkproj; fly install --profile core >/dev/null; mkdir -p packages/a/.flywheel; cp -r .flywheel/bin .flywheel/kit packages/a/.flywheel/
+fly doctor > /tmp/v_d12o.txt 2>&1; python3 packages/a/.flywheel/bin/flywheel.py doctor > /tmp/v_d12i.txt 2>&1
+check "D12：doctor 警告下層另有 .flywheel" "grep '^ !' /tmp/v_d12o.txt | grep -q 'packages/a'"
+check "D12：doctor 警告上層另有 .flywheel" "noTB /tmp/v_d12i.txt && grep '^ !' /tmp/v_d12i.txt | grep -q '上層'"
+
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
+(fly install --target claude; fly doctor; fly status; fly next; fly hook session-start < /dev/null; fly uninstall) > /tmp/v_d13.txt 2>&1
+check "D13：非 git 目錄 install→doctor→status→next→session-start→uninstall 無 Traceback" "noTB /tmp/v_d13.txt && [ ! -f .flywheel/manifest.json ]"
+
+mkproj; mkdir -p .claude/skills/fly-onboard; printf -- '---\nname: fly-onboard\ndescription: 我的\n---\nmine\n' > .claude/skills/fly-onboard/SKILL.md
+fly install --profile core > /tmp/v_d14.txt 2>&1
+check "D14：同名 skill 目錄存在時整個跳過，不寫入其中任何檔" "[ \"\$(ls .claude/skills/fly-onboard)\" = SKILL.md ] && grep -q mine .claude/skills/fly-onboard/SKILL.md && grep -q '衝突.*fly-onboard' /tmp/v_d14.txt"
+
+mkproj; fly install --profile core >/dev/null
+check "A-3：新安裝的 project.json 有 hooks 開關預設 true" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['hooks']=={'english_guard':True,'prompt_reminders':True}\""
+python3 - <<'P'
+import json
+open("va.jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "message": {"role": "user", "content": "好了嗎"}}, ensure_ascii=False) + "\n")
+open("va.json", "w", encoding="utf-8").write(json.dumps({"session_id": "s-va", "transcript_path": "va.jsonl", "last_assistant_message": "Done, all checks pass now."}))
+p='.flywheel/project.json';c=json.load(open(p));c['hooks']={'english_guard':False,'prompt_reminders':False};json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
+P
+fly hook stop < va.json > /tmp/v_a3s.txt 2>&1; echo '{"prompt":"嗯"}' | fly hook prompt > /tmp/v_a3p.txt 2>&1
+check "A-3：english_guard false 時 Stop 不擋英文" "[ ! -s /tmp/v_a3s.txt ]"
+check "A-3：prompt_reminders false 時 UserPromptSubmit 不印提醒" "[ ! -s /tmp/v_a3p.txt ]"
+AD="$SRC/kit/skills/adopt/SKILL.md"
+check "A-3：adopt 步驟三說明既有規則衝突時把 hooks 開關設 false 並記 OQ" "sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'english_guard' && sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'prompt_reminders'"
+check "A-5：adopt「不要做」有髒工作區規則（git status、只 add 具名檔案）" "sed -n '/^## 不要做/,\$p' '$AD' | grep -q 'git status' && sed -n '/^## 不要做/,\$p' '$AD' | grep -q '具名檔案'"
+check "A-5：README「給 AI agent」與 install.md 同步髒工作區規則" "sed -n '/^## 給 AI agent/,\$p' '$SRC/../README.md' | grep -q 'git status' && grep -q 'git status' '$SRC/kit/docs/install.md'"
+check "VERSION 0.9.21" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.21 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

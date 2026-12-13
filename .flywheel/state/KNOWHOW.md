@@ -65,3 +65,5 @@
 - 2026-12-12 `hook stop` 現在可能輸出一行 block JSON（中文使用者＋回覆前 2 個非空行有 ≥4 個連續英文字，T-030）；測 stop 的其他行為時夾具的 user 若是中文，assistant 文字別放英文句子，否則會多一行輸出。測新判定用 T4t 的寫法：python 產 `名稱.json` 輸入檔再 `fly hook stop < 名稱.json`，比在 bash 裡跳脫 JSON 省事。已知誤擋風險：中文句裡夾 4 個以上連續英文詞（如產品名「Claude Code Stop hook」）沒加反引號也會被擋（src: T-030、D-101）
 - 2026-12-12 改 hook 提醒文字時，舊測試段（T4q 的 `R8=`、T4r 的 `RQ=`）把提醒全文寫死成 grep -x 比對，要一起更新字面值並註明任務編號；VERSION 檢查每輪移到最新的 T4x 段，舊段留一行註解「改由 T4x 檢查」。（T-032）
 - 2026-12-12 判斷「回覆是英文」別只靠連續英文字：數字（「Keep it to 3 lines.」）會切斷連續字串；整則沒有中日韓字＋≥3 個英文單字另外判（`all_english`）。（T-032）
+- 2026-12-13 fly 的 hook 指令（T-033 起）是 `python3 -I -c "…runpy…" hook <事件>`，不再直接寫 `.flywheel/bin/flywheel.py` 路徑：要找 settings 裡 fly 的 hook 用 `HOOK_MARK`（`flywheel.py`）比對，不要用 `.flywheel/bin/flywheel.py`。測 hook 指令本身時照 test.sh T4v：從 settings 取出指令，用 `CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd"` 執行（src: T-033、D-103）
+- 2026-12-13 `Path.read_text` 會把 CRLF 轉成 LF：共用檔要保留換行就讀 bytes 判斷 `b"\r\n"`，處理時先轉 LF、寫回前再轉回（`write_shared`、`clean_shared`、`without_fly`）（src: T-033 D9）

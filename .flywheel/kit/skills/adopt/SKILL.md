@@ -35,7 +35,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 ## 步驟三：處理重疊（刪除優先）
 
 - 專案已經有做同一件事的 skill 或規則：保留專案原有的，把 fly 對應的 skill 名稱加進 `project.json` 的 `disabled`。
-- 既有規則和 fly 規則衝突：以既有規則為準，把衝突寫成一筆 OQ，不要自己裁決。
+- 既有規則和 fly 規則衝突：以既有規則為準，把衝突寫成一筆 OQ，不要自己裁決。既有規則要求用英文回覆，就把 `project.json` 的 `hooks.english_guard` 設成 false；要求技術選擇都先問，就把 `hooks.prompt_reminders` 設成 false；兩者都記一筆 OQ。
 - 建議的起始 profile：
 
 | 情況 | profile |
@@ -76,3 +76,4 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 - 不要重寫或搬動專案既有的文件、規則、目錄。
 - 不要替既有的程式碼回頭補假設卡或規格。
 - 不要在盤點階段修任何東西。
+- 不提交不是自己改的檔案：安裝前先看 `git status`，fly 的安裝自成一個 commit，只 `git add` 具名檔案（`.flywheel/`、`AGENTS.md`、`CLAUDE.md`、`.claude/` 裡 fly 動到的），不用 `git add -A`。

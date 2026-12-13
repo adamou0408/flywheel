@@ -31,7 +31,7 @@ python3 .flywheel/bin/flywheel.py install             # 預設裝 core
 
 **安裝**
 
-1. 確認目前目錄是使用者的專案根目錄。
+1. 確認目前目錄是使用者的專案根目錄，並先看 `git status`：使用者有未提交的修改時不要動它們；要提交安裝結果時自成一個 commit，只 add 具名檔案，不用 `git add -A`。
 2. 把這個 repo clone 到專案以外的暫存位置：`git clone --depth 1 <這個 repo 的網址> <暫存目錄>`
 3. `PY <暫存目錄>/.flywheel/bin/flywheel.py bootstrap .`
    只會新增 `.flywheel/`。輸出說「已升級」或列出「已修改」的檔案，代表專案原本就有，改走下面的升級流程。

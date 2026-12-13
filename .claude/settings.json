@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook session-start"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook session-start"
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook post-edit"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook post-edit"
           }
         ]
       }
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook stop"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook stop"
           }
         ]
       }
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook pre-compact"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook pre-compact"
           }
         ]
       }
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook permission"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook permission"
           }
         ]
       }
@@ -56,7 +56,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py\" hook prompt"
+            "command": "python3 -I -c \"import os,runpy,sys;p=os.path.join(os.environ.get('CLAUDE_PROJECT_DIR','.'),'.flywheel','bin','flywheel.py');sys.argv[0]=p;os.path.isfile(p) and runpy.run_path(p,run_name='__main__')\" hook prompt"
           }
         ]
       }

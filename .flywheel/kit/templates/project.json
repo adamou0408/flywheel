@@ -24,6 +24,10 @@
     "b_decisions": true,
     "merge": false
   },
+  "hooks": {
+    "english_guard": true,
+    "prompt_reminders": true
+  },
   "models": {
     "strong": "",
     "standard": "",

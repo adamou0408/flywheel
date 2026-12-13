@@ -39,7 +39,8 @@ flowchart LR
     H --> I[開始使用]
 ```
 
-1. 把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
+1. 先看 `git status`：工作區有使用者未提交的修改時，安裝不碰它們；提交安裝結果時自成一個 commit，只 add fly 動到的具名檔案。
+   把 `.flywheel/` 放進專案根目錄：從 clone 下來的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`，或解壓縮，或請 agent 依 `BOOTSTRAP.md` 建立。這一步不影響任何既有檔案。也可以把 repo 的網址貼給 agent，請它照 README 的「給 AI agent」一節做。
 2. `fly install --dry-run`：列出將要新增與修改的檔案，不寫入。
 3. `fly install`：預設 profile 是 `core`。
 4. `fly doctor`：確認安裝完整。
@@ -112,6 +113,7 @@ flowchart LR
 
 共用檔案在安裝後沒被改過：還原成安裝前的內容，一字不差。安裝後被改過：只移除 fly 加入的部分，保留你的修改。
 被改過的 fly 投影檔會保留並回報；加 `--force` 才刪。
+`manifest.json` 不見時，改依標記清理：規則區塊與 `@AGENTS.md` 引用、指令含 `flywheel.py` 的 hook、內容和 kit 相同的 `fly-*` 投影；結尾會列出上手時加的 git 放行，以及 CI、`Makefile` 裡還引用 `flywheel.py` 的地方。
 卸載後想留下知識：`.flywheel/state/` 都是一般的 Markdown，可以直接搬到專案的文件目錄。
 
 ## 重新推導設定
