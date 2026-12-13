@@ -26,6 +26,7 @@
 | 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
+| flywheel T-038 規則殘留 | session_01W8bP5LVf2TssWL2sbJY2NB | 執行者 | T-038 | claude/T-038-residual | 12-13 11:02 | 進行中 |
 
 ## 下一步（依序）
 
