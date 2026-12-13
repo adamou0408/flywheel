@@ -51,3 +51,4 @@
 | 2026-12-13 | T-035 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | tools/test.sh T4x；--force 備份；english_guard 三值 auto | X 第二輪後修正 |
 | 2026-12-13 | T-036 | implementer | full | strong | 雲端 | S | 1 | 0 | 0 | tools/test.sh T4y；任務單範本開場訊息；parallel_line | session 命名與並行登記 |
 | 2026-12-13 | T-037 | implementer | full | light | 雲端 | S | 0 | 0 | 0 | score.py c4b_b_no_purge_or_warn、has_make_test | 第一次並行 session 試跑：flywheel T-037 評分修正（session_01W8bP5LpW64rUjHnVmSxSit）已封存，US$0.33 |
+| 2026-12-13 | T-038 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | tools/test.sh T4z；project_cmd_line、reply_english_prefix | 執行者 session（已封存，US$1.22）：英文最後一行、指令照字面 |
