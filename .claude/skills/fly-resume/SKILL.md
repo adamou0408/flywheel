@@ -13,19 +13,19 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
+   開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。
+   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
    搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑），略過標了 `〔已過時` 的。
-6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`。
-   session 開始時 hook 已經印出 `fly status` 與 STATE 的內容，不必重讀。
+6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`（hook 已印出 `fly status` 與 STATE，不必重讀）。
 7. 比對：交接筆記說的和實際狀態一致嗎？不一致時以 repo 為準，並把差異告訴使用者。
 
 ## 回報（固定範本，12 行以內）
 
-回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論。
-照下面的範本填，不加別的段落；超出的細節留在檔案，不寫進回報。
+回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論；照下面的範本填，不加別的段落，超出的細節留在檔案、不寫進回報。
 
 ```
 第 1 行：一句結論（接手的是什麼、能不能接著做）
@@ -47,4 +47,4 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 
 ## 規則來源
 
-- 初版，尚無失敗紀錄。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
+- D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。

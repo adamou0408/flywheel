@@ -906,6 +906,16 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
+def parallel_line() -> str:
+    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算）；沒有這一節或沒有列時回傳空字串（T-036、D-114）。"""
+    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+    rows = [r for r in (table_rows(sec.group(1)) if sec else [])
+            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
+    if not rows:
+        return ""
+    return "並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"
+
+
 def status_lines() -> list:
     man = load_json(MANIFEST, {})
     cfg = project()
@@ -930,6 +940,9 @@ def status_lines() -> list:
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
     ]
+    par = parallel_line()
+    if par:
+        lines.append(par)
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")

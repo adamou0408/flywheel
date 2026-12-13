@@ -24,7 +24,7 @@ description: 要換線時使用：使用者說要換線、開新對話；或 `bu
     - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
 4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
     - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
-    - 新名：「<repo> main」。
+    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID。
 5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
     - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
     - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。

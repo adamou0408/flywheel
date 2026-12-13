@@ -1497,7 +1497,52 @@ check "6：卸載後 settings 只剩使用者的 → 說保留、列 allow 條�
 check "6：卸載結尾提示「若要固定回覆語言，寫進 CLAUDE.md」" "[ \"\$(tail -1 /tmp/x_u1.txt)\" = '若要固定回覆語言，寫進 CLAUDE.md' ]"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly uninstall > /tmp/x_u2.txt 2>&1
 check "6：安裝前沒有 settings → 卸載後不存在、不印保留行" "[ ! -e .claude/settings.json ] && ! grep -qF '只剩你原本的設定' /tmp/x_u2.txt && grep -qxF '若要固定回覆語言，寫進 CLAUDE.md' /tmp/x_u2.txt"
-check "VERSION 0.9.23" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.23 ]"
+# VERSION 改由 T4y 檢查（T-036）
+
+echo "== T4y 主 session 開場命名、並行 session 登記（T-036，D-113、D-114）"
+RS="$SRC/kit/skills/resume/SKILL.md"; SW="$SRC/kit/skills/switch/SKILL.md"; HO="$SRC/kit/skills/handoff/SKILL.md"; AB="$SRC/kit/agents-block.md"
+check "1：resume 開場命名：換線待接是（無）、不是執行者 session、沒有其他 lead 列 → get_session 查名稱、set_session_title 改成「<repo> main」並登記 lead 列" "grep -qF 'set_session_title' '$RS' && grep -qF 'get_session' '$RS' && grep -qF '<repo> main' '$RS' && grep -qF 'lead 列' '$RS'"
+check "1：resume 沒有命名工具 → 先 ToolSearch，仍沒有就請使用者命名、只提一次" "grep -qF 'ToolSearch' '$RS' && grep -qF '請把這段對話命名為『<repo> main』' '$RS' && grep -qF '只提一次' '$RS'"
+check "1：resume 執行者 session 分流：跳過命名、換線待接、需要你決定，只讀那張任務單" "grep -F '執行者 session' '$RS' | grep -qF '只讀那張任務單' && grep -F '執行者 session' '$RS' | grep -qF '需要你決定'"
+check "1：resume 執行者不換線，太長就寫交接、標「待收（未完）」" "grep -qF '待收（未完）' '$RS'"
+check "1：resume SKILL.md 仍 ≤50 行" "[ \$(wc -l < '$RS') -le 50 ]"
+check "2：switch 換線時「並行 session」照原樣留、只改 lead 列的名稱與 ID" "grep -F '並行 session' '$SW' | grep -qF '照原樣' && grep -F '並行 session' '$SW' | grep -qF '只改 lead 列'"
+check "2：handoff 第 3 步一併更新並行 session" "sed -n '/^3\. \*\*STATE.md/p' '$HO' | grep -qF '一併更新「並行 session」'"
+check "3：agents-block 鐵則 2 補「執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '執行者 session 也算其他角色'"
+check "3：agents-block 派工補 STATE「並行 session」登記、命名收回封存都由 lead 做" "grep -F '**派工**' '$AB' | grep -qF 'STATE.md「並行 session」' && grep -F '**派工**' '$AB' | grep -qF '命名、收回、封存都由 lead 做'"
+check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+TS="$SRC/kit/templates/STATE.md"
+check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
+check "4：任務單範本有「開場訊息」區（可空）" "grep -qE '^## 開場訊息' '$SRC/kit/templates/tasks/_TEMPLATE.md'"
+mkproj; fly install --profile core >/dev/null
+fly hook session-start < /dev/null > /tmp/y_s0.txt 2>&1; fly status > /tmp/y_t0.txt 2>&1
+check "5：剛裝好的範本 STATE（並行 session 是（無））→ session-start／status 不印並行 session" "grep -q 'fly 現況' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_t0.txt && ! grep -q Traceback /tmp/y_s0.txt"
+cat > y_par.md <<'S'
+| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- |
+| proj main | s-lead | lead | — | main | 2026-12-13 | 進行中 |
+| proj T-901 甲 | s-901 | 執行者 | T-901 | b901 | 2026-12-13 | 進行中 |
+| proj T-902 乙 | s-902 | 執行者 | T-902 | b902 | 2026-12-13 | 待收 |
+| proj T-903 丙 | s-903 | 執行者 | T-903 | b903 | 2026-12-13 | 已封存 |
+S
+python3 - <<'P'  # 換掉範本「並行 session」一節的（無），填入 lead、進行中、待收、已封存四列
+import re
+p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read(); t = open('y_par.md', encoding='utf-8').read()
+open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 session.*?(?=^## )', lambda m: '## 並行 session\n\n' + t + '\n', s))
+P
+PL='並行 session：proj T-901 甲（進行中）、proj T-902 乙（待收）；待收的先驗收'
+fly hook session-start < /dev/null > /tmp/y_s1.txt 2>&1; fly status > /tmp/y_t1.txt 2>&1
+check "5：session-start 印「並行 session：<名稱>（狀態）…；待收的先驗收」（不列 lead 列、已封存）" "grep -qxF \"\$PL\" /tmp/y_s1.txt && [ \$(grep -c '^並行 session：' /tmp/y_s1.txt) -eq 1 ]"
+check "5：fly status 同樣列出" "grep -qxF \"\$PL\" /tmp/y_t1.txt"
+python3 - <<'P'
+import re
+p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read()
+open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 session.*?(?=^## |\Z)', '', s))
+P
+fly hook session-start < /dev/null > /tmp/y_s2.txt 2>&1; RC=$?; fly status > /tmp/y_t2.txt 2>&1; RC2=$?
+check "5：舊 STATE 沒有「並行 session」一節 → 不報錯、不印" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && ! grep -q Traceback /tmp/y_s2.txt /tmp/y_t2.txt && ! grep -q '^並行 session' /tmp/y_s2.txt /tmp/y_t2.txt && grep -q 'fly 現況' /tmp/y_s2.txt"
+check "VERSION 0.9.24" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.24 ]"
+
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

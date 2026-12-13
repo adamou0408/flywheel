@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.23
+version: 0.9.24
 updated: 2026-12-13
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.23 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.24 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ac7efea9fde13a363176043cc84e6889337456c3577e908abdc8df544ccb02bc`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9f04afcf7f4d8e56446434a1d2bef604b0f136a748765b1a8a090bdbb3ec21a5`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1071,6 +1071,16 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
+def parallel_line() -> str:
+    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算）；沒有這一節或沒有列時回傳空字串（T-036、D-114）。"""
+    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+    rows = [r for r in (table_rows(sec.group(1)) if sec else [])
+            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
+    if not rows:
+        return ""
+    return "並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"
+
+
 def status_lines() -> list:
     man = load_json(MANIFEST, {})
     cfg = project()
@@ -1095,6 +1105,9 @@ def status_lines() -> list:
         f"OQ：open {len(oq['open'])}（逾期 {len(oq['late'])}）｜assumed {len(oq['assumed'])}",
         f"INBOX 未分類：{len(inbox_pending())}",
     ]
+    par = parallel_line()
+    if par:
+        lines.append(par)
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
@@ -2506,7 +2519,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.23
+0.9.24
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2565,7 +2578,7 @@ if __name__ == "__main__":
 
 **三條鐵則**
 1. 狀態在檔案，不在對話。沒寫進 `.flywheel/state/` 或 repo 的東西視為不存在。
-2. 使用者只對 lead（他正在對話的主 session）說話。其他角色不向使用者提問，缺資訊就寫成 OQ。
+2. 使用者只對 lead（他正在對話的主 session）說話。其他角色（執行者 session 也算其他角色）不向使用者提問，缺資訊就寫成 OQ。
 3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
 
 **狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`GLOSSARY.md` 用詞與使用者程度｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
@@ -2594,7 +2607,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -3906,6 +3919,15 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 | --- | --- | --- | --- | --- |
 | — | — | — | — | — |
 
+## 並行 session
+
+> 另開 session 做任務單時登記。狀態：進行中／待收／已封存；只有 lead 寫；已封存列下次更新時刪（LEDGER 備註留紀錄）；最多 5 列。
+
+| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- |
+
+（無）
+
 ## 下一步（依序）
 
 1. 執行 `adopt`：盤點專案、設定 `.flywheel/project.json`、填寫本檔
@@ -4052,6 +4074,10 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ## 不做的事
 
 - <明確排除>
+
+## 開場訊息（另開執行者 session 時，lead 存下給它的開場訊息；可空）
+
+（無）
 
 ---
 
@@ -4658,7 +4684,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
     - 使用者提到的新想法 → `INBOX.md`
     - 還沒答案的問題 → `OQ.md`（依 `oq` skill，必須有預設假設）
     - 已經做的決定 → `DECISIONS.md`
-3. **STATE.md**：更新「最後更新」「目前時期」「進行中」「下一步」「等使用者」。刪掉已經過時的內容，保持 40 行以內。
+3. **STATE.md**：更新「最後更新」「目前時期」「進行中」「下一步」「等使用者」，一併更新「並行 session」（只有 lead 寫）。刪掉已經過時的內容，保持 40 行以內。
 4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，用 `fly ledger --task … --assets …`（其餘欄位見 `fly ledger -h`）在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數。
 5. **提交**：能提交的就提交。不能提交的（紅燈、做到一半）在「還沒提交的東西」寫明原因。
     - 推送失敗：間隔 2、4、8、16 秒重試，最多 4 次；仍失敗就在 STATE.md「換線待接」寫「未推送：分支、N 個提交、錯誤一句話」並回報使用者。（H-008 R5）
@@ -4984,19 +5010,19 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
+   開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。
+   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
    搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑），略過標了 `〔已過時` 的。
-6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`。
-   session 開始時 hook 已經印出 `fly status` 與 STATE 的內容，不必重讀。
+6. 核對實際狀態：`git status`、`git log --oneline -5`、`fly check --fast`（hook 已印出 `fly status` 與 STATE，不必重讀）。
 7. 比對：交接筆記說的和實際狀態一致嗎？不一致時以 repo 為準，並把差異告訴使用者。
 
 ## 回報（固定範本，12 行以內）
 
-回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論。
-照下面的範本填，不加別的段落；超出的細節留在檔案，不寫進回報。
+回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論；照下面的範本填，不加別的段落，超出的細節留在檔案、不寫進回報。
 
 ```
 第 1 行：一句結論（接手的是什麼、能不能接著做）
@@ -5018,7 +5044,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 
 ## 規則來源
 
-- 初版，尚無失敗紀錄。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
+- D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
 ````
 
 ## `.flywheel/kit/skills/retro/SKILL.md`
@@ -5196,7 +5222,7 @@ description: 要換線時使用：使用者說要換線、開新對話；或 `bu
     - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
 4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
     - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
-    - 新名：「<repo> main」。
+    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID。
 5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
     - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
     - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
@@ -5372,12 +5398,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-84c9ced45df61115825e3ddb2d67293f086e60999e6b543c1599c2d1859c9f0c  kit/VERSION
+c9e75dc8129553646c44f2d1d35dcccae884bcab82610369b358b98dee424e02  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-2e5aaac2c71df43ee6713a09120c74b89c86fc14fec307e29c0593c0aa22c84e  kit/agents-block.md
+1f37232c6729f65cfe1f611b35d208b61a0ab34631766eabb580cbd00145f0f2  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5393,16 +5419,16 @@ ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/bui
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 2e51462862398f18e37b0ad15b364cce24368589b66e60a98885b1640c2f78d1  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
-3c64b602abb8f69882efd836558669a75919c30d0742b38840b2cf4968cbcb42  kit/skills/handoff/SKILL.md
+3077efbe62ee85f24d7ad4706a5ae69ef140bee9bfeead7517cccc1f2d21b366  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-fc4fe1d832e3c513f037438f5b6ffafd1a40c78ace4f501d4c9314966986395a  kit/skills/resume/SKILL.md
+3b9e99395ee22ef1ca38a45c9112e0b1a2388721b0a5dfbed90142e8196b1a85  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md
+91e028089b966ad5a635fe7b7e7e1cf1131836dbe5f90c36567673fdf03cde80  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -5413,10 +5439,10 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
-ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
+a68910f81dbe7e87cf8fe5f98eb952e08f41f78510911c0b51fdeb1bf97ec179  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 8e4ce3af00f7643ecc3e4b042985f1f591d3fa30bca7bc7689c981e7b44b3e86  kit/templates/project.json
-265a673a767199bf881aa587ce1d6df7706c1abcb2cc82cd9c1454844854decf  kit/templates/tasks/_TEMPLATE.md
+082c0b135dadb147fb908ceb55e024bcb32a373bd766ddeb6e123cdb85f3a6f7  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 
