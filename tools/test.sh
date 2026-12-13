@@ -1466,6 +1466,8 @@ check "2（D-112）：doctor 對 auto 不提示 english_guard" "! grep -qF 'engl
 setguard yes; fly doctor > /tmp/x_d2.txt 2>&1
 check "2（D-112）：doctor 對不認得的 english_guard 值提示（列出 auto／true／false）" "grep '^ !' /tmp/x_d2.txt | grep -F 'english_guard' | grep -F 'auto' | grep -qF 'false'"
 setguard false; engstop; check "2（D-112）：english_guard false → 不擋" "[ ! -s /tmp/x_st.txt ]"
+fly hook session-start < /dev/null > /tmp/x_s4.txt 2>&1
+check "2（D-112）：english_guard false 且有英文回覆規則 → session-start 不印英文相關行" "grep -q 'fly 現況' /tmp/x_s4.txt && grep -qF 'Always reply in English' CLAUDE.md && ! grep -qF '已自動停用' /tmp/x_s4.txt && ! grep -qF '設為 true' /tmp/x_s4.txt"
 mkproj; fly install --profile core >/dev/null; setguard absent
 engstop; check "2：沒有英文回覆規則 → 照擋" "grep -q '\"decision\": \"block\"' /tmp/x_st.txt"
 
