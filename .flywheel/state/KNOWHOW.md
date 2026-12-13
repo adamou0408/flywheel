@@ -72,3 +72,4 @@
 - 2026-12-13 評分程式改完用存下的結果驗證、不動原檔：把 round2 的 results 目錄複製一份到 scratchpad，再對副本跑 score.py rescore，`table` 對原目錄只讀（src: T-035）
 - 2026-12-13 kit 規則總行數已頂到 ≤1063、resume ≤50 行：T-036 加規則全靠併行（把句子接在既有清單項或段落行尾、把同義的兩行併成一行），總行數 0 增。改 resume「回報」一節時保留「回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論」與「超出的細節留在檔案」兩個字面值（test.sh T4r 第 5 項、T4s 第 4 項 grep）（src: T-036）
 - 2026-12-13 STATE 範本已有「## 並行 session」一節（表頭＋（無））：測試要填列時用 python `re.sub` 換掉這一節，不要再 `cat >>` 附加一節，否則程式讀到的是範本那節（第一個符合的）（src: T-036）
+- 2026-12-13 並行 session 試跑（T-037）：`create_session` 帶 `source_revision`＝lead 分支、`outcome_branch`＝執行者分支、`model` 選 sonnet；子 session 做完不會主動回報，用 `send_later` 排 15 分鐘後 `get_session` 看 `status_bucket`（COMPLETED）與 `post_turn_summary`，再 fetch 分支看任務單「待收」。驗收不切分支，用 `git worktree add` 到 scratchpad。（src: T-037）
