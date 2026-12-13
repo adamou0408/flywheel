@@ -1486,7 +1486,7 @@ check "3：沒有 commit 規則 → 不印" "! grep -qF 'commit 訊息照專案�
 check "4：專案規則那行給可照做的 OQ 格式並說這輪就記" "grep -qxF \"\$PRI\" /tmp/x_c3.txt && grep -qF '這輪就在 \`OQ.md\` 加一列：規則原句｜fly 的做法｜這次照專案的' /tmp/x_c3.txt"
 
 SR='SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式'
-check "5：brief 在格式前先看專案規則" "sed -n '1,/^## 格式/p' '$SRC/kit/skills/brief/SKILL.md' | grep -qF \"\$SR\""
+check "5：brief 在格式前先看專案規則" "sed -n '1,/^## 格式/p' '$SRC/kit/skills/brief/SKILL.md' | grep -qF 'SessionStart 有『專案自己的規則』那行時，先照它'"
 check "5：resume 在第 1 步前先看專案規則、寫入對象照專案（例：STATUS.md）" "sed -n '/^## 步驟/,/^1\. /p' '$SRC/kit/skills/resume/SKILL.md' | grep -qF \"\$SR\" && grep -qF 'STATUS.md' '$SRC/kit/skills/resume/SKILL.md'"
 
 KL='`.claude/settings.json` 保留：只剩你原本的設定（allow 2 條），不要刪'
@@ -1547,7 +1547,30 @@ open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 sess
 P
 fly hook session-start < /dev/null > /tmp/y_s2.txt 2>&1; RC=$?; fly status > /tmp/y_t2.txt 2>&1; RC2=$?
 check "5：舊 STATE 沒有「並行 session」一節 → 不報錯、不印" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && ! grep -q Traceback /tmp/y_s2.txt /tmp/y_t2.txt && ! grep -q '^並行 session' /tmp/y_s2.txt /tmp/y_t2.txt && grep -q 'fly 現況' /tmp/y_s2.txt"
-check "VERSION 0.9.24" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.24 ]"
+# VERSION 改由 T4z 檢查（T-038）
+
+echo "== T4z 英文規則放最後一行、指定指令照字面（T-038，specs/eval/results-X-round3.md core-a-1、core-c-2）"
+RL='使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼'
+mkproj; printf '\n- Always reply in English.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_s1.txt 2>&1
+check "1：有英文回覆規則 → 最後一行是「回覆用英文（專案規則）：」＋路由" "[ \"\$(tail -1 /tmp/z_s1.txt)\" = \"回覆用英文（專案規則）：\$RL\" ]"
+setguard true; fly hook session-start < /dev/null > /tmp/z_s2.txt 2>&1
+check "1：english_guard 明設 true → 最後一行不加英文（D-116）" "[ \"\$(tail -1 /tmp/z_s2.txt)\" = \"\$RL\" ]"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_s3.txt 2>&1
+check "1：沒有英文回覆規則 → 最後一行不變" "[ \"\$(tail -1 /tmp/z_s3.txt)\" = \"\$RL\" ]"
+mkproj; printf '\n- Run `make test` before committing; lint with `make lint`.\n- Also `npm run build`, `cargo test`, `git status`.\n' >> CLAUDE.md; fly install --profile core >/dev/null
+fly hook session-start < /dev/null > /tmp/z_c1.txt 2>&1
+CM='專案指定的指令照字面跑：`make test`、`make lint`、`npm run build`，不換成等效指令'
+check "2：區塊外反引號內有測試／檢查指令 → 專案規則後印「照字面跑」（最多 3 個、不收 git）" "grep -A3 -xF \"\$PRI\" /tmp/z_c1.txt | grep -qxF \"\$CM\""
+mkproj; printf '\n- Tests: `python -m pytest -q` or `./gradlew check`.\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_c2.txt 2>&1
+check "2：python -m pytest、./gradlew 也算" "grep -qxF '專案指定的指令照字面跑：\`python -m pytest -q\`、\`./gradlew check\`，不換成等效指令' /tmp/z_c2.txt"
+mkproj; printf '\n- Use `git status` often; run make test.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_c3.txt 2>&1
+check "2：沒有反引號內的測試指令 → 不印" "grep -qxF \"\$PRI\" /tmp/z_c3.txt && ! grep -qF '照字面跑' /tmp/z_c3.txt"
+check "3：agents-block「不要自己拼湊等效指令」後補「；專案規則指定的指令照字面跑」" "grep -qF '不要自己拼湊等效指令；專案規則指定的指令照字面跑。' '$SRC/kit/agents-block.md'"
+check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+BS="$SRC/kit/skills/brief/SKILL.md"
+check "4：brief「先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻」在格式前" "sed -n '1,/^## 格式/p' '$BS' | grep -qF '先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻'"
+check "4：brief SKILL.md 行數不變（≤48）" "[ \$(wc -l < '$BS') -le 48 ]"
+check "VERSION 0.9.25" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.25 ]"
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"

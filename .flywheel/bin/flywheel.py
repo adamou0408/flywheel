@@ -1965,6 +1965,32 @@ def english_guard_yields() -> bool:
         return False
 
 
+CMD_PREFIXES = ("make", "npm", "pnpm", "yarn", "npx", "pytest", "python -m pytest", "python3 -m pytest", "tox", "cargo",
+                "go test", "go vet", "bundle exec", "rake", "./gradlew", "gradle", "mvn", "dotnet test", "composer", "deno")
+BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+
+
+def project_cmd_line(outside: str) -> str:
+    """區塊外反引號內的測試／檢查指令（最多 3 個）：提示照字面跑、不換成等效指令（X4 core-c-2，T-038）；沒有回空字串。"""
+    cmds = []
+    for m in BACKTICK_RE.finditer(outside):
+        c = m.group(1).strip()
+        if any(c == p or c.startswith(p + " ") for p in CMD_PREFIXES) and c not in cmds:
+            cmds.append(c)
+    if not cmds:
+        return ""
+    return "專案指定的指令照字面跑：" + "、".join(f"`{c}`" for c in cmds[:3]) + "，不換成等效指令"
+
+
+def reply_english_prefix() -> str:
+    """區塊外有英文回覆規則（D-107）且 english_guard 不是 true 時，最後一行前加的字（T-038、D-116）；讀檔失敗回空字串。"""
+    try:
+        return "回覆用英文（專案規則）：" if english_guard_value() is not True and has_english_reply_rule(outside_rules()) else ""
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
 def commit_rule_line(outside: str) -> str:
     """區塊外第一行含 commit／提交 的規則：提示 commit 訊息照專案（R-f，T-035）；沒有回空字串。"""
     for ln in outside.splitlines():
@@ -1981,7 +2007,7 @@ def own_rules_lines() -> list:
         outside = outside_rules()
         if not outside.strip():
             return []
-        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside),) if ln]
+        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside), project_cmd_line(outside)) if ln]
         if has_english_reply_rule(outside):
             g = english_guard_value()
             out += [ENGLISH_YIELD_LINE] if g == "auto" else [ENGLISH_FORCED_LINE] if g is True else []
@@ -2165,7 +2191,7 @@ def cmd_hook(a):
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
-        say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
+        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     ti = hook_input().get("tool_input")

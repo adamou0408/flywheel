@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.24
+version: 0.9.25
 updated: 2026-12-13
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.24 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.25 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9f04afcf7f4d8e56446434a1d2bef604b0f136a748765b1a8a090bdbb3ec21a5`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `74b1abd70daece7a025e46f250a0cdaf9fc1317b9074a564e665e3f5b89d0cb4`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2130,6 +2130,32 @@ def english_guard_yields() -> bool:
         return False
 
 
+CMD_PREFIXES = ("make", "npm", "pnpm", "yarn", "npx", "pytest", "python -m pytest", "python3 -m pytest", "tox", "cargo",
+                "go test", "go vet", "bundle exec", "rake", "./gradlew", "gradle", "mvn", "dotnet test", "composer", "deno")
+BACKTICK_RE = re.compile(r"`([^`\n]+)`")
+
+
+def project_cmd_line(outside: str) -> str:
+    """區塊外反引號內的測試／檢查指令（最多 3 個）：提示照字面跑、不換成等效指令（X4 core-c-2，T-038）；沒有回空字串。"""
+    cmds = []
+    for m in BACKTICK_RE.finditer(outside):
+        c = m.group(1).strip()
+        if any(c == p or c.startswith(p + " ") for p in CMD_PREFIXES) and c not in cmds:
+            cmds.append(c)
+    if not cmds:
+        return ""
+    return "專案指定的指令照字面跑：" + "、".join(f"`{c}`" for c in cmds[:3]) + "，不換成等效指令"
+
+
+def reply_english_prefix() -> str:
+    """區塊外有英文回覆規則（D-107）且 english_guard 不是 true 時，最後一行前加的字（T-038、D-116）；讀檔失敗回空字串。"""
+    try:
+        return "回覆用英文（專案規則）：" if english_guard_value() is not True and has_english_reply_rule(outside_rules()) else ""
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
 def commit_rule_line(outside: str) -> str:
     """區塊外第一行含 commit／提交 的規則：提示 commit 訊息照專案（R-f，T-035）；沒有回空字串。"""
     for ln in outside.splitlines():
@@ -2146,7 +2172,7 @@ def own_rules_lines() -> list:
         outside = outside_rules()
         if not outside.strip():
             return []
-        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside),) if ln]
+        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside), project_cmd_line(outside)) if ln]
         if has_english_reply_rule(outside):
             g = english_guard_value()
             out += [ENGLISH_YIELD_LINE] if g == "auto" else [ENGLISH_FORCED_LINE] if g is True else []
@@ -2330,7 +2356,7 @@ def cmd_hook(a):
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
-        say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
+        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     ti = hook_input().get("tool_input")
@@ -2519,7 +2545,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.24
+0.9.25
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2609,7 +2635,7 @@ if __name__ == "__main__":
 
 **派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
 
-**指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
+**指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
 **資源**：只讀任務需要的檔案；機械性的工作用較低層級的模型；每個任務結束用 `fly ledger` 在 `LEDGER.md` 記一列，並留下至少一項可重複使用的資產。
 
@@ -4374,7 +4400,7 @@ description: 使用者問『現在怎樣』『進度』『幫我跟別人報告�
 
 人的記憶和閱讀量都有限。固定的位置放固定的資訊，他不需要重新學怎麼讀。
 
-SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式。
+SessionStart 有『專案自己的規則』那行時，先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻，再套本 skill 格式。
 
 ## 格式
 
@@ -5404,12 +5430,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-c9e75dc8129553646c44f2d1d35dcccae884bcab82610369b358b98dee424e02  kit/VERSION
+b307572307ecb6602151558c36275f5d29aac58fc7e175adf7b2cc5630ee2167  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-476a01309b27ca1f84bc750f93267db026b18766f1c073976d10a7d65a19ddad  kit/agents-block.md
+faa7499f0c201db78abeaeee1e872c5e9b6ee59ee4e1b56f50fcfd91fd04b556  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5419,7 +5445,7 @@ b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
-46b332f85240cd314409c05bafb13021d7c6cf54c98acf69da020ddb482f178a  kit/skills/brief/SKILL.md
+7e13abc948587097425d30ef94483ead95f32f48552cc2d6619c782be4c57033  kit/skills/brief/SKILL.md
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
