@@ -11,6 +11,7 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 ## 步驟
 
+SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。

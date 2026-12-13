@@ -1,7 +1,7 @@
 {
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "8c04a4639f93b06c54ebb78ecc8599999490b525bae4d74e26b384d215097821",
-    ".claude/skills/fly-brief/SKILL.md": "65961ecae3bb6f45267c9f3959d638035a06021588d2cd80ea6fd41a35afb699",
+    ".claude/skills/fly-brief/SKILL.md": "c2a79493b14ecc877e1ee74387a5512912b9091f69322a846f1626423d354f0f",
     ".claude/skills/fly-build-loop/SKILL.md": "303e578c7a1ed0a4abfabc9f2005244566711b7427ceecef5f735a8f7e2e2df9",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
@@ -13,7 +13,7 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "2870c33d39b4f91bb7cc76afaee0e0a15748b698f2cf126225d34839bde890db",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "5c7d0e6128dd109ad8009041a1fbe4473bf48a26f641f0522b59147fa1794610",
+    ".claude/skills/fly-resume/SKILL.md": "9d40d453980f3711ad0992bcfcd070ed1007a042cd8710702d002ce58d565165",
     ".claude/skills/fly-retro/SKILL.md": "fececabbff73114f19f9887256009a767c58f832d979819d73e994e89d01ee15",
     ".claude/skills/fly-spec-writer/SKILL.md": "094ea20ad63723cfebcbf511b88d30234d0a4dd8bbb9b1372389f6e988ddc40f",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "d2c444eb90633c527a85deb06ff892ca7397e19b27b2df49eabf64fa033f597c"
+      "sha": "3cb0ec30cb41801da380bec97cba25ad9c4590b57f96ca30efb94defbd544575"
     },
     "CLAUDE.md": {
       "created": true,
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.22",
+  "version": "0.9.23",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

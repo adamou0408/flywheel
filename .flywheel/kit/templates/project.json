@@ -25,7 +25,7 @@
     "merge": false
   },
   "hooks": {
-    "english_guard": true,
+    "english_guard": "auto",
     "prompt_reminders": true
   },
   "models": {

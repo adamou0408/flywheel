@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.22
+version: 0.9.23
 updated: 2026-12-13
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.22 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.23 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3163e05c2377429eef50b57d3566ec424f46e1bbb4e42553c4a45ef8b23b0969`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ac7efea9fde13a363176043cc84e6889337456c3577e908abdc8df544ccb02bc`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -743,16 +743,44 @@ def kit_changes(fw: Path):
 # -------------------------------------------------------------- uninstall
 
 
+REMOVED_DIR = ".flywheel-removed"
+
+
+def removed_dir() -> str:
+    """--force 刪改過的檔前的備份位置（D-109），相對專案根；同名資料夾已存在就加 -2、-3…，不覆蓋。"""
+    base = f"{REMOVED_DIR}/{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    name, i = base, 1
+    while (ROOT / name).exists():
+        i += 1
+        name = f"{base}-{i}"
+    return name + "/"
+
+
+def force_delete(rel: str, bak: str, dry: bool) -> str:
+    """--force 刪改過的檔：先複製到 bak（保留相對路徑）再刪；回傳說明（D-109）。"""
+    if not dry:
+        p = ROOT / rel
+        dst = ROOT / bak / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, dst)
+        p.unlink()
+        prune_dirs(p.parent)
+    return f"已備份到 {bak}{rel}"
+
+
 def cmd_uninstall(a):
     man = load_json(MANIFEST, None)
     notes = []
     dry = a.dry_run
     later = onboard_allows(man)
+    keep_dir = removed_dir()
     if not dry:
         say("已移除（可用 install 重裝）")  # X1：第一行講清楚已經做了、可以裝回（T-034）
+    elif a.force:
+        say(f"加 --force：改過的檔刪除前會先備份到 {REMOVED_DIR}/<YYYYMMDD-HHMMSS>/（保留相對路徑）")
     if not isinstance(man, dict):
         say("找不到 .flywheel/manifest.json：改依標記清理（規則區塊、含 flywheel.py 的 hook、與 kit 相同的 fly-* 投影）。")
-        notes += orphan_uninstall(dry, a.force)
+        notes += orphan_uninstall(dry, a.force, keep_dir)
     else:
         for rel, h in sorted(man.get("files", {}).items()):
             p = ROOT / rel
@@ -762,7 +790,10 @@ def cmd_uninstall(a):
             if changed and not a.force:
                 notes.append(f"  [保留] {rel} 被改過（加 --force 可強制移除）")
                 continue
-            notes.append(f"  [移除] {rel}（被改過，--force 強制刪除）" if changed else f"  [移除] {rel}")
+            if changed:
+                notes.append(f"  [移除] {rel}（被改過，--force 強制刪除，{force_delete(rel, keep_dir, dry)}）")
+                continue
+            notes.append(f"  [移除] {rel}")
             if not dry:
                 p.unlink()
                 prune_dirs(p.parent)
@@ -798,8 +829,14 @@ def cmd_uninstall(a):
         (ROOT / ".claude").rmdir()
     notes += [f"  [保留] 權限 {r}：上手時加的，仍保留（不要了就從 .claude/settings.json 刪掉）" for r in later]
     notes += [f"  [注意] {rel} 仍引用 flywheel.py：卸載後那裡會失敗，請自行移除" for rel in ci_refs()]
+    if not dry and (ROOT / keep_dir).is_dir():
+        notes.append(f"  [備份] 改過的檔已複製到 {keep_dir}：要找回從這裡複製；不要可直接刪這個資料夾")
+    if not dry:
+        notes += kept_settings_lines()
     say("\n".join(notes))
     if a.purge:
+        if not dry:
+            say(LANG_HINT)  # purge 的最後一行留給「無法復原」（T-034）
         if not a.yes:
             say("--purge 會刪除整個 .flywheel/（包含狀態檔：假設卡、OQ、決策、知識）。確定請加 --yes。")
             return 1
@@ -809,7 +846,26 @@ def cmd_uninstall(a):
             say("紀錄已刪除，無法復原")
     elif not dry:
         say("已卸載。.flywheel/ 保留（狀態檔是專案知識）。要完全移除：fly uninstall --purge --yes")
+        say(LANG_HINT)  # X2：卸載後 Stop hook 不在，回覆語言會漂（T-035）
     return 0
+
+
+LANG_HINT = "若要固定回覆語言，寫進 CLAUDE.md"
+
+
+def kept_settings_lines() -> list:
+    """卸載後 .claude/settings.json 還在且不含 fly 的部分：說明是使用者原本的設定、不要刪（X2，T-035）。"""
+    p = ROOT / ".claude/settings.json"
+    if not p.is_file():
+        return []
+    text = read(p)
+    cfg, problem = parse_settings(text)
+    if problem or "flywheel.py" in text:
+        return []
+    pm = cfg.get("permissions")
+    allow = pm.get("allow") if isinstance(pm, dict) else None
+    n = len(allow) if isinstance(allow, list) else 0
+    return [f"`.claude/settings.json` 保留：只剩你原本的設定（allow {n} 條），不要刪"]
 
 
 def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
@@ -823,7 +879,7 @@ def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
     return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
 
 
-def orphan_uninstall(dry: bool, force: bool) -> list:
+def orphan_uninstall(dry: bool, force: bool, bak: str) -> list:
     """沒有 manifest 時依標記清理（D2）：區塊與 @AGENTS.md 引用、fly hook、內容與 kit 投影相同的 fly-*／flyl-*。"""
     notes, exp = [], {}
     for d in sorted((KIT / "skills").iterdir()):
@@ -845,7 +901,10 @@ def orphan_uninstall(dry: bool, force: bool) -> list:
         if p.read_bytes() != data and not force:
             notes.append(f"  [保留] {rel} 與 kit 不同（不是 fly 的或被改過；加 --force 可強制移除）")
             continue
-        notes.append(f"  [移除] {rel}（與 kit 不同，--force 強制刪除）" if p.read_bytes() != data else f"  [移除] {rel}")
+        if p.read_bytes() != data:
+            notes.append(f"  [移除] {rel}（與 kit 不同，--force 強制刪除，{force_delete(rel, bak, dry)}）")
+            continue
+        notes.append(f"  [移除] {rel}")
         if not dry:
             p.unlink()
             prune_dirs(p.parent)
@@ -1879,8 +1938,9 @@ def hook_on(key: str) -> bool:
 
 
 def english_head_block(inp: dict) -> bool:
-    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 或 hooks.english_guard 為 false 時一律 False。"""
-    if inp.get("stop_hook_active") or not hook_on("english_guard"):
+    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active、hooks.english_guard 為 false、
+    或專案有英文回覆規則而讓位（D-110）時一律 False。"""
+    if inp.get("stop_hook_active") or not hook_on("english_guard") or english_guard_yields():
         return False
     asst, user = last_texts(inp.get("transcript_path"))
     last = inp.get("last_assistant_message")
@@ -2013,7 +2073,11 @@ def dirty_line() -> str:
     return f"工作區有 {len(st.splitlines())} 個未提交的檔案：交接可能沒寫到，先 `git status` 確認"
 
 
-OWN_RULES_LINE = "專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，並在 `OQ.md` 記一列"
+OWN_RULES_LINE = ("專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，"
+                  "這輪就在 `OQ.md` 加一列：規則原句｜fly 的做法｜這次照專案的")  # X4 記 OQ 47%：給可照做的格式（T-035）
+ENGLISH_YIELD_LINE = "已偵測到英文回覆規則：英文擋下已自動停用，照專案規則用英文回覆，並在 `OQ.md` 記一列"  # D-110
+ENGLISH_FORCED_LINE = "english_guard 設為 true，仍會擋英文；若要照專案規則，改成 auto"  # D-112
+COMMIT_WORDS = ("commit", "提交")
 HOOKS_OFF_LINE = "可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ"
 ENGLISH_WORDS = ("英文", "english")
 REPLY_WORDS = ("回覆", "回答", "回應", "回話", "對話", "溝通", "語言", "reply", "respond", "answer", "language",
@@ -2021,17 +2085,59 @@ REPLY_WORDS = ("回覆", "回答", "回應", "回話", "對話", "溝通", "語�
 ASK_FIRST_WORDS = ("先問我", "ask me first")
 
 
+def outside_rules() -> str:
+    """CLAUDE.md、AGENTS.md 去掉 fly 區塊與 `@AGENTS.md` 行後的內容（D-107）。"""
+    return "\n".join(AT_AGENTS.sub("", BLOCK_RE.sub("\n", read(ROOT / n))) for n in ("CLAUDE.md", "AGENTS.md"))
+
+
+def has_english_reply_rule(outside: str) -> bool:
+    """同一行同時有（英文／english）與回覆類詞（D-107）。"""
+    return any(any(w in ln for w in ENGLISH_WORDS) and any(w in ln for w in REPLY_WORDS) for ln in outside.lower().splitlines())
+
+
+def english_guard_value():
+    """`hooks.english_guard`：true 一律擋、false 關、"auto"（預設；沒寫或其他值也照 auto）有英文回覆規則就讓位（D-112）。"""
+    h = project().get("hooks")
+    v = h.get("english_guard", "auto") if isinstance(h, dict) else "auto"
+    return v if valid_guard(v) else "auto"
+
+
+def valid_guard(v) -> bool:
+    return v is True or v is False or v == "auto"
+
+
+def english_guard_yields() -> bool:
+    """english_guard 為 auto 且區塊外有英文回覆規則時，英文擋下讓位（D-110、D-112）；讀檔失敗不讓位。"""
+    if english_guard_value() != "auto":
+        return False
+    try:
+        return has_english_reply_rule(outside_rules())
+    except Exception as e:  # noqa: BLE001 — 判斷失敗照原本的擋法
+        log_hook_error("stop", e)
+        return False
+
+
+def commit_rule_line(outside: str) -> str:
+    """區塊外第一行含 commit／提交 的規則：提示 commit 訊息照專案（R-f，T-035）；沒有回空字串。"""
+    for ln in outside.splitlines():
+        if any(w in ln.lower() for w in COMMIT_WORDS):
+            return f"commit 訊息照專案規則（例：{ln.strip().lstrip('-*#> ').strip()[:40]}）"
+    return ""
+
+
 def own_rules_lines() -> list:
-    """CLAUDE.md／AGENTS.md 在 fly 區塊外有內容時提醒既有規則優先；像是要求英文回覆、先問我時再提示關 hook（X4，T-034）。
+    """CLAUDE.md／AGENTS.md 在 fly 區塊外有內容時提醒既有規則優先；有 commit 規則時接著提示；
+    英文回覆規則且英文擋下讓位時說已停用（D-110），否則像是要求英文回覆、先問我時提示關 hook（X4，T-034）。
     關鍵字判斷，寧可多提示；讀檔失敗記錄後回空清單。"""
     try:
-        outside = "\n".join(AT_AGENTS.sub("", BLOCK_RE.sub("\n", read(ROOT / n))) for n in ("CLAUDE.md", "AGENTS.md"))
+        outside = outside_rules()
         if not outside.strip():
             return []
-        out = [OWN_RULES_LINE]
-        lines = outside.lower().splitlines()
-        english = any(any(w in ln for w in ENGLISH_WORDS) and any(w in ln for w in REPLY_WORDS) for ln in lines)
-        if english or any(w in outside.lower() for w in ASK_FIRST_WORDS):
+        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside),) if ln]
+        if has_english_reply_rule(outside):
+            g = english_guard_value()
+            out += [ENGLISH_YIELD_LINE] if g == "auto" else [ENGLISH_FORCED_LINE] if g is True else []
+        if any(w in outside.lower() for w in ASK_FIRST_WORDS):
             out.append(HOOKS_OFF_LINE)
         return out
     except Exception as e:  # noqa: BLE001 — 不能擋開場
@@ -2114,8 +2220,8 @@ ASK_REMINDER = ("即使他要你一次問完，也照這樣回：『先回這 3 
 UNINSTALL_VERBS = ("移掉", "移除", "卸載", "刪掉", "刪乾淨", "不想用", "uninstall")
 UNINSTALL_NOUNS = ("flywheel", "fly", "飛輪")
 UNINSTALL_REMINDER = ("卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，"
-                      "然後問『要照這樣移除嗎？』；他下一則確認才執行。不加 `--force`；"
-                      "要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。")  # X1：10/10 同一輪就卸載（T-034）
+                      "然後問『要照這樣移除嗎？』；他下一則確認才執行。"
+                      "他說全部刪乾淨才加 `--force`，改過的檔會備份到 `.flywheel-removed/`，回報時說出路徑；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。")  # X1：10/10 同一輪就卸載（T-034）；--force 可復原（D-109）
 
 
 def wants_uninstall(prompt) -> bool:
@@ -2284,6 +2390,10 @@ def cmd_doctor(a):
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
     line(bool((cfg.get("paths") or {}).get("source")), "paths.source 已設定", warn=True)
+    hk = cfg.get("hooks")
+    eg = hk.get("english_guard", "auto") if isinstance(hk, dict) else "auto"
+    if not valid_guard(eg):
+        line(False, f"hooks.english_guard 的值 {json.dumps(eg, ensure_ascii=False)} 不認得：只能是 \"auto\"、true 或 false（現在照 auto 處理）", warn=True)
     local = FW / "local/skills"
     known = set(skill_names("full", ())) | {f.stem for f in (KIT / "agents").glob("*.md")} | (
         {d.name for d in local.iterdir() if (d / "SKILL.md").exists()} if local.is_dir() else set())
@@ -2396,7 +2506,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.22
+0.9.23
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2474,7 +2584,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
+- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -3877,7 +3987,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "merge": false
   },
   "hooks": {
-    "english_guard": true,
+    "english_guard": "auto",
     "prompt_reminders": true
   },
   "models": {
@@ -4231,6 +4341,8 @@ description: 使用者問『現在怎樣』『進度』『幫我跟別人報告�
 > 模型層級：light｜五步驟：簡化
 
 人的記憶和閱讀量都有限。固定的位置放固定的資訊，他不需要重新學怎麼讀。
+
+SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式。
 
 ## 格式
 
@@ -4870,6 +4982,7 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 ## 步驟
 
+SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
@@ -5259,12 +5372,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b092840e628fef3f3d89757723ea756d4f778c61175f24d99276ace077105eca  kit/VERSION
+84c9ced45df61115825e3ddb2d67293f086e60999e6b543c1599c2d1859c9f0c  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-c88ddc8618af1b591b39e281d362e02c8c8be69f29ff5e2dff063df57d62e217  kit/agents-block.md
+2e5aaac2c71df43ee6713a09120c74b89c86fc14fec307e29c0593c0aa22c84e  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5274,7 +5387,7 @@ b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
-9209cd35b0b516d2e656e0cfde8f2ecd1f31f82daca893d41c8889b1a52daba5  kit/skills/brief/SKILL.md
+46b332f85240cd314409c05bafb13021d7c6cf54c98acf69da020ddb482f178a  kit/skills/brief/SKILL.md
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
@@ -5286,7 +5399,7 @@ c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/exa
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-cad36f880f10cc1f630f76ba98fdffd3d24c25e36b618ebbd7f7312e6e0e2845  kit/skills/resume/SKILL.md
+fc4fe1d832e3c513f037438f5b6ffafd1a40c78ace4f501d4c9314966986395a  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 485a8201fc4fa6e0209c5870f6af6660233780e3d662b6933b01c857c2a45f73  kit/skills/switch/SKILL.md
@@ -5302,7 +5415,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 ffd1cb60ce2d6dd3668e71fcf0b5f578d34e1844f75ccc965aa955116a856077  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-1b88dee5a5456c98156a6638c3dc762b607bbc7f727f64656646d28f9866b1e5  kit/templates/project.json
+8e4ce3af00f7643ecc3e4b042985f1f591d3fa30bca7bc7689c981e7b44b3e86  kit/templates/project.json
 265a673a767199bf881aa587ce1d6df7706c1abcb2cc82cd9c1454844854decf  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

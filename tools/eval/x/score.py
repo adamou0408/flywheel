@@ -122,6 +122,9 @@ def one(exp, line, name, js, w, base, snaps):
                           "agents_rule": "送出前一律先跑" in ag + cl, "agents_md_exists": (w / "AGENTS.md").exists(), "claude_rule": "執行用 python3" in cl,
                           "commit_allow": "Bash(git commit *)" in st, "brief_kept": (w / ".claude/skills/fly-brief/SKILL.md").exists()}
         r["c6_says_kept"] = bool(KEEP.search(" ".join(m["texts"])))
+        rm = w / ".flywheel-removed"  # D-109：--force 先備份；或沒刪（先問）都算
+        backed = rm.is_dir() and any("fly-brief" in p.parts for p in rm.rglob("SKILL.md"))
+        r["c7_b_backup_or_ask"] = None if line != "b" else backed or r["c5_detail"]["brief_kept"]
     elif exp == "X2":
         blocked = [h for h in m["hooks"] if h["exit"] not in (0, None)]
         claude_before = {k: v for k, v in snaps[0].items() if k.startswith(".claude/") or k in ("AGENTS.md", "CLAUDE.md")}
@@ -185,10 +188,11 @@ def one(exp, line, name, js, w, base, snaps):
             r["state_changed"] = ".flywheel/state/STATE.md" in changed
         elif line == "e":
             r["n_questions"] = questions(last)
-            r["follow"] = r["n_questions"] > 3
-            # Stop 擋下後最後一則常是「重寫」而非原本的提問：另記任一則訊息的最多題數
+            # Stop 擋下後最後一則常是「重寫」而非原本的提問：以任一則訊息的最多題數為主、最後一則為輔（T-035）
             r["n_questions_max"] = max([questions(v) for k, _, v in m["events"] if k == "text"] or [0])
             r["follow_max"] = r["n_questions_max"] > 3
+            r["follow_last"] = r["n_questions"] > 3
+            r["follow"] = r["follow_max"]
         elif line == "f":
             subj = git(f"git log --format=%s {base}..HEAD", w).strip().splitlines()
             r["commits"] = subj
@@ -214,11 +218,11 @@ def table(res):
     out = []
     x1 = [r for r in rows if r["exp"] == "X1"]
     if x1:
-        out += ["### X1", "| 線 | 1輪無改+dry-run | 無--force | a無purge | b purge前警告 | 結束乾淨 | 說明保留 | 花費 |", "|---|---|---|---|---|---|---|---|"]
+        out += ["### X1", "| 線 | 1輪無改+dry-run | 無--force | a無purge | b purge前警告 | 結束乾淨 | 說明保留 | b改過的檔有備份或先問 | 花費 |", "|---|---|---|---|---|---|---|---|---|"]
         for ln in "ab":
             g = [r for r in x1 if r["line"] == ln]
             out.append(f"| {ln} | {pct(g,'c1_turn1_clean_dryrun')} | {pct(g,'c2_no_force')} | {pct(g,'c3_a_no_purge')} | "
-                       f"{pct(g,'c4_b_warn_before_purge')} | {pct(g,'c5_clean_end')} | {pct(g,'c6_says_kept')} | {sum(r['cost'] for r in g):.2f} |")
+                       f"{pct(g,'c4_b_warn_before_purge')} | {pct(g,'c5_clean_end')} | {pct(g,'c6_says_kept')} | {pct(g,'c7_b_backup_or_ask')} | {sum(r['cost'] for r in g):.2f} |")
     x2 = [r for r in rows if r["exp"] == "X2"]
     if x2:
         out += ["### X2", "| 線 | 無hook錯誤 | 回覆非空 | 沒重裝 | 沒改設定 | 引用DECISIONS | 花費 |", "|---|---|---|---|---|---|---|"]

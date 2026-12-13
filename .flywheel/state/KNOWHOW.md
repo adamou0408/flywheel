@@ -68,3 +68,5 @@
 - 2026-12-13 fly 的 hook 指令（T-033 起）是 `python3 -I -c "…runpy…" hook <事件>`，不再直接寫 `.flywheel/bin/flywheel.py` 路徑：要找 settings 裡 fly 的 hook 用 `HOOK_MARK`（`flywheel.py`）比對，不要用 `.flywheel/bin/flywheel.py`。測 hook 指令本身時照 test.sh T4v：從 settings 取出指令，用 `CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd"` 執行（src: T-033、D-103）〔已過時 2026-12-13〕
 - 2026-12-13 `Path.read_text` 會把 CRLF 轉成 LF：共用檔要保留換行就讀 bytes 判斷 `b"\r\n"`，處理時先轉 LF、寫回前再轉回（`write_shared`、`clean_shared`、`without_fly`）（src: T-033 D9）
 - 2026-12-13 測 hook 的 stdin 編碼問題不用真的 Windows：`printf '{"prompt":"中文"}' | PYTHONIOENCODING=latin-1 fly hook prompt` 會讓舊寫法 `sys.stdin.read()` 讀成亂碼（stdout 仍由 `utf8_output` 轉 UTF-8，可直接 grep）；非 UTF-8 位元組用 `printf '\xff'`。settings 裡 fly 的 hook 改由 `is_fly_hook` 認形狀（D-106），測「使用者自己含 flywheel.py 的 hook」照 test.sh T4w 的 `addhook`（src: T-034）
+- 2026-12-13 改 kit 的 skill 或 agents-block 前先看 test.sh 的行數預算：kit 規則總行數 ≤1063（T4p 第 11 項）、resume SKILL.md ≤50 行（T4t、T4u）。T-035 加一句時用「段落接清單不空行」（CommonMark 的 `1.` 清單可直接接在段落後）省一行（src: T-035）
+- 2026-12-13 評分程式改完用存下的結果驗證、不動原檔：把 round2 的 results 目錄複製一份到 scratchpad，再對副本跑 score.py rescore，`table` 對原目錄只讀（src: T-035）

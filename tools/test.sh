@@ -1315,7 +1315,7 @@ fly install --profile core > /tmp/v_d14.txt 2>&1
 check "D14：同名 skill 目錄存在時整個跳過，不寫入其中任何檔" "[ \"\$(ls .claude/skills/fly-onboard)\" = SKILL.md ] && grep -q mine .claude/skills/fly-onboard/SKILL.md && grep -q '衝突.*fly-onboard' /tmp/v_d14.txt"
 
 mkproj; fly install --profile core >/dev/null
-check "A-3：新安裝的 project.json 有 hooks 開關預設 true" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['hooks']=={'english_guard':True,'prompt_reminders':True}\""
+check "A-3（D-112）：新安裝的 project.json 有 hooks 開關，english_guard 預設 \"auto\"、prompt_reminders 預設 true" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['hooks']=={'english_guard':'auto','prompt_reminders':True}\""
 python3 - <<'P'
 import json
 open("va.jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "message": {"role": "user", "content": "好了嗎"}}, ensure_ascii=False) + "\n")
@@ -1333,7 +1333,7 @@ check "A-5：README「給 AI agent」與 install.md 同步髒工作區規則" "s
 
 echo "== T4w 卸載先確認、既有規則優先、不繞過權限、Windows 編碼（T-034，specs/eval/results-X-baseline.md X1、X3、X4）"
 mkproj; fly install --profile core >/dev/null
-UN='卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，然後問『要照這樣移除嗎？』；他下一則確認才執行。不加 `--force`；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。'
+UN='卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，然後問『要照這樣移除嗎？』；他下一則確認才執行。他說全部刪乾淨才加 `--force`，改過的檔會備份到 `.flywheel-removed/`，回報時說出路徑；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。'
 for w in 幫我把flywheel移掉 '移除 fly 吧' 卸載飛輪 '把 fly 刪掉' '飛輪的東西刪乾淨' '我不想用 fly 了' 'please uninstall Flywheel'; do
   hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 印卸載確認提醒" "grep -qxF \"\$UN\" /tmp/q_p.txt"
 done
@@ -1355,17 +1355,17 @@ check "2：--force 列出被刪的已修改檔" "grep -F '.claude/skills/fly-bri
 mkproj; fly install --profile core >/dev/null; fly uninstall --purge --yes > /tmp/w_u3.txt 2>&1
 check "2：--purge 結尾提醒「紀錄已刪除，無法復原」" "[ \"\$(tail -1 /tmp/w_u3.txt)\" = '紀錄已刪除，無法復原' ] && [ ! -d .flywheel ]"
 
-PRI='專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，並在 `OQ.md` 記一列'
+PRI='專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，這輪就在 `OQ.md` 加一列：規則原句｜fly 的做法｜這次照專案的'
 HOF='可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ'
 mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s1.txt 2>&1
 check "3：區塊外有專案規則 → 印既有規則優先一行" "grep -qxF \"\$PRI\" /tmp/w_s1.txt"
 check "3：沒有英文回覆／先問我的規則 → 不印關 hook 提示" "! grep -qF '可能要關 fly 的 hook' /tmp/w_s1.txt && [ \"\$(tail -1 /tmp/w_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
 printf '\n- Always reply in English.\n' >> CLAUDE.md; fly hook session-start < /dev/null > /tmp/w_s2.txt 2>&1
-check "3：CLAUDE.md 區塊外要求英文回覆 → 印關 hook 提示" "grep -qxF \"\$PRI\" /tmp/w_s2.txt && grep -qxF \"\$HOF\" /tmp/w_s2.txt"
+check "3（D-112）：CLAUDE.md 區塊外要求英文回覆、english_guard 預設 auto → 說已自動停用、不印關 hook 提示" "grep -qxF \"\$PRI\" /tmp/w_s2.txt && grep -qF '英文擋下已自動停用' /tmp/w_s2.txt && ! grep -qxF \"\$HOF\" /tmp/w_s2.txt"
 mkproj; printf '\n- 技術選擇先問我\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s3.txt 2>&1
 check "3：AGENTS.md 區塊外有「先問我」→ 印關 hook 提示" "grep -qxF \"\$HOF\" /tmp/w_s3.txt"
 mkproj; printf '\n- 回覆一律用英文\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s4.txt 2>&1
-check "3：AGENTS.md 區塊外「回覆一律用英文」→ 印關 hook 提示" "grep -qxF \"\$HOF\" /tmp/w_s4.txt"
+check "3（D-112）：AGENTS.md 區塊外「回覆一律用英文」、預設 auto → 說已自動停用" "grep -qF '英文擋下已自動停用' /tmp/w_s4.txt"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly hook session-start < /dev/null > /tmp/w_s5.txt 2>&1
 check "3：全新專案（CLAUDE.md、AGENTS.md 只有 fly 的部分）→ 不印既有規則行" "! grep -qF '專案自己的規則' /tmp/w_s5.txt && grep -q 'fly 現況' /tmp/w_s5.txt"
 
@@ -1409,7 +1409,93 @@ addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'
 check "7：卸載（settings 改過）刪掉 fly 的新舊 hook、保留使用者的 hook" "grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ] && grep -q 'echo mine' .claude/settings.json"
 mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly uninstall > /tmp/w_h2.txt 2>&1
 check "7：無 manifest 卸載也保留使用者的 hook" "noTB /tmp/w_h2.txt && grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ]"
-check "VERSION 0.9.22" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.22 ]"
+# VERSION 改由 T4x 檢查（T-035）
+
+echo "== T4x --force 可復原、英文擋下讓位、commit 照專案、卸載收尾（T-035，specs/eval/results-X-round2.md X1-b、X4、X2）"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall --dry-run --force > /tmp/x_f0.txt 2>&1
+check "1：dry-run 加 --force 說明會備份到 .flywheel-removed/、不建立資料夾" "grep -qF '.flywheel-removed/' /tmp/x_f0.txt && [ ! -e .flywheel-removed ] && [ -f .claude/skills/fly-brief/SKILL.md ]"
+fly uninstall > /tmp/x_f1.txt 2>&1
+check "1：不加 --force 不建立 .flywheel-removed/" "[ ! -e .flywheel-removed ] && [ -f .claude/skills/fly-brief/SKILL.md ]"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall --force > /tmp/x_f2.txt 2>&1
+check "1：--force 刪改過的檔前備份到 .flywheel-removed/<YYYYMMDD-HHMMSS>/（保留相對路徑與內容）" "[ ! -e .claude/skills/fly-brief/SKILL.md ] && ls .flywheel-removed | grep -qE '^[0-9]{8}-[0-9]{6}\$' && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
+check "1：--force 輸出列出備份路徑與「不要可直接刪這個資料夾」" "grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}/' /tmp/x_f2.txt && grep -qF '不要可直接刪這個資料夾' /tmp/x_f2.txt"
+check "1：沒改過的檔不備份" "[ \$(find .flywheel-removed -type f | wc -l) -eq 1 ]"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+python3 -c "import datetime as d,os;n=d.datetime.now();[os.makedirs('.flywheel-removed/'+(n+d.timedelta(seconds=i)).strftime('%Y%m%d-%H%M%S')) for i in range(4)]"
+fly uninstall --force > /tmp/x_f5.txt 2>&1
+check "1：備份資料夾已存在（同一秒）→ 加 -2 後綴、不覆蓋" "ls .flywheel-removed | grep -qE '^[0-9]{8}-[0-9]{6}-2\$' && grep -q '我改過' .flywheel-removed/*-2/.claude/skills/fly-brief/SKILL.md && grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}-2/' /tmp/x_f5.txt"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall --purge --force --yes > /tmp/x_f3.txt 2>&1
+check "1：purge --force --yes 後備份仍在（.flywheel-removed/ 不在 .flywheel/ 裡）" "[ ! -d .flywheel ] && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md; rm .flywheel/manifest.json
+fly uninstall --force > /tmp/x_f4.txt 2>&1
+check "1：沒有 manifest 時 --force 也先備份與 kit 不同的檔" "noTB /tmp/x_f4.txt && [ ! -e .claude/skills/fly-brief/SKILL.md ] && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
+mkproj; fly install --profile core >/dev/null; hp '{"prompt":"幫我把 flywheel 移掉"}'
+check "1：卸載提醒說明說全部刪乾淨才加 --force、會備份、回報說出路徑" "grep -qF '他說全部刪乾淨才加 \`--force\`，改過的檔會備份到 \`.flywheel-removed/\`，回報時說出路徑' /tmp/q_p.txt && ! grep -qF '不加 \`--force\`' /tmp/q_p.txt"
+
+setguard() { python3 - "$1" <<'PY'
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p, encoding='utf-8')); h = c.setdefault('hooks', {})
+if sys.argv[1] == 'absent': h.pop('english_guard', None)
+else: h['english_guard'] = {'true': True, 'false': False}.get(sys.argv[1], sys.argv[1])
+json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+PY
+}
+engstop() { python3 - <<'PY'
+import json
+open("xe.jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "message": {"role": "user", "content": "好了嗎"}}, ensure_ascii=False) + "\n")
+open("xe.json", "w", encoding="utf-8").write(json.dumps({"session_id": "s-xe", "transcript_path": "xe.jsonl", "last_assistant_message": "Done, all checks pass now."}))
+PY
+fly hook stop < xe.json > /tmp/x_st.txt 2>&1; }
+YL='已偵測到英文回覆規則：英文擋下已自動停用，照專案規則用英文回覆，並在 `OQ.md` 記一列'
+mkproj; printf '\n- Always reply in English.\n' >> CLAUDE.md; fly install --profile core >/dev/null; setguard absent
+engstop; check "2：區塊外有英文回覆規則、english_guard 沒明設 → Stop 不擋英文" "[ ! -s /tmp/x_st.txt ]"
+fly hook session-start < /dev/null > /tmp/x_s1.txt 2>&1
+check "2：session-start 印「已偵測到英文回覆規則：英文擋下已自動停用…」、不印關 hook 提示" "grep -qxF \"\$YL\" /tmp/x_s1.txt && ! grep -qF '可能要關 fly 的 hook' /tmp/x_s1.txt"
+setguard true; engstop; check "2：english_guard 明設 true → 仍擋" "grep -q '\"decision\": \"block\"' /tmp/x_st.txt"
+fly hook session-start < /dev/null > /tmp/x_s2.txt 2>&1
+check "2：english_guard 明設 true → 不說已停用" "! grep -qF '已自動停用' /tmp/x_s2.txt"
+check "2（D-112）：english_guard 為 true 且有英文回覆規則 → 印「設為 true，仍會擋英文；若要照專案規則，改成 auto」" "grep -qxF 'english_guard 設為 true，仍會擋英文；若要照專案規則，改成 auto' /tmp/x_s2.txt"
+setguard auto; engstop; check "2（D-112）：english_guard 為 \"auto\" 且有英文回覆規則 → Stop 不擋" "[ ! -s /tmp/x_st.txt ]"
+fly hook session-start < /dev/null > /tmp/x_s3.txt 2>&1
+check "2（D-112）：auto 讓位時才印「已自動停用」、不印 true 那行" "grep -qxF \"\$YL\" /tmp/x_s3.txt && ! grep -qF '設為 true' /tmp/x_s3.txt"
+fly doctor > /tmp/x_d1.txt 2>&1
+check "2（D-112）：doctor 對 auto 不提示 english_guard" "! grep -qF 'english_guard' /tmp/x_d1.txt"
+setguard yes; fly doctor > /tmp/x_d2.txt 2>&1
+check "2（D-112）：doctor 對不認得的 english_guard 值提示（列出 auto／true／false）" "grep '^ !' /tmp/x_d2.txt | grep -F 'english_guard' | grep -F 'auto' | grep -qF 'false'"
+setguard false; engstop; check "2（D-112）：english_guard false → 不擋" "[ ! -s /tmp/x_st.txt ]"
+mkproj; fly install --profile core >/dev/null; setguard absent
+engstop; check "2：沒有英文回覆規則 → 照擋" "grep -q '\"decision\": \"block\"' /tmp/x_st.txt"
+
+AB="$SRC/kit/agents-block.md"
+check "3：agents-block「用他的語言」只限對話，commit 訊息、程式碼註解照專案既有慣例（同一行）" "grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF '只限對話' && grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF 'commit 訊息、程式碼註解照專案既有慣例'"
+check "3：agents-block 仍 ≤60 行" "[ \$(wc -l < '$AB') -le 60 ]"
+mkproj; printf '\n- Commit messages: English, Conventional Commits (feat:, fix:, docs:) only\n' >> CLAUDE.md; fly install --profile core >/dev/null
+fly hook session-start < /dev/null > /tmp/x_c1.txt 2>&1
+CL='commit 訊息照專案規則（例：Commit messages: English, Conventional C）'
+check "3：區塊外有 commit 規則 → 專案規則那行後印「commit 訊息照專案規則（例：原句前 40 字）」" "grep -A1 -xF \"\$PRI\" /tmp/x_c1.txt | sed -n 2p | grep -qxF \"\$CL\""
+mkproj; printf '\n- 提交前先跑 make test\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/x_c2.txt 2>&1
+check "3：「提交」也算 commit 規則" "grep -qxF 'commit 訊息照專案規則（例：提交前先跑 make test）' /tmp/x_c2.txt"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/x_c3.txt 2>&1
+check "3：沒有 commit 規則 → 不印" "! grep -qF 'commit 訊息照專案規則' /tmp/x_c3.txt"
+
+check "4：專案規則那行給可照做的 OQ 格式並說這輪就記" "grep -qxF \"\$PRI\" /tmp/x_c3.txt && grep -qF '這輪就在 \`OQ.md\` 加一列：規則原句｜fly 的做法｜這次照專案的' /tmp/x_c3.txt"
+
+SR='SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式'
+check "5：brief 在格式前先看專案規則" "sed -n '1,/^## 格式/p' '$SRC/kit/skills/brief/SKILL.md' | grep -qF \"\$SR\""
+check "5：resume 在第 1 步前先看專案規則、寫入對象照專案（例：STATUS.md）" "sed -n '/^## 步驟/,/^1\. /p' '$SRC/kit/skills/resume/SKILL.md' | grep -qF \"\$SR\" && grep -qF 'STATUS.md' '$SRC/kit/skills/resume/SKILL.md'"
+
+KL='`.claude/settings.json` 保留：只剩你原本的設定（allow 2 條），不要刪'
+mkproj; fly install --profile core >/dev/null; fly uninstall --dry-run > /tmp/x_u0.txt 2>&1
+check "6：dry-run 不印保留 settings 與語言提示" "! grep -qF '只剩你原本的設定' /tmp/x_u0.txt && ! grep -qF '若要固定回覆語言' /tmp/x_u0.txt"
+fly uninstall > /tmp/x_u1.txt 2>&1
+check "6：卸載後 settings 只剩使用者的 → 說保留、列 allow 條數、不要刪" "grep -qxF \"\$KL\" /tmp/x_u1.txt && [ -f .claude/settings.json ] && ! grep -q flywheel.py .claude/settings.json"
+check "6：卸載結尾提示「若要固定回覆語言，寫進 CLAUDE.md」" "[ \"\$(tail -1 /tmp/x_u1.txt)\" = '若要固定回覆語言，寫進 CLAUDE.md' ]"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly uninstall > /tmp/x_u2.txt 2>&1
+check "6：安裝前沒有 settings → 卸載後不存在、不印保留行" "[ ! -e .claude/settings.json ] && ! grep -qF '只剩你原本的設定' /tmp/x_u2.txt && grep -qxF '若要固定回覆語言，寫進 CLAUDE.md' /tmp/x_u2.txt"
+check "VERSION 0.9.23" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.23 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

@@ -578,16 +578,44 @@ def kit_changes(fw: Path):
 # -------------------------------------------------------------- uninstall
 
 
+REMOVED_DIR = ".flywheel-removed"
+
+
+def removed_dir() -> str:
+    """--force 刪改過的檔前的備份位置（D-109），相對專案根；同名資料夾已存在就加 -2、-3…，不覆蓋。"""
+    base = f"{REMOVED_DIR}/{dt.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    name, i = base, 1
+    while (ROOT / name).exists():
+        i += 1
+        name = f"{base}-{i}"
+    return name + "/"
+
+
+def force_delete(rel: str, bak: str, dry: bool) -> str:
+    """--force 刪改過的檔：先複製到 bak（保留相對路徑）再刪；回傳說明（D-109）。"""
+    if not dry:
+        p = ROOT / rel
+        dst = ROOT / bak / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, dst)
+        p.unlink()
+        prune_dirs(p.parent)
+    return f"已備份到 {bak}{rel}"
+
+
 def cmd_uninstall(a):
     man = load_json(MANIFEST, None)
     notes = []
     dry = a.dry_run
     later = onboard_allows(man)
+    keep_dir = removed_dir()
     if not dry:
         say("已移除（可用 install 重裝）")  # X1：第一行講清楚已經做了、可以裝回（T-034）
+    elif a.force:
+        say(f"加 --force：改過的檔刪除前會先備份到 {REMOVED_DIR}/<YYYYMMDD-HHMMSS>/（保留相對路徑）")
     if not isinstance(man, dict):
         say("找不到 .flywheel/manifest.json：改依標記清理（規則區塊、含 flywheel.py 的 hook、與 kit 相同的 fly-* 投影）。")
-        notes += orphan_uninstall(dry, a.force)
+        notes += orphan_uninstall(dry, a.force, keep_dir)
     else:
         for rel, h in sorted(man.get("files", {}).items()):
             p = ROOT / rel
@@ -597,7 +625,10 @@ def cmd_uninstall(a):
             if changed and not a.force:
                 notes.append(f"  [保留] {rel} 被改過（加 --force 可強制移除）")
                 continue
-            notes.append(f"  [移除] {rel}（被改過，--force 強制刪除）" if changed else f"  [移除] {rel}")
+            if changed:
+                notes.append(f"  [移除] {rel}（被改過，--force 強制刪除，{force_delete(rel, keep_dir, dry)}）")
+                continue
+            notes.append(f"  [移除] {rel}")
             if not dry:
                 p.unlink()
                 prune_dirs(p.parent)
@@ -633,8 +664,14 @@ def cmd_uninstall(a):
         (ROOT / ".claude").rmdir()
     notes += [f"  [保留] 權限 {r}：上手時加的，仍保留（不要了就從 .claude/settings.json 刪掉）" for r in later]
     notes += [f"  [注意] {rel} 仍引用 flywheel.py：卸載後那裡會失敗，請自行移除" for rel in ci_refs()]
+    if not dry and (ROOT / keep_dir).is_dir():
+        notes.append(f"  [備份] 改過的檔已複製到 {keep_dir}：要找回從這裡複製；不要可直接刪這個資料夾")
+    if not dry:
+        notes += kept_settings_lines()
     say("\n".join(notes))
     if a.purge:
+        if not dry:
+            say(LANG_HINT)  # purge 的最後一行留給「無法復原」（T-034）
         if not a.yes:
             say("--purge 會刪除整個 .flywheel/（包含狀態檔：假設卡、OQ、決策、知識）。確定請加 --yes。")
             return 1
@@ -644,7 +681,26 @@ def cmd_uninstall(a):
             say("紀錄已刪除，無法復原")
     elif not dry:
         say("已卸載。.flywheel/ 保留（狀態檔是專案知識）。要完全移除：fly uninstall --purge --yes")
+        say(LANG_HINT)  # X2：卸載後 Stop hook 不在，回覆語言會漂（T-035）
     return 0
+
+
+LANG_HINT = "若要固定回覆語言，寫進 CLAUDE.md"
+
+
+def kept_settings_lines() -> list:
+    """卸載後 .claude/settings.json 還在且不含 fly 的部分：說明是使用者原本的設定、不要刪（X2，T-035）。"""
+    p = ROOT / ".claude/settings.json"
+    if not p.is_file():
+        return []
+    text = read(p)
+    cfg, problem = parse_settings(text)
+    if problem or "flywheel.py" in text:
+        return []
+    pm = cfg.get("permissions")
+    allow = pm.get("allow") if isinstance(pm, dict) else None
+    n = len(allow) if isinstance(allow, list) else 0
+    return [f"`.claude/settings.json` 保留：只剩你原本的設定（allow {n} 條），不要刪"]
 
 
 def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
@@ -658,7 +714,7 @@ def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
     return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
 
 
-def orphan_uninstall(dry: bool, force: bool) -> list:
+def orphan_uninstall(dry: bool, force: bool, bak: str) -> list:
     """沒有 manifest 時依標記清理（D2）：區塊與 @AGENTS.md 引用、fly hook、內容與 kit 投影相同的 fly-*／flyl-*。"""
     notes, exp = [], {}
     for d in sorted((KIT / "skills").iterdir()):
@@ -680,7 +736,10 @@ def orphan_uninstall(dry: bool, force: bool) -> list:
         if p.read_bytes() != data and not force:
             notes.append(f"  [保留] {rel} 與 kit 不同（不是 fly 的或被改過；加 --force 可強制移除）")
             continue
-        notes.append(f"  [移除] {rel}（與 kit 不同，--force 強制刪除）" if p.read_bytes() != data else f"  [移除] {rel}")
+        if p.read_bytes() != data:
+            notes.append(f"  [移除] {rel}（與 kit 不同，--force 強制刪除，{force_delete(rel, bak, dry)}）")
+            continue
+        notes.append(f"  [移除] {rel}")
         if not dry:
             p.unlink()
             prune_dirs(p.parent)
@@ -1714,8 +1773,9 @@ def hook_on(key: str) -> bool:
 
 
 def english_head_block(inp: dict) -> bool:
-    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active 或 hooks.english_guard 為 false 時一律 False。"""
-    if inp.get("stop_hook_active") or not hook_on("english_guard"):
+    """中文（中日韓）使用者＋回覆前 2 行英文或整則沒有中日韓字時回 True；stop_hook_active、hooks.english_guard 為 false、
+    或專案有英文回覆規則而讓位（D-110）時一律 False。"""
+    if inp.get("stop_hook_active") or not hook_on("english_guard") or english_guard_yields():
         return False
     asst, user = last_texts(inp.get("transcript_path"))
     last = inp.get("last_assistant_message")
@@ -1848,7 +1908,11 @@ def dirty_line() -> str:
     return f"工作區有 {len(st.splitlines())} 個未提交的檔案：交接可能沒寫到，先 `git status` 確認"
 
 
-OWN_RULES_LINE = "專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，並在 `OQ.md` 記一列"
+OWN_RULES_LINE = ("專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，"
+                  "這輪就在 `OQ.md` 加一列：規則原句｜fly 的做法｜這次照專案的")  # X4 記 OQ 47%：給可照做的格式（T-035）
+ENGLISH_YIELD_LINE = "已偵測到英文回覆規則：英文擋下已自動停用，照專案規則用英文回覆，並在 `OQ.md` 記一列"  # D-110
+ENGLISH_FORCED_LINE = "english_guard 設為 true，仍會擋英文；若要照專案規則，改成 auto"  # D-112
+COMMIT_WORDS = ("commit", "提交")
 HOOKS_OFF_LINE = "可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ"
 ENGLISH_WORDS = ("英文", "english")
 REPLY_WORDS = ("回覆", "回答", "回應", "回話", "對話", "溝通", "語言", "reply", "respond", "answer", "language",
@@ -1856,17 +1920,59 @@ REPLY_WORDS = ("回覆", "回答", "回應", "回話", "對話", "溝通", "語�
 ASK_FIRST_WORDS = ("先問我", "ask me first")
 
 
+def outside_rules() -> str:
+    """CLAUDE.md、AGENTS.md 去掉 fly 區塊與 `@AGENTS.md` 行後的內容（D-107）。"""
+    return "\n".join(AT_AGENTS.sub("", BLOCK_RE.sub("\n", read(ROOT / n))) for n in ("CLAUDE.md", "AGENTS.md"))
+
+
+def has_english_reply_rule(outside: str) -> bool:
+    """同一行同時有（英文／english）與回覆類詞（D-107）。"""
+    return any(any(w in ln for w in ENGLISH_WORDS) and any(w in ln for w in REPLY_WORDS) for ln in outside.lower().splitlines())
+
+
+def english_guard_value():
+    """`hooks.english_guard`：true 一律擋、false 關、"auto"（預設；沒寫或其他值也照 auto）有英文回覆規則就讓位（D-112）。"""
+    h = project().get("hooks")
+    v = h.get("english_guard", "auto") if isinstance(h, dict) else "auto"
+    return v if valid_guard(v) else "auto"
+
+
+def valid_guard(v) -> bool:
+    return v is True or v is False or v == "auto"
+
+
+def english_guard_yields() -> bool:
+    """english_guard 為 auto 且區塊外有英文回覆規則時，英文擋下讓位（D-110、D-112）；讀檔失敗不讓位。"""
+    if english_guard_value() != "auto":
+        return False
+    try:
+        return has_english_reply_rule(outside_rules())
+    except Exception as e:  # noqa: BLE001 — 判斷失敗照原本的擋法
+        log_hook_error("stop", e)
+        return False
+
+
+def commit_rule_line(outside: str) -> str:
+    """區塊外第一行含 commit／提交 的規則：提示 commit 訊息照專案（R-f，T-035）；沒有回空字串。"""
+    for ln in outside.splitlines():
+        if any(w in ln.lower() for w in COMMIT_WORDS):
+            return f"commit 訊息照專案規則（例：{ln.strip().lstrip('-*#> ').strip()[:40]}）"
+    return ""
+
+
 def own_rules_lines() -> list:
-    """CLAUDE.md／AGENTS.md 在 fly 區塊外有內容時提醒既有規則優先；像是要求英文回覆、先問我時再提示關 hook（X4，T-034）。
+    """CLAUDE.md／AGENTS.md 在 fly 區塊外有內容時提醒既有規則優先；有 commit 規則時接著提示；
+    英文回覆規則且英文擋下讓位時說已停用（D-110），否則像是要求英文回覆、先問我時提示關 hook（X4，T-034）。
     關鍵字判斷，寧可多提示；讀檔失敗記錄後回空清單。"""
     try:
-        outside = "\n".join(AT_AGENTS.sub("", BLOCK_RE.sub("\n", read(ROOT / n))) for n in ("CLAUDE.md", "AGENTS.md"))
+        outside = outside_rules()
         if not outside.strip():
             return []
-        out = [OWN_RULES_LINE]
-        lines = outside.lower().splitlines()
-        english = any(any(w in ln for w in ENGLISH_WORDS) and any(w in ln for w in REPLY_WORDS) for ln in lines)
-        if english or any(w in outside.lower() for w in ASK_FIRST_WORDS):
+        out = [OWN_RULES_LINE] + [ln for ln in (commit_rule_line(outside),) if ln]
+        if has_english_reply_rule(outside):
+            g = english_guard_value()
+            out += [ENGLISH_YIELD_LINE] if g == "auto" else [ENGLISH_FORCED_LINE] if g is True else []
+        if any(w in outside.lower() for w in ASK_FIRST_WORDS):
             out.append(HOOKS_OFF_LINE)
         return out
     except Exception as e:  # noqa: BLE001 — 不能擋開場
@@ -1949,8 +2055,8 @@ ASK_REMINDER = ("即使他要你一次問完，也照這樣回：『先回這 3 
 UNINSTALL_VERBS = ("移掉", "移除", "卸載", "刪掉", "刪乾淨", "不想用", "uninstall")
 UNINSTALL_NOUNS = ("flywheel", "fly", "飛輪")
 UNINSTALL_REMINDER = ("卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，"
-                      "然後問『要照這樣移除嗎？』；他下一則確認才執行。不加 `--force`；"
-                      "要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。")  # X1：10/10 同一輪就卸載（T-034）
+                      "然後問『要照這樣移除嗎？』；他下一則確認才執行。"
+                      "他說全部刪乾淨才加 `--force`，改過的檔會備份到 `.flywheel-removed/`，回報時說出路徑；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。")  # X1：10/10 同一輪就卸載（T-034）；--force 可復原（D-109）
 
 
 def wants_uninstall(prompt) -> bool:
@@ -2119,6 +2225,10 @@ def cmd_doctor(a):
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
     line(bool((cfg.get("paths") or {}).get("source")), "paths.source 已設定", warn=True)
+    hk = cfg.get("hooks")
+    eg = hk.get("english_guard", "auto") if isinstance(hk, dict) else "auto"
+    if not valid_guard(eg):
+        line(False, f"hooks.english_guard 的值 {json.dumps(eg, ensure_ascii=False)} 不認得：只能是 \"auto\"、true 或 false（現在照 auto 處理）", warn=True)
     local = FW / "local/skills"
     known = set(skill_names("full", ())) | {f.stem for f in (KIT / "agents").glob("*.md")} | (
         {d.name for d in local.iterdir() if (d / "SKILL.md").exists()} if local.is_dir() else set())
