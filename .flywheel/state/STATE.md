@@ -26,6 +26,7 @@
 | 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
+| flywheel T-037 評分修正 | session_01W8bP5LpW64rUjHnVmSxSit | 執行者 | T-037 | claude/T-037-score | 12-13 04:36 | 進行中 |
 
 ## 下一步（依序）
 
