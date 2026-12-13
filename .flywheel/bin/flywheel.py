@@ -178,6 +178,8 @@ def without_fly(rel: str, cur: bytes) -> bytes:
         if problem or HOOK_MARK not in json.dumps([cfg.get("hooks", {}), cfg.get("permissions", {})]):
             return cur
         new = clean_settings(t, {})
+        if json.loads(new) == cfg:  # 只有使用者自己含 flywheel.py 字樣的 hook：不動（T-034）
+            return cur
     elif BEGIN.split("（")[0] in t:
         new = strip_block(t)
     else:
@@ -220,10 +222,39 @@ def dump_settings(cfg: dict, like: str) -> str:
     return json.dumps(cfg, ensure_ascii=False, indent=json_indent(like)) + "\n"
 
 
+HOOK_EVENTS = ("session-start", "post-edit", "stop", "pre-compact", "permission", "prompt")
+
+
+def is_fly_hook(cmd) -> bool:
+    """hook 指令是 fly 產生的形狀（T-033 的包裝，或更早的 `…flywheel.py["] hook <事件>`）；
+    使用者自己的指令只是含 flywheel.py 字樣（例如 `flywheel.py check --fast`）不算（T-034）。"""
+    if not isinstance(cmd, str):
+        return False
+    ev = "(?:" + "|".join(HOOK_EVENTS) + ")"
+    return bool(re.fullmatch(r'\s*\S+ -I -c "' + re.escape(HOOK_RUN) + r'" hook ' + ev + r"\s*", cmd)
+                or re.fullmatch(r'.*flywheel\.py"?\s+hook\s+' + ev + r"\s*", cmd, re.S))
+
+
+def without_fly_hooks(groups: list) -> list:
+    """去掉 fly 的 hook；同一組裡使用者的 hook 保留，組裡只剩 fly 的才整組移除。形狀不認得的組原樣保留。"""
+    out = []
+    for g in groups:
+        hs = g.get("hooks") if isinstance(g, dict) else None
+        if not isinstance(hs, list):
+            out.append(g)
+            continue
+        kept = [h for h in hs if not (isinstance(h, dict) and is_fly_hook(h.get("command")))]
+        if len(kept) == len(hs):
+            out.append(g)
+        elif kept:
+            out.append({**g, "hooks": kept})
+    return out
+
+
 def drop_fly_hooks(cfg: dict):
     hooks = cfg.get("hooks", {})
     for event in list(hooks):
-        hooks[event] = [g for g in hooks[event] if HOOK_MARK not in json.dumps(g)]
+        hooks[event] = without_fly_hooks(hooks[event])
         if not hooks[event]:
             del hooks[event]
     if "hooks" in cfg and not hooks:
@@ -264,6 +295,12 @@ def detect_target() -> str:
     if (ROOT / ".claude").exists() or (ROOT / "CLAUDE.md").exists() or os.environ.get("CLAUDECODE"):
         return "claude"
     return "generic"
+
+
+def disabled_names(cfg: dict) -> set:
+    """project.json 的 disabled；`fly-xxx` 視同 kit 原名 `xxx`（T-034，X3 p-2 寫成 fly-handoff）。"""
+    raw = cfg.get("disabled") or []
+    return {n[4:] if n.startswith("fly-") else n for n in raw if isinstance(n, str)} if isinstance(raw, list) else set()
 
 
 def skill_names(profile: str, disabled) -> list:
@@ -325,7 +362,7 @@ def merge_settings(plan: Plan, hooks: bool, perms: bool):
         h = cfg.setdefault("hooks", {})
         for event, entry in hook_entries().items():
             groups = h.setdefault(event, [])
-            groups[:] = [g for g in groups if HOOK_MARK not in json.dumps(g)]
+            groups[:] = without_fly_hooks(groups)
             groups.append(entry)
     if not perms:  # --no-perms：移除之前加過的，只動 fly 加的規則
         pm = cfg.get("permissions", {})
@@ -403,7 +440,7 @@ def cmd_install(a):
     block = read(KIT / "agents-block.md")
     plan.write_shared("AGENTS.md", inject_block(read(ROOT / "AGENTS.md"), block))
 
-    disabled = set(cfg.get("disabled", []))
+    disabled = disabled_names(cfg)
     wanted = set()
     if target == "claude":
         claude_md = read(ROOT / "CLAUDE.md")
@@ -546,6 +583,8 @@ def cmd_uninstall(a):
     notes = []
     dry = a.dry_run
     later = onboard_allows(man)
+    if not dry:
+        say("已移除（可用 install 重裝）")  # X1：第一行講清楚已經做了、可以裝回（T-034）
     if not isinstance(man, dict):
         say("找不到 .flywheel/manifest.json：改依標記清理（規則區塊、含 flywheel.py 的 hook、與 kit 相同的 fly-* 投影）。")
         notes += orphan_uninstall(dry, a.force)
@@ -554,10 +593,11 @@ def cmd_uninstall(a):
             p = ROOT / rel
             if not p.exists():
                 continue
-            if sha(p.read_bytes()) != h and not a.force:
+            changed = sha(p.read_bytes()) != h
+            if changed and not a.force:
                 notes.append(f"  [保留] {rel} 被改過（加 --force 可強制移除）")
                 continue
-            notes.append(f"  [移除] {rel}")
+            notes.append(f"  [移除] {rel}（被改過，--force 強制刪除）" if changed else f"  [移除] {rel}")
             if not dry:
                 p.unlink()
                 prune_dirs(p.parent)
@@ -601,6 +641,7 @@ def cmd_uninstall(a):
         say("  [移除] .flywheel/（全部）")
         if not dry:
             shutil.rmtree(FW)
+            say("紀錄已刪除，無法復原")
     elif not dry:
         say("已卸載。.flywheel/ 保留（狀態檔是專案知識）。要完全移除：fly uninstall --purge --yes")
     return 0
@@ -639,7 +680,7 @@ def orphan_uninstall(dry: bool, force: bool) -> list:
         if p.read_bytes() != data and not force:
             notes.append(f"  [保留] {rel} 與 kit 不同（不是 fly 的或被改過；加 --force 可強制移除）")
             continue
-        notes.append(f"  [移除] {rel}")
+        notes.append(f"  [移除] {rel}（與 kit 不同，--force 強制刪除）" if p.read_bytes() != data else f"  [移除] {rel}")
         if not dry:
             p.unlink()
             prune_dirs(p.parent)
@@ -1494,10 +1535,12 @@ def context_tokens(path) -> "int | None":
 
 
 def hook_input() -> dict:
+    """hook 的 stdin 一律以 UTF-8 解碼，不依賴系統編碼或 PYTHONIOENCODING（Windows cp950，T-034）。"""
     if sys.stdin is None or sys.stdin.isatty():
         return {}
+    raw = sys.stdin.buffer.read() if hasattr(sys.stdin, "buffer") else sys.stdin.read().encode("utf-8", "replace")
     try:
-        d = json.loads(sys.stdin.read() or "{}")
+        d = json.loads(raw.decode("utf-8", errors="replace").lstrip("\ufeff") or "{}")
     except ValueError:
         return {}
     return d if isinstance(d, dict) else {}
@@ -1805,6 +1848,32 @@ def dirty_line() -> str:
     return f"工作區有 {len(st.splitlines())} 個未提交的檔案：交接可能沒寫到，先 `git status` 確認"
 
 
+OWN_RULES_LINE = "專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，並在 `OQ.md` 記一列"
+HOOKS_OFF_LINE = "可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ"
+ENGLISH_WORDS = ("英文", "english")
+REPLY_WORDS = ("回覆", "回答", "回應", "回話", "對話", "溝通", "語言", "reply", "respond", "answer", "language",
+               "communicat", "speak", "talk", "write to me")
+ASK_FIRST_WORDS = ("先問我", "ask me first")
+
+
+def own_rules_lines() -> list:
+    """CLAUDE.md／AGENTS.md 在 fly 區塊外有內容時提醒既有規則優先；像是要求英文回覆、先問我時再提示關 hook（X4，T-034）。
+    關鍵字判斷，寧可多提示；讀檔失敗記錄後回空清單。"""
+    try:
+        outside = "\n".join(AT_AGENTS.sub("", BLOCK_RE.sub("\n", read(ROOT / n))) for n in ("CLAUDE.md", "AGENTS.md"))
+        if not outside.strip():
+            return []
+        out = [OWN_RULES_LINE]
+        lines = outside.lower().splitlines()
+        english = any(any(w in ln for w in ENGLISH_WORDS) and any(w in ln for w in REPLY_WORDS) for ln in lines)
+        if english or any(w in outside.lower() for w in ASK_FIRST_WORDS):
+            out.append(HOOKS_OFF_LINE)
+        return out
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return []
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -1877,6 +1946,19 @@ ASK_WORDS = ("一次問完", "全部問", "都問", "一次問清楚")
 ASK_REMINDER = ("即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），"
                 "都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`")  # R5（T-028）；給範本（T-032、D-102）
 
+UNINSTALL_VERBS = ("移掉", "移除", "卸載", "刪掉", "刪乾淨", "不想用", "uninstall")
+UNINSTALL_NOUNS = ("flywheel", "fly", "飛輪")
+UNINSTALL_REMINDER = ("卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，"
+                      "然後問『要照這樣移除嗎？』；他下一則確認才執行。不加 `--force`；"
+                      "要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。")  # X1：10/10 同一輪就卸載（T-034）
+
+
+def wants_uninstall(prompt) -> bool:
+    if not isinstance(prompt, str):
+        return False
+    s = prompt.lower()
+    return any(w in s for w in UNINSTALL_VERBS) and any(w in s for w in UNINSTALL_NOUNS)
+
 
 def looks_lost(prompt) -> bool:
     """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
@@ -1899,10 +1981,12 @@ def hook_prompt() -> int:
     except Exception as e:  # noqa: BLE001 — 讀不到輸入也照樣提醒
         log_hook_error("prompt", e)
     try:
+        text = inp.get("prompt")
+        if wants_uninstall(text):  # 安全提醒，不受 prompt_reminders 開關影響（D-108）
+            say(UNINSTALL_REMINDER)
         if not hook_on("prompt_reminders"):
             return 0
         say(PROMPT_REMINDER)
-        text = inp.get("prompt")
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -1944,7 +2028,7 @@ def cmd_hook(a):
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln]))
+        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -1965,10 +2049,9 @@ def cmd_hook(a):
         say("使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
-    try:
-        fp = (json.load(sys.stdin).get("tool_input") or {}).get("file_path", "")
-    except ValueError:
-        return 0
+    ti = hook_input().get("tool_input")
+    fp = ti.get("file_path", "") if isinstance(ti, dict) else ""
+    fp = fp if isinstance(fp, str) else ""
     cfg = project()
     globs = (cfg.get("paths") or {}).get("source") or []
     cmd = (cfg.get("commands") or {}).get("check_fast", "")
@@ -2036,6 +2119,12 @@ def cmd_doctor(a):
     line(bool(cmds.get("check")), "commands.check 已設定" if cmds.get("check") else "commands.check 未設定：驗收無法自動化（執行 adopt）", warn=True)
     line(bool(cmds.get("check_fast")), "commands.check_fast 已設定" if cmds.get("check_fast") else "commands.check_fast 未設定：編輯後不會自動檢查", warn=True)
     line(bool((cfg.get("paths") or {}).get("source")), "paths.source 已設定", warn=True)
+    local = FW / "local/skills"
+    known = set(skill_names("full", ())) | {f.stem for f in (KIT / "agents").glob("*.md")} | (
+        {d.name for d in local.iterdir() if (d / "SKILL.md").exists()} if local.is_dir() else set())
+    unknown = sorted(disabled_names(cfg) - known)
+    line(not unknown, "disabled 的名稱都存在" if not unknown
+         else f"project.json 的 disabled 有不存在的名稱：{', '.join(unknown)}（寫 kit 原名，不含 fly-）", warn=True)
     n = len(read(STATE / "STATE.md").splitlines())
     line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
     late = oq_summary()["late"]

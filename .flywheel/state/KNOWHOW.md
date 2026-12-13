@@ -9,14 +9,14 @@
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 10 秒，52 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-002）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 15 秒，88 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-008）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 25 秒；項目數每個任務都會變，以輸出為準）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-009）〔確認 2026-12-09〕
-- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-12〕
+- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-12〕〔確認 2026-12-13〕
 
 ## 踩過的坑
 
 - 這個 repo 的 `.flywheel/` 同時是發行的 kit 與自己的安裝；只有 README、bin、kit、local/skills/README 會被發出去。（F-006）
 - 在 Bash 工具的 heredoc 裡寫 Python 時，字串中的 `\n`、`\t` 會被轉成真的換行與定位字元，寫出壞掉的程式。含跳脫字元的程式碼改用 Edit／Write 工具寫。（T-005）〔確認 2026-12-11〕
 - 測試裡呼叫 `hook session-start` 要加 `< /dev/null`：它會讀 stdin 的 hook 輸入。（T-005）
-- test.sh 的 T4 之後各段（T4b、board、gc、sync）沿用同一個專案狀態；新的測試段要用 `mkproj` 重設時，放在 T5 前面。（T-008）〔確認 2026-12-11〕〔確認 2026-12-12〕
+- test.sh 的 T4 之後各段（T4b、board、gc、sync）沿用同一個專案狀態；新的測試段要用 `mkproj` 重設時，放在 T5 前面。（T-008）〔確認 2026-12-11〕〔確認 2026-12-12〕〔確認 2026-12-13〕
 - Git Bash 的 sed 位址範圍用中文樣式（`/## 中文/,/^中文/`）會報「missing command」；測試裡要切段落改用 python。（T-009）
 - 新 clone 沒有 `dist/`（被 .gitignore 排除），`fly gen` 會在寫 zip 時失敗：先 `mkdir -p dist` 再跑。（T-013）〔確認 2026-12-11〕〔確認 2026-12-12〕
 - 在 Claude Code 裡跑 fly 指令，這段對話沒被 session-start hook 記下時 stderr 會有一行 ⚠ 警告，不影響結果；test.sh 開頭已 unset `CLAUDE_CODE_SESSION_ID`，要測警告的測試自己帶假的 id。（T-013）
@@ -24,13 +24,13 @@
 - Claude Code 的 `/autocompact` 顯示：1M 版模型預設在約 400K 時自動壓縮（auto 模式）。要壓在 200K 左右，得換 200K 版模型或調門檻（H-006 P5 要查設定方式）。（人：adam 2026-12-10）
 - 改了 `.flywheel/kit/skills/` 底下的 skill 後，`fly gen` 只更新 BOOTSTRAP、SHA256SUMS、dist；`.claude/skills/fly-*` 要再跑 `fly sync` 才會更新（會一併改 `.flywheel/manifest.json` 的雜湊與版本）。（T-014）〔確認 2026-12-11〕〔確認 2026-12-12〕
 - 測 kit 規則行數相關的行為（`fly status` 的「kit 規則 N 行」）時，在 test.sh 的暫存專案裡加一個 `.flywheel/kit/skills/zz/SKILL.md` 用 `seq` 填到要的行數，不動 repo 的 kit；INBOX 的日期用 python 依今天往回推（見 T4i 的 `inbox`）。（T-015）
-- 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）〔確認 2026-12-12〕
+- 改了 `.flywheel/bin/flywheel.py` 或 `kit/VERSION` 後，T5（bootstrap 後 kit 完整）會紅，直到 `fly gen` 重產 SHA256SUMS；這是預期的紅燈，不是 bug。（T-016）〔確認 2026-12-12〕〔確認 2026-12-13〕
 - 壓縮門檻由 fly 寫進 `.claude/settings.json` 的 `autoCompactWindow`（值＝`budget.context_tokens`）；manifest 的 `auto_compact_added` 記 fly 寫入的值，現值等於它才算 fly 的（sync 會跟著 budget 更新、uninstall 會移除），不等就當使用者的、不動。（T-016）
 - `autonomy` 加新鍵時，test.sh T4d「新安裝的 project.json 有 autonomy 預設」是整個 dict 相等比對，要一起更新；環節選項的逐鍵清單在 `kit/docs/permissions.md`「授權練習的選項」，不在 onboard。flywheel.py 目前不讀 `autonomy`。（T-017）
 - 新增 kit 規則前先 grep「最後一句／後面附／12 行」等全域格式規則，避免與「最後一行是下一步」衝突；假設卡要改舊例子時保留原句、行尾加〔依 D-xxx …〕，不直接改寫。（T-017 退回 3 次）〔確認 2026-12-12〕
 - 測試裡要 git 情境（未提交、ahead、提交時間）時，照 test.sh T4l：在暫存專案 `git init`，用 `g()` 帶 `-c user.name/-c user.email/-c commit.gpgsign=false`，提交時間用 `GIT_COMMITTER_DATE`，ahead 用暫存目錄的 `git init --bare` 當 origin；沒有 git／git 失敗用只放 python3 symlink（與假 git）的 PATH 模擬。不動本 repo 的 git。（T-018）〔確認 2026-12-12〕
 - 用 python `str.replace` 批次改 test.sh 時，短樣式（如 `nl > /tmp`）會誤中既有程式（`tc1.jsonl > /tmp`）；改完先 `git diff | grep '^-'` 確認只動到自己的段落。（T-018）〔確認 2026-12-12〕
-- `agents-block.md` 有 60 行上限（test.sh T4「規則區塊在 60 行以內」），已滿：新規則接在既有段落／條目的同一行尾，不另起一行；新增狀態檔要把檔名加進 flywheel.py `STATE_FILES` 的最後面（doctor 用 `[:7]` 取前 7 個）。（T-019）〔確認 2026-12-12〕
+- `agents-block.md` 有 60 行上限（test.sh T4「規則區塊在 60 行以內」），已滿：新規則接在既有段落／條目的同一行尾，不另起一行；新增狀態檔要把檔名加進 flywheel.py `STATE_FILES` 的最後面（doctor 用 `[:7]` 取前 7 個）。（T-019）〔確認 2026-12-12〕〔確認 2026-12-13〕
 - `fly check --fast` 會先掃 `state/tasks/T-*.md`：狀態「完成」但「## 驗收」一節與「- 驗收：」行都沒有「通過」就紅燈（H-008 R7），快速檢查指令本身仍會印「通過」；看到紅燈先找「標了完成但沒有驗收通過」那幾行。test.sh 的暫存專案要測它時把 `commands.check_fast` 設成 `true`（core 安裝預設是空的，會回 3）。（T-020）
 - 測 hook 吞例外的路徑（H-008 R6）時，用「把 `.flywheel/run/lead.json` 或 `hook-errors.log` 換成目錄」製造寫入失敗，不必改程式插故障點（見 T4n）。（T-020）
 - 新增 hook 事件要改三處：`hook_entries()`（settings 由 `merge_settings` 合併、`--no-hooks` 自動移除）、`cmd_hook` 分派、argparse `hook` 的 `choices`；改完 `fly sync` 才會寫進本 repo 的 `.claude/settings.json`（src: T-025）
@@ -63,7 +63,8 @@
 - 2026-12-12 `hook prompt` 不再印任何開頭標記（T-029 刪 PROMPT_HEAD：關於提醒的後設句會讓模型把推理用英文漏進回覆）：第 1 行就是 H-010 判斷法提醒，之後依序 R8、B 類、一次問完；一般句子 1 行。不要再加「給 agent／不要提這段提醒」之類的行（src: T-029、results-round5-ab.md）
 - 2026-12-12 session-start 會列 KNOWHOW 裡（沒有過時標記的條目）反引號內含 `/`、但相對專案根與 `.flywheel/` 都不存在的路徑；寫 KNOWHOW 時路徑寫成相對專案根（或 `kit/…`），測試夾具等「要新建的」路徑會被當成不存在，本 repo 第 15 條的 zz 測試 skill 路徑就是這樣，屬已知 1 條誤報（src: T-029）
 - 2026-12-12 `hook stop` 現在可能輸出一行 block JSON（中文使用者＋回覆前 2 個非空行有 ≥4 個連續英文字，T-030）；測 stop 的其他行為時夾具的 user 若是中文，assistant 文字別放英文句子，否則會多一行輸出。測新判定用 T4t 的寫法：python 產 `名稱.json` 輸入檔再 `fly hook stop < 名稱.json`，比在 bash 裡跳脫 JSON 省事。已知誤擋風險：中文句裡夾 4 個以上連續英文詞（如產品名「Claude Code Stop hook」）沒加反引號也會被擋（src: T-030、D-101）
-- 2026-12-12 改 hook 提醒文字時，舊測試段（T4q 的 `R8=`、T4r 的 `RQ=`）把提醒全文寫死成 grep -x 比對，要一起更新字面值並註明任務編號；VERSION 檢查每輪移到最新的 T4x 段，舊段留一行註解「改由 T4x 檢查」。（T-032）
+- 2026-12-12 改 hook 提醒文字時，舊測試段（T4q 的 `R8=`、T4r 的 `RQ=`）把提醒全文寫死成 grep -x 比對，要一起更新字面值並註明任務編號；VERSION 檢查每輪移到最新的 T4x 段，舊段留一行註解「改由 T4x 檢查」。（T-032）〔確認 2026-12-13〕
 - 2026-12-12 判斷「回覆是英文」別只靠連續英文字：數字（「Keep it to 3 lines.」）會切斷連續字串；整則沒有中日韓字＋≥3 個英文單字另外判（`all_english`）。（T-032）
-- 2026-12-13 fly 的 hook 指令（T-033 起）是 `python3 -I -c "…runpy…" hook <事件>`，不再直接寫 `.flywheel/bin/flywheel.py` 路徑：要找 settings 裡 fly 的 hook 用 `HOOK_MARK`（`flywheel.py`）比對，不要用 `.flywheel/bin/flywheel.py`。測 hook 指令本身時照 test.sh T4v：從 settings 取出指令，用 `CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd"` 執行（src: T-033、D-103）
+- 2026-12-13 fly 的 hook 指令（T-033 起）是 `python3 -I -c "…runpy…" hook <事件>`，不再直接寫 `.flywheel/bin/flywheel.py` 路徑：要找 settings 裡 fly 的 hook 用 `HOOK_MARK`（`flywheel.py`）比對，不要用 `.flywheel/bin/flywheel.py`。測 hook 指令本身時照 test.sh T4v：從 settings 取出指令，用 `CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd"` 執行（src: T-033、D-103）〔已過時 2026-12-13〕
 - 2026-12-13 `Path.read_text` 會把 CRLF 轉成 LF：共用檔要保留換行就讀 bytes 判斷 `b"\r\n"`，處理時先轉 LF、寫回前再轉回（`write_shared`、`clean_shared`、`without_fly`）（src: T-033 D9）
+- 2026-12-13 測 hook 的 stdin 編碼問題不用真的 Windows：`printf '{"prompt":"中文"}' | PYTHONIOENCODING=latin-1 fly hook prompt` 會讓舊寫法 `sys.stdin.read()` 讀成亂碼（stdout 仍由 `utf8_output` 轉 UTF-8，可直接 grep）；非 UTF-8 位元組用 `printf '\xff'`。settings 裡 fly 的 hook 改由 `is_fly_hook` 認形狀（D-106），測「使用者自己含 flywheel.py 的 hook」照 test.sh T4w 的 `addhook`（src: T-034）

@@ -47,3 +47,4 @@
 | 2026-12-12 | T-031 | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | tools/test.sh T4q 16 項；CONTINUE_WORDS | 第七輪副作用修正 |
 | 2026-12-12 | T-032 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | tools/test.sh T4u 18 項；Stop 擋純英文 | 第八輪修正 |
 | 2026-12-13 | T-033 | implementer | full | strong | 雲端 | L | 0 | 0 | 0 | tools/test.sh T4v 38 項（D1～D14）；hook 存在檢查包裝；無 manifest 卸載 | fable 顧問設計 |
+| 2026-12-13 | T-034 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | tools/test.sh T4w；卸載確認提醒；既有規則優先提示 | X 基準實驗後修正 |

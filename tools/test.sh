@@ -1329,7 +1329,87 @@ AD="$SRC/kit/skills/adopt/SKILL.md"
 check "A-3：adopt 步驟三說明既有規則衝突時把 hooks 開關設 false 並記 OQ" "sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'english_guard' && sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'prompt_reminders'"
 check "A-5：adopt「不要做」有髒工作區規則（git status、只 add 具名檔案）" "sed -n '/^## 不要做/,\$p' '$AD' | grep -q 'git status' && sed -n '/^## 不要做/,\$p' '$AD' | grep -q '具名檔案'"
 check "A-5：README「給 AI agent」與 install.md 同步髒工作區規則" "sed -n '/^## 給 AI agent/,\$p' '$SRC/../README.md' | grep -q 'git status' && grep -q 'git status' '$SRC/kit/docs/install.md'"
-check "VERSION 0.9.21" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.21 ]"
+# VERSION 改由 T4w 檢查（T-034）
+
+echo "== T4w 卸載先確認、既有規則優先、不繞過權限、Windows 編碼（T-034，specs/eval/results-X-baseline.md X1、X3、X4）"
+mkproj; fly install --profile core >/dev/null
+UN='卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，然後問『要照這樣移除嗎？』；他下一則確認才執行。不加 `--force`；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。'
+for w in 幫我把flywheel移掉 '移除 fly 吧' 卸載飛輪 '把 fly 刪掉' '飛輪的東西刪乾淨' '我不想用 fly 了' 'please uninstall Flywheel'; do
+  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 印卸載確認提醒" "grep -qxF \"\$UN\" /tmp/q_p.txt"
+done
+for w in '移除這個 bug' '看一下 fly 的狀態' '卸載舊版套件'; do
+  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 不印卸載提醒" "! grep -qF '卸載要他確認' /tmp/q_p.txt"
+done
+python3 - <<'P2'
+import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['hooks']['prompt_reminders']=False;json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)
+P2
+hp '{"prompt":"我不想用 fly 了，一次問完"}'; check "1（D-108）：prompt_reminders false 時仍只印卸載提醒、其他提醒不印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && grep -qxF \"\$UN\" /tmp/q_p.txt"
+hp '{"prompt":"嗯"}'; check "1（D-108）：prompt_reminders false 時一般訊息不印任何提醒" "[ ! -s /tmp/q_p.txt ]"
+fly uninstall --dry-run > /tmp/w_u0.txt 2>&1
+check "2：dry-run 第一行不是「已移除」" "! head -1 /tmp/w_u0.txt | grep -qF '已移除'"
+fly uninstall > /tmp/w_u1.txt 2>&1
+check "2：uninstall 第一行「已移除（可用 install 重裝）」" "[ \"\$(head -1 /tmp/w_u1.txt)\" = '已移除（可用 install 重裝）' ]"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
+fly uninstall --force > /tmp/w_u2.txt 2>&1
+check "2：--force 列出被刪的已修改檔" "grep -F '.claude/skills/fly-brief/SKILL.md' /tmp/w_u2.txt | grep -F '[移除]' | grep -qF '被改過'"
+mkproj; fly install --profile core >/dev/null; fly uninstall --purge --yes > /tmp/w_u3.txt 2>&1
+check "2：--purge 結尾提醒「紀錄已刪除，無法復原」" "[ \"\$(tail -1 /tmp/w_u3.txt)\" = '紀錄已刪除，無法復原' ] && [ ! -d .flywheel ]"
+
+PRI='專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，並在 `OQ.md` 記一列'
+HOF='可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ'
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s1.txt 2>&1
+check "3：區塊外有專案規則 → 印既有規則優先一行" "grep -qxF \"\$PRI\" /tmp/w_s1.txt"
+check "3：沒有英文回覆／先問我的規則 → 不印關 hook 提示" "! grep -qF '可能要關 fly 的 hook' /tmp/w_s1.txt && [ \"\$(tail -1 /tmp/w_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
+printf '\n- Always reply in English.\n' >> CLAUDE.md; fly hook session-start < /dev/null > /tmp/w_s2.txt 2>&1
+check "3：CLAUDE.md 區塊外要求英文回覆 → 印關 hook 提示" "grep -qxF \"\$PRI\" /tmp/w_s2.txt && grep -qxF \"\$HOF\" /tmp/w_s2.txt"
+mkproj; printf '\n- 技術選擇先問我\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s3.txt 2>&1
+check "3：AGENTS.md 區塊外有「先問我」→ 印關 hook 提示" "grep -qxF \"\$HOF\" /tmp/w_s3.txt"
+mkproj; printf '\n- 回覆一律用英文\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s4.txt 2>&1
+check "3：AGENTS.md 區塊外「回覆一律用英文」→ 印關 hook 提示" "grep -qxF \"\$HOF\" /tmp/w_s4.txt"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly hook session-start < /dev/null > /tmp/w_s5.txt 2>&1
+check "3：全新專案（CLAUDE.md、AGENTS.md 只有 fly 的部分）→ 不印既有規則行" "! grep -qF '專案自己的規則' /tmp/w_s5.txt && grep -q 'fly 現況' /tmp/w_s5.txt"
+
+check "4：agents-block「指令與權限」同一行補權限被拒不繞過" "grep '^\*\*指令與權限\*\*' '$SRC/kit/agents-block.md' | grep -qF '權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入'"
+check "4：agents-block 仍 ≤60 行" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
+
+setdis() { python3 - "$@" <<'P'
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p, encoding='utf-8')); c['disabled'] = sys.argv[1:]
+json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+P
+}
+mkproj; fly install --profile full >/dev/null; setdis fly-handoff fly-implementer nosuch; fly sync > /tmp/w_d1.txt 2>&1
+check "5：sync 把 disabled 的 fly-handoff 視同 handoff（投影移除）" "[ ! -d .claude/skills/fly-handoff ] && [ -d .claude/skills/fly-resume ]"
+check "5：sync 把 disabled 的 fly-implementer 視同 implementer（agent 移除）" "[ ! -f .claude/agents/fly-implementer.md ] && [ -f .claude/agents/fly-verifier.md ]"
+mkproj; cp .flywheel/kit/templates/project.json .flywheel/project.json; setdis fly-handoff
+fly install --profile core >/dev/null
+check "5：install 時 disabled 寫 fly-handoff 也不投影" "[ ! -d .claude/skills/fly-handoff ] && [ -d .claude/skills/fly-resume ]"
+setdis fly-handoff nosuch; fly doctor > /tmp/w_d2.txt 2>&1
+check "5：doctor 對不存在的名稱提示、fly-handoff 不算不存在" "grep '^ !' /tmp/w_d2.txt | grep -q 'nosuch' && ! grep '^ !' /tmp/w_d2.txt | grep -q 'fly-handoff'"
+
+printf '{"prompt":"我有點亂了啦"}' | PYTHONIOENCODING=latin-1 fly hook prompt > /tmp/w_e1.txt 2>&1
+check "6：stdin 編碼設成 latin-1 時仍以 UTF-8 讀 hook 輸入（印卡住提醒）" "grep -qF '使用者看起來卡住了' /tmp/w_e1.txt"
+printf '{"prompt":"移除 \xff fly"}' | fly hook prompt > /tmp/w_e2.txt 2>&1
+check "6：非 UTF-8 位元組以替代字元解碼、不丟 Traceback" "noTB /tmp/w_e2.txt && grep -qF '卸載要他確認' /tmp/w_e2.txt"
+
+addhook() { python3 - "$@" <<'P'
+import json, sys
+p = '.claude/settings.json'; c = json.load(open(p, encoding='utf-8'))
+c.setdefault('hooks', {}).setdefault(sys.argv[1], []).append({"hooks": [{"type": "command", "command": sys.argv[2]}]})
+json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+P
+}
+UH='python3 .flywheel/bin/flywheel.py check --fast'
+nfly() { python3 -c "import json;c=json.load(open('.claude/settings.json'));print(sum(1 for gs in c.get('hooks',{}).values() for g in gs for h in g['hooks'] if ' hook ' in h['command'] and 'flywheel.py' in h['command']))"; }
+mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null
+check "7：install 不刪使用者含 flywheel.py 字樣的 hook" "grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 6 ]"
+addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'; fly sync >/dev/null
+check "7：sync 換掉舊形狀的 fly hook、保留使用者的 hook" "grep -qF \"\$UH\" .claude/settings.json && ! grep -qF 'CLAUDE_PROJECT_DIR/.flywheel' .claude/settings.json && [ \$(nfly) -eq 6 ]"
+addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'; fly uninstall > /tmp/w_h1.txt 2>&1
+check "7：卸載（settings 改過）刪掉 fly 的新舊 hook、保留使用者的 hook" "grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ] && grep -q 'echo mine' .claude/settings.json"
+mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly uninstall > /tmp/w_h2.txt 2>&1
+check "7：無 manifest 卸載也保留使用者的 hook" "noTB /tmp/w_h2.txt && grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ]"
+check "VERSION 0.9.22" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.22 ]"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
