@@ -1,7 +1,7 @@
 {
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "8c04a4639f93b06c54ebb78ecc8599999490b525bae4d74e26b384d215097821",
-    ".claude/skills/fly-brief/SKILL.md": "c2a79493b14ecc877e1ee74387a5512912b9091f69322a846f1626423d354f0f",
+    ".claude/skills/fly-brief/SKILL.md": "cae309c4829228a2d72b357e750252d74a8bd15f12ce6cab3135902881bd57e3",
     ".claude/skills/fly-build-loop/SKILL.md": "303e578c7a1ed0a4abfabc9f2005244566711b7427ceecef5f735a8f7e2e2df9",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "4c7f3110d9b99ba3df25390d2ab67ba86c88183d146abe81811fee407e2e11fa"
+      "sha": "c447cddbe9a40f04e566f9d3af3839531206ebd685fbc990172215207105d66b"
     },
     "CLAUDE.md": {
       "created": true,
@@ -46,7 +46,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.24",
+  "version": "0.9.25",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",
