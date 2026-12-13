@@ -1514,6 +1514,12 @@ check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc
 TS="$SRC/kit/templates/STATE.md"
 check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
 check "4：任務單範本有「開場訊息」區（可空）" "grep -qE '^## 開場訊息' '$SRC/kit/templates/tasks/_TEMPLATE.md'"
+TT="$SRC/kit/templates/tasks/_TEMPLATE.md"; OM="$(sed -n '/^## 開場訊息/,/^## /p' "$TT")"
+check "4（退回 1）：任務單範本「開場訊息」區寫執行者命名「<repo> T-xxx <8 字內短題>」" "echo \"\$OM\" | grep -qF '<repo> T-xxx <8 字內短題>'"
+check "4（退回 2）：派工順序：推送任務單 → create_session → 填 ID、提交 STATE" "echo \"\$OM\" | grep -qF '推送' && echo \"\$OM\" | grep -qF 'create_session' && echo \"\$OM\" | grep -qF '填 ID' && echo \"\$OM\" | grep -qF '提交 STATE'"
+check "4（退回 2）：退化：沒有 create_session → 開場訊息交給使用者、ID 寫「無」；沒有 archive／改名工具 → 請使用者做、只提一次" "echo \"\$OM\" | grep -F '沒有 create_session' | grep -qF 'ID 寫「無」' && echo \"\$OM\" | grep -qF '沒有 get_session' && echo \"\$OM\" | grep -F '沒有 archive' | grep -qF '只提一次'"
+check "4（退回 3）：開場訊息範本全文（不是 lead、不向使用者提問、不改 STATE.md、不做 switch、狀態寫『待收』、最後一行『T-xxx 待收』）" "echo \"\$OM\" | grep -F '你是 <repo> 的執行者 session' | grep -F '不是 lead' | grep -F '只做 .flywheel/state/tasks/T-xxx.md' | grep -F '不向使用者提問' | grep -F '不改 STATE.md，不命名、封存或開新 session，不做 switch' | grep -F '狀態寫『待收』' | grep -qF '最後一行寫『T-xxx 待收』'"
+check "3（退回）：agents-block 派工句尾指向任務單範本「開場訊息」" "grep -F '**派工**' '$AB' | grep -qF '做法見任務單範本『開場訊息』'"
 mkproj; fly install --profile core >/dev/null
 fly hook session-start < /dev/null > /tmp/y_s0.txt 2>&1; fly status > /tmp/y_t0.txt 2>&1
 check "5：剛裝好的範本 STATE（並行 session 是（無））→ session-start／status 不印並行 session" "grep -q 'fly 現況' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_t0.txt && ! grep -q Traceback /tmp/y_s0.txt"

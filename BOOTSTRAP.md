@@ -2607,7 +2607,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -4077,7 +4077,13 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 ## 開場訊息（另開執行者 session 時，lead 存下給它的開場訊息；可空）
 
-（無）
+<!-- lead 填單時照抄下面範本、換掉 <repo>／T-xxx／<分支>，再刪掉這段說明；不另開 session 就寫（無）。
+- 命名：執行者 session「<repo> T-xxx <8 字內短題>」；lead 是「<repo> main」。<repo> 取法同 switch 第 4 步。
+- 派工順序：寫好本任務單並推送 → create_session（帶名稱與下面的開場訊息）→ 在 STATE.md「並行 session」填 ID、提交 STATE。
+- 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
+-->
+
+你是 <repo> 的執行者 session，不是 lead。只做 .flywheel/state/tasks/T-xxx.md，在分支 <分支> 工作。不向使用者提問：缺資訊寫在任務單附預設，照預設繼續。不改 STATE.md，不命名、封存或開新 session，不做 switch。做完把結果與交接寫回任務單，狀態寫『待收』，推送分支，最後一行寫『T-xxx 待收』。
 
 ---
 
@@ -5403,7 +5409,7 @@ c9e75dc8129553646c44f2d1d35dcccae884bcab82610369b358b98dee424e02  kit/VERSION
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-1f37232c6729f65cfe1f611b35d208b61a0ab34631766eabb580cbd00145f0f2  kit/agents-block.md
+476a01309b27ca1f84bc750f93267db026b18766f1c073976d10a7d65a19ddad  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5442,7 +5448,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 a68910f81dbe7e87cf8fe5f98eb952e08f41f78510911c0b51fdeb1bf97ec179  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 8e4ce3af00f7643ecc3e4b042985f1f591d3fa30bca7bc7689c981e7b44b3e86  kit/templates/project.json
-082c0b135dadb147fb908ceb55e024bcb32a373bd766ddeb6e123cdb85f3a6f7  kit/templates/tasks/_TEMPLATE.md
+d18c1d64426293a80f938c73f156aa6321f577a617a6e7112055a2d024f7bbfd  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 
