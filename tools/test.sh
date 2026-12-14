@@ -1616,6 +1616,7 @@ CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tm
 check "7：舊表沒有「帳號」欄 → 不報錯，照樣提醒（不寫帳號）" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/za_n6.txt && grep -qxF '⚠ 這段對話不是 lead（lead：proj main）：照『直接對話的執行者』做，不改 main 與 STATE' /tmp/za_n6.txt"
 check "3：resume 直接對話的執行者分流：第一句、分支 claude/<短題>、任務單 T-?-<短題>.md、說『接 lead』" "grep -F '直接對話的執行者' '$RS' | grep -qF '要把 lead 換過來請說『接 lead』' && grep -qF 'claude/<短題>' '$RS' && grep -qF 'T-?-<短題>.md' '$RS'"
 check "3：agents-block 鐵則 2 改為「由 lead 派出的執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '由 lead 派出的執行者 session 也算其他角色'"
+check "3b：直接對話的執行者同一行寫「或環境指定的分支」與決定、OQ、KNOWHOW 候選寫在任務單結果區（D-?／OQ-? 草稿號）" "grep -F '直接對話的執行者' '$RS' | grep -F '（或環境指定的分支）' | grep -F '決定、OQ、KNOWHOW 候選寫在任務單結果區' | grep -qF 'D-?／OQ-? 草稿號'"
 check "4：agents-block 派工補「非 lead 不發號、不寫 main」；resume 寫 lead 收回改正式號、草稿標〔→" "grep -F '**派工**' '$AB' | grep -qF '非 lead 不發號、不寫 main' && grep -qF '〔→' '$RS'"
 check "5：resume 讀 STATE 前先 git fetch --prune" "grep -qF 'git fetch --prune' '$RS'"
 check "6：switch 換線待接加「舊帳號」，別的帳號請使用者封存" "grep -qF '舊帳號：' '$SW' && grep -F '舊帳號' '$SW' | grep -qF '封存'"
