@@ -26,6 +26,7 @@
 | 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
+| flywheel T-039 多帳號 | session_01W8bP5HaWtBNkE5P3MsoXf3 | 執行者 | T-039 | claude/T-039-multiaccount | 12-14 14:30 | 進行中 |
 
 ## 下一步（依序）
 
