@@ -76,3 +76,4 @@
 - session-start 的專案規則提示要加新行時，放在既有行之後（T4x 測 `grep -A1 專案規則行 | sed -n 2p` = commit 行）；全部判斷沿用 `outside_rules()`，不要另讀 CLAUDE.md。（T-038）
 - `tools/test.sh` 的 check 條件是 eval，裡面不要裸寫 `exit`（會結束整個腳本、無聲停在半途）；迴圈用 `( … || exit 1; done)` 包子 shell。（src: T-039 執行者 session）
 - hook 提醒要多行時，讓函式回傳含 `\n` 的單一字串（alerts 用 `"\n".join` 串接，空字串會被濾掉）；test.sh 用 `grep -A1 -xF "$第1行" | tail -1 | grep -qxF "$第2行"` 驗證緊接的下一行，含反引號的期望文字放單引號變數，check 內用 `\"\$VAR\"` 引用。（src: T-040）
+- test.sh 的 check 條件要找字面 `?`（例如 `T-?`）時用 `grep -qE '(T|D|OQ)-\\?'`（雙引號 eval 後變 `\?`，ERE 當字面）；草稿編號統一寫字面 `T-draft`／`D-draft`／`OQ-draft`，不用 `?`（模型會換成數字、Windows 檔名不合法）。（src: T-041）

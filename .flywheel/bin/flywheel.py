@@ -1004,9 +1004,9 @@ def not_lead_line(sid: str) -> str:
     acct = lead.get("帳號", "").strip()
     acct = f"帳號 {acct} 的" if acct not in ("", "—", "-") else ""
     return (f"⚠ 這段對話不是 lead（lead：{acct}「{lead['名稱']}」）：第一句先把這件事告訴使用者\n"
-            "  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-?-<短題>.md`"
-            "（決定、OQ 用 D-?／OQ-? 寫在結果區）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
-            " → 推送分支，任務單狀態寫「待收」，最後一句告訴使用者「已待收，回 lead 那邊收」")  # T-040：自帶做法，不必讀 resume
+            "  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-draft-<短題>.md`"
+            "（檔名照抄 draft，不要換成數字；決定、OQ 也寫 D-draft／OQ-draft，放在任務單結果區，由 lead 發號）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
+            " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面")  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
 
 
 def status_lines() -> list:

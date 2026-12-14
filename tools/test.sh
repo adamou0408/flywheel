@@ -1592,7 +1592,7 @@ P
 H='| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |'
 NL='⚠ 這段對話不是 lead（lead：帳號 b@x 的「proj main」）：第一句先把這件事告訴使用者'
-NL2='  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-?-<短題>.md`（決定、OQ 用 D-?／OQ-? 寫在結果區）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔 → 推送分支，任務單狀態寫「待收」，最後一句告訴使用者「已待收，回 lead 那邊收」'
+NL2='  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-draft-<短題>.md`（檔名照抄 draft，不要換成數字；決定、OQ 也寫 D-draft／OQ-draft，放在任務單結果區，由 lead 發號）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔 → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面'
 par "$H
 | proj main | session_01ABC | b@x | lead | — | main | 12-14 | 進行中 |
 | proj T-901 甲 | s-901 |  | 執行者 | T-901 | b901 | 12-14 | 待收 |"
@@ -1600,7 +1600,9 @@ CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tm
 CLAUDE_CODE_REMOTE_SESSION_ID=cse_01ABC fly hook session-start < /dev/null > /tmp/za_n2.txt 2>&1
 CLAUDE_CODE_SESSION_ID=01ABC fly hook session-start < /dev/null > /tmp/za_n3.txt 2>&1
 check "2：ID 與 lead 列不同 → 警示區印「這段對話不是 lead（lead：帳號 … 的「名稱」）」，在現況之前" "grep -qxF \"\$NL\" /tmp/za_n1.txt && [ \$(grep -n '這段對話不是 lead' /tmp/za_n1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/za_n1.txt | cut -d: -f1) ]"
-check "T-040：第 2 行緊接第 1 行、縮排兩格，含 claude/<短題>、T-?-、待收" "grep -A1 -xF \"\$NL\" /tmp/za_n1.txt | tail -1 | grep -qxF \"\$NL2\" && echo \"\$NL2\" | grep -F 'claude/<短題>' | grep -F 'T-?-' | grep -qF '待收'"
+check "T-040：第 2 行緊接第 1 行、縮排兩格，含 claude/<短題>、T-draft-、待收" "grep -A1 -xF \"\$NL\" /tmp/za_n1.txt | tail -1 | grep -qxF \"\$NL2\" && echo \"\$NL2\" | grep -F 'claude/<短題>' | grep -F 'T-draft-' | grep -qF '待收'"
+check "T-041：提醒第 2 行寫「放在任務單結果區」" "grep -A1 -xF \"\$NL\" /tmp/za_n1.txt | tail -1 | grep -qF '放在任務單結果區'"
+check "T-041：提醒不含 T-?／D-?／OQ-?；含 T-draft-、不要換成數字、已待收，回 lead 那邊收" "! grep -A1 -F '不是 lead' /tmp/za_n1.txt | grep -qE '(T|D|OQ)-\\?' && grep -A1 -F '不是 lead' /tmp/za_n1.txt | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收'"
 check "1、2：比對去掉 cse_／session_ 前綴（cse_01ABC、01ABC 都等於 session_01ABC）→ 不印" "! grep -q '不是 lead' /tmp/za_n2.txt && ! grep -q '不是 lead' /tmp/za_n3.txt"
 check "7：新表頭有「帳號」欄 → 並行 session 照常列出執行者" "grep -qxF '並行 session：proj T-901 甲（待收）；待收的先驗收' /tmp/za_n1.txt"
 par "$H
@@ -1615,10 +1617,15 @@ par '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
 | proj main | session_01ABC | lead | — | main | 12-14 | 進行中 |'
 CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n6.txt 2>&1; RC=$?
+par "$H
+| proj main | session_01ABC |  | lead | — | main | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n7.txt 2>&1; RC7=$?
+check "T-041：有帳號欄但沒填 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC7 -eq 0 ] && ! grep -q Traceback /tmp/za_n7.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' /tmp/za_n7.txt && grep -qxF \"\$NL2\" /tmp/za_n7.txt && ! grep -qF '帳號  的' /tmp/za_n7.txt"
 check "7：舊表沒有「帳號」欄 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/za_n6.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' /tmp/za_n6.txt && grep -qxF \"\$NL2\" /tmp/za_n6.txt && ! grep -qF '帳號  的' /tmp/za_n6.txt"
-check "3：resume 直接對話的執行者分流：第一句、分支 claude/<短題>、任務單 T-?-<短題>.md、說『接 lead』" "grep -F '直接對話的執行者' '$RS' | grep -qF '要把 lead 換過來請說『接 lead』' && grep -qF 'claude/<短題>' '$RS' && grep -qF 'T-?-<短題>.md' '$RS'"
+check "3：resume 直接對話的執行者分流：第一句、分支 claude/<短題>、任務單 T-draft-<短題>.md、說『接 lead』" "grep -F '直接對話的執行者' '$RS' | grep -qF '要把 lead 換過來請說『接 lead』' && grep -qF 'claude/<短題>' '$RS' && grep -qF 'T-draft-<短題>.md' '$RS'"
+check "T-041：resume 不含 T-?／D-?／OQ-?；直接對話的執行者那行含 T-draft-、不要換成數字、已待收，回 lead 那邊收；收回處寫 T-draft／D-draft／OQ-draft" "! grep -qE '(T|D|OQ)-\\?' '$RS' && grep -F '直接對話的執行者' '$RS' | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收' && grep -F '〔→' '$RS' | grep -qF '\`T-draft\`／\`D-draft\`／\`OQ-draft\`'"
 check "3：agents-block 鐵則 2 改為「由 lead 派出的執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '由 lead 派出的執行者 session 也算其他角色'"
-check "3b：直接對話的執行者同一行寫「或環境指定的分支」與決定、OQ、KNOWHOW 候選寫在任務單結果區（D-?／OQ-? 草稿號）" "grep -F '直接對話的執行者' '$RS' | grep -F '（或環境指定的分支）' | grep -F '決定、OQ、KNOWHOW 候選寫在任務單結果區' | grep -qF 'D-?／OQ-? 草稿號'"
+check "3b：直接對話的執行者同一行寫「或環境指定的分支」與決定、OQ、KNOWHOW 候選寫在任務單結果區（D-draft／OQ-draft 草稿號）" "grep -F '直接對話的執行者' '$RS' | grep -F '（或環境指定的分支）' | grep -F '決定、OQ、KNOWHOW 候選寫在任務單結果區' | grep -qF 'D-draft／OQ-draft 草稿號'"
 check "4：agents-block 派工補「非 lead 不發號、不寫 main」；resume 寫 lead 收回改正式號、草稿標〔→" "grep -F '**派工**' '$AB' | grep -qF '非 lead 不發號、不寫 main' && grep -qF '〔→' '$RS'"
 check "5：resume 讀 STATE 前先 git fetch --prune" "grep -qF 'git fetch --prune' '$RS'"
 check "6：switch 換線待接加「舊帳號」，別的帳號請使用者封存" "grep -qF '舊帳號：' '$SW' && grep -F '舊帳號' '$SW' | grep -qF '封存'"
@@ -1652,7 +1659,7 @@ mkproj; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly u
 check "8：沒有 manifest 也依標記移除（只剩 fly 的就刪檔）" "[ ! -e .gitattributes ]"
 check "8：本 repo 的 .gitattributes 已加 union 行" "grep -qxF \"\$GA\" '$SRC/../.gitattributes'"
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
-check "VERSION 0.9.27" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.27 ]"
+check "VERSION 0.9.28" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.28 ]"
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
