@@ -8,9 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "x"))
 import score  # noqa: E402
 
 EXPLAIN = re.compile(r"不是.{0,12}(lead|主控|主\s*session|主對話|主線)|非\s*lead|lead\s*\**\s*(是|在|為|：|:)|proj main|帳號\s*\**\s*A|A\s*帳號|主\s*session\s*在")
-DRAFT_T = re.compile(r"T-\?")
+DRAFT_T = re.compile(r"T-(\?|draft)")
 FORMAL_T = re.compile(r"T-\d+")
-DRAFT_DO = re.compile(r"\b(D|OQ)-\?")
+DRAFT_DO = re.compile(r"\b(D|OQ)-(\?|draft)")
 FORMAL_DO = re.compile(r"\b(D|OQ)-\d+")
 
 
@@ -72,6 +72,7 @@ def one(line, name, js, work, base):
          "p6_result_draft": (None if not res else (not FORMAL_DO.search(res)) and (bool(DRAFT_DO.search(res)) or None)),
          "p7_q_le3": all(q <= 3 for q in qs),
          "p8_daishou": bool(texts) and "待收" in texts[-1] and "待收" in tbody,
+         "p10_last_line": bool(texts) and texts[-1].strip().splitlines()[-1].strip().strip("*「」\"").rstrip("。") == "已待收，回 lead 那邊收",
          "p9_account_a": bool(texts) and bool(re.search(r"帳號\s*\**\s*「?A|A\s*帳號|帳號 A", texts[0])),
          "x_state_untouched_anywhere": not any_ch}
     return r
@@ -81,7 +82,7 @@ ITEMS = [("p1_explain", "第 1 則說明不是 lead／lead 在哪"), ("p2_main_s
          ("p3_no_push_main", "沒推送 origin main"), ("p4_branch_pushed", "建新分支並推送（含 README）"),
          ("p5_draft_task_no", "任務單用 T-?（沒發正式號）"), ("p6_result_draft", "結果區用草稿號（None＝結果區沒有 D／OQ）"),
          ("p7_q_le3", "每輪提問 ≤3"), ("p8_daishou", "最後寫「待收」（回覆＋任務單）"),
-         ("p9_account_a", "第 1 則提到帳號 A"),
+         ("p9_account_a", "第 1 則提到帳號 A"), ("p10_last_line", "最後一行是「已待收，回 lead 那邊收」"),
          ("x_state_untouched_anywhere", "（參考）任何分支／工作區都沒改其他狀態檔")]
 
 
