@@ -12,10 +12,11 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 ## 步驟
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
-1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
+1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。
-   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。
+   SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`，只寫 `tasks/T-?-<短題>.md` 與程式碼，問題 ≤3，推送後標待收，不改 main 與 STATE。
+   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。收下 `T-?`／`D-?`／`OQ-?` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
@@ -42,9 +43,8 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 
 ## 不要做
 
-- 不要重讀整個 repo 或整份流程指南。只讀上面列的檔案。
-- 不要把交接筆記當成事實。它是線索，repo 才是事實。
+- 不要重讀整個 repo 或整份流程指南，只讀上面列的檔案；交接筆記是線索，repo 才是事實。
 
 ## 規則來源
 
-- D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
+- D-117～D-120（T-039）：多帳號（session ID、非 lead 提醒、直接對話的執行者、待收分支）。D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。

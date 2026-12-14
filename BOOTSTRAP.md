@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.25
-updated: 2026-12-13
+version: 0.9.26
+updated: 2026-12-14
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.25 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.26 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `74b1abd70daece7a025e46f250a0cdaf9fc1317b9074a564e665e3f5b89d0cb4`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `41e049dbf69a0abd9a18cad94a3528bd3b71e58d5ecb6b089ef9889234b081d3`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -331,6 +331,25 @@ def strip_block(text: str) -> str:
     return out if out.strip() else ""
 
 
+GA_BEGIN = "# flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall）"
+GA_END = "# flywheel:end"
+GA_RE = re.compile(r"\n*# flywheel:begin.*?# flywheel:end[^\n]*\n?", re.S)
+UNION_FILES = ("INBOX", "OQ", "DECISIONS", "KNOWHOW", "LEDGER")  # 只增不改的狀態檔：兩條分支各加一段時合併不衝突（T-039）；STATE、任務單不設
+
+
+def inject_ga(text: str) -> str:
+    body = "\n".join(f".flywheel/state/{n}.md merge=union" for n in UNION_FILES)
+    wrapped = f"{GA_BEGIN}\n{body}\n{GA_END}\n"
+    if GA_RE.search(text):
+        return GA_RE.sub(lambda m: ("\n\n" if m.start() else "") + wrapped, text, count=1)
+    return (text.rstrip("\n") + "\n\n" if text.strip() else "") + wrapped
+
+
+def strip_ga(text: str) -> str:
+    out = GA_RE.sub(lambda m: "\n" if m.start() else "", text)
+    return out if out.strip() else ""
+
+
 def without_fly(rel: str, cur: bytes) -> bytes:
     """共用檔去掉 fly 的部分（區塊、含 flywheel.py 的 hook 與權限）；沒有 fly 的部分就原樣回傳。"""
     try:
@@ -345,6 +364,10 @@ def without_fly(rel: str, cur: bytes) -> bytes:
         new = clean_settings(t, {})
         if json.loads(new) == cfg:  # 只有使用者自己含 flywheel.py 字樣的 hook：不動（T-034）
             return cur
+    elif rel == ".gitattributes":
+        if not GA_RE.search(t):
+            return cur
+        new = strip_ga(t)
     elif BEGIN.split("（")[0] in t:
         new = strip_block(t)
     else:
@@ -604,6 +627,7 @@ def cmd_install(a):
     # 2. 規則區塊：只動標記之間的內容
     block = read(KIT / "agents-block.md")
     plan.write_shared("AGENTS.md", inject_block(read(ROOT / "AGENTS.md"), block))
+    plan.write_shared(".gitattributes", inject_ga(read(ROOT / ".gitattributes")))  # 多帳號並行時狀態檔合併不衝突（T-039）
 
     disabled = disabled_names(cfg)
     wanted = set()
@@ -875,7 +899,8 @@ def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
     except UnicodeDecodeError:
         return cur
     crlf, t = "\r\n" in text, text.replace("\r\n", "\n")
-    new = clean_settings(t, man) if rel.endswith("settings.json") else strip_block(t)
+    new = (clean_settings(t, man) if rel.endswith("settings.json")
+           else strip_ga(t) if rel == ".gitattributes" else strip_block(t))
     return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
 
 
@@ -908,7 +933,7 @@ def orphan_uninstall(dry: bool, force: bool, bak: str) -> list:
         if not dry:
             p.unlink()
             prune_dirs(p.parent)
-    for rel in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json"):
+    for rel in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".gitattributes"):
         p = ROOT / rel
         if not p.is_file():
             continue
@@ -1071,14 +1096,79 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
-def parallel_line() -> str:
-    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算）；沒有這一節或沒有列時回傳空字串（T-036、D-114）。"""
+def parallel_rows() -> list:
     sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
-    rows = [r for r in (table_rows(sec.group(1)) if sec else [])
+    return table_rows(sec.group(1)) if sec else []
+
+
+def parallel_line() -> str:
+    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算），加上遠端分支上待收的任務單；都沒有時回傳空字串（T-036、D-114、T-039）。"""
+    rows = [r for r in parallel_rows()
             if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
-    if not rows:
+    out = ["並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"] if rows else []
+    return "\n".join(out + remote_pending_lines())
+
+
+def remote_pending_lines(limit: int = 5) -> list:
+    """本機已有的遠端追蹤分支上狀態「待收」、HEAD 上還沒「完成」的任務單（別的帳號開的 session 交回來的，T-039）。
+    不 fetch；整體 2 秒，失敗或逾時就不印。"""
+    deadline = time.monotonic() + 2
+
+    def run(*args) -> "str | None":
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        try:
+            r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                               errors="replace", timeout=left)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode in (0, 1) else None  # git grep 沒找到時 exit 1
+
+    pat = lambda v: rf"^[-*]?[[:space:]]*狀態(：|:)[[:space:]]*{v}"  # noqa: E731
+    tasks = ".flywheel/state/tasks/"
+    refs = [r for r in (run("for-each-ref", "--format=%(refname)", "refs/remotes") or "").split()
+            if not r.endswith("/HEAD")]
+    if not refs:
+        return []
+    hits = run("grep", "-l", "-E", pat("待收"), *refs, "--", tasks)
+    done = run("grep", "-l", "-E", pat("完成"), "HEAD", "--", tasks)
+    if not hits or done is None:
+        return []
+    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}
+    out = []
+    for ln in sorted(set(hits.splitlines())):
+        ref, _, path = ln.partition(":")
+        if path and path not in done and not path.endswith("_TEMPLATE.md"):
+            out.append(f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}")
+    return out[:limit]
+
+
+def norm_sid(sid) -> str:
+    """比對 session ID 時去掉 cse_／session_ 前綴（環境變數與 STATE 寫法不同，T-039）。"""
+    return re.sub(r"^(cse_|session_)", "", "".join(str(sid or "").split()))
+
+
+def this_session_id(inp: dict) -> str:
+    """本段 session ID：CLAUDE_CODE_REMOTE_SESSION_ID → CLAUDE_CODE_SESSION_ID → hook 輸入的 session_id。"""
+    for v in (os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID"), os.environ.get("CLAUDE_CODE_SESSION_ID"),
+              inp.get("session_id")):
+        v = "".join(str(v or "").split())
+        if v:
+            return v
+    return ""
+
+
+def not_lead_line(sid: str) -> str:
+    """有 lead 列、沒封存、ID 和這段不同 → 提醒照『直接對話的執行者』做（D-118）；lead ID 是「無」或空就不印。"""
+    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
+                 and r.get("狀態") != "已封存" and r.get("名稱")), None)
+    lid = (lead or {}).get("session ID", "").strip()
+    if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
         return ""
-    return "並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"
+    acct = lead.get("帳號", "").strip()
+    acct = f"，帳號 {acct}" if acct not in ("", "—", "-") else ""
+    return f"⚠ 這段對話不是 lead（lead：{lead['名稱']}{acct}）：照『直接對話的執行者』做，不改 main 與 STATE"
 
 
 def status_lines() -> list:
@@ -2323,7 +2413,13 @@ def cmd_hook(a):
     if a.event == "session-start":
         inp = hook_input()
         say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
-        alerts = [ln for ln in unsaved_lines() + [lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
+        sid = this_session_id(inp)
+        try:
+            nl = not_lead_line(sid)
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("session-start", e)
+            nl = ""
+        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
         record_session(inp)
@@ -2337,6 +2433,8 @@ def cmd_hook(a):
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+        if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
+            say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
@@ -2545,7 +2643,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.25
+0.9.26
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2604,7 +2702,7 @@ if __name__ == "__main__":
 
 **三條鐵則**
 1. 狀態在檔案，不在對話。沒寫進 `.flywheel/state/` 或 repo 的東西視為不存在。
-2. 使用者只對 lead（他正在對話的主 session）說話。其他角色（執行者 session 也算其他角色）不向使用者提問，缺資訊就寫成 OQ。
+2. 使用者只對 lead（他正在對話的主 session）說話。其他角色（由 lead 派出的執行者 session 也算其他角色）不向使用者提問，缺資訊就寫成 OQ。
 3. 先改產出物，再改程式碼：假設 → 例子 → 規格 → 測試 → 實作。
 
 **狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`GLOSSARY.md` 用詞與使用者程度｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
@@ -2633,7 +2731,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -3949,8 +4047,8 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 > 另開 session 做任務單時登記。狀態：進行中／待收／已封存；只有 lead 寫；已封存列下次更新時刪（LEDGER 備註留紀錄）；最多 5 列。
 
-| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
-| --- | --- | --- | --- | --- | --- | --- |
+| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 
 （無）
 
@@ -4106,7 +4204,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 <!-- lead 填單時照抄下面範本、換掉 <repo>／T-xxx／<分支>，再刪掉這段說明；不另開 session 就寫（無）。
 - 命名：執行者 session「<repo> T-xxx <8 字內短題>」；lead 是「<repo> main」。<repo> 取法同 switch 第 4 步。
 - 派工順序：寫好本任務單並推送 → create_session（帶名稱與下面的開場訊息）→ 在 STATE.md「並行 session」填 ID、提交 STATE。
-- 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
+- 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。別的帳號：開場訊息交給使用者，請他到 <帳號> 開 session 並貼上，ID 由他回報或寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
 -->
 
 你是 <repo> 的執行者 session，不是 lead。只做 .flywheel/state/tasks/T-xxx.md，在分支 <分支> 工作。不向使用者提問：缺資訊寫在任務單附預設，照預設繼續。不改 STATE.md，不命名、封存或開新 session，不做 switch。做完把結果與交接寫回任務單，狀態寫『待收』，推送分支，最後一行寫『T-xxx 待收』。
@@ -5041,10 +5139,11 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 ## 步驟
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
-1. 讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
+1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。
-   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。
+   SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`，只寫 `tasks/T-?-<短題>.md` 與程式碼，問題 ≤3，推送後標待收，不改 main 與 STATE。
+   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。收下 `T-?`／`D-?`／`OQ-?` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
@@ -5071,12 +5170,11 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 
 ## 不要做
 
-- 不要重讀整個 repo 或整份流程指南。只讀上面列的檔案。
-- 不要把交接筆記當成事實。它是線索，repo 才是事實。
+- 不要重讀整個 repo 或整份流程指南，只讀上面列的檔案；交接筆記是線索，repo 才是事實。
 
 ## 規則來源
 
-- D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
+- D-117～D-120（T-039）：多帳號（session ID、非 lead 提醒、直接對話的執行者、待收分支）。D-113、D-114（T-036）：開場命名「<repo> main」、執行者 session 分流與並行 session 收回。之後每條新增的規則都要標註 `RETRO.md` 的 F 編號。
 ````
 
 ## `.flywheel/kit/skills/retro/SKILL.md`
@@ -5243,18 +5341,19 @@ description: 要換線時使用：使用者說要換線、開新對話；或 `bu
 
 1. **先做完手上這一步**：檔案不改到一半；有改程式就跑 `fly check --fast`。紅燈時不修了，把紅燈和錯誤訊息寫進交接，照樣換線。
 2. **交接**：照 `handoff` skill 做完整的交接（任務單、散落資訊、STATE、帳本、提交）。
-3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列四項（沒有這一節就在「等使用者」前面加上）：
+3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列五項（沒有這一節就在「等使用者」前面加上）：
     ```
     - 第一句：<新對話開頭要先對使用者說的話>
     - 換線時間：<YYYY-MM-DD HH:MM>
     - 舊對話：<改名後的名稱>
     - 舊對話 ID：<目前這段對話的 session ID，可用 get_session 取得；取不到寫「無」>
+    - 舊帳號：<STATE lead 列的帳號欄；空白寫「無」>
     ```
     - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
     - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
 4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
     - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
-    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID。
+    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID；新 lead 接手時把 lead 列的 ID 與帳號改成自己的。
 5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
     - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
     - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
@@ -5266,15 +5365,14 @@ description: 要換線時使用：使用者說要換線、開新對話；或 `bu
 session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
 1. 照 `resume` skill 接手。
-2. **封存舊對話**：檔案接得上、「換線待接」有「舊對話 ID」時，用 `archive_session` 封存舊對話（工具沒直接列出時同樣先用 ToolSearch 找）。（H-001 R8）
+2. **封存舊對話**：檔案接得上、「換線待接」有「舊對話 ID」時，用 `archive_session` 封存舊對話；舊帳號和本段帳號不同時工具封存不了，改請使用者到 <舊帳號> 封存『<舊名>』（工具沒直接列出時同樣先用 ToolSearch 找）。（H-001 R8）
 3. 先對使用者說「第一句」；在「下一步」之前一句回報「舊對話已封存」；沒有工具或沒有 ID 時，改用一句話請使用者自己封存舊的『<舊名>』。（D-053）
 4. 把「換線待接」改回（無）。
 5. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
 
 ## 不要做
 
-- 不要在檔案改到一半、測試跑到一半時換線。
-- 不要為了換線再問使用者要不要換。
+- 不要在檔案改到一半、測試跑到一半時換線，也不要為了換線再問使用者要不要換。
 - 舊對話不要封存自己：封存會收掉它的機器，交接可能還沒推送完；由新對話封存。
 
 ## 規則來源
@@ -5283,7 +5381,7 @@ session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 
 - D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
 - F-016：repo 放在子資料夾時名稱變成「repo main」。
 - F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
-- H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。
+- H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。D-117～D-120（T-039）：換線待接記舊帳號，跨帳號由使用者封存。
 ````
 
 ## `.flywheel/kit/skills/teach/SKILL.md`
@@ -5430,12 +5528,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b307572307ecb6602151558c36275f5d29aac58fc7e175adf7b2cc5630ee2167  kit/VERSION
+64534544e1af45ce11c26d08fe3e2f1be45bb68f8261431e2d59d85101f3df35  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-faa7499f0c201db78abeaeee1e872c5e9b6ee59ee4e1b56f50fcfd91fd04b556  kit/agents-block.md
+f96b5492a4f589e2f97cd1041edfa7702db868013cc47d68d10dcd6e4c11f227  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5457,10 +5555,10 @@ c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/exa
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-3b9e99395ee22ef1ca38a45c9112e0b1a2388721b0a5dfbed90142e8196b1a85  kit/skills/resume/SKILL.md
+a31b9db9c87adf5ed2e432ed7ac44ee32e7e652a58c5a2a5f7f3027b422f2a12  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-91e028089b966ad5a635fe7b7e7e1cf1131836dbe5f90c36567673fdf03cde80  kit/skills/switch/SKILL.md
+e693ea537c3ff47b69680518f66141b40c1e91c76d1f3b06f0ce05ff4d4ab102  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -5471,10 +5569,10 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
-a68910f81dbe7e87cf8fe5f98eb952e08f41f78510911c0b51fdeb1bf97ec179  kit/templates/STATE.md
+0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
 8e4ce3af00f7643ecc3e4b042985f1f591d3fa30bca7bc7689c981e7b44b3e86  kit/templates/project.json
-d18c1d64426293a80f938c73f156aa6321f577a617a6e7112055a2d024f7bbfd  kit/templates/tasks/_TEMPLATE.md
+8ab7b1e869fd16cefcd70381a86923937dc6adbb0493b8c8fc0e35a2832d5be6  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 

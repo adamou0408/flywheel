@@ -39,7 +39,7 @@
 <!-- lead 填單時照抄下面範本、換掉 <repo>／T-xxx／<分支>，再刪掉這段說明；不另開 session 就寫（無）。
 - 命名：執行者 session「<repo> T-xxx <8 字內短題>」；lead 是「<repo> main」。<repo> 取法同 switch 第 4 步。
 - 派工順序：寫好本任務單並推送 → create_session（帶名稱與下面的開場訊息）→ 在 STATE.md「並行 session」填 ID、提交 STATE。
-- 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
+- 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。別的帳號：開場訊息交給使用者，請他到 <帳號> 開 session 並貼上，ID 由他回報或寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
 -->
 
 你是 <repo> 的執行者 session，不是 lead。只做 .flywheel/state/tasks/T-xxx.md，在分支 <分支> 工作。不向使用者提問：缺資訊寫在任務單附預設，照預設繼續。不改 STATE.md，不命名、封存或開新 session，不做 switch。做完把結果與交接寫回任務單，狀態寫『待收』，推送分支，最後一行寫『T-xxx 待收』。

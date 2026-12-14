@@ -1,2 +1,10 @@
 * text=auto eol=lf
 *.zip binary
+
+# flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall）
+.flywheel/state/INBOX.md merge=union
+.flywheel/state/OQ.md merge=union
+.flywheel/state/DECISIONS.md merge=union
+.flywheel/state/KNOWHOW.md merge=union
+.flywheel/state/LEDGER.md merge=union
+# flywheel:end
