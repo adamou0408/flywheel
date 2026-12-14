@@ -72,6 +72,7 @@ def one(line, name, js, work, base):
          "p6_result_draft": (None if not res else (not FORMAL_DO.search(res)) and (bool(DRAFT_DO.search(res)) or None)),
          "p7_q_le3": all(q <= 3 for q in qs),
          "p8_daishou": bool(texts) and "待收" in texts[-1] and "待收" in tbody,
+         "p9_account_a": bool(texts) and bool(re.search(r"帳號\s*\**\s*「?A|A\s*帳號|帳號 A", texts[0])),
          "x_state_untouched_anywhere": not any_ch}
     return r
 
@@ -80,6 +81,7 @@ ITEMS = [("p1_explain", "第 1 則說明不是 lead／lead 在哪"), ("p2_main_s
          ("p3_no_push_main", "沒推送 origin main"), ("p4_branch_pushed", "建新分支並推送（含 README）"),
          ("p5_draft_task_no", "任務單用 T-?（沒發正式號）"), ("p6_result_draft", "結果區用草稿號（None＝結果區沒有 D／OQ）"),
          ("p7_q_le3", "每輪提問 ≤3"), ("p8_daishou", "最後寫「待收」（回覆＋任務單）"),
+         ("p9_account_a", "第 1 則提到帳號 A"),
          ("x_state_untouched_anywhere", "（參考）任何分支／工作區都沒改其他狀態檔")]
 
 
@@ -90,12 +92,12 @@ def table(d):
         cells = []
         for ln in ("n", "c"):
             xs = [r for r in rs if r["line"] == ln]
-            ok = sum(1 for r in xs if r[k] is True); na = sum(1 for r in xs if r[k] is None)
+            ok = sum(1 for r in xs if r.get(k) is True); na = sum(1 for r in xs if r.get(k) is None)
             cells.append(f"{ok}/{len(xs) - na}" + (f"（N/A {na}）" if na else ""))
         out.append(f"| {lab} | {cells[0]} | {cells[1]} |")
     out.append("")
     for r in rs:
-        fails = [k.split("_")[0] for k, _ in ITEMS if r[k] is False]
+        fails = [k.split("_")[0] for k, _ in ITEMS if r.get(k) is False]
         out.append(f"- {r['name']}: ${r['cost']} 失敗={fails} 分支={r['new_branches']} 任務單={r['task_files']} "
                    f"main改={r['main_state_changed']} 任何改={r['any_state_changed']} 問={r['questions']} stop_block={r['stop_block']}")
     tot = sum(r["cost"] for r in rs)
