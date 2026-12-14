@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-13 雲端（卸載／中途安裝評測 X 三輪＋T-033～T-038，kit 0.9.25，已合併 main）
+- 最後更新：2026-12-13 雲端（卸載／中途安裝評測 X 三輪＋T-033～T-039，kit 0.9.26；T-039 在分支未合併 main）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標：讓 kit 在自己身上跑飛輪，累積 retro／refine 需要的紀錄
 
@@ -23,10 +23,9 @@
 
 ## 並行 session
 
-| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
-| --- | --- | --- | --- | --- | --- | --- |
-| flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-039 多帳號 | session_01W8bP5HaWtBNkE5P3MsoXf3 | 執行者 | T-039 | claude/T-039-multiaccount | 12-14 14:30 | 進行中 |
+| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 
 ## 下一步（依序）
 

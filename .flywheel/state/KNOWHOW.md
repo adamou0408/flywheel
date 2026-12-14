@@ -74,3 +74,4 @@
 - 2026-12-13 STATE 範本已有「## 並行 session」一節（表頭＋（無））：測試要填列時用 python `re.sub` 換掉這一節，不要再 `cat >>` 附加一節，否則程式讀到的是範本那節（第一個符合的）（src: T-036）
 - 2026-12-13 並行 session 試跑（T-037）：`create_session` 帶 `source_revision`＝lead 分支、`outcome_branch`＝執行者分支、`model` 選 sonnet；子 session 做完不會主動回報，用 `send_later` 排 15 分鐘後 `get_session` 看 `status_bucket`（COMPLETED）與 `post_turn_summary`，再 fetch 分支看任務單「待收」。驗收不切分支，用 `git worktree add` 到 scratchpad。（src: T-037）
 - session-start 的專案規則提示要加新行時，放在既有行之後（T4x 測 `grep -A1 專案規則行 | sed -n 2p` = commit 行）；全部判斷沿用 `outside_rules()`，不要另讀 CLAUDE.md。（T-038）
+- `tools/test.sh` 的 check 條件是 eval，裡面不要裸寫 `exit`（會結束整個腳本、無聲停在半途）；迴圈用 `( … || exit 1; done)` 包子 shell。（src: T-039 執行者 session）
