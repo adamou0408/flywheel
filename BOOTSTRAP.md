@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.26
+version: 0.9.27
 updated: 2026-12-14
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.26 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.27 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `41e049dbf69a0abd9a18cad94a3528bd3b71e58d5ecb6b089ef9889234b081d3`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b8551adc0bbe6ad9a19d2fc681d8bf70616ee4e593cb2d27be2d6eb90324bdcc`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1160,15 +1160,18 @@ def this_session_id(inp: dict) -> str:
 
 
 def not_lead_line(sid: str) -> str:
-    """有 lead 列、沒封存、ID 和這段不同 → 提醒照『直接對話的執行者』做（D-118）；lead ID 是「無」或空就不印。"""
+    """有 lead 列、沒封存、ID 和這段不同 → 兩行提醒，第 2 行自帶直接對話的執行者做法（D-118、T-040）；lead ID 是「無」或空就不印。"""
     lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
                  and r.get("狀態") != "已封存" and r.get("名稱")), None)
     lid = (lead or {}).get("session ID", "").strip()
     if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
         return ""
     acct = lead.get("帳號", "").strip()
-    acct = f"，帳號 {acct}" if acct not in ("", "—", "-") else ""
-    return f"⚠ 這段對話不是 lead（lead：{lead['名稱']}{acct}）：照『直接對話的執行者』做，不改 main 與 STATE"
+    acct = f"帳號 {acct} 的" if acct not in ("", "—", "-") else ""
+    return (f"⚠ 這段對話不是 lead（lead：{acct}「{lead['名稱']}」）：第一句先把這件事告訴使用者\n"
+            "  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-?-<短題>.md`"
+            "（決定、OQ 用 D-?／OQ-? 寫在結果區）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
+            " → 推送分支，任務單狀態寫「待收」，最後一句告訴使用者「已待收，回 lead 那邊收」")  # T-040：自帶做法，不必讀 resume
 
 
 def status_lines() -> list:
@@ -2643,7 +2646,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.26
+0.9.27
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -5528,7 +5531,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-64534544e1af45ce11c26d08fe3e2f1be45bb68f8261431e2d59d85101f3df35  kit/VERSION
+0c6471922aa464ba1899df40ecd6439107fb1de1f68de459840c19f1ead51a71  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

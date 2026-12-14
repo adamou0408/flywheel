@@ -995,15 +995,18 @@ def this_session_id(inp: dict) -> str:
 
 
 def not_lead_line(sid: str) -> str:
-    """有 lead 列、沒封存、ID 和這段不同 → 提醒照『直接對話的執行者』做（D-118）；lead ID 是「無」或空就不印。"""
+    """有 lead 列、沒封存、ID 和這段不同 → 兩行提醒，第 2 行自帶直接對話的執行者做法（D-118、T-040）；lead ID 是「無」或空就不印。"""
     lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
                  and r.get("狀態") != "已封存" and r.get("名稱")), None)
     lid = (lead or {}).get("session ID", "").strip()
     if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
         return ""
     acct = lead.get("帳號", "").strip()
-    acct = f"，帳號 {acct}" if acct not in ("", "—", "-") else ""
-    return f"⚠ 這段對話不是 lead（lead：{lead['名稱']}{acct}）：照『直接對話的執行者』做，不改 main 與 STATE"
+    acct = f"帳號 {acct} 的" if acct not in ("", "—", "-") else ""
+    return (f"⚠ 這段對話不是 lead（lead：{acct}「{lead['名稱']}」）：第一句先把這件事告訴使用者\n"
+            "  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-?-<短題>.md`"
+            "（決定、OQ 用 D-?／OQ-? 寫在結果區）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
+            " → 推送分支，任務單狀態寫「待收」，最後一句告訴使用者「已待收，回 lead 那邊收」")  # T-040：自帶做法，不必讀 resume
 
 
 def status_lines() -> list:
