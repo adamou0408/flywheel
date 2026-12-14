@@ -166,6 +166,25 @@ def strip_block(text: str) -> str:
     return out if out.strip() else ""
 
 
+GA_BEGIN = "# flywheel:begin（由 fly 管理，請勿手改；移除請執行 fly uninstall）"
+GA_END = "# flywheel:end"
+GA_RE = re.compile(r"\n*# flywheel:begin.*?# flywheel:end[^\n]*\n?", re.S)
+UNION_FILES = ("INBOX", "OQ", "DECISIONS", "KNOWHOW", "LEDGER")  # 只增不改的狀態檔：兩條分支各加一段時合併不衝突（T-039）；STATE、任務單不設
+
+
+def inject_ga(text: str) -> str:
+    body = "\n".join(f".flywheel/state/{n}.md merge=union" for n in UNION_FILES)
+    wrapped = f"{GA_BEGIN}\n{body}\n{GA_END}\n"
+    if GA_RE.search(text):
+        return GA_RE.sub(lambda m: ("\n\n" if m.start() else "") + wrapped, text, count=1)
+    return (text.rstrip("\n") + "\n\n" if text.strip() else "") + wrapped
+
+
+def strip_ga(text: str) -> str:
+    out = GA_RE.sub(lambda m: "\n" if m.start() else "", text)
+    return out if out.strip() else ""
+
+
 def without_fly(rel: str, cur: bytes) -> bytes:
     """共用檔去掉 fly 的部分（區塊、含 flywheel.py 的 hook 與權限）；沒有 fly 的部分就原樣回傳。"""
     try:
@@ -180,6 +199,10 @@ def without_fly(rel: str, cur: bytes) -> bytes:
         new = clean_settings(t, {})
         if json.loads(new) == cfg:  # 只有使用者自己含 flywheel.py 字樣的 hook：不動（T-034）
             return cur
+    elif rel == ".gitattributes":
+        if not GA_RE.search(t):
+            return cur
+        new = strip_ga(t)
     elif BEGIN.split("（")[0] in t:
         new = strip_block(t)
     else:
@@ -439,6 +462,7 @@ def cmd_install(a):
     # 2. 規則區塊：只動標記之間的內容
     block = read(KIT / "agents-block.md")
     plan.write_shared("AGENTS.md", inject_block(read(ROOT / "AGENTS.md"), block))
+    plan.write_shared(".gitattributes", inject_ga(read(ROOT / ".gitattributes")))  # 多帳號並行時狀態檔合併不衝突（T-039）
 
     disabled = disabled_names(cfg)
     wanted = set()
@@ -710,7 +734,8 @@ def clean_shared(rel: str, cur: bytes, man: dict) -> bytes:
     except UnicodeDecodeError:
         return cur
     crlf, t = "\r\n" in text, text.replace("\r\n", "\n")
-    new = clean_settings(t, man) if rel.endswith("settings.json") else strip_block(t)
+    new = (clean_settings(t, man) if rel.endswith("settings.json")
+           else strip_ga(t) if rel == ".gitattributes" else strip_block(t))
     return (new.replace("\n", "\r\n") if crlf else new).encode("utf-8")
 
 
@@ -743,7 +768,7 @@ def orphan_uninstall(dry: bool, force: bool, bak: str) -> list:
         if not dry:
             p.unlink()
             prune_dirs(p.parent)
-    for rel in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json"):
+    for rel in ("AGENTS.md", "CLAUDE.md", ".claude/settings.json", ".gitattributes"):
         p = ROOT / rel
         if not p.is_file():
             continue
@@ -906,14 +931,79 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
-def parallel_line() -> str:
-    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算）；沒有這一節或沒有列時回傳空字串（T-036、D-114）。"""
+def parallel_rows() -> list:
     sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
-    rows = [r for r in (table_rows(sec.group(1)) if sec else [])
+    return table_rows(sec.group(1)) if sec else []
+
+
+def parallel_line() -> str:
+    """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算），加上遠端分支上待收的任務單；都沒有時回傳空字串（T-036、D-114、T-039）。"""
+    rows = [r for r in parallel_rows()
             if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
-    if not rows:
+    out = ["並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"] if rows else []
+    return "\n".join(out + remote_pending_lines())
+
+
+def remote_pending_lines(limit: int = 5) -> list:
+    """本機已有的遠端追蹤分支上狀態「待收」、HEAD 上還沒「完成」的任務單（別的帳號開的 session 交回來的，T-039）。
+    不 fetch；整體 2 秒，失敗或逾時就不印。"""
+    deadline = time.monotonic() + 2
+
+    def run(*args) -> "str | None":
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        try:
+            r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                               errors="replace", timeout=left)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+        return r.stdout if r.returncode in (0, 1) else None  # git grep 沒找到時 exit 1
+
+    pat = lambda v: rf"^[-*]?[[:space:]]*狀態(：|:)[[:space:]]*{v}"  # noqa: E731
+    tasks = ".flywheel/state/tasks/"
+    refs = [r for r in (run("for-each-ref", "--format=%(refname)", "refs/remotes") or "").split()
+            if not r.endswith("/HEAD")]
+    if not refs:
+        return []
+    hits = run("grep", "-l", "-E", pat("待收"), *refs, "--", tasks)
+    done = run("grep", "-l", "-E", pat("完成"), "HEAD", "--", tasks)
+    if not hits or done is None:
+        return []
+    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}
+    out = []
+    for ln in sorted(set(hits.splitlines())):
+        ref, _, path = ln.partition(":")
+        if path and path not in done and not path.endswith("_TEMPLATE.md"):
+            out.append(f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}")
+    return out[:limit]
+
+
+def norm_sid(sid) -> str:
+    """比對 session ID 時去掉 cse_／session_ 前綴（環境變數與 STATE 寫法不同，T-039）。"""
+    return re.sub(r"^(cse_|session_)", "", "".join(str(sid or "").split()))
+
+
+def this_session_id(inp: dict) -> str:
+    """本段 session ID：CLAUDE_CODE_REMOTE_SESSION_ID → CLAUDE_CODE_SESSION_ID → hook 輸入的 session_id。"""
+    for v in (os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID"), os.environ.get("CLAUDE_CODE_SESSION_ID"),
+              inp.get("session_id")):
+        v = "".join(str(v or "").split())
+        if v:
+            return v
+    return ""
+
+
+def not_lead_line(sid: str) -> str:
+    """有 lead 列、沒封存、ID 和這段不同 → 提醒照『直接對話的執行者』做（D-118）；lead ID 是「無」或空就不印。"""
+    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
+                 and r.get("狀態") != "已封存" and r.get("名稱")), None)
+    lid = (lead or {}).get("session ID", "").strip()
+    if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
         return ""
-    return "並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"
+    acct = lead.get("帳號", "").strip()
+    acct = f"，帳號 {acct}" if acct not in ("", "—", "-") else ""
+    return f"⚠ 這段對話不是 lead（lead：{lead['名稱']}{acct}）：照『直接對話的執行者』做，不改 main 與 STATE"
 
 
 def status_lines() -> list:
@@ -2158,7 +2248,13 @@ def cmd_hook(a):
     if a.event == "session-start":
         inp = hook_input()
         say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
-        alerts = [ln for ln in unsaved_lines() + [lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
+        sid = this_session_id(inp)
+        try:
+            nl = not_lead_line(sid)
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("session-start", e)
+            nl = ""
+        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
         record_session(inp)
@@ -2172,6 +2268,8 @@ def cmd_hook(a):
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+        if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
+            say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")

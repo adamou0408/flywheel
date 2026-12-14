@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fly 安裝／卸載情境測試
 set -u
-unset CLAUDE_CODE_SESSION_ID CLAUDECODE  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
+unset CLAUDE_CODE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID CLAUDECODE  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
 SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
 W="$(mktemp -d)/proj"
 PASS=0; FAIL=0
@@ -1512,7 +1512,7 @@ check "3：agents-block 鐵則 2 補「執行者 session 也算其他角色」" 
 check "3：agents-block 派工補 STATE「並行 session」登記、命名收回封存都由 lead 做" "grep -F '**派工**' '$AB' | grep -qF 'STATE.md「並行 session」' && grep -F '**派工**' '$AB' | grep -qF '命名、收回、封存都由 lead 做'"
 check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
 TS="$SRC/kit/templates/STATE.md"
-check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
+check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qF '| 名稱 | session ID |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
 check "4：任務單範本有「開場訊息」區（可空）" "grep -qE '^## 開場訊息' '$SRC/kit/templates/tasks/_TEMPLATE.md'"
 TT="$SRC/kit/templates/tasks/_TEMPLATE.md"; OM="$(sed -n '/^## 開場訊息/,/^## /p' "$TT")"
 check "4（退回 1）：任務單範本「開場訊息」區寫執行者命名「<repo> T-xxx <8 字內短題>」" "echo \"\$OM\" | grep -qF '<repo> T-xxx <8 字內短題>'"
@@ -1570,7 +1570,87 @@ check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc
 BS="$SRC/kit/skills/brief/SKILL.md"
 check "4：brief「先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻」在格式前" "sed -n '1,/^## 格式/p' '$BS' | grep -qF '先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻'"
 check "4：brief SKILL.md 行數不變（≤48）" "[ \$(wc -l < '$BS') -le 48 ]"
-check "VERSION 0.9.25" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.25 ]"
+# VERSION 改由 T4za 檢查（T-039）
+
+echo "== T4za 多帳號（T-039，D-117～D-120）"
+RS="$SRC/kit/skills/resume/SKILL.md"; SW="$SRC/kit/skills/switch/SKILL.md"; AB="$SRC/kit/agents-block.md"; TS="$SRC/kit/templates/STATE.md"; TT="$SRC/kit/templates/tasks/_TEMPLATE.md"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkproj; fly install --profile core >/dev/null
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01AAA CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > /tmp/za_i1.txt 2>&1
+CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > /tmp/za_i2.txt 2>&1
+echo '{"session_id":"hid-1"}' | fly hook session-start > /tmp/za_i3.txt 2>&1
+fly hook session-start < /dev/null > /tmp/za_i4.txt 2>&1
+check "1：本段 session ID 先取 CLAUDE_CODE_REMOTE_SESSION_ID，印在現況之前" "grep -qxF '本段 session ID：cse_01AAA' /tmp/za_i1.txt && [ \$(grep -n '本段 session ID' /tmp/za_i1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/za_i1.txt | cut -d: -f1) ]"
+check "1：沒有 REMOTE 用 CLAUDE_CODE_SESSION_ID，再沒有用 hook 輸入 session_id；都沒有不印" "grep -qxF '本段 session ID：sid-x' /tmp/za_i2.txt && grep -qxF '本段 session ID：hid-1' /tmp/za_i3.txt && ! grep -q '本段 session ID' /tmp/za_i4.txt"
+check "1：resume 開場命名把「本段 session ID」登記進 lead 列" "grep -F '開場命名' '$RS' | grep -qF '本段 session ID'"
+par(){ python3 - "$1" <<'P'  # 換掉「並行 session」一節
+import re, sys
+p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read()
+open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 session.*?(?=^## )', lambda m: '## 並行 session\n\n' + sys.argv[1] + '\n\n', s))
+P
+}
+H='| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- | --- |'
+NL='⚠ 這段對話不是 lead（lead：proj main，帳號 b@x）：照『直接對話的執行者』做，不改 main 與 STATE'
+par "$H
+| proj main | session_01ABC | b@x | lead | — | main | 12-14 | 進行中 |
+| proj T-901 甲 | s-901 |  | 執行者 | T-901 | b901 | 12-14 | 待收 |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n1.txt 2>&1
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01ABC fly hook session-start < /dev/null > /tmp/za_n2.txt 2>&1
+CLAUDE_CODE_SESSION_ID=01ABC fly hook session-start < /dev/null > /tmp/za_n3.txt 2>&1
+check "2：ID 與 lead 列不同 → 警示區印「這段對話不是 lead（lead：名稱，帳號 …）」，在現況之前" "grep -qxF \"\$NL\" /tmp/za_n1.txt && [ \$(grep -n '這段對話不是 lead' /tmp/za_n1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/za_n1.txt | cut -d: -f1) ]"
+check "1、2：比對去掉 cse_／session_ 前綴（cse_01ABC、01ABC 都等於 session_01ABC）→ 不印" "! grep -q '不是 lead' /tmp/za_n2.txt && ! grep -q '不是 lead' /tmp/za_n3.txt"
+check "7：新表頭有「帳號」欄 → 並行 session 照常列出執行者" "grep -qxF '並行 session：proj T-901 甲（待收）；待收的先驗收' /tmp/za_n1.txt"
+par "$H
+| proj main | 無 | b@x | lead | — | main | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n4.txt 2>&1
+par "$H
+| proj main |  | b@x | lead | — | main | 12-14 | 進行中 |
+| old main | session_01OLD | b@x | lead | — | main | 12-13 | 已封存 |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n5.txt 2>&1
+check "2：lead 列 ID 是「無」或空、已封存的 lead 列 → 不印" "! grep -q '不是 lead' /tmp/za_n4.txt /tmp/za_n5.txt && grep -q 'fly 現況' /tmp/za_n5.txt"
+par '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- |
+| proj main | session_01ABC | lead | — | main | 12-14 | 進行中 |'
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n6.txt 2>&1; RC=$?
+check "7：舊表沒有「帳號」欄 → 不報錯，照樣提醒（不寫帳號）" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/za_n6.txt && grep -qxF '⚠ 這段對話不是 lead（lead：proj main）：照『直接對話的執行者』做，不改 main 與 STATE' /tmp/za_n6.txt"
+check "3：resume 直接對話的執行者分流：第一句、分支 claude/<短題>、任務單 T-?-<短題>.md、說『接 lead』" "grep -F '直接對話的執行者' '$RS' | grep -qF '要把 lead 換過來請說『接 lead』' && grep -qF 'claude/<短題>' '$RS' && grep -qF 'T-?-<短題>.md' '$RS'"
+check "3：agents-block 鐵則 2 改為「由 lead 派出的執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '由 lead 派出的執行者 session 也算其他角色'"
+check "3b：直接對話的執行者同一行寫「或環境指定的分支」與決定、OQ、KNOWHOW 候選寫在任務單結果區（D-?／OQ-? 草稿號）" "grep -F '直接對話的執行者' '$RS' | grep -F '（或環境指定的分支）' | grep -F '決定、OQ、KNOWHOW 候選寫在任務單結果區' | grep -qF 'D-?／OQ-? 草稿號'"
+check "4：agents-block 派工補「非 lead 不發號、不寫 main」；resume 寫 lead 收回改正式號、草稿標〔→" "grep -F '**派工**' '$AB' | grep -qF '非 lead 不發號、不寫 main' && grep -qF '〔→' '$RS'"
+check "5：resume 讀 STATE 前先 git fetch --prune" "grep -qF 'git fetch --prune' '$RS'"
+check "6：switch 換線待接加「舊帳號」，別的帳號請使用者封存" "grep -qF '舊帳號：' '$SW' && grep -F '舊帳號' '$SW' | grep -qF '封存'"
+check "7：STATE 範本並行 session 表頭含帳號欄" "sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |'"
+check "7：任務單範本退化：別的帳號 → 開場訊息交給使用者到該帳號開 session" "grep -qF '別的帳號：開場訊息交給使用者，請他到 <帳號> 開 session 並貼上' '$TT'"
+check "agents-block ≤60、resume ≤50 行；kit 規則總行數 ≤1063" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+# 5：遠端分支上的待收任務單（本機 bare repo 當遠端）
+mkproj; fly install --profile core >/dev/null
+RB="$(dirname "$W")/remote.git"; rm -rf "$RB"; git init -q --bare "$RB"
+tk(){ printf '# %s\n\n- 狀態：%s\n' "$1" "$2" > ".flywheel/state/tasks/$1.md"; }
+git init -q -b main . && tk T-950 完成 && git add -A && git commit -qm base && git remote add origin "$RB" && git push -q origin main
+fly hook session-start < /dev/null > /tmp/za_r0.txt 2>&1
+git checkout -q -b b1 && for i in 1 2 3 4 5 6; do tk T-95$i 待收; done && git add -A && git commit -qm b1 && git push -q origin b1
+git checkout -q main && git checkout -q -b b2 && tk T-950 待收 && git add -A && git commit -qm b2 && git push -q origin b2
+git checkout -q main && git branch -q -D b1 b2
+fly hook session-start < /dev/null > /tmp/za_r1.txt 2>&1; RC=$?; fly status > /tmp/za_r2.txt 2>&1
+check "5：遠端分支有「待收」任務單 → 印「待收分支：<分支> <檔名>」，最多 5 條" "[ $RC -eq 0 ] && grep -qxF '待收分支：origin/b1 T-951.md' /tmp/za_r1.txt && [ \$(grep -c '^待收分支：' /tmp/za_r1.txt) -eq 5 ] && grep -qxF '待收分支：origin/b1 T-951.md' /tmp/za_r2.txt"
+check "5：那張任務單在 HEAD 已「完成」→ 不列；遠端沒有待收時不印" "! grep -qF 'T-950.md' /tmp/za_r1.txt && ! grep -q '^待收分支' /tmp/za_r0.txt && ! grep -q Traceback /tmp/za_r0.txt /tmp/za_r1.txt"
+# 8：.gitattributes 的 union merge
+GA='.flywheel/state/INBOX.md merge=union'
+mkproj; printf '*.png binary\n' > .gitattributes; cp .gitattributes /tmp/za_ga0; git init -q .
+fly install --profile core >/dev/null; fly sync >/dev/null
+check "8：安裝把 INBOX、OQ、DECISIONS、KNOWHOW、LEDGER 設成 merge=union（STATE、任務單不設），原內容保留、sync 不重複" "(for f in INBOX OQ DECISIONS KNOWHOW LEDGER; do git check-attr merge -- .flywheel/state/\$f.md | grep -q 'merge: union' || exit 1; done) && git check-attr merge -- .flywheel/state/STATE.md | grep -q unspecified && git check-attr merge -- .flywheel/state/tasks/T-1.md | grep -q unspecified && grep -qxF '*.png binary' .gitattributes && [ \$(grep -cxF \"\$GA\" .gitattributes) -eq 1 ]"
+fly uninstall > /dev/null 2>&1
+check "8：卸載後 .gitattributes 還原成安裝前" "cmp -s .gitattributes /tmp/za_ga0"
+mkproj; fly install --profile core >/dev/null
+check "8：沒有 .gitattributes → 安裝時建立" "grep -qxF \"\$GA\" .gitattributes"
+printf '*.zip binary\n' >> .gitattributes; fly uninstall > /dev/null 2>&1
+check "8：安裝後改過 → 卸載只移除 fly 的行" "[ \"\$(cat .gitattributes)\" = '*.zip binary' ]"
+mkproj; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly uninstall > /dev/null 2>&1
+check "8：沒有 manifest 也依標記移除（只剩 fly 的就刪檔）" "[ ! -e .gitattributes ]"
+check "8：本 repo 的 .gitattributes 已加 union 行" "grep -qxF \"\$GA\" '$SRC/../.gitattributes'"
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
+check "VERSION 0.9.26" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.26 ]"
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"

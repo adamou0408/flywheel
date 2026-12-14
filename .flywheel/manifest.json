@@ -13,7 +13,7 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "2870c33d39b4f91bb7cc76afaee0e0a15748b698f2cf126225d34839bde890db",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "8beafd6f2eac7052c78bf87a12ec5c8be167b06828c5810a56799672a298af42",
+    ".claude/skills/fly-resume/SKILL.md": "f74c6588c032f4199609490a0ba9d88ae3911aac4c4c5ac3156904aeb45c656a",
     ".claude/skills/fly-retro/SKILL.md": "fececabbff73114f19f9887256009a767c58f832d979819d73e994e89d01ee15",
     ".claude/skills/fly-spec-writer/SKILL.md": "094ea20ad63723cfebcbf511b88d30234d0a4dd8bbb9b1372389f6e988ddc40f",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -22,13 +22,13 @@
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
     ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9",
-    ".claude/skills/fly-switch/SKILL.md": "c1dea1ef314cfe03b0b656c795bd366079613746f689b6536b657962c7a1ea63"
+    ".claude/skills/fly-switch/SKILL.md": "1f05f04baa542d059e9e123fd8013ad82bac0ebe27a8ae0c25bd613294bd52fc"
   },
   "shared": {
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "c447cddbe9a40f04e566f9d3af3839531206ebd685fbc990172215207105d66b"
+      "sha": "02189360dece21514924f501d4ebec1398eb7ea4181394c62fc2000233ca066c"
     },
     "CLAUDE.md": {
       "created": true,
@@ -39,6 +39,11 @@
       "created": true,
       "restore_ok": false,
       "sha": "d3b4f168b4f09d0eaaffeacd846542d6c1a0ae0a8da62edb322f7330b863ffd6"
+    },
+    ".gitattributes": {
+      "created": false,
+      "restore_ok": true,
+      "sha": "6747663eda16866e19826aa0b26ac047e44094ea3a219f6e4cd2a03f7168defa"
     }
   },
   "settings_added": {
@@ -46,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.25",
+  "version": "0.9.26",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",
