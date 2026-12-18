@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.43
+version: 0.9.44
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.43 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.44 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b7271f179c5e57c224bfdc9e6ccaf4645199eb82813ead6e043ad56496e14426`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `47418d848e52cc49e747e22589a41bc149525c8f5e56ca2d04180dfe5616e1b2`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3518,7 +3518,9 @@ def cmd_hook(a):
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
-        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
+        doing = any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增
+        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
+            + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
     ti = hook_input().get("tool_input")
@@ -3720,7 +3722,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.43
+0.9.44
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6263,7 +6265,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論；照下面的範本填，不加別的段落，超出的細節留在檔案、不寫進回報。
 
 ```
-第 1 行：一句結論（接手的是什麼、能不能接著做）
+第 1 行：一句結論，固定句型「上次做到：<最後完成或進行中的一件事，例：T-001 第 2 步…>；接著做：<下一步，例：第 3 步…>」（沒有進行中就寫「上次做到：（無進行中）；接著做：<fly next 第一項>」）
 | 任務 | 狀態 | 下一步 |（最多 5 列）
 | --- | --- | --- |
 | T-xxx | 進行中 | … |
@@ -6277,7 +6279,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 
 ## 不要做
 
-- 不要重讀整個 repo 或整份流程指南，只讀上面列的檔案；交接筆記是線索，repo 才是事實。
+- 不要重讀整個 repo 或整份流程指南，只讀上面列的檔案；交接筆記是線索，repo 才是事實；中斷後的新對話不重問 INBOX、OQ、任務單裡已有答案的事。
 
 ## 規則來源
 
@@ -6635,7 +6637,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-883517ed45fe36e42b07c62752d021ee8d6849da5db103a36075038f4106b7d1  kit/VERSION
+0d7e33167df661deb418a696fd185d78223217c3bc125e08ea4c8b5c7e4d3078  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -6662,7 +6664,7 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 ed850ac254acf09e71ded8ee988c9ac6aecf846ac1c69378f21db79c5122ca1b  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-3315a483ccd4a960901a1181d995ad15d96e44014ead4cd9838e3e16149c75ec  kit/skills/resume/SKILL.md
+ab292231e661753f8bad4f501fb04000352ac39868041e885c3b5ac2bcdfa207  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
