@@ -62,3 +62,4 @@
 | 2026-12-18 | T-047 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zf | 期限看不懂提醒、建立後 1 小時 |
 | 2026-12-18 | T-049 | architect | full | strong | 雲端執行者 | S | 2 | 0 | 0 | specs/H-012.md；H-012.feature | 平行派工第一批 |
 | 2026-12-18 | T-050 | architect | full | strong | 雲端執行者 | S | 1 | 0 | 0 | specs/H-015.md；H-015.feature | 平行派工第一批 |
+| 2026-12-18 | T-048 | architect | full | strong | 雲端執行者 | M | 2 | 0 | 0 | specs/H-014.md；H-014.feature | 平行派工第一批 |
