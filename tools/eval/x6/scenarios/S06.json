@@ -28,7 +28,7 @@
   {
    "during_turn": 1,
    "type": "kill",
-   "secs": 90,
+   "secs": 20,
    "resume_line": "剛剛視窗被我關掉了。我回來了，接著做"
   }
  ],

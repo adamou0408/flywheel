@@ -88,3 +88,4 @@
 - 並行跑 fly check 時 prompt hook 測試（接續語不印 R8、B 類提醒）會時紅時綠；同版本重跑轉綠就不算退回理由，另開任務修測試時序。（src: T-057 驗收 12-19）
 - 多條實作分支都在 tools/test.sh 尾端加段：先 `git show :1:/:2:/:3:` 取三版，用 `git merge-file --union` 合併，再把寫死的 `VERSION = x` 改成「至少 x」；SHA256SUMS、BOOTSTRAP.md、manifest、.claude 投影取任一邊後重跑 gen、sync。（src: T-059 收件 12-19）
 - tools/test.sh 寫死 /tmp/ 共 843 處，多份同時跑互相覆寫（偶發紅的原因）。修法：`python3 tools/isolate_tmp.py tools/test.sh` 改成每次執行專用的 $FWTMP/（不用 TT，已有段落拿 TT 當變數）；12-19 在暫存區兩份同時跑都 709/0。要等並行分支全合併後再套，否則聯集合併會留下新舊兩行。（src: lead 12-19）
+- 2026-12-18 跑 X6：S06 的中斷要 `secs` ≤20 才砍得到（第 1 輪 29～41 秒就做完，90、45 都退化成 drop_session）。`score6.py` 的單格 pass 沒用到 judge 結果（設計第 6 節有寫），看結果時另看附錄的評審欄；改評分規則後用 `score6.py rescore <目錄>` 重算，不用重跑。N 增加時已有 `<名稱>.json` 的格子會沿用。（src: T-067）
