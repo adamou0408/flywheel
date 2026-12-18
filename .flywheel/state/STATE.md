@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 02:52 雲端（main＝kit 0.9.43，PASS 890｜FAIL 0；X6 合併 5/12 未達標（第二輪 0.9.42 重跑 5 個情境 0/5）；T-070 驗收中；T-072 補測試中；下一批：題數把關、替身主動、接手開場、正式資料問句、評分修正）
+- 最後更新：2026-12-19 02:52 雲端（main＝kit 0.9.43，PASS 890｜FAIL 0；X6 合併 5/12 未達標（第二輪 0.9.42 重跑 5 個情境 0/5）；T-070 已合併；T-072 補測試中；下一批：題數把關、替身主動、接手開場、正式資料問句、評分修正）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -26,8 +26,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-070 X6 第二輪 | session_01W8bP5LbFsMrBTyqHmtPZBz | A | 執行者 | T-070 | claude/T-070-x6r2 | 12-19 02:15 | 待收 |
-| flywheel T-070 驗收 | session_01W8bP5GTjpfh1dhqrbzgNBu | A | 驗收者 | T-070 | （唯讀） | 12-19 02:49 | 進行中 |
+| flywheel T-070 X6 第二輪 | session_01W8bP5LbFsMrBTyqHmtPZBz | A | 執行者 | T-070 | claude/T-070-x6r2 | 12-19 02:15 | 已封存 |
+| flywheel T-070 驗收 | session_01W8bP5GTjpfh1dhqrbzgNBu | A | 驗收者 | T-070 | （唯讀） | 12-19 02:49 | 已封存 |
 | flywheel T-072 原始碼退回清單 | session_01W8bP5M7qPgNRL7BkuabhTh | A | 執行者 | T-072 | claude/T-072-srcfallback | 12-19 02:29 | 退回補測試 |
 | flywheel T-072 驗收 | session_01W8bP5LHhBpVqpPr2WSXxyw | A | 驗收者 | T-072 | （唯讀） | 12-19 02:35 | 進行中 |
 | flywheel T-073 題數把關 | session_01W8bP5HAYFPfkVuDXaFwTbR | A | 執行者 | T-073 | claude/T-073-qguard | 12-19 02:51 | 進行中 |

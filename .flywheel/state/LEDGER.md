@@ -88,3 +88,4 @@
 | 2026-12-18 | T-068 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T068.md; D-186 重跑判定法 | 約 US$21.49；真退步 0 格 |
 | 2026-12-18 | T-067 | lead | full | strong | cloud | L | 0 | 0 | 0 | results-X6-round1.md; X6 第一份 D-143 實測 | 約 US$30.1；7/12 未達標，新手軸掉 |
 | 2026-12-18 | T-071 | implementer | full | strong | cloud | S | 0 | 0 | 0 | session-start no_check_line、T-071 測試 8 項 | 一次通過；驗收 9 突變全紅 |
+| 2026-12-18 | T-070 | implementer | full | strong | cloud | L | 0 | 0 | 0 | score6 D-187～190、rescore_md.py、results-X6-round2 | eval USD 15.12／1283 秒；X6 合併 5/12 |
