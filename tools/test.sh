@@ -2529,6 +2529,23 @@ check "16：oq、build-loop、verify skill 與 OQ 範本寫進環境類與替身
 check "17：本 repo 自己跑 check --fast 綠燈（不誤判現有檔）" "[ $RC -eq 0 ] && ! grep -q '金鑰樣式\|替身標記對不上' '$T63/c17.txt'"
 rm -rf "$T63"
 
+echo "== T-066 新手授權讀法一致＋題數只算問句（specs/H-011.md 不變式 9、D-150）"
+mkproj; fly install --profile core >/dev/null
+T66="$(mktemp -d)"; cp .flywheel/project.json "$T66/base.json"
+python3 - "$T66/base.json" <<'P2'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); c["assist"] = "新手"; (c.get("autonomy") or {}).pop("merge", None)
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P2
+t66py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.reconfigure(encoding='utf-8');import flywheel as f;$1"; }
+check "T-066 1：新手沒有 merge 鍵 → 開場已授權行含驗收後合併" "t66py \"assert 'merge' not in (f.project().get('autonomy') or {}) and '驗收後合併' in f.autonomy_line()\""
+check "T-066 1：verify 合併指示照開場已授權行的「驗收後合併」，不讀 autonomy.merge 原始鍵" "grep '通過後由 lead 處理合併' .flywheel/kit/skills/verify/SKILL.md | grep -q '開場「已授權」行有「驗收後合併」' && ! grep -qF '\`autonomy.merge\` 為 true' .flywheel/kit/skills/verify/SKILL.md"
+check "T-066 1：看門狗提示也不讀 autonomy.merge 原始鍵" "! grep -q 'autonomy.merge' .flywheel/bin/flywheel.py"
+check "T-066 2：「這樣可以嗎？還是要改？」算 2 題" "t66py \"assert f.question_count('這樣可以嗎？還是要改？')==2\""
+check "T-066 2：句中問號不算（a?b=1）" "t66py \"assert f.question_count('網址 a?b=1 不算問句')==0 and f.question_count('參數 x?y 要改嗎?')==1\""
+check "T-066 2：新手把關 2 題被擋、句中問號不擋" "t66py \"assert '問了 2 題' in (f.assist_block({'last_assistant_message':'這樣可以嗎？還是要改？'}) or '') and f.assist_block({'last_assistant_message':'改好了，網址 a?b=1 照舊，要上線嗎？'}) is None\""
+rm -rf "$T66"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

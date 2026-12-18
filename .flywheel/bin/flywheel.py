@@ -2987,6 +2987,14 @@ def kit_words() -> list:
 PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
+QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
+
+
+def question_count(text: str) -> int:
+    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算。"""
+    return len(QUESTION_RE.findall(prose(text)))
+
+
 def assist_block(inp: dict) -> "str | None":
     """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
     st = assist_settings()
@@ -3002,7 +3010,7 @@ def assist_block(inp: dict) -> "str | None":
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
     t = prose(text)
-    m = len(re.findall(r"[？?]+", t))
+    m = question_count(text)
     if m > st["questions"]:
         why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
     t = PAREN_RE.sub(" ", t)
@@ -3104,7 +3112,7 @@ def cmd_watchdog_prompt(a):
 1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py watchdog-queue`。沒有待收 → 立即結束：不寫檔、不推送、不通知。
 2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送「看門狗：有 N 件待收：T-…、T-…；請收件」。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 件待收，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
-4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；`autonomy.merge` 為 false 時只驗收不合併；推送 main。
+4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併；推送 main。
 5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
 6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件）。""")
     return 0

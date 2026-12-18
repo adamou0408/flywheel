@@ -83,3 +83,4 @@
 | 2026-12-18 | T-065 | lead | full | strong | cloud | S | 1 | 0 | 0 | 7 張卡基準數字 | 健檢缺數字 7→0；退回 1 次（F-022 更正） |
 | 2026-12-18 | T-063 | lead | full | strong | cloud | L | 1 | 0 | 0 | 替身標記與金鑰掃描; test.sh T-063 段 | H-017 實作，退回 1 次（兩條安全規則無測試）；整合 0.9.39 |
 | 2026-12-18 | T-062 | lead | full | strong | cloud | L | 1 | 0 | 0 | 交付斷層規則; run_line.files_note 可重用於其他評測; test.sh T-062 段 | H-016 實作，退回 1 次（預設與 assumed 路徑無測試）；整合 0.9.40 |
+| 2026-12-18 | T-066 | lead | full | strong | cloud | S | 0 | 0 | 0 | question_count 共用; verify 照開場授權行 | T-060 驗收附註修正；整合 0.9.41 |
