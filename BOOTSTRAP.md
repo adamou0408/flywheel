@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `714e4e4624958d7d2320618040d1fc471e371c5985c0c9aeae8c38c309ba15ae`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `930ec4924560b8d58eaa375acc7d3064abb987b861f972e8f1adfada962208be`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3249,10 +3249,7 @@ def assist_words(text) -> "str | None":
 NOVICE_SELF_WORDS = ("不會寫程式", "沒寫過程式", "不懂程式", "不會程式", "不懂電腦", "我是新手", "電腦不太會")
 TECH_WORDS = ("api", "json", "git", "repo", "commit", "push", "deploy", "bug", "exit code", "readme", "npm", "pip",
               "python", "sql", "cli", "merge", "branch", "debug", "server", "token", "schema", "函式", "資料庫",
-              "前端", "後端", "程式碼", "伺服器", "推上去",
-              "頁面", "那頁", "每頁", "分頁", "欄位", "列表", "排序", "倒序", "驗證", "時區", "匯出", "匯入", "註冊",
-              "登入", "登出", "會員", "訂單", "結帳", "報表", "錯誤訊息", "四捨五入", "日期格式", "按鈕", "參數", "快取",
-              "權限", "套件", "編碼", "重構", "相容")  # 開發者常用的中文詞；不放庫存、提醒、成績、家長這類生活詞（T-080 退回 2）
+              "前端", "後端", "程式碼", "伺服器", "推上去")  # 不放訂單、報表、註冊這類中文詞：寧可把開發者判成新手也不漏掉新手（D-202）
 TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Za-z0-9]{0,4}\b|(?<![\w-])--?[A-Za-z]|[A-Za-z0-9]_[A-Za-z0-9]"
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
