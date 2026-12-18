@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `860f020a1bcb5eea7fdaa082badebb1d13265b34948570412705430c47e5d837`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `24ebdc40064610c4513c6cdc1705b3cc6a31d0a31b6cb8ba4a667dd040ecfdca`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3284,8 +3284,11 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
+    sents = []
     for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
-        sent = _LABEL_RE.sub("", sent)  # T-089：收尾行「怎麼用：…｜還差：…」先拿掉行首短標籤
+        m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切成前後兩段各判斷，冒號前的祈使句不丟
+        sents += [re.sub(r"[：:]\s*$", "", m.group(0)), sent[m.end():]] if m else [sent]
+    for sent in sents:
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
         sent = _CONSUME_RE.sub(" ", sent)

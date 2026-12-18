@@ -3119,8 +3119,11 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
+    sents = []
     for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
-        sent = _LABEL_RE.sub("", sent)  # T-089：收尾行「怎麼用：…｜還差：…」先拿掉行首短標籤
+        m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切成前後兩段各判斷，冒號前的祈使句不丟
+        sents += [re.sub(r"[：:]\s*$", "", m.group(0)), sent[m.end():]] if m else [sent]
+    for sent in sents:
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
         sent = _CONSUME_RE.sub(" ", sent)
