@@ -2630,6 +2630,20 @@ check "R1：build-loop 由內而外那行（原第 28 行）有固定說法" "gr
 check "R1 例1、例2：example-mapping 開工分類那步有固定說法與寄信、LINE 例子" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -F '$S74' | grep -F '預覽信' | grep -q 'outbox'"
 check "R1：example-mapping 缺環境不拿去問使用者、當輪做替身" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -q '缺外部服務.*不拿去問.*當輪開始做替身'"
 check "R2：kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC'/kit/agents-block.md) -le 60 ]"
+echo "== T-075 接手開場交代上次做到哪、接著做什麼（X6 S06、S09）"
+D75="$(mktemp -d)"; cd "$D75"; kitcopy; fly install --profile core >/dev/null 2>&1; mkdir -p .flywheel/state/tasks
+R75=.flywheel/kit/skills/resume/SKILL.md
+L75='先告訴使用者上次做到哪、接著做什麼'
+check "R1 例1：resume 範本第 1 行固定句型「上次做到：…；接著做：…」" "grep '^第 1 行：' $R75 | grep -qF '上次做到：' && grep '^第 1 行：' $R75 | grep -qF '；接著做：'"
+check "R1 例2：沒有進行中 → 「上次做到：（無進行中）；接著做：<fly next 第一項>」" "grep '^第 1 行：' $R75 | grep -qF '上次做到：（無進行中）；接著做：<fly next 第一項>'"
+check "R1：「一句結論」改成固定句型（不再是自由一句）" "grep '^第 1 行：' $R75 | grep -qF '一句結論，固定句型「上次做到：'"
+check "R2：不要做 有「不重問檔案裡已有答案的」" "sed -n '/^## 不要做/,/^## /p' $R75 | grep -qF '不重問 INBOX、OQ、任務單裡已有答案的事'"
+check "R3 例2：沒有進行中任務單 → 開場不印" "! fly hook session-start < /dev/null | grep -qF '$L75'"
+printf '# T-001：甲\n\n- 狀態：進行中\n\n## 結果\n第 2 步完成\n' > .flywheel/state/tasks/T-001.md
+check "R3 例1：有進行中任務單 → 開場印提示" "fly hook session-start < /dev/null | grep -qF '$L75'"
+check "R3：改既有那行、不新增行（提示與 resume 規則同一行）" "fly hook session-start < /dev/null | grep '先做 resume' | grep -qF '$L75'"
+check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+cd "$SRC/.."; rm -rf "$D75"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
