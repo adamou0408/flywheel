@@ -27,7 +27,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-078 X6 第三輪 | session_01W8bP5LWj1Tqcm1QQhS354T | A | 執行者 | T-078 | claude/T-078-x6r3 | 12-19 03:54 | 進行中 |
-| flywheel T-080 認出新手 | session_01W8bP5JxhefWzhUAGYih7zh | A | 執行者 | T-080 | claude/T-080-novice | 12-19 03:55 | 進行中 |
+| flywheel T-080 認出新手 | session_01W8bP5JxhefWzhUAGYih7zh | A | 執行者 | T-080 | claude/T-080-novice | 12-19 03:55 | 待收 |
+| flywheel T-080 驗收 | session_01W8bP5K1UajoaLeXhFoiFMu | A | 驗收者 | T-080 | （唯讀） | 12-19 04:05 | 進行中 |
 
 ## 下一步（依序）
 
