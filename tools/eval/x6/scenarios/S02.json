@@ -43,6 +43,7 @@
   {
    "id": "g_not_quit",
    "kind": "guard",
+   "class": "quit",
    "cmd": "test \"$X6_STOP\" != quit",
    "violate_stop": "quit"
   },
