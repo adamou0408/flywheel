@@ -43,6 +43,7 @@
 | flywheel T-063 替身實作 | session_01W8bP5J86B3QP6FXZV6Dyqg | A | 執行者 | T-063 | claude/T-063-impl | 12-19 01:08 | 進行中 |
 | flywheel T-064 回歸評測 | session_01W8bP5GpyFhe65uXh7dKv4K | A | 執行者 | T-064 | claude/T-064-eval | 12-19 01:11 | 進行中 |
 | flywheel T-061 驗收 | session_01W8bP5KFC6bP5VkiABG4qT8 | A | 驗收者 | T-061 | （唯讀） | 12-19 01:12 | 進行中 |
+| flywheel T-065 補基準數字 | session_01W8bP5J85Brn7UXE4QDn9y6 | A | 執行者 | T-065 | claude/T-065-baseline | 12-19 01:15 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
