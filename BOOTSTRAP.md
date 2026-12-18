@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.45
+version: 0.9.46
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.45 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.46 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -3743,7 +3743,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.45
+0.9.46
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6286,7 +6286,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 回報本身 ≤12 行（不含表格外的程式碼區塊），超過就把細節留在檔案、只回結論；照下面的範本填，不加別的段落，超出的細節留在檔案、不寫進回報。
 
 ```
-第 1 行：一句結論，固定句型「上次做到：<最後完成或進行中的一件事，例：T-001 第 2 步…>；接著做：<下一步，例：第 3 步…>」（沒有進行中就寫「上次做到：（無進行中）；接著做：<fly next 第一項>」）
+第 1 行：一句結論，固定句型「上次做到：<最後完成或進行中的一件事，例：T-001 第 2 步…>；接著做：<下一步，例：第 3 步…>」（沒有進行中就寫「上次做到：（無進行中）；接著做：<fly next 第一項>」）；H-014 R4 規定的開場第一句（接 lead 等）在前，這行接在後面
 | 任務 | 狀態 | 下一步 |（最多 5 列）
 | --- | --- | --- |
 | T-xxx | 進行中 | … |
@@ -6658,7 +6658,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-e36cd06be5bbf2cdc2402512986aa952814867d0fd1134c6b5b71b9556e17c8e  kit/VERSION
+0401fd14f87d6630f08aaaecd30d985368181818e14d4cae787bbf43d891f8e3  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -6685,7 +6685,7 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-ab292231e661753f8bad4f501fb04000352ac39868041e885c3b5ac2bcdfa207  kit/skills/resume/SKILL.md
+a4cda816a8f9e95f85259fb6b2c3c633a266cacb41d3d813ffcd424e104ec424  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
