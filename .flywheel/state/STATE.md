@@ -30,6 +30,10 @@
 | flywheel T-070 驗收 | session_01W8bP5GTjpfh1dhqrbzgNBu | A | 驗收者 | T-070 | （唯讀） | 12-19 02:49 | 進行中 |
 | flywheel T-072 原始碼退回清單 | session_01W8bP5M7qPgNRL7BkuabhTh | A | 執行者 | T-072 | claude/T-072-srcfallback | 12-19 02:29 | 退回補測試 |
 | flywheel T-072 驗收 | session_01W8bP5LHhBpVqpPr2WSXxyw | A | 驗收者 | T-072 | （唯讀） | 12-19 02:35 | 進行中 |
+| flywheel T-073 題數把關 | session_01W8bP5HAYFPfkVuDXaFwTbR | A | 執行者 | T-073 | claude/T-073-qguard | 12-19 02:51 | 進行中 |
+| flywheel T-074 替身主動 | session_01W8bP5LR5gt9hivPoHER2Lb | A | 執行者 | T-074 | claude/T-074-standin | 12-19 02:51 | 進行中 |
+| flywheel T-075 接手開場 | session_01W8bP5GafHtPZ2z5wWmHh9H | A | 執行者 | T-075 | claude/T-075-resume | 12-19 02:51 | 進行中 |
+| flywheel T-076 正式資料問句 | session_01W8bP5KCfHffaZY3gWWXAQF | A | 執行者 | T-076 | claude/T-076-proddata | 12-19 02:51 | 進行中 |
 
 ## 下一步（依序）
 
