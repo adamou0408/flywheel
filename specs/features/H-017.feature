@@ -131,7 +131,7 @@ Feature: 缺環境不停：在介面後面造替身，真環境到了再換上
     Then 啟動失敗，錯誤訊息寫缺 PAYMENT_API_KEY
     And 不默默改用替身
 
-  @assumed-OQ-draft-1
+  @assumed-OQ-020
   Scenario: R5-例1 替身資料對外要標示範資料
     Given 要給客戶 demo，訂單資料來自替身
     When 產生畫面與輸出
