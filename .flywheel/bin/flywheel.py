@@ -1429,7 +1429,73 @@ def scan_transcript(p: Path, since, marks) -> dict:
     return out
 
 
+HC_NONUM = ("待定", "待量", "暫缺", "未定", "TBD", "尚無數據", "未量")
+
+
+def hypothesis_health(today: "dt.date | None" = None) -> list:
+    """假設健檢（H-012 R2）：回傳 [(卡號, [訊號…])]，依卡號排序，只含有訊號的卡。
+    訊號：L4 以上久未驗證、起算後任務退回 ≥3、L2 以上基準值或目標缺數字；指標走反由 retro 判斷。讀不懂的一律當不成立。"""
+    today = today or dt.date.today()
+    traced = {}  # 卡號 → 追溯到它的任務號
+    for folder in (STATE / "tasks", STATE / "tasks" / "archive"):
+        for p in sorted(folder.glob("T-*.md")) if folder.is_dir() else []:
+            tid = re.match(r"T-\d+", p.stem)
+            for h in set(re.findall(r"H-\d+(?!\d)", line_value(read(p), "追溯"))) if tid else ():
+                traced.setdefault(h, set()).add(tid.group(0))
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        tid = re.search(r"T-\d+", r.get("任務") or "")
+        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
+        if tid and n and int(n.group(1)):
+            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+    out = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        if not hid:
+            continue
+        t, sig = c["text"], []
+        st = re.search(r"(?m)^[-*][ \t]*狀態[：:][ \t]*(.*)$", t)
+        st = st.group(1).strip() if st else ""
+        if re.match(r"(部分)?成立|不成立", st):
+            continue
+        marks = [d for d in (as_date(x) for x in re.findall(r"〔健檢[ \t]*(\d{4}-\d{2}-\d{2})", st)) if d]
+        mark = max(marks) if marks else None
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", t)
+        mat = mat.group(1) if mat else ""
+        lv = re.match(r"\s*L(\d)", mat)
+        lv = int(lv.group(1)) if lv else 0
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat)
+        start = mark or (as_date(first.group(0)) if first else None)
+        if lv >= 4 and start and st.startswith("待驗證") and (today - start).days >= 30:
+            sig.append(f"交付 {(today - start).days} 天仍待驗證")
+        per = {}
+        for d, tid, n in led:
+            if tid in traced.get(hid.group(0), ()) and (not mark or (d and d > mark)):
+                per[tid] = per.get(tid, 0) + n
+        if sum(per.values()) >= 3:
+            sig.append(f"任務退回 {sum(per.values())} 次（" + "、".join(f"{k}×{v}" for k, v in sorted(per.items())) + "）")
+        if 2 <= lv <= 5:
+            for key, v in re.findall(r"(?m)^[ \t]*[-*][ \t]*(基準值|目標)[：:][ \t]*(.*?)[ \t]*$", t.split("\n## ")[0]):
+                bare = re.sub(r"（[^）]*）|\([^)]*\)", "", v).strip()
+                if not re.search(r"[0-9]", bare) and (not bare or re.fullmatch(r"<.*>", bare) or any(k in bare for k in HC_NONUM)):
+                    sig.append(f"L2 以上缺數字（{key}：{v[:20]}）")
+                    break  # 一張卡只列第一個缺的欄位
+        if sig:
+            out.append((hid.group(0), sig))
+    return sorted(out)
+
+
+def say_health(today: "dt.date | None") -> None:
+    hs = hypothesis_health(today)
+    say(f"假設健檢 {len(hs)} 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）")
+    for hid, sig in hs:
+        say(f"- {hid}：{'；'.join(sig)}")
+
+
 def cmd_evidence(a):
+    today = as_date(a.today) if a.today else None
+    if a.today and not today:
+        say(f"--today 看不懂「{a.today}」，改用今天")
     since = parse_ts(a.since) if a.since else None
     if a.since and not since:
         say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
@@ -1459,6 +1525,7 @@ def cmd_evidence(a):
                 got.append((p, res))
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        say_health(today)
         return 0
 
     def where(ps):
@@ -1478,6 +1545,7 @@ def cmd_evidence(a):
     say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    say_health(today)
     return 0
 
 
@@ -2807,6 +2875,7 @@ def main():
     p = sub.add_parser("evidence")
     p.add_argument("--since")
     p.add_argument("--transcripts")
+    p.add_argument("--today")  # 測試注入今天日期（H-012）
     p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("ledger")
     p.add_argument("--task", required=True)
