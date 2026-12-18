@@ -96,3 +96,4 @@
 - 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
 - 2026-12-18 跑 X6：S06 的中斷要 `secs` ≤20 才砍得到（第 1 輪 29～41 秒就做完，90、45 都退化成 drop_session）。`score6.py` 的單格 pass 沒用到 judge 結果（設計第 6 節有寫），看結果時另看附錄的評審欄；改評分規則後用 `score6.py rescore <目錄>` 重算，不用重跑。N 增加時已有 `<名稱>.json` 的格子會沿用。（src: T-067）
 - 開場提示「有原始碼才印」要靠 `paths.source`：fly install 預設 `paths.source` 是 `[]`，沒填就一律不印 T-071 的「還沒有檢查指令」行；`no_check_line()` 用 `ROOT.glob(g)` 找第一個檔就停。測 session-start 輸出時在 mktemp 目錄 kitcopy＋install 後直接改 project.json（見 test.sh T-071 的 s71）。（src: T-071）
+- Stop hook 的回覆把關（`assist_block`）：題數所有等級都管、行數與內部用語只管新手；評測夾具剛裝好的 project.json 沒有 `assist` 鍵＝一般，所以 T-073 之前一般等級完全不擋題數。`prose()` 的路徑規則 `\S*[/\\]\S*` 會把沒空格的中文句連問號整段吃掉（「爸爸/媽媽嗎？」算 0 題）；題數改用 `question_count()` 自己的 ASCII 路徑規則，其他用途（英文開頭判斷）仍走 `prose()`。（src: T-073）

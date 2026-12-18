@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.43
+version: 0.9.44
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.43 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.44 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b7271f179c5e57c224bfdc9e6ccaf4645199eb82813ead6e043ad56496e14426`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `23a49a3a9b15399ee48ea1dbf10a1e514a44680e0e646ac9ee97e973c0005a0d`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2677,7 +2677,7 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
-        ab = assist_block(inp)  # H-011：新手把關，與英文擋下合併成一個 block
+        ab = assist_block(inp)  # H-011／T-073：回覆把關，與英文擋下合併成一個 block
         if ab:
             reasons.append(ab)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
@@ -3174,17 +3174,21 @@ PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
 QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
+ASCII_PATH_RE = re.compile(r"[!->@-~]*[/\\][!->@-~]*")  # 不含 ?：「a/b?」的問號照算
 
 
 def question_count(text: str) -> int:
-    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算。"""
-    return len(QUESTION_RE.findall(prose(text)))
+    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算；路徑只去 ASCII 部分，「爸爸/媽媽嗎？」照算（T-073）。"""
+    for r in NOT_PROSE_RES[:3]:
+        text = r.sub(" ", text)
+    text = NOT_PROSE_RES[4].sub(" ", ASCII_PATH_RE.sub(" ", text))
+    return len(QUESTION_RE.findall(text))
 
 
 def assist_block(inp: dict) -> "str | None":
-    """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
+    """回覆把關（H-011）：題數所有等級都管（T-073）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
-    if st["level"] != "新手" or not hook_on("assist_guard") or inp.get("stop_hook_active"):
+    if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
     text = inp.get("last_assistant_message")
     if text is None:
@@ -3192,11 +3196,13 @@ def assist_block(inp: dict) -> "str | None":
     if not isinstance(text, str) or not text.strip():
         return None
     why = []
+    m = question_count(text)
+    if st["level"] != "新手":
+        return f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題" if m > st["questions"] else None
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
     t = prose(text)
-    m = question_count(text)
     if m > st["questions"]:
         why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
     t = PAREN_RE.sub(" ", t)
@@ -3720,7 +3726,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.43
+0.9.44
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6635,7 +6641,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-883517ed45fe36e42b07c62752d021ee8d6849da5db103a36075038f4106b7d1  kit/VERSION
+0d7e33167df661deb418a696fd185d78223217c3bc125e08ea4c8b5c7e4d3078  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
