@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.47
+version: 0.9.48
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.47 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.48 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `eeb03b74d2e74dbfc3aa9c4976b0940363015d3612b224b27f71173a9084cf4e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c1658ff6615c5e593c921cc5383c05c71c9d6530cf7b9bcee091464c95724030`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3206,8 +3206,33 @@ def question_count(text: str) -> int:
     return len(QUESTION_RE.findall(text))
 
 
+SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
+SETUP_ASK_RES = [re.compile(p, re.I) for p in (
+    r"(按|點|選|勾)[下一個選「『\"\s]{0,4}(允許|allow|核准)",
+    r"允許規則|(加|新增)[^。！？\n]{0,8}(權限|permission)",
+    r"(請|你|幫我|麻煩)[^。！？\n]{0,6}(改|調整|修改|打開|開啟)[^。！？\n]{0,6}設定|(在|到|打開|開啟)[^。！？\n]{0,12}設定[^。！？\n]{0,6}(加|改|勾|開啟|關掉)",
+    r"貼(進|到|在|上)[^。！？\n]{0,8}(對話框|終端機|terminal|命令列|視窗)|(複製|貼上)[^。！？\n]{0,20}按 ?enter",
+    r"(打開|開啟|開)[^。！？\n]{0,4}(終端機|terminal|命令提示字元|powershell|cmd)[^。！？\n]{0,10}(輸入|打|執行|貼)|(在|到)(終端機|命令列)[^。！？\n]{0,6}(輸入|打入|執行)",
+)]
+SETUP_NEG_RE = re.compile(r"不會叫|不用|不必|不需要|無需|免|別|不要|不會要")
+QUOTE_RE = re.compile(r"[「『“\"][^「」『』“”\"\n]{6,}[」』”\"]")
+
+
+def asks_user_setup(text: str) -> bool:
+    """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）；
+    程式碼、引述（6 字以上的引號內容、> 開頭的行）、否定句不算。"""
+    for r in NOT_PROSE_RES[:2]:
+        text = r.sub(" ", text)
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
+    text = QUOTE_RE.sub(" ", text)
+    for sent in re.split(r"[。！？!?；;\n]", text):
+        if not SETUP_NEG_RE.search(sent) and any(r.search(sent) for r in SETUP_ASK_RES):
+            return True
+    return False
+
+
 def assist_block(inp: dict) -> "str | None":
-    """回覆把關（H-011）：題數所有等級都管（T-073）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
+    """回覆把關（H-011）：題數、叫使用者按允許／改設定／貼指令所有等級都管（T-073、T-082）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
     if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
@@ -3218,8 +3243,10 @@ def assist_block(inp: dict) -> "str | None":
         return None
     why = []
     m = question_count(text)
+    setup = asks_user_setup(text)  # T-082：所有等級都擋
     if st["level"] != "新手":
-        return f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題" if m > st["questions"] else None
+        out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
+        return "；".join(out + [SETUP_ASK_REASON] * setup) or None
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3232,7 +3259,8 @@ def assist_block(inp: dict) -> "str | None":
         if re.search(pat, t, 0 if w == "fly " else re.I):
             why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
             break
-    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+    why = why[:3] + [SETUP_ASK_REASON] * setup
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
 def assist_words(text) -> "str | None":
@@ -3749,7 +3777,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.47
+0.9.48
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3827,7 +3855,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -6664,12 +6692,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-871608104164d7c8e2a15e14f600544193fa1300bee0ca8df269635f486e2a52  kit/VERSION
+35c69959afe79912be9096c2bc2ce4c9c8a7fb6bac3122f4468b3ce30b10e01c  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-5ea823759ee32fe1062b26f51689abd1a100fef04a7faba1ef1f13af7dbc223b  kit/agents-block.md
+af48147da25e73b9fce27c0078500014e384274d2104dee28e84aed5d0169c21  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md

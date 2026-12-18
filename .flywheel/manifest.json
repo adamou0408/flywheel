@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": false,
-      "sha": "510ed96ef008e5d35eda4f22889503394a5fc86fc7a55828765ed26b74617851"
+      "sha": "43090c7a7d9cb033b6edab48a7aa4f263bdd32ce321de2c0771e3d599c341d59"
     },
     "CLAUDE.md": {
       "created": true,
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.47",
+  "version": "0.9.48",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

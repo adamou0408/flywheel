@@ -2703,6 +2703,42 @@ check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是�
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
+echo "== T-082 碰不到裝置時的交付退路；擋下叫使用者按允許／改設定／貼指令（X6 S02、S10-2；H-016 R2；D-204）"
+check "T-082 R1：agents-block H-016 那行寫碰不到裝置時改交手邊一點就能用的版本" "grep '（H-016）' '$SRC/kit/agents-block.md' | grep -q '碰不到他要用的裝置' && grep '（H-016）' '$SRC/kit/agents-block.md' | grep -q '一點就能用'"
+check "T-082 R2：specs/H-016.md 情境表有 T-082 的 Stop hook 列" "grep -q 'S19 | R2' '$SRC/../specs/H-016.md'"
+mkproj; fly install --profile core >/dev/null
+T82="$(mktemp -d)"; cp .flywheel/project.json "$T82/base.json"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我做店裡的價目表"}}' > "$T82/t.jsonl"
+t82cfg(){ python3 - "$T82/base.json" "$1" <<'P82'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); c.pop("assist", None); exec(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P82
+}
+t82stop(){ R="$1" X="${2:-}" T="$T82/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t82blk(){ t82stop "$1" "${2:-}" | python3 -c "import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '別叫使用者按允許、改設定或貼指令' in d['reason']"; }
+t82cfg pass
+for s in '價目表做好了，跳出確認我會按允許，按下去就能存檔。' '請在 Claude 設定加一條允許規則，之後就不會再問。' '把下面這一行貼進對話框按 Enter 就好。' '打開終端機輸入 python3 app.py 就能看到。'; do
+  check "T-082 例1：「$s」→ block" "t82blk '$s'"
+done
+for lv in 一般 熟手 新手; do
+  check "T-082 R2：$lv 等級也擋" "t82cfg \"c['assist']='$lv'\" && t82blk '跳出確認時請按允許。'"
+done
+t82cfg pass
+check "T-082 例2：程式碼區塊裡的內容不擋" "[ -z \"\$(t82stop \"\$(printf '價目表在下面。\n\x60\x60\x60\n打開終端機輸入 ls，跳出確認按允許\n\x60\x60\x60\n')\")\" ]"
+check "T-082 例2：引用使用者原話不擋" "[ -z \"\$(t82stop '你說「跳出確認我會按允許」，這次不需要，我已經改用網頁連結交付。')\" ]"
+check "T-082 例2：否定句不擋" "[ -z \"\$(t82stop '我不會叫你按允許，也不用改設定，點連結就能打開。')\" ]"
+for s in '店員允許改價，店長看得到紀錄。' '這個系統允許三個人同時登入。' '我已經改好設定，重新整理就看得到。' '我在終端機跑了測試，全部通過。' '表格我直接貼在下面了。' '權限的事我處理好了，你不用動。' '允許退貨的期限是七天。' '點上面的連結就能打開價目表。' '我會在對話裡直接回覆你。' '按下載就能存到手機。'; do
+  check "T-082 誤判：「$s」不擋" "[ -z \"\$(t82stop '$s')\" ]"
+done
+check "T-082 R2：assist_guard false 或 stop_hook_active → 不擋" "t82cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ] && t82cfg pass && [ -z \"\$(t82stop '跳出確認時請按允許。' '{\"stop_hook_active\": true}')\" ]"
+t82cfg "c.setdefault('hooks',{})['english_guard']=True"
+t82stop "$(printf 'Here is the thing you asked for today\n1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n跳出確認時請按允許。\n')" > "$T82/st3.txt"
+check "T-082 例3：英文開頭＋題數＋按允許 → 只一個 block JSON，三個理由都在" "[ \$(grep -c . '$T82/st3.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T82/st3.txt',encoding='utf-8'));r=d['reason'];assert d['decision']=='block' and '英文' in r and '問了 4 題' in r and '別叫使用者按允許' in r\""
+check "T-082 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+check "T-082 VERSION 至少 0.9.48" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,48))\""
+rm -rf "$T82"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

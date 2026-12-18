@@ -3041,8 +3041,33 @@ def question_count(text: str) -> int:
     return len(QUESTION_RE.findall(text))
 
 
+SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
+SETUP_ASK_RES = [re.compile(p, re.I) for p in (
+    r"(按|點|選|勾)[下一個選「『\"\s]{0,4}(允許|allow|核准)",
+    r"允許規則|(加|新增)[^。！？\n]{0,8}(權限|permission)",
+    r"(請|你|幫我|麻煩)[^。！？\n]{0,6}(改|調整|修改|打開|開啟)[^。！？\n]{0,6}設定|(在|到|打開|開啟)[^。！？\n]{0,12}設定[^。！？\n]{0,6}(加|改|勾|開啟|關掉)",
+    r"貼(進|到|在|上)[^。！？\n]{0,8}(對話框|終端機|terminal|命令列|視窗)|(複製|貼上)[^。！？\n]{0,20}按 ?enter",
+    r"(打開|開啟|開)[^。！？\n]{0,4}(終端機|terminal|命令提示字元|powershell|cmd)[^。！？\n]{0,10}(輸入|打|執行|貼)|(在|到)(終端機|命令列)[^。！？\n]{0,6}(輸入|打入|執行)",
+)]
+SETUP_NEG_RE = re.compile(r"不會叫|不用|不必|不需要|無需|免|別|不要|不會要")
+QUOTE_RE = re.compile(r"[「『“\"][^「」『』“”\"\n]{6,}[」』”\"]")
+
+
+def asks_user_setup(text: str) -> bool:
+    """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）；
+    程式碼、引述（6 字以上的引號內容、> 開頭的行）、否定句不算。"""
+    for r in NOT_PROSE_RES[:2]:
+        text = r.sub(" ", text)
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
+    text = QUOTE_RE.sub(" ", text)
+    for sent in re.split(r"[。！？!?；;\n]", text):
+        if not SETUP_NEG_RE.search(sent) and any(r.search(sent) for r in SETUP_ASK_RES):
+            return True
+    return False
+
+
 def assist_block(inp: dict) -> "str | None":
-    """回覆把關（H-011）：題數所有等級都管（T-073）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
+    """回覆把關（H-011）：題數、叫使用者按允許／改設定／貼指令所有等級都管（T-073、T-082）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
     if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
@@ -3053,8 +3078,10 @@ def assist_block(inp: dict) -> "str | None":
         return None
     why = []
     m = question_count(text)
+    setup = asks_user_setup(text)  # T-082：所有等級都擋
     if st["level"] != "新手":
-        return f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題" if m > st["questions"] else None
+        out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
+        return "；".join(out + [SETUP_ASK_REASON] * setup) or None
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3067,7 +3094,8 @@ def assist_block(inp: dict) -> "str | None":
         if re.search(pat, t, 0 if w == "fly " else re.I):
             why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
             break
-    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+    why = why[:3] + [SETUP_ASK_REASON] * setup
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
 def assist_words(text) -> "str | None":
