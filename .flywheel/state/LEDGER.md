@@ -101,3 +101,4 @@
 | 2026-12-18 | T-081 | implementer | full | strong | cloud | M | 1 | 0 | 0 | X6 評分 A～E 修正、rescore 工具與單元例 | 第三輪重算 6/12 |
 | 2026-12-18 | T-083 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 續接第一則回覆守門＋測試例1～7、4b～4g | 兩次退回補豁免 |
 | 2026-12-18 | T-084 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brief/verify/resume 卡住半成品、分開驗收、替身句 | 一次退回補 resume |
+| 2026-12-18 | T-086 | implementer | full | strong | cloud | S | 0 | 0 | 0 | judge 提示附規格檔清單＋單元例 | 疑點 G；未重評 S11-1 |
