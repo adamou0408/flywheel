@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `23a49a3a9b15399ee48ea1dbf10a1e514a44680e0e646ac9ee97e973c0005a0d`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `43029014b154cdd85662086fa2459a5506966f8df007d96508bfc9c39c13985b`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3174,7 +3174,7 @@ PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
 QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
-ASCII_PATH_RE = re.compile(r"[!->@-~]*[/\\][!->@-~]*")  # 不含 ?：「a/b?」的問號照算
+ASCII_PATH_RE = re.compile(r"(?:[!->@-~]|\?(?=[!-~]))*[/\\](?:[!->@-~]|\?(?=[!-~]))*")  # ? 後面接 ASCII 才算路徑的一部分：「a/b?」句尾問號照算
 
 
 def question_count(text: str) -> int:

@@ -2617,6 +2617,10 @@ check "T-073 例6：英文開頭＋題數 → 只一個 block JSON，兩個理�
 check "T-073 R2：編號清單每行一題都算（含 1.／1) 沒空格）" "t73py \"assert f.question_count('1.寄件人是誰？\n2)幾點寄?\n3. 要附檔嗎？')==3\""
 check "T-073 R2：中文問句夾 ASCII 斜線不被當路徑吃掉" "t73py \"assert f.question_count('要寄給爸爸/媽媽嗎？還是只寄一位？')==2 and f.question_count('成績在 data/scores.xlsx 嗎？')==1\""
 check "T-073 R2：路徑與網址裡的問號仍不算" "t73py \"assert f.question_count('看 src/x?y=1 與 https://a.b/c?d=1 就好')==0\""
+check "T-073 退回 1：路徑裡接著 ASCII 的問號不算（查詢字串、a?/b、C:反斜線x?反斜線y）" "t73py \"b=chr(92);assert [f.question_count(x) for x in ('看 /search?q=a/b 就好','看 api/list?dir=a/b 就好','打開 a?/b 就好','C:'+b+'x?'+b+'y 就好')]==[0,0,0,0]\""
+check "T-073 退回 1：句尾問號照算（src/app.py? 兩題）" "t73py \"assert f.question_count('要改 src/app.py? 還是不改?')==2\""
+check "T-073 退回 2：程式碼區塊裡的問句不算、網址結尾問號不算" "t73py \"assert f.question_count('\x60\x60\x60\n要嗎？\n\x60\x60\x60\n好嗎？')==1 and f.question_count('看 https://a.b/c? 就好')==0\""
+check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是多餘的）" "t73py \"assert f.question_count('要用嗎？scores.xlsx 在這')==1\""
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 

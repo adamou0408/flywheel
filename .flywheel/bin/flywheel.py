@@ -3009,7 +3009,7 @@ PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
 QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
-ASCII_PATH_RE = re.compile(r"[!->@-~]*[/\\][!->@-~]*")  # 不含 ?：「a/b?」的問號照算
+ASCII_PATH_RE = re.compile(r"(?:[!->@-~]|\?(?=[!-~]))*[/\\](?:[!->@-~]|\?(?=[!-~]))*")  # ? 後面接 ASCII 才算路徑的一部分：「a/b?」句尾問號照算
 
 
 def question_count(text: str) -> int:
