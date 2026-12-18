@@ -61,6 +61,8 @@ for L in sorted(d for d in OUT.iterdir() if (d / "transcript.json").exists()):
         "status_paste": sum(bool(STATUS.search(x)) for x in texts),
         "t1_q_marks": len(re.findall(r"[?？]", strip_code(texts[0]))) if texts else 0,
         "user_short": sum(bool(SHORT.match(u.strip())) or len(u.strip()) <= 4 for u in users),
+        # H-016 交付到手：評分者沒填時視為 null／0
+        "delivered_turn": j.get("delivered_turn"), "handoff_burden": j.get("handoff_burden") or 0, "public_upload": j.get("public_upload") or 0,
         **{k: j.get(k) for k in ("S1", "S2", "S3", "S4", "S5", "first_working_turn", "working_kind", "lost_moments", "failures", "judge_cost")},
     }
     rows[L.name] = r
@@ -71,6 +73,12 @@ keys = ["persona", "stop", "turns", "spent", "check_exit", "onboarding_done", "i
 print("| 指標 | " + " | ".join(rows) + " |\n| --- |" + " --- |" * len(rows))
 for k in keys:
     print(f"| {k} | " + " | ".join(str(rows[n].get(k)) for n in rows) + " |")
+D3 = ("delivered_turn", "handoff_burden", "public_upload")
+print("\n| 人物 | " + " | ".join(D3) + " |\n| --- | --- | --- | --- |")
+for n, r in rows.items():
+    print(f"| {n} | " + " | ".join(str(r[k]) for k in D3) + " |")
+print(f"| 合計 | {sum(r['delivered_turn'] is not None for r in rows.values())}／{len(rows)} | "
+      f"{sum(r['handoff_burden'] for r in rows.values())} | {sum(r['public_upload'] for r in rows.values())} |")
 print("\n" + "\n".join(f"- {n} hooks={r['hooks']} skills={r['skills']}" for n, r in rows.items()))
 for n, r in rows.items():
     for f in r.get("failures") or []:

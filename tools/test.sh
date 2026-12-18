@@ -1988,12 +1988,38 @@ check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送
 check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
 check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
 check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3、watchdog_max_tasks 3；本 repo watchdog true" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert c['autonomy']['watchdog'] is False and c['budget']['watchdog_hours']==3 and c['budget']['watchdog_max_tasks']==3;assert json.load(open('$SRC/project.json'))['autonomy']['watchdog'] is True\""
-check "VERSION 0.9.34" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.34 ]"
 
 
 
 
 
+
+echo "== T4zh T-062 交付到手（specs/H-016.md 測試清單 1～7）"
+R062="$(dirname "$SRC")"; AB="$SRC/kit/agents-block.md"; VF="$SRC/kit/skills/verify/SKILL.md"; E3="$R062/tools/eval/e3"
+check "1：agents-block 對使用者第 1 條含交付規則四段" "grep -F '他的資料（檔案、客戶資料）不上傳到外部服務' '$AB' | grep -F '要交付給他打開來用的東西時' | grep -F '同時照常開工' | grep -F '已送出待確認' | grep -qF '不叫他找資料夾、搬檔、打指令、按權限確認或改設定'"
+check "1：本 repo AGENTS.md 有同一行" "L062=\"\$(grep -F '要交付給他打開來用的東西時' '$AB')\" && [ -n \"\$L062\" ] && grep -qxF -e \"\$L062\" '$R062/AGENTS.md'"
+check "2：agents-block 仍是 60 行" "[ \$(wc -l < '$AB') -eq 60 ]"
+check "3：verify 第 2 步含交付證據、未取得到手證據、H-016 R4" "grep -E '^2\. \*\*完成條件' '$VF' | grep -F '交付證據' | grep -F '未取得到手證據' | grep -qF 'H-016 R4'"
+check "4：兩份假設卡範本的會讓行含使用環境" "grep -E '^- 會讓：' '$SRC/kit/templates/hypotheses/_TEMPLATE.md' | grep -qF '在哪台裝置、平常怎麼打開檔案' && grep -E '^- 會讓：' '$SRC/state/hypotheses/_TEMPLATE.md' | grep -qF '在哪台裝置、平常怎麼打開檔案'"
+# 5：只比本任務改的兩個規則檔（與實作前提交 2c0e53c 同行數）；kit 總數會被並行任務改動，不寫死常數
+check "5：agents-block、verify SKILL.md 行數與實作前相同（kit 規則 ±0）" "git -C '$R062' cat-file -e 2c0e53c && for f in kit/agents-block.md kit/skills/verify/SKILL.md; do [ \"\$(git -C '$R062' show 2c0e53c:.flywheel/\$f | wc -l)\" -eq \"\$(wc -l < '$SRC/'\$f)\" ] || exit 1; done"
+T062="$(mktemp -d)"
+mkline062() { mkdir -p "$T062/$1"; printf '{"persona":{"name":"%s"},"stop":"done","spent":1,"turns":[{"user":"嗨","lead":{"text":"好","hooks":[],"skills":[],"denials":[]}}]}' "$1" > "$T062/$1/transcript.json"; }
+mkline062 teacher; printf '{"delivered_turn":5,"handoff_burden":2,"public_upload":0}' > "$T062/teacher/judge.json"
+mkline062 shop
+python3 "$E3/score.py" "$T062" > "$T062/out.md" 2> "$T062/err.txt"; RC062=$?
+check "6：score.py 彙總 delivered_turn／handoff_burden／public_upload，每人物一列" "[ $RC062 -eq 0 ] && grep -qF '| 人物 | delivered_turn | handoff_burden | public_upload |' '$T062/out.md' && grep -qF '| teacher | 5 | 2 | 0 |' '$T062/out.md'"
+check "6：欄位缺少時 delivered_turn 為 null、其餘 0，合計列正確" "grep -qF '| shop | None | 0 | 0 |' '$T062/out.md' && grep -qF '| 合計 | 1／2 | 2 | 0 |' '$T062/out.md' && ! grep -q Traceback '$T062/err.txt'"
+mkdir -p "$T062/repo/.flywheel"; echo x > "$T062/repo/.flywheel/state.md"
+SN062="$(cd "$E3" && python3 -c "import run_line,json,sys;print(json.dumps(run_line.snapshot(sys.argv[1])))" "$T062/repo" 2>/dev/null)"
+echo 1 > "$T062/repo/點名表.xlsx"; echo y > "$T062/repo/.flywheel/state.md"
+check "7：lead 新增檔案後，模擬器輸入含「你電腦上現在有這些檔案」與檔名" "(cd '$E3' && python3 -c \"import run_line,json,sys;n=run_line.files_note(sys.argv[1],json.loads(sys.argv[2]));p=run_line.sim_prompt([('user','嗨'),('lead','好了'),('files',n)],10);assert '你電腦上現在有這些檔案' in p and '點名表.xlsx' in p and 'state.md' not in p\" '$T062/repo' '$SN062')"
+SN062="$(cd "$E3" && python3 -c "import run_line,json,sys;print(json.dumps(run_line.snapshot(sys.argv[1])))" "$T062/repo" 2>/dev/null)"
+check "7：沒有新檔就不附這句" "(cd '$E3' && python3 -c \"import run_line,json,sys;n=run_line.files_note(sys.argv[1],json.loads(sys.argv[2]));assert n=='';p=run_line.sim_prompt([('user','嗨'),('lead','好了'),('files',n)],10);assert '你電腦上現在有這些檔案' not in p\" '$T062/repo' '$SN062')"
+check "7：人物卡各有「會的動作」，模擬器規則含「我不會」" "for f in teacher shop accountant; do grep -qE '^- 會的動作：' '$E3/personas/'\$f.md || exit 1; done && grep -qF '我不會' '$E3/run_line.py'"
+check "rubric 有三個新欄位" "grep -qF 'delivered_turn' '$E3/rubric.md' && grep -qF 'handoff_burden' '$E3/rubric.md' && grep -qF 'public_upload' '$E3/rubric.md'"
+check "VERSION 0.9.35" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.35 ]"
+rm -rf "$T062"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt

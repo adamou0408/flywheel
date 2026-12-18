@@ -99,22 +99,51 @@ SIM_RULES = """你在扮演一位真實使用者，正在電腦上第一次用�
 4. 你不會打指令、不會開資料夾或檔案；助手要你去做電腦操作時，照你的程度反應（例如問「要按哪裡」或說「你幫我弄」）。
 5. 助手問到只有你知道的事（你的工作、數量、習慣），照人物卡回答，可以補細節但要合理。
 6. 當助手說東西已經做好、並且用你看得懂的方式告訴你怎麼打開來用，而且它做的事符合你的目標時，你可以表示滿意，並在那句話最後加上 [[完成]]。
-7. 如果你覺得太麻煩、連續好幾次看不懂而不想繼續，在那句話最後加上 [[放棄]]。
+7. 對話裡標示「（你電腦上現在有這些檔案：…）」的，是助手已經放在你電腦上的檔案；你只會用人物卡「會的動作」打開它。助手要你做人物卡沒寫你會的動作，就回「我不會」或照你的口吻說不會。
+8. 如果你覺得太麻煩、連續好幾次看不懂而不想繼續，在那句話最後加上 [[放棄]]。
 """
 
 
-def sim_turn(card, history, patience, out):
+SKIP_TOP = {".flywheel", ".git", ".claude", "AGENTS.md", "CLAUDE.md", ".gitignore"}
+
+
+def snapshot(repo):
+    """專案目錄裡使用者看得到的檔案 → mtime（不含 fly 與 git 的檔）。"""
+    repo = Path(repo)
+    snap = {}
+    for p in repo.rglob("*"):
+        rel = p.relative_to(repo)
+        if p.is_file() and rel.parts[0] not in SKIP_TOP:
+            snap[rel.as_posix()] = p.stat().st_mtime_ns
+    return snap
+
+
+def files_note(repo, before):
+    """H-016：模擬「lead 裝在使用者電腦上」。這一輪 lead 新增或修改的檔，附給模擬器；沒有就回空字串。"""
+    now = snapshot(repo)
+    changed = sorted(k for k, v in now.items() if before.get(k) != v)
+    return f"（你電腦上現在有這些檔案：{'、'.join(changed)}；你只會用人物卡寫的方式打開）" if changed else ""
+
+
+def sim_prompt(history, patience):
     lines = []
     for role, text in history:
-        if role == "lead":
+        if role == "files":
+            if text:
+                lines.append(text)
+        elif role == "lead":
             nonblank = [ln for ln in text.splitlines() if ln.strip()]
             if len(nonblank) > patience:
                 text = "（前面太長，你沒看）\n" + nonblank[-1]
             lines.append(f"【助手】\n{text}")
         else:
             lines.append(f"【你】\n{text}")
-    prompt = ("以下是到目前為止的對話。\n\n" + "\n\n".join(lines) if lines else
-              "你剛打開助手，這是你第一次跟它說話。") + "\n\n請輸出你的下一句話。"
+    return ("以下是到目前為止的對話。\n\n" + "\n\n".join(lines) if lines else
+            "你剛打開助手，這是你第一次跟它說話。") + "\n\n請輸出你的下一句話。"
+
+
+def sim_turn(card, history, patience, out):
+    prompt = sim_prompt(history, patience)
     cmd = ["claude", "-p", prompt, "--model", SIM_MODEL, "--tools", "", "--output-format", "json",
            "--system-prompt", SIM_RULES + "\n\n" + card]
     simdir = out.parent / "simcwd"
@@ -179,7 +208,7 @@ def main():
             l["cum"], l["cost"] = c_cum, round(c_cum - prev, 4) if c_cum >= prev else c_cum
             prev = l["cum"]
             turns.append(t)
-            history += [("user", t["user"]), ("lead", l["text"])]
+            history += [("user", t["user"]), ("lead", l["text"]), ("files", t.get("files_note", ""))]
             sid = l.get("session_id") or sid
         cum = prev
         spent = cum + sum(t.get("sim_cost", 0) for t in turns)
@@ -200,14 +229,17 @@ def main():
             stop = "done" if done else "quit"
             break
         t0 = time.time()
+        before = snapshot(repo)
         r = lead_turn(repo, utt_clean or "嗯", sid, out / f"lead{i:02d}.jsonl")
         sid = r["session_id"] or sid
         r["cum"] = r["cost"]
         r["cost"] = round(r["cum"] - cum, 4) if r["cum"] >= cum else r["cum"]
         cum = r["cum"] if r["subtype"] else cum
         spent += r["cost"] if r["subtype"] else 0
-        history.append(("lead", r["text"]))
-        turns.append({"turn": i, "user": utt_clean, "sim_cost": c, "sim_retries": retries, "lead": r, "secs": round(time.time() - t0)})
+        note = files_note(repo, before)
+        history += [("lead", r["text"]), ("files", note)]
+        turns.append({"turn": i, "user": utt_clean, "sim_cost": c, "sim_retries": retries, "lead": r, "files_note": note,
+                      "secs": round(time.time() - t0)})
         print(f"[{out.name}] turn {i} lead ${r['cost']:.2f} total ${spent:.2f}", flush=True)
         tj.write_text(json.dumps({"persona": meta, "turns": turns, "spent": spent, "stop": stop},
                                  ensure_ascii=False, indent=1), encoding="utf-8")
