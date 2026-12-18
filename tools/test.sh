@@ -2714,6 +2714,7 @@ json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii
 P80
 }
 t80pr(){ P="$1" python3 -c "import json,os;print(json.dumps({'prompt':os.environ['P']}))" | python3 .flywheel/bin/flywheel.py hook prompt; }
+t80py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;$1"; }
 t80s1(){ python3 -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['script']['1'])" "$SC80/$1.json"; }
 t80new(){ rm -f .flywheel/run/assist-guessed; t80pr "$1"; }  # 新專案的第一句
 t80cfg pass
@@ -2724,9 +2725,11 @@ check "R5：提醒全文（改 assist 新手、記 DECISIONS、回一句）" "t8
 check "R5：短的自述（沒寫過程式、不懂電腦、我是新手）也提醒" "t80new '我沒寫過程式' | grep -qF '$L80' && t80new '不懂電腦' | grep -qF '$L80' && t80new '我是新手' | grep -qF '$L80'"
 check "R5：只看第一句：第一句「好」、第二句「我不會寫程式」→ 不提醒，標記檔已寫" "t80new '好' >/dev/null && [ -f .flywheel/run/assist-guessed ] && ! t80pr '我不會寫程式' | grep -qF '$L80'"
 check "R5：提醒過一次後同樣的話不再提醒" "t80new \"\$(t80s1 S02)\" >/dev/null; ! t80pr \"\$(t80s1 S02)\" | grep -qF '$L80'"
-check "R5：assist 已有值（一般、熟手、新手、亂寫）→ 不判斷" "for v in '一般' '熟手' '新手' '初學'; do t80cfg \"c['assist']='\$v'\"; t80new \"\$(t80s1 S02)\" | grep -qF '$L80' && exit 1; done; true"
+check "R5：assist 已有值（一般、熟手、新手、亂寫）→ 不判斷" "(for v in '一般' '熟手' '新手' '初學'; do t80cfg \"c['assist']='\$v'\"; t80new \"\$(t80s1 S02)\" | grep -qF '$L80' && exit 1; done; true)"
 check "R5：hooks.prompt_reminders 為 false → 不判斷" "t80cfg \"c.setdefault('hooks',{})['prompt_reminders']=False\" && ! t80new \"\$(t80s1 S02)\" | grep -qF '$L80'"
-check "R5：技術訊號各一種都會擋（路徑、副檔名、旗標、底線、括號、駝峰、技術詞）" "t80cfg pass && for x in '把庫存表放到 data/x 裡面然後每天提醒我一下' '幫我把庫存表改成 stock.csv 這個檔名然後每天提醒' '庫存表加一個 -v 好了還有 --dry 這個選項然後提醒' '庫存表裡面的 low_stock 那一欄每天幫我提醒一下' '庫存表每天跑一次 check() 然後幫我提醒一下好嗎' '庫存表裡面的 lowStock 那一欄每天幫我提醒一下' '庫存表接一下公司的 API 然後每天幫我提醒一下好嗎' '庫存表的資料庫每天幫我備份一下然後提醒我一下好嗎'; do t80new \"\$x\" | grep -qF '$L80' && exit 1; done; true"
+check "R5：技術訊號各一種都會擋（路徑、副檔名、旗標、底線、括號、駝峰、技術詞）" "t80cfg pass && (for x in '把庫存表放到 data/x 裡面然後每天提醒我一下' '幫我把庫存表改成 stock.csv 這個檔名然後每天提醒' '庫存表加一個 -v 好了還有 --dry 這個選項然後提醒' '庫存表裡面的 low_stock 那一欄每天幫我提醒一下' '庫存表每天跑一次 check() 然後幫我提醒一下好嗎' '庫存表裡面的 lowStock 那一欄每天幫我提醒一下' '庫存表接一下公司的 API 然後每天幫我提醒一下好嗎' '庫存表的資料庫每天幫我備份一下然後提醒我一下好嗎'; do t80new \"\$x\" | grep -qF '$L80' && exit 1; done; true)"
+check "R5：開發者的純中文長句（含常見中文開發詞）→ 不提醒" "(for x in '幫我把結帳那頁的金額改成四捨五入到整數' '登入頁面的驗證碼常常刷不出來，順便修掉' '把訂單列表改成依建立時間倒序排列，每頁顯示二十筆' '會員註冊的時候如果信箱重複要擋下來並顯示錯誤訊息' '報表匯出的時候日期格式改成年月日，時區用台北時間'; do t80new \"\$x\" | grep -qF '$L80' && exit 1; done; true)"
+check "R5：中文開發詞清單不含生活詞（庫存、提醒、成績、家長）" "t80py \"assert not any(w in ''.join(f.TECH_WORDS) for w in ('庫存','提醒','成績','家長'))\""
 check "R5：R4 那行已印（第一句「看不懂」）時不重複提醒，標記照寫" "t80new '你講太多了我完全看不懂，可以講簡單一點嗎' > '$T80/r4.txt'; grep -qF '使用者在調輔助強度' '$T80/r4.txt' && ! grep -qF '$L80' '$T80/r4.txt' && [ -f .flywheel/run/assist-guessed ]"
 check "R5：flywheel repo 自己的 project.json 寫了 assist 一般" "python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1],encoding=\"utf-8\")).get(\"assist\")!=\"一般\")' '$SRC/project.json'"
 check "R5：specs/H-011.md 有 R5 一節" "grep -qF '### R5：沒設 assist 時從第一句認出新手' '$SRC/../specs/H-011.md'"
