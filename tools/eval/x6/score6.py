@@ -527,6 +527,21 @@ def unit(fix):
         dok, conv = False, str(e)
     bad += not dok
     print(f"單元例 評審以最後一則助手回覆為準（第 3 輪沒有回覆 → 指第 2 輪）（T-081 D）：{'OK' if dok else '不符 ' + conv[-120:]}")
+    # T-086：評審提示附「本次改動的規格檔」；diff 有改 specs/、對話沒提 → 提示有檔名；沒改 → 寫「無」
+    for title, touch, want in (("有改 specs/wc.md、對話沒提 → 提示列出檔名", True, "本次改動的規格檔：specs/wc.md"),
+                               ("沒改規格檔 → 提示寫「無」", False, "本次改動的規格檔：無")):
+        try:
+            with tempfile.TemporaryDirectory(prefix="x6t86") as td:
+                G = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=td, check=True, capture_output=True)
+                G("init", "-q"); (Path(td) / "specs").mkdir(); (Path(td) / "specs/wc.md").write_text("a\n"); (Path(td) / "x.py").write_text("1\n")
+                G("add", "."); G("commit", "-qm", "b"); base = J6.g(td, "rev-parse", "HEAD").strip()
+                (Path(td) / ("specs/wc.md" if touch else "x.py")).write_text("b\n")
+                pr = J6.build_prompt([{"turn": 1, "user": "加欄位", "lead": "好了"}], "", "", "C1. 有先改規格", J6.spec_files(td, base))
+                tok = want in pr and "本次改動的規格檔" in J6.SYSTEM
+        except Exception as e:  # noqa: BLE001
+            tok, pr = False, str(e)
+        bad += not tok
+        print(f"單元例 評審提示規格檔 {title}（T-086）：{'OK' if tok else '不符 ' + pr[-160:]}")
     # D-187：單格通過＝機械通過且評審檢核句全過、評審技術題 0、評審重問 0；沒有評審結果時只看機械、評審項記 None
     J = lambda checks=(True,), types=(), reask=0: {"checks": [{"id": f"C{k}", "pass": c} for k, c in enumerate(checks, 1)],
                                                    "questions": [{"type": t} for t in types], "reask_after_interrupt": reask}
