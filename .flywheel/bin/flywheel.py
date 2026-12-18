@@ -2816,6 +2816,21 @@ def check_fast_line() -> str:
         return ""
 
 
+def no_check_line() -> str:
+    """commands.check 空、paths.source 對到至少 1 個檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。"""
+    try:
+        cfg = project()
+        if (cfg.get("commands") or {}).get("check"):
+            return ""
+        globs = (cfg.get("paths") or {}).get("source") or []
+        if not any(p.is_file() for g in globs for p in ROOT.glob(g)):
+            return ""
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
 def dirty_line() -> str:
     """git 工作區有未提交或未追蹤的檔案時的提示（E2）；非 git 目錄、還沒有任何 commit 或 git 失敗回空字串。"""
     if git_out("rev-parse", "--verify", "-q", "HEAD") is None:  # 全新專案：檔案本來就都還沒提交（T-027）
@@ -3320,7 +3335,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), no_check_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()

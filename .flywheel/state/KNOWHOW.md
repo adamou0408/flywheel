@@ -94,3 +94,4 @@
 - 讀 LEDGER 的「退回次數」「問使用者次數」一律用 `flywheel.count(r, 欄名)`：它會套用行尾〔更正 …：退回 N、問使用者 M〕（多個取最後寫到該欄數字的，「待查」照原值）；不要另寫 `r.get("退回次數")` 正則，test.sh T-069 第 8 項會擋。（src: T-069 12-19）
 - 〔lead 12-19〕isolate_tmp 已套用（0.9.42）；正則只換前面不是字母或 `}` 的 /tmp/，避免改到 `$D53/tmp/` 這類假 TMPDIR 子路徑（T-053 測試踩到）。
 - 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
+- 開場提示「有原始碼才印」要靠 `paths.source`：fly install 預設 `paths.source` 是 `[]`，沒填就一律不印 T-071 的「還沒有檢查指令」行；`no_check_line()` 用 `ROOT.glob(g)` 找第一個檔就停。測 session-start 輸出時在 mktemp 目錄 kitcopy＋install 後直接改 project.json（見 test.sh T-071 的 s71）。（src: T-071）
