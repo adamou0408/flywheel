@@ -4,6 +4,7 @@ set -u
 unset CLAUDE_CODE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID CLAUDECODE  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
 SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
 W="$(mktemp -d)/proj"
+export FWTMP="$(mktemp -d)"  # 本次執行專用暫存區：多份 test.sh 同時跑不互相覆寫（KNOWHOW 12-19）
 PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); echo "  PASS $1"; }
 bad()  { FAIL=$((FAIL+1)); echo "  FAIL $1"; }
@@ -40,11 +41,11 @@ J
 }
 
 echo "== T1 既有專案：full 安裝後卸載，位元組完全還原"
-mkproj; snap . > /tmp/before.txt
-fly install --profile full --dry-run > /tmp/dry.txt; snap . > /tmp/afterdry.txt
-check "dry-run 不寫入任何檔案" "diff -q /tmp/before.txt /tmp/afterdry.txt && [ ! -f .flywheel/manifest.json ]"
-fly install --profile full > /tmp/inst.txt
-check "回報同名衝突並跳過" "grep -q '衝突.*fly-oq' /tmp/inst.txt && grep -q mine .claude/skills/fly-oq/SKILL.md"
+mkproj; snap . > $FWTMP/before.txt
+fly install --profile full --dry-run > $FWTMP/dry.txt; snap . > $FWTMP/afterdry.txt
+check "dry-run 不寫入任何檔案" "diff -q $FWTMP/before.txt $FWTMP/afterdry.txt && [ ! -f .flywheel/manifest.json ]"
+fly install --profile full > $FWTMP/inst.txt
+check "回報同名衝突並跳過" "grep -q '衝突.*fly-oq' $FWTMP/inst.txt && grep -q mine .claude/skills/fly-oq/SKILL.md"
 check "既有 skill 未被動到" "grep -q ours .claude/skills/tdd/SKILL.md"
 check "AGENTS.md 保留原內容並加入區塊" "grep -q '用 tabs' AGENTS.md && grep -q 'flywheel:begin' AGENTS.md"
 check "CLAUDE.md 加入 @AGENTS.md" "grep -q '@AGENTS.md' CLAUDE.md && grep -q '專案說明' CLAUDE.md"
@@ -55,11 +56,11 @@ check "agent 不引用因衝突被跳過的 skill" "! grep -Eq '^  - (fly-)?oq\$
 check "settings 保留既有 hook、權限、其他鍵" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in c['hooks']['PostToolUse']);assert 'Bash(npm test *)' in c['permissions']['allow'];assert 'Read(./secrets/**)' in c['permissions']['deny'];assert len(c['hooks']['PostToolUse'])==2;assert 'SessionStart' in c['hooks'];assert 'Edit(/.flywheel/project.json)' in c['permissions']['ask']\""
 check "既有的權限規則不重複加入" "[ \$(grep -c 'Bash(git status)\"' .claude/settings.json) -eq 1 ]"
 check "狀態檔已建立" "[ -f .flywheel/state/STATE.md ] && [ -f .flywheel/state/LEDGER.md ] && [ -f .flywheel/state/tasks/_TEMPLATE.md ] && [ -f .flywheel/project.json ]"
-fly install > /tmp/again.txt
-check "重複安裝沒有變更（冪等）" "grep -q '沒有需要變更' /tmp/again.txt || ! grep -Eq '新增|修改|更新' /tmp/again.txt"
-fly doctor > /tmp/doc.txt; check "doctor 沒有 ✗" "! grep -q '✗' /tmp/doc.txt"
-fly uninstall > /tmp/un.txt; snap . > /tmp/after.txt
-check "卸載後與安裝前位元組相同" "diff /tmp/before.txt /tmp/after.txt"
+fly install > $FWTMP/again.txt
+check "重複安裝沒有變更（冪等）" "grep -q '沒有需要變更' $FWTMP/again.txt || ! grep -Eq '新增|修改|更新' $FWTMP/again.txt"
+fly doctor > $FWTMP/doc.txt; check "doctor 沒有 ✗" "! grep -q '✗' $FWTMP/doc.txt"
+fly uninstall > $FWTMP/un.txt; snap . > $FWTMP/after.txt
+check "卸載後與安裝前位元組相同" "diff $FWTMP/before.txt $FWTMP/after.txt"
 check "卸載後 .flywheel 與狀態檔保留" "[ -f .flywheel/state/STATE.md ] && [ ! -f .flywheel/manifest.json ]"
 
 echo "== T2 安裝後使用者改過共用檔案：只移除 fly 的部分"
@@ -69,10 +70,10 @@ python3 - <<'P'
 import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(cargo test *)');c['env']={'A':'1'};json.dump(c,open(p,'w'),indent=2)
 P
 echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall > /tmp/un2.txt
+fly uninstall > $FWTMP/un2.txt
 check "AGENTS.md 保留使用者後加的內容、移除區塊" "grep -q '新規則' AGENTS.md && grep -q '用 tabs' AGENTS.md && ! grep -q 'flywheel:begin' AGENTS.md"
 check "settings 保留使用者後加的、移除 fly 的" "python3 -c \"import json;c=json.load(open('.claude/settings.json'));a=c['permissions']['allow'];assert 'Bash(cargo test *)' in a and 'Bash(npm test *)' in a and 'Bash(git status)' in a;assert not any('flywheel.py' in x for x in a);assert 'ask' not in c['permissions'];assert c['env']=={'A':'1'};assert 'SessionStart' not in c['hooks'];assert len(c['hooks']['PostToolUse'])==1\""
-check "被改過的投影保留並回報" "[ -f .claude/skills/fly-brief/SKILL.md ] && grep -q '保留.*fly-brief' /tmp/un2.txt"
+check "被改過的投影保留並回報" "[ -f .claude/skills/fly-brief/SKILL.md ] && grep -q '保留.*fly-brief' $FWTMP/un2.txt"
 check "未改過的投影已移除" "[ ! -d .claude/skills/fly-resume ]"
 
 echo "== T3 空專案：安裝、卸載、purge 不留痕跡"
@@ -106,9 +107,9 @@ P
 check "check 通過" "python3 .flywheel/bin/flywheel.py check && python3 .flywheel/bin/flywheel.py check --fast"
 check "post-edit：檢查通過時 exit 0" "echo '{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 echo 'def broken(:' > src/app.py
-echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | python3 .flywheel/bin/flywheel.py hook post-edit 2>/tmp/hookerr.txt; RC=$?
-check "post-edit：檢查失敗時 exit 2 並回傳錯誤" "[ $RC -eq 2 ] && grep -Eq 'SyntaxError|快速檢查失敗' /tmp/hookerr.txt"
-python3 - <<'P' > /tmp/tree.txt 2>&1  # 逾時要連孫程序一起結束：孫程序 4 秒後會寫檔，被結束就不會寫
+echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | python3 .flywheel/bin/flywheel.py hook post-edit 2>$FWTMP/hookerr.txt; RC=$?
+check "post-edit：檢查失敗時 exit 2 並回傳錯誤" "[ $RC -eq 2 ] && grep -Eq 'SyntaxError|快速檢查失敗' $FWTMP/hookerr.txt"
+python3 - <<'P' > $FWTMP/tree.txt 2>&1  # 逾時要連孫程序一起結束：孫程序 4 秒後會寫檔，被結束就不會寫
 import sys, time
 sys.path.insert(0, ".flywheel/bin")
 import flywheel as f
@@ -119,7 +120,7 @@ time.sleep(5)
 import os
 print("timeout" if r is None else "no-timeout", "leak" if os.path.exists("leak.txt") else "clean")
 P
-check "post-edit：逾時會結束整個程序樹" "grep -q 'timeout clean' /tmp/tree.txt"
+check "post-edit：逾時會結束整個程序樹" "grep -q 'timeout clean' $FWTMP/tree.txt"
 check "post-edit：非原始碼路徑不觸發" "echo '{\"tool_input\":{\"file_path\":\"$(wp)/README.md\"}}' | python3 .flywheel/bin/flywheel.py hook post-edit"
 cat >> .flywheel/state/OQ.md <<'O'
 | OQ-001 | 主管能不能查整個部門？ | 業務 | H-001 R1 | 不能 | 王小明 | 2020-01-01 | open | |
@@ -130,16 +131,16 @@ sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成�
 sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
 sed -e 's/^# T-xxx：<任務名稱>/# T-002：反問邏輯/' -e 's/^- 狀態：.*/- 狀態：進行中/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-002.md
 echo "| $(date +%F) | T-001 | implementer | full | standard | 地端 | S | 1 | 2 | 0 | 測試 3 個 | |" >> .flywheel/state/LEDGER.md  # 用今天：成本只算最近 30 天
-fly status > /tmp/st.txt; cat /tmp/st.txt | sed 's/^/    /'
-check "status 正確統計" "grep -q 'open 2（逾期 1）' /tmp/st.txt && grep -q 'INBOX 未分類：1' /tmp/st.txt && grep -q 'L2×1' /tmp/st.txt && grep -q '完成 1' /tmp/st.txt && grep -q '退回 1 次（還沒有前 30 天可以比）｜問使用者 2 次（還沒有前 30 天可以比）' /tmp/st.txt && grep -q '階段 mid' /tmp/st.txt"
-fly hook session-start < /dev/null > /tmp/ss.txt
-check "session-start 列出未結 OQ（逾期的 OQ-001 在前，T-029 起未逾期的 OQ-002 也列）與 INBOX" "grep -A1 '未結 OQ' /tmp/ss.txt | tail -1 | grep -q -- '^- OQ-001：' && grep -q -- '^- OQ-002：' /tmp/ss.txt && grep -q 'INBOX 有 1 項' /tmp/ss.txt"
-fly next > /tmp/nx.txt; cat /tmp/nx.txt | sed 's/^/    /'
-check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 7 項' /tmp/nx.txt"
-check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' /tmp/nx.txt && grep -q '整理 INBOX' /tmp/nx.txt && grep -q '另有' /tmp/nx.txt"
+fly status > $FWTMP/st.txt; cat $FWTMP/st.txt | sed 's/^/    /'
+check "status 正確統計" "grep -q 'open 2（逾期 1）' $FWTMP/st.txt && grep -q 'INBOX 未分類：1' $FWTMP/st.txt && grep -q 'L2×1' $FWTMP/st.txt && grep -q '完成 1' $FWTMP/st.txt && grep -q '退回 1 次（還沒有前 30 天可以比）｜問使用者 2 次（還沒有前 30 天可以比）' $FWTMP/st.txt && grep -q '階段 mid' $FWTMP/st.txt"
+fly hook session-start < /dev/null > $FWTMP/ss.txt
+check "session-start 列出未結 OQ（逾期的 OQ-001 在前，T-029 起未逾期的 OQ-002 也列）與 INBOX" "grep -A1 '未結 OQ' $FWTMP/ss.txt | tail -1 | grep -q -- '^- OQ-001：' && grep -q -- '^- OQ-002：' $FWTMP/ss.txt && grep -q 'INBOX 有 1 項' $FWTMP/ss.txt"
+fly next > $FWTMP/nx.txt; cat $FWTMP/nx.txt | sed 's/^/    /'
+check "next：上手練習未完成時先提示 onboard" "grep -q '1. 上手練習還有 7 項' $FWTMP/nx.txt"
+check "next：逾期問題與 INBOX 排在前三項" "grep -q 'OQ-001' $FWTMP/nx.txt && grep -q '整理 INBOX' $FWTMP/nx.txt && grep -q '另有' $FWTMP/nx.txt"
 sed -i.bak 's/^- \[ \]/- [x]/' .flywheel/state/ONBOARDING.md && rm .flywheel/state/ONBOARDING.md.bak  # GNU 與 BSD sed 都接受
-fly next > /tmp/nx2.txt
-check "next：練習做完後不再提示上手" "! grep -q '上手' /tmp/nx2.txt && grep -q '1. 1 個問題逾期' /tmp/nx2.txt"
+fly next > $FWTMP/nx2.txt
+check "next：練習做完後不再提示上手" "! grep -q '上手' $FWTMP/nx2.txt && grep -q '1. 1 個問題逾期' $FWTMP/nx2.txt"
 check "session-start 含建議的下一步" "python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | grep -q '建議的下一步'"
 
 echo "== T4b 換線（H-001）"
@@ -162,8 +163,8 @@ upct() { python3 -c "import json;print(json.load(open('.flywheel/run/usage.json'
 mkt t1.jsonl 50000 120000
 check "stop：60% 時無輸出，用量記成 60" "[ -z \"\$(stop t1.jsonl s1)\" ] && [ \"\$(upct)\" = 60 ]"
 mkt t2.jsonl 120000 144000
-stop t2.jsonl s2 > /tmp/stop72.txt; RC=$?
-check "R5-例1：用量 72% 時 stop 不擋、無輸出，只記用量" "[ $RC -eq 0 ] && [ ! -s /tmp/stop72.txt ] && [ \"\$(upct)\" = 72 ]"
+stop t2.jsonl s2 > $FWTMP/stop72.txt; RC=$?
+check "R5-例1：用量 72% 時 stop 不擋、無輸出，只記用量" "[ $RC -eq 0 ] && [ ! -s $FWTMP/stop72.txt ] && [ \"\$(upct)\" = 72 ]"
 check "stop：stop_hook_active 時也無輸出" "[ -z \"\$(stop t2.jsonl s3 ',\"stop_hook_active\":true')\" ]"
 mkt t3.jsonl 150000 c
 check "stop：壓縮後還沒有回覆時用分界之後估算、無輸出" "[ -z \"\$(stop t3.jsonl s4)\" ] && [ \"\$(upct)\" = 0 ]"
@@ -216,16 +217,16 @@ check "R7-例1：預設（未設 switch_after_compacts）壓縮幾次都不提�
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=0;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
 check "R7：switch_after_compacts 設 0 不提醒換線" "! cs compact tc5.jsonl | grep -q 'fly-switch 交接並換線'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=3;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
-mkt tc1.jsonl 1000 c; cs compact tc1.jsonl > /tmp/cs1.txt; RC=$?
-check "R5-例2：第 1 次壓縮不提醒「沒有及時觸發」，也不提醒換線" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/cs1.txt && ! grep -q '沒有及時觸發' /tmp/cs1.txt && ! grep -q 'fly-switch 交接並換線' /tmp/cs1.txt"
+mkt tc1.jsonl 1000 c; cs compact tc1.jsonl > $FWTMP/cs1.txt; RC=$?
+check "R5-例2：第 1 次壓縮不提醒「沒有及時觸發」，也不提醒換線" "[ $RC -eq 0 ] && grep -q 'fly 現況' $FWTMP/cs1.txt && ! grep -q '沒有及時觸發' $FWTMP/cs1.txt && ! grep -q 'fly-switch 交接並換線' $FWTMP/cs1.txt"
 mkt tc2.jsonl 1000 c 1000 c
 check "R6-例2：第 2 次壓縮不提醒換線" "! cs compact tc2.jsonl | grep -q 'fly-switch 交接並換線'"
-cs compact tc3.jsonl > /tmp/cs3.txt
-check "R7-例2／R6-例1：設 3 時第 3 次壓縮，第一行（標籤之後）提醒換線" "[ \"\$(sed -n 2p /tmp/cs3.txt)\" = \"\$SWM\" ]"
+cs compact tc3.jsonl > $FWTMP/cs3.txt
+check "R7-例2／R6-例1：設 3 時第 3 次壓縮，第一行（標籤之後）提醒換線" "[ \"\$(sed -n 2p $FWTMP/cs3.txt)\" = \"\$SWM\" ]"
 check "R6：提醒不超過 80 字" "python3 -c \"import sys;assert len(sys.argv[1])<=80\" \"\$SWM\""
 check "R6：source 不是 compact 時不提醒" "! cs resume tc3.jsonl | grep -q 'fly-switch 交接並換線'"
-cs compact nofile.jsonl > /tmp/cs0.txt; RC=$?
-check "R6：讀不到紀錄檔時當 0 次、不報錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/cs0.txt && ! grep -q 'fly-switch 交接並換線' /tmp/cs0.txt && ! grep -q Traceback /tmp/cs0.txt"
+cs compact nofile.jsonl > $FWTMP/cs0.txt; RC=$?
+check "R6：讀不到紀錄檔時當 0 次、不報錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' $FWTMP/cs0.txt && ! grep -q 'fly-switch 交接並換線' $FWTMP/cs0.txt && ! grep -q Traceback $FWTMP/cs0.txt"
 for i in 1 2 3; do cat t6.jsonl; done > tc6.jsonl
 check "R6：內文提到 compact_boundary 不算壓縮" "! cs compact tc6.jsonl | grep -q 'fly-switch 交接並換線'"
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['switch_after_compacts']=2;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)"
@@ -238,8 +239,8 @@ check "R7：範本 switch_after_compacts 預設 0" "python3 -c \"import json;ass
 check "R7-例3：switch skill 寫明預設不提醒、設 N 才提醒、說換線隨時可換" "grep -q '預設不提醒' '$SRC/kit/skills/switch/SKILL.md' && grep -q '設 N' '$SRC/kit/skills/switch/SKILL.md' && grep -q '說「換線」隨時可換' '$SRC/kit/skills/switch/SKILL.md' && grep -q 'H-001 R2、R6、R7' '$SRC/kit/skills/switch/SKILL.md'"
 cp pj.bak .flywheel/project.json; rm -f pj.bak
 check "session-start：壓縮後接著做時保留用量紀錄" "[ -f .flywheel/run/usage.json ] && python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
-echo '{"source":"startup","session_id":"new1"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/ss_new.txt
-check "session-start：新對話清掉上一段對話的用量（F-018）" "[ ! -f .flywheel/run/usage.json ] && ! grep -q '對話用量約' /tmp/ss_new.txt && ! python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
+echo '{"source":"startup","session_id":"new1"}' | python3 .flywheel/bin/flywheel.py hook session-start > $FWTMP/ss_new.txt
+check "session-start：新對話清掉上一段對話的用量（F-018）" "[ ! -f .flywheel/run/usage.json ] && ! grep -q '對話用量約' $FWTMP/ss_new.txt && ! python3 .flywheel/bin/flywheel.py status | grep -q '對話用量約'"
 check "session-start：換線待接為（無）時不顯示" "! python3 .flywheel/bin/flywheel.py hook session-start < /dev/null | grep -q '先處理這一節'"
 python3 - <<'P'
 p = ".flywheel/state/STATE.md"
@@ -254,7 +255,7 @@ fly install --profile core >/dev/null
 fly board >/dev/null
 check "board 產生 mermaid 與表格" "grep -q 'flowchart LR' .flywheel/state/BOARD.md && grep -q 'H001\[\"H-001' .flywheel/state/BOARD.md && grep -q 'T-002：反問邏輯 | 進行中' .flywheel/state/BOARD.md && grep -q '| OQ-001 .* 是 |' .flywheel/state/BOARD.md"
 check "board：成熟度帶說明的假設卡仍歸入對應泳道" "python3 -c \"import re;t=open('.flywheel/state/BOARD.md',encoding='utf-8').read();m=re.search(r'subgraph L2.*?\\n  end',t,re.S);assert m and 'H001' in m.group(0)\""
-check "status：需求成熟度只依等級計數，不含說明" "grep '需求成熟度' /tmp/st.txt | grep -q 'L2×1' && ! grep '需求成熟度' /tmp/st.txt | grep -q '說明文字'"
+check "status：需求成熟度只依等級計數，不含說明" "grep '需求成熟度' $FWTMP/st.txt | grep -q 'L2×1' && ! grep '需求成熟度' $FWTMP/st.txt | grep -q '說明文字'"
 check "board：完成的任務不列在表格，收成一行編號" "! grep -q '| T-001：權限過濾' .flywheel/state/BOARD.md && grep -q '已完成 1 張：T-001' .flywheel/state/BOARD.md"
 sed -i 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/T-002.md; fly board >/dev/null
 check "board：全部完成時寫目前沒有進行中的任務" "grep -q '目前沒有進行中的任務' .flywheel/state/BOARD.md && grep -q '已完成 2 張：T-001、T-002' .flywheel/state/BOARD.md"
@@ -306,38 +307,38 @@ elif sys.argv[1] == "big":     # 1000 筆決策、500 筆失敗、1000 列帳本
     add("LEDGER.md", [led(i % 700, 1, 1) for i in range(1, 1001)])
 P
 }
-cp -r .flywheel/state /tmp/state0
-seed year; fly status > /tmp/c1.txt; grep '成本' /tmp/c1.txt | sed 's/^/    /'
-check "R2-例1：最近 30 天並和前 30 天比" "grep -q '退回 3 次（前 30 天 7 次）｜問使用者 1 次（前 30 天 2 次）' /tmp/c1.txt"
-check "R2-例1：看不到全期累計（19 次）" "! grep '成本' /tmp/c1.txt | grep -q 19 && ! grep -q '已記錄' /tmp/c1.txt"
-rm -rf .flywheel/state && cp -r /tmp/state0 .flywheel/state
-seed young; fly status > /tmp/c2.txt
-check "R2-例2：未滿 60 天顯示還沒有前 30 天可以比" "grep -q '退回 3 次（還沒有前 30 天可以比）' /tmp/c2.txt"
+cp -r .flywheel/state $FWTMP/state0
+seed year; fly status > $FWTMP/c1.txt; grep '成本' $FWTMP/c1.txt | sed 's/^/    /'
+check "R2-例1：最近 30 天並和前 30 天比" "grep -q '退回 3 次（前 30 天 7 次）｜問使用者 1 次（前 30 天 2 次）' $FWTMP/c1.txt"
+check "R2-例1：看不到全期累計（19 次）" "! grep '成本' $FWTMP/c1.txt | grep -q 19 && ! grep -q '已記錄' $FWTMP/c1.txt"
+rm -rf .flywheel/state && cp -r $FWTMP/state0 .flywheel/state
+seed young; fly status > $FWTMP/c2.txt
+check "R2-例2：未滿 60 天顯示還沒有前 30 天可以比" "grep -q '退回 3 次（還沒有前 30 天可以比）' $FWTMP/c2.txt"
 N=$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l | tr -d ' ')
-check "status 顯示 kit 規則行數（SKILL.md＋agents-block.md）" "grep -q \"kit 規則 $N 行\" /tmp/c2.txt"
-rm -rf .flywheel/state && cp -r /tmp/state0 .flywheel/state
-seed decide; seed fail; cp -r .flywheel/state /tmp/state1
-fly decisions > /tmp/d.txt; cat /tmp/d.txt | sed 's/^/    /'
-check "R4-例1：只列現行的決定" "grep -q '| D-002 |.*放行 git push' /tmp/d.txt && grep -q '| D-003 |' /tmp/d.txt && ! grep -q 'D-001' /tmp/d.txt && ! grep -q 'D-000' /tmp/d.txt"
-check "R4-例1：最後一行寫被取代的筆數" "[ \"\$(tail -n 1 /tmp/d.txt)\" = '另有 1 筆已被取代，見 DECISIONS.md' ]"
-fly rules > /tmp/r.txt; cat /tmp/r.txt | sed 's/^/    /'
-check "R3-例2：12 個月沒再發生的失敗，規則列為刪除候選" "grep -q '| mine | 規則甲：F-007 | F-007 |' /tmp/r.txt && grep -q '點頭才刪' /tmp/r.txt"
-check "R3-例3：上個月又發生的失敗（再發生：F-009），規則不列" "! grep -q 'F-009' /tmp/r.txt"
+check "status 顯示 kit 規則行數（SKILL.md＋agents-block.md）" "grep -q \"kit 規則 $N 行\" $FWTMP/c2.txt"
+rm -rf .flywheel/state && cp -r $FWTMP/state0 .flywheel/state
+seed decide; seed fail; cp -r .flywheel/state $FWTMP/state1
+fly decisions > $FWTMP/d.txt; cat $FWTMP/d.txt | sed 's/^/    /'
+check "R4-例1：只列現行的決定" "grep -q '| D-002 |.*放行 git push' $FWTMP/d.txt && grep -q '| D-003 |' $FWTMP/d.txt && ! grep -q 'D-001' $FWTMP/d.txt && ! grep -q 'D-000' $FWTMP/d.txt"
+check "R4-例1：最後一行寫被取代的筆數" "[ \"\$(tail -n 1 $FWTMP/d.txt)\" = '另有 1 筆已被取代，見 DECISIONS.md' ]"
+fly rules > $FWTMP/r.txt; cat $FWTMP/r.txt | sed 's/^/    /'
+check "R3-例2：12 個月沒再發生的失敗，規則列為刪除候選" "grep -q '| mine | 規則甲：F-007 | F-007 |' $FWTMP/r.txt && grep -q '點頭才刪' $FWTMP/r.txt"
+check "R3-例3：上個月又發生的失敗（再發生：F-009），規則不列" "! grep -q 'F-009' $FWTMP/r.txt"
 check "rules --months 24：沒有候選時印「沒有刪除候選」" "[ \"\$(python3 .flywheel/bin/flywheel.py rules --months 24)\" = '沒有刪除候選' ]"
 check "rules --months 負數時失敗" "! python3 .flywheel/bin/flywheel.py rules --months -1"
 fly status >/dev/null; fly board >/dev/null; rm -f .flywheel/state/BOARD.md
-check "不做的事：狀態檔原有的每一行都還在（指令不寫入）" "diff -r /tmp/state1 .flywheel/state && grep -q 'D-001.*預設不放行 git push' .flywheel/state/DECISIONS.md"
+check "不做的事：狀態檔原有的每一行都還在（指令不寫入）" "diff -r $FWTMP/state1 .flywheel/state && grep -q 'D-001.*預設不放行 git push' .flywheel/state/DECISIONS.md"
 seed big
-python3 - > /tmp/perf.txt <<'P'
+python3 - > $FWTMP/perf.txt <<'P'
 import subprocess, sys, time
 for args in (["decisions"], ["rules"], ["status"]):
     t = time.time(); r = subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", *args], capture_output=True)
     print(args[0], r.returncode, round(time.time() - t, 2))
 P
-cat /tmp/perf.txt | sed 's/^/    /'
-check "1000 筆決策／500 筆失敗／1000 列帳本：三個指令各 1 秒內" "[ \$(awk '\$2==0 && \$3<1' /tmp/perf.txt | wc -l) -eq 3 ]"
+cat $FWTMP/perf.txt | sed 's/^/    /'
+check "1000 筆決策／500 筆失敗／1000 列帳本：三個指令各 1 秒內" "[ \$(awk '\$2==0 && \$3<1' $FWTMP/perf.txt | wc -l) -eq 3 ]"
 check "規則區塊：照做前對照現況、過時標記；skill 改用 fly decisions／fly rules" "grep -q '照做前先對照現況' .flywheel/kit/agents-block.md && grep -q '〔已過時 YYYY-MM-DD〕' .flywheel/kit/skills/build-loop/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/resume/SKILL.md && grep -q 'fly decisions' .flywheel/kit/skills/oq/SKILL.md && grep -q 'fly rules' .flywheel/kit/skills/retro/SKILL.md && grep -q '再發生：F-xxx' .flywheel/kit/templates/RETRO.md && grep -q '〔確認 YYYY-MM-DD〕' .flywheel/kit/templates/KNOWHOW.md"
-rm -rf /tmp/state0 /tmp/state1
+rm -rf $FWTMP/state0 $FWTMP/state1
 
 echo "== T4d 上手時的授權（H-002）"
 mkproj; fly install --profile full >/dev/null
@@ -354,19 +355,19 @@ json.dump(s, open(".claude/settings.json", "w"), indent=2); json.dump(m, open(".
 P
 fly sync >/dev/null
 check "已安裝的專案：sync 不移除之前加過的規則" "grep -q 'Bash(git add \*)' .claude/settings.json && grep -q 'Bash(git commit \*)' .claude/settings.json"
-fly status > /tmp/p0.txt
-check "沒有確認紀錄時 status 不顯示確認次數" "! grep -q '近 7 天確認' /tmp/p0.txt"
+fly status > $FWTMP/p0.txt
+check "沒有確認紀錄時 status 不顯示確認次數" "! grep -q '近 7 天確認' $FWTMP/p0.txt"
 OUT=$(echo '{"tool_name":"Bash","tool_input":{"command":"git push"}}' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
 check "hook permission：無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
 check "hook permission：prompts.log 加一行 <ISO 時間>\\t<tool_name>" "python3 -c \"import re,sys;l=open('.flywheel/run/prompts.log',encoding='utf-8').read().splitlines();sys.exit(not (len(l)==1 and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\tBash', l[0])))\""
 check "run/ 不進 git" "grep -qx '\*' .flywheel/run/.gitignore"
 OUT=$(echo 'not json' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
 check "hook permission：壞輸入也無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
-mv .flywheel/run /tmp/run_bak; printf 'x' > .flywheel/run  # run 變成檔案，寫不進去
+mv .flywheel/run $FWTMP/run_bak; printf 'x' > .flywheel/run  # run 變成檔案，寫不進去
 OUT=$(echo '{"tool_name":"Edit"}' | python3 .flywheel/bin/flywheel.py hook permission 2>&1); RC=$?
 check "hook permission：寫不進紀錄也無輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"$OUT\" ]"
-rm .flywheel/run; mv /tmp/run_bak .flywheel/run
-python3 - > /tmp/pt.txt <<'P'
+rm .flywheel/run; mv $FWTMP/run_bak .flywheel/run
+python3 - > $FWTMP/pt.txt <<'P'
 import datetime as dt, subprocess, sys, time
 with open(".flywheel/run/prompts.log", "a", encoding="utf-8") as f:  # 一筆 10 天前的，不算進近 7 天
     f.write((dt.datetime.now() - dt.timedelta(days=10)).isoformat(timespec="seconds") + "\tRead\n")
@@ -374,9 +375,9 @@ t = time.time()
 subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", "hook", "permission"], input=b'{"tool_name":"Write"}')
 print(round(time.time() - t, 2))
 P
-check "hook permission 在 0.5 秒內結束" "awk '\$1<0.5' /tmp/pt.txt | grep -q ."
-fly status > /tmp/p1.txt; grep '近 7 天確認' /tmp/p1.txt | sed 's/^/    /'
-check "status 顯示近 7 天確認次數（不算 10 天前的、壞輸入記為 ?）" "grep -q '近 7 天確認 3 次' /tmp/p1.txt"
+check "hook permission 在 0.5 秒內結束" "awk '\$1<0.5' $FWTMP/pt.txt | grep -q ."
+fly status > $FWTMP/p1.txt; grep '近 7 天確認' $FWTMP/p1.txt | sed 's/^/    /'
+check "status 顯示近 7 天確認次數（不算 10 天前的、壞輸入記為 ?）" "grep -q '近 7 天確認 3 次' $FWTMP/p1.txt"
 check "R3-例1：選項清單只有四個工具選項，沒有推送、.env、強制推送" "python3 -c \"import re,sys;t=open('.flywheel/kit/docs/permissions.md',encoding='utf-8').read();t=t[t.index('## 授權練習的選項'):t.index('規則的寫法')];rows=[l for l in t.splitlines() if l.startswith('| ')];sys.exit(not (sum('Bash(git ' in l for l in rows)==4 and not any(re.search(r'push|[.]env|force', l) for l in rows)))\""
 check "練習 7：用編輯工具寫入、先提醒會改掉之前的設定、拒絕清單外的動作" "grep -q '用編輯工具直接改這兩個檔案，不經 \`fly\` 指令' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這會改掉之前的設定，提交後全團隊生效' .flywheel/kit/skills/onboard/SKILL.md && grep -q '這是會影響到本機以外的動作，要放寬請你自己改設定' .flywheel/kit/skills/onboard/SKILL.md"
 check "規則區塊：autonomy 為 true 的環節不先問" "grep -q '\`autonomy\` 為 true 的環節不先問' .flywheel/kit/agents-block.md"
@@ -384,34 +385,34 @@ check "規則區塊：autonomy 為 true 的環節不先問" "grep -q '\`autonomy
 echo "== T4e 下一步與成本不誤判（T-010，datagc 回報）"
 mkproj; fly install --profile core >/dev/null
 nl() { python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.stdout.reconfigure(encoding='utf-8');print(chr(10).join(f.next_lines()))" > "$1"; }
-cp -r .flywheel/state /tmp/state_e0
+cp -r .flywheel/state $FWTMP/state_e0
 python3 - <<'P'  # 只勾第一項練習，檢查指令仍是空的
 p = ".flywheel/state/ONBOARDING.md"
 t = open(p, encoding="utf-8").read().replace("- [ ]", "- [x]", 1)
 open(p, "w", encoding="utf-8", newline="").write(t)
 P
-nl /tmp/e1.txt
-check "練習做過、檢查指令空的：提示設定檢查指令，不說上手還沒開始" "grep -q '檢查指令還沒設定' /tmp/e1.txt && ! grep -q '上手還沒開始' /tmp/e1.txt"
-rm -rf .flywheel/state && cp -r /tmp/state_e0 .flywheel/state
-nl /tmp/e2.txt
-check "一項都沒勾、檢查指令空的：仍說上手還沒開始" "grep -q '上手還沒開始' /tmp/e2.txt && ! grep -q '檢查指令還沒設定' /tmp/e2.txt"
+nl $FWTMP/e1.txt
+check "練習做過、檢查指令空的：提示設定檢查指令，不說上手還沒開始" "grep -q '檢查指令還沒設定' $FWTMP/e1.txt && ! grep -q '上手還沒開始' $FWTMP/e1.txt"
+rm -rf .flywheel/state && cp -r $FWTMP/state_e0 .flywheel/state
+nl $FWTMP/e2.txt
+check "一項都沒勾、檢查指令空的：仍說上手還沒開始" "grep -q '上手還沒開始' $FWTMP/e2.txt && ! grep -q '檢查指令還沒設定' $FWTMP/e2.txt"
 mkh() { sed -e "s/^# H-xxx：<名稱>/# $1：x/" -e "s/^- 成熟度：.*/- 成熟度：$2/" .flywheel/state/hypotheses/_TEMPLATE.md > ".flywheel/state/hypotheses/$1.md"; }
 mkt() { mkdir -p "$(dirname ".flywheel/state/$1")"; sed -e "s/^# T-xxx：<任務名稱>/# $(basename "$1" .md)：x/" -e "s/^- 狀態：.*/- 狀態：$2/" -e "s/^- 追溯：.*/- 追溯：$3 R1/" .flywheel/state/tasks/_TEMPLATE.md > ".flywheel/state/$1"; }
 mkh H-001 'L3（2026-12-06 寫好規格）'; mkh H-002 L3
 mkt tasks/T-009.md 待辦 H-0021
-nl /tmp/e3.txt
-check "成熟度帶註記仍認得 L3；沒有任務追溯到它就提示拆成任務" "grep -q 'H-001 在 L3：說「把 H-001 拆成任務開始做」' /tmp/e3.txt && grep -q 'H-002 在 L3' /tmp/e3.txt"
+nl $FWTMP/e3.txt
+check "成熟度帶註記仍認得 L3；沒有任務追溯到它就提示拆成任務" "grep -q 'H-001 在 L3：說「把 H-001 拆成任務開始做」' $FWTMP/e3.txt && grep -q 'H-002 在 L3' $FWTMP/e3.txt"
 mkt tasks/T-001.md 待辦 依H-001的
-nl /tmp/e4.txt
-check "L3 有任務還沒完成（追溯寫成「依H-001的」也認得）：不提示拆成任務，也不說都完成" "! grep -q 'H-001' /tmp/e4.txt"
+nl $FWTMP/e4.txt
+check "L3 有任務還沒完成（追溯寫成「依H-001的」也認得）：不提示拆成任務，也不說都完成" "! grep -q 'H-001' $FWTMP/e4.txt"
 rm .flywheel/state/tasks/T-001.md; mkt tasks/archive/T-001.md 完成 H-001
-nl /tmp/e5.txt
-check "L3 的任務都完成（含已歸檔）：提示改成 L4" "grep -q 'H-001 的任務都完成了：確認交付後，把假設卡的成熟度改成 L4' /tmp/e5.txt && ! grep -q 'H-001 在 L3' /tmp/e5.txt"
-check "追溯 H-0021 不算 H-002 的任務" "grep -q 'H-002 在 L3：說「把 H-002 拆成任務開始做」' /tmp/e5.txt"
+nl $FWTMP/e5.txt
+check "L3 的任務都完成（含已歸檔）：提示改成 L4" "grep -q 'H-001 的任務都完成了：確認交付後，把假設卡的成熟度改成 L4' $FWTMP/e5.txt && ! grep -q 'H-001 在 L3' $FWTMP/e5.txt"
+check "追溯 H-0021 不算 H-002 的任務" "grep -q 'H-002 在 L3：說「把 H-002 拆成任務開始做」' $FWTMP/e5.txt"
 for i in 1 2 3 4 5; do echo "| $(date +%F) | retro 第 $i 輪 | lead | full | standard | 地端 | S | 1 | 2 | 0 | x | |" >> .flywheel/state/LEDGER.md; done
-fly status > /tmp/e6.txt; nl /tmp/e7.txt
-check "成本計入不是 T- 開頭的帳本列" "grep -q '退回 5 次（還沒有前 30 天可以比）｜問使用者 10 次' /tmp/e6.txt"
-check "retro 提醒仍只算 T- 任務" "! grep -q '做 retro' /tmp/e7.txt"
+fly status > $FWTMP/e6.txt; nl $FWTMP/e7.txt
+check "成本計入不是 T- 開頭的帳本列" "grep -q '退回 5 次（還沒有前 30 天可以比）｜問使用者 10 次' $FWTMP/e6.txt"
+check "retro 提醒仍只算 T- 任務" "! grep -q '做 retro' $FWTMP/e7.txt"
 
 echo "== T4g retro 從對話紀錄找證據（H-004）"
 mkproj; fly install --profile core >/dev/null
@@ -496,22 +497,22 @@ write("aaaaaaaa-1.jsonl", rows)
 P
 }
 ev() { python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 --transcripts "$1"; }
-for k in ask hook cloudhook rework overlap reject red quiet junk meta; do mktr $k tr_$k; ev tr_$k > /tmp/ev_$k.txt; done
-sed 's/^/    /' /tmp/ev_ask.txt
-check "R1-例1：問使用者 8 次（用例子問 6、其他 2），建議下一步與範圍外的不算" "grep -q '問使用者 8 次（用例子問 6、其他 2）' /tmp/ev_ask.txt"
-check "R1-例1：每次附位置，超過 5 處寫另有" "grep '問使用者' /tmp/ev_ask.txt | grep -q 'aaaaaaaa:[0-9].*另有 3 處'"
-check "R1-例2：沒有 fly 的 SessionStart 的紀錄檔算 hook 沒載入，附檔名" "grep -q 'hook 沒載入：1 段 | bbbbbbbb:1 |' /tmp/ev_hook.txt"
-check "F-024：雲端版 SessionStart 輸出含「=== fly 現況」算有載入，沒有的仍列" "grep -q 'hook 沒載入：1 段 | eeeeeeee:1 |' /tmp/ev_cloudhook.txt"
-check "R1-例3：heredoc 寫壞後重改算 1 次，附位置" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_rework.txt"
-check "R1-例3：改到剛寫進去的字也算" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' /tmp/ev_overlap.txt"
-check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 次 | aaaaaaaa:4 |' /tmp/ev_reject.txt"
-check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' /tmp/ev_red.txt"
-check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' /tmp/ev_quiet.txt && grep -q 'hook 沒載入：0 段' /tmp/ev_quiet.txt && grep -q '改壞重改 0 次' /tmp/ev_quiet.txt && grep -q 'verifier 退回 0 次' /tmp/ev_quiet.txt && grep -q '紅燈後說完成 0 次' /tmp/ev_quiet.txt"
-check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' /tmp/ev_junk.txt && grep -q '問使用者 0 次' /tmp/ev_junk.txt && ev tr_junk"
-check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段與 H-013 架構檢討段；T-061 改），結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-\|^架構檢討\|^上次：\|^冷卻至' /tmp/ev_none.txt) -eq 1 ]"
-check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' /tmp/ev_meta.txt"
+for k in ask hook cloudhook rework overlap reject red quiet junk meta; do mktr $k tr_$k; ev tr_$k > $FWTMP/ev_$k.txt; done
+sed 's/^/    /' $FWTMP/ev_ask.txt
+check "R1-例1：問使用者 8 次（用例子問 6、其他 2），建議下一步與範圍外的不算" "grep -q '問使用者 8 次（用例子問 6、其他 2）' $FWTMP/ev_ask.txt"
+check "R1-例1：每次附位置，超過 5 處寫另有" "grep '問使用者' $FWTMP/ev_ask.txt | grep -q 'aaaaaaaa:[0-9].*另有 3 處'"
+check "R1-例2：沒有 fly 的 SessionStart 的紀錄檔算 hook 沒載入，附檔名" "grep -q 'hook 沒載入：1 段 | bbbbbbbb:1 |' $FWTMP/ev_hook.txt"
+check "F-024：雲端版 SessionStart 輸出含「=== fly 現況」算有載入，沒有的仍列" "grep -q 'hook 沒載入：1 段 | eeeeeeee:1 |' $FWTMP/ev_cloudhook.txt"
+check "R1-例3：heredoc 寫壞後重改算 1 次，附位置" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' $FWTMP/ev_rework.txt"
+check "R1-例3：改到剛寫進去的字也算" "grep -q '改壞重改 1 次 | aaaaaaaa:4 |' $FWTMP/ev_overlap.txt"
+check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 次 | aaaaaaaa:4 |' $FWTMP/ev_reject.txt"
+check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' $FWTMP/ev_red.txt"
+check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' $FWTMP/ev_quiet.txt && grep -q 'hook 沒載入：0 段' $FWTMP/ev_quiet.txt && grep -q '改壞重改 0 次' $FWTMP/ev_quiet.txt && grep -q 'verifier 退回 0 次' $FWTMP/ev_quiet.txt && grep -q '紅燈後說完成 0 次' $FWTMP/ev_quiet.txt"
+check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' $FWTMP/ev_junk.txt && grep -q '問使用者 0 次' $FWTMP/ev_junk.txt && ev tr_junk"
+check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段與 H-013 架構檢討段；T-061 改），結束碼 0" "ev tr_none > $FWTMP/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' $FWTMP/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-\|^架構檢討\|^上次：\|^冷卻至' $FWTMP/ev_none.txt) -eq 1 ]"
+check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' $FWTMP/ev_meta.txt"
 check "--since 格式看不懂時提示並改用預設起點" "python3 .flywheel/bin/flywheel.py evidence --since garbage --transcripts tr_ask | grep -q 'since 看不懂'"
-check "輸出不含對話原文" "! grep -q '王小明' /tmp/ev_ask.txt && ! grep -q '測試沒驗到' /tmp/ev_reject.txt"
+check "輸出不含對話原文" "! grep -q '王小明' $FWTMP/ev_ask.txt && ! grep -q '測試沒驗到' $FWTMP/ev_reject.txt"
 printf '\n## 2030-01-01 第 1 輪\n- 指標：x\n' >> .flywheel/state/RETRO.md
 check "預設範圍從上一輪 retro 算起（之前的紀錄不算）" "python3 .flywheel/bin/flywheel.py evidence --transcripts tr_ask | grep -q '找不到這一輪的對話紀錄'"
 python3 - <<'P'  # 不給 --transcripts：專案資料夾與上一層；上一層的只收提到這個專案的
@@ -532,26 +533,26 @@ w(f.claude_dir_name(f.ROOT), "proj0001-0.jsonl", "嗨")
 w(f.claude_dir_name(f.ROOT.parent), "up000001-0.jsonl", "cd " + str(f.ROOT))
 w(f.claude_dir_name(f.ROOT.parent), "up000002-0.jsonl", "別的專案")
 P
-HOME="$PWD/fakehome" USERPROFILE="$(cd fakehome && (pwd -W 2>/dev/null || pwd))" python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 > /tmp/ev_auto.txt
-sed 's/^/    /' /tmp/ev_auto.txt
-check "自動找紀錄：專案資料夾＋上一層提到專案的，不收上一層別的專案" "grep -q '紀錄檔 2 個' /tmp/ev_auto.txt && grep -q 'proj0001' /tmp/ev_auto.txt && grep -q 'up000001' /tmp/ev_auto.txt && ! grep -q 'up000002' /tmp/ev_auto.txt"
+HOME="$PWD/fakehome" USERPROFILE="$(cd fakehome && (pwd -W 2>/dev/null || pwd))" python3 .flywheel/bin/flywheel.py evidence --since 2026-01-01T00:00:00+00:00 > $FWTMP/ev_auto.txt
+sed 's/^/    /' $FWTMP/ev_auto.txt
+check "自動找紀錄：專案資料夾＋上一層提到專案的，不收上一層別的專案" "grep -q '紀錄檔 2 個' $FWTMP/ev_auto.txt && grep -q 'proj0001' $FWTMP/ev_auto.txt && grep -q 'up000001' $FWTMP/ev_auto.txt && ! grep -q 'up000002' $FWTMP/ev_auto.txt"
 mktr big tr_big
-python3 - <<'P' > /tmp/ev_big.txt
+python3 - <<'P' > $FWTMP/ev_big.txt
 import subprocess, sys, time
 t = time.time()
 r = subprocess.run([sys.executable, ".flywheel/bin/flywheel.py", "evidence", "--since", "2026-01-01T00:00:00+00:00",
                     "--transcripts", "tr_big"], check=True, capture_output=True)
 print(round(time.time() - t, 2) if "紀錄檔 10 個".encode() in r.stdout else 99)  # 沒掃到 10 個檔就算失敗
 P
-check "50 MB 紀錄在 5 秒內跑完（$(cat /tmp/ev_big.txt) 秒）" "awk '\$1<5' /tmp/ev_big.txt | grep -q ."
+check "50 MB 紀錄在 5 秒內跑完（$(cat $FWTMP/ev_big.txt) 秒）" "awk '\$1<5' $FWTMP/ev_big.txt | grep -q ."
 check "R2：retro 先跑 fly evidence，失敗紀錄行尾寫發現方式與無紀錄證據" "grep -q '先執行 \`fly evidence\`' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 位置〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔事後發現〕' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔無紀錄證據〕' .flywheel/kit/skills/retro/SKILL.md"
 check "R2：回顧段範本有「事後才發現」一行；RETRO 範本說明行尾寫法" "grep -q '^- 事後才發現：' .flywheel/kit/skills/retro/SKILL.md && grep -q '〔掃描找到 紀錄檔:行號〕' .flywheel/kit/templates/RETRO.md"
 check "F-023：verify 第 3 步說明照角色定義改動不算越界" "grep -q '不算越界' .flywheel/kit/skills/verify/SKILL.md && grep -q '（src: F-023）' .flywheel/kit/skills/verify/SKILL.md"
 
 echo "== T4g2 fly ledger 依表頭組帳本列（F-022）"
-cp .flywheel/state/LEDGER.md /tmp/led0.md
-fly ledger --task 'T-9 甲|乙' --rejects 2 --asks 3 --assets '測試 1 個' --note "$(printf '一\n二')" --date 2026-06-01 > /tmp/led1.txt; RC=$?
-python3 - > /tmp/led2.txt <<'P'
+cp .flywheel/state/LEDGER.md $FWTMP/led0.md
+fly ledger --task 'T-9 甲|乙' --rejects 2 --asks 3 --assets '測試 1 個' --note "$(printf '一\n二')" --date 2026-06-01 > $FWTMP/led1.txt; RC=$?
+python3 - > $FWTMP/led2.txt <<'P'
 import sys
 sys.path.insert(0, ".flywheel/bin")
 import flywheel as f
@@ -565,11 +566,11 @@ ok = (last.count("|") == head.count("|") and r["日期"] == "2026-06-01" and r["
       and r["備註"] == "一 二")
 print("ok" if ok else "bad " + last)
 P
-check "ledger：附加一列，欄數與表頭相同、退回與問使用者落在正確欄、預設值、| 與換行被換掉" "[ $RC -eq 0 ] && grep -qx ok /tmp/led2.txt && grep -q '| 2026-06-01 | T-9 甲／乙 |' /tmp/led1.txt"
-check "ledger：只增不改（原內容不變）" "head -c \$(wc -c < /tmp/led0.md) .flywheel/state/LEDGER.md | cmp -s - /tmp/led0.md"
-cp .flywheel/state/LEDGER.md /tmp/led3.md
-check "ledger：--rejects 不是非負整數時拒絕、檔案不變" "! fly ledger --task x --rejects abc --assets y && ! fly ledger --task x --asks -1 --assets y && ! fly ledger --task x --interrupts 1.5 --assets y && cmp -s .flywheel/state/LEDGER.md /tmp/led3.md"
-check "ledger：--assets 空字串時拒絕、檔案不變" "! fly ledger --task x --assets '' && ! fly ledger --task x --assets '  ' && cmp -s .flywheel/state/LEDGER.md /tmp/led3.md"
+check "ledger：附加一列，欄數與表頭相同、退回與問使用者落在正確欄、預設值、| 與換行被換掉" "[ $RC -eq 0 ] && grep -qx ok $FWTMP/led2.txt && grep -q '| 2026-06-01 | T-9 甲／乙 |' $FWTMP/led1.txt"
+check "ledger：只增不改（原內容不變）" "head -c \$(wc -c < $FWTMP/led0.md) .flywheel/state/LEDGER.md | cmp -s - $FWTMP/led0.md"
+cp .flywheel/state/LEDGER.md $FWTMP/led3.md
+check "ledger：--rejects 不是非負整數時拒絕、檔案不變" "! fly ledger --task x --rejects abc --assets y && ! fly ledger --task x --asks -1 --assets y && ! fly ledger --task x --interrupts 1.5 --assets y && cmp -s .flywheel/state/LEDGER.md $FWTMP/led3.md"
+check "ledger：--assets 空字串時拒絕、檔案不變" "! fly ledger --task x --assets '' && ! fly ledger --task x --assets '  ' && cmp -s .flywheel/state/LEDGER.md $FWTMP/led3.md"
 check "ledger：handoff 與 AGENTS 區塊改用 fly ledger 記帳" "grep -q 'fly ledger' .flywheel/kit/skills/handoff/SKILL.md && grep -q 'fly ledger' .flywheel/kit/agents-block.md"
 
 echo "== T4f skill 大小（T-011）"
@@ -595,47 +596,47 @@ SF=.flywheel/run/sessions.txt; RT="$(python3 -c 'from pathlib import Path;print(
 WARN="⚠ 這段對話沒有跑過 fly 的 session-start hook：.claude/ 的 hook 與 fly-* agent 沒有載入。請在 $RT 開新對話（工作目錄要是這個資料夾本身，不是它的上層）。"
 ss() { echo "$1" | python3 .flywheel/bin/flywheel.py hook session-start; }
 check "前提：target 是 claude" "grep -q '\"target\": \"claude\"' .flywheel/manifest.json"
-ss '{"source":"startup","session_id":"sid-a"}' > /tmp/h6_ss.txt; RC=$?
-check "R1-例1：session-start 記下這段對話的 id（ISO 時間 + id）" "[ $RC -eq 0 ] && [ \$(wc -l < $SF) -eq 1 ] && grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8} sid-a\$' $SF && grep -q 'fly 現況' /tmp/h6_ss.txt"
+ss '{"source":"startup","session_id":"sid-a"}' > $FWTMP/h6_ss.txt; RC=$?
+check "R1-例1：session-start 記下這段對話的 id（ISO 時間 + id）" "[ $RC -eq 0 ] && [ \$(wc -l < $SF) -eq 1 ] && grep -Eq '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8} sid-a\$' $SF && grep -q 'fly 現況' $FWTMP/h6_ss.txt"
 ss '{"source":"resume","session_id":"sid-a"}' >/dev/null
 check "R1：同一個 id 再跑一次也照加" "[ \$(grep -c ' sid-a\$' $SF) -eq 2 ]"
 ss '{"source":"startup"}' >/dev/null; python3 .flywheel/bin/flywheel.py hook session-start < /dev/null >/dev/null
 check "R1：stdin 沒有 session_id 時不寫" "[ \$(wc -l < $SF) -eq 2 ]"
 for i in $(seq 1 60); do ss "{\"source\":\"compact\",\"session_id\":\"bulk$i\"}" >/dev/null; done
 check "R1：只保留最後 50 行" "[ \$(wc -l < $SF) -eq 50 ] && grep -q ' bulk60\$' $SF && ! grep -q ' sid-a\$' $SF && ! grep -q ' bulk10\$' $SF"
-mv $SF /tmp/h6_keep.txt; mkdir $SF
-ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h6_ss2.txt 2>&1; RC=$?
-check "R1：寫入失敗時 hook 照常輸出、exit 0" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/h6_ss2.txt && ! grep -q Traceback /tmp/h6_ss2.txt"
-rmdir $SF; mv /tmp/h6_keep.txt $SF
+mv $SF $FWTMP/h6_keep.txt; mkdir $SF
+ss '{"source":"startup","session_id":"sid-b"}' > $FWTMP/h6_ss2.txt 2>&1; RC=$?
+check "R1：寫入失敗時 hook 照常輸出、exit 0" "[ $RC -eq 0 ] && grep -q 'fly 現況' $FWTMP/h6_ss2.txt && ! grep -q Traceback $FWTMP/h6_ss2.txt"
+rmdir $SF; mv $FWTMP/h6_keep.txt $SF
 ss '{"source":"startup","session_id":"sid-a"}' >/dev/null
-fly status > /tmp/h6_st0.txt 2>/tmp/h6_er0.txt; RC0=$?
-CLAUDE_CODE_SESSION_ID=sid-x fly status > /tmp/h6_st1.txt 2>/tmp/h6_er1.txt; RC1=$?
-check "R2-例1：沒載入時 stderr 第一行是警告，含專案根目錄" "[ \"\$(head -1 /tmp/h6_er1.txt)\" = \"\$WARN\" ] && [ \$(wc -l < /tmp/h6_er1.txt) -eq 1 ]"
-check "R2-例1：status 照常輸出、結束碼不變" "[ $RC0 -eq $RC1 ] && [ -s /tmp/h6_st1.txt ] && diff -q /tmp/h6_st0.txt /tmp/h6_st1.txt"
-CLAUDE_CODE_SESSION_ID=sid-a fly status 2>/tmp/h6_er2.txt >/dev/null
-check "R2-例2：有載入就不警告" "[ ! -s /tmp/h6_er2.txt ]"
-check "R2-例3：沒有 CLAUDE_CODE_SESSION_ID 時不警告" "[ ! -s /tmp/h6_er0.txt ]"
-mv $SF /tmp/h6_keep.txt; mkdir $SF
-fly status 2>/tmp/h6_er3.txt >/dev/null
-check "R2-例3：沒有環境變數時不讀紀錄檔（紀錄檔壞掉也沒事）" "[ ! -s /tmp/h6_er3.txt ]"
-rmdir $SF; mv /tmp/h6_keep.txt $SF
+fly status > $FWTMP/h6_st0.txt 2>$FWTMP/h6_er0.txt; RC0=$?
+CLAUDE_CODE_SESSION_ID=sid-x fly status > $FWTMP/h6_st1.txt 2>$FWTMP/h6_er1.txt; RC1=$?
+check "R2-例1：沒載入時 stderr 第一行是警告，含專案根目錄" "[ \"\$(head -1 $FWTMP/h6_er1.txt)\" = \"\$WARN\" ] && [ \$(wc -l < $FWTMP/h6_er1.txt) -eq 1 ]"
+check "R2-例1：status 照常輸出、結束碼不變" "[ $RC0 -eq $RC1 ] && [ -s $FWTMP/h6_st1.txt ] && diff -q $FWTMP/h6_st0.txt $FWTMP/h6_st1.txt"
+CLAUDE_CODE_SESSION_ID=sid-a fly status 2>$FWTMP/h6_er2.txt >/dev/null
+check "R2-例2：有載入就不警告" "[ ! -s $FWTMP/h6_er2.txt ]"
+check "R2-例3：沒有 CLAUDE_CODE_SESSION_ID 時不警告" "[ ! -s $FWTMP/h6_er0.txt ]"
+mv $SF $FWTMP/h6_keep.txt; mkdir $SF
+fly status 2>$FWTMP/h6_er3.txt >/dev/null
+check "R2-例3：沒有環境變數時不讀紀錄檔（紀錄檔壞掉也沒事）" "[ ! -s $FWTMP/h6_er3.txt ]"
+rmdir $SF; mv $FWTMP/h6_keep.txt $SF
 (export CLAUDE_CODE_SESSION_ID=sid-x; fly install --dry-run; fly uninstall --dry-run; fly bootstrap .
- echo '{}' | fly hook pre-compact; fly hook session-start < /dev/null) 2>/tmp/h6_er5.txt >/dev/null
-check "R2-例4：install、uninstall、bootstrap、hook 不警告" "! grep -q '沒有跑過' /tmp/h6_er5.txt"
+ echo '{}' | fly hook pre-compact; fly hook session-start < /dev/null) 2>$FWTMP/h6_er5.txt >/dev/null
+check "R2-例4：install、uninstall、bootstrap、hook 不警告" "! grep -q '沒有跑過' $FWTMP/h6_er5.txt"
 check "R2：其他指令（next）也會警告" "CLAUDE_CODE_SESSION_ID=sid-x python3 .flywheel/bin/flywheel.py next 2>&1 >/dev/null | grep -qF \"\$WARN\""
-fly doctor > /tmp/h6_d0.txt; D0=$?
-CLAUDE_CODE_SESSION_ID=sid-a fly doctor > /tmp/h6_d1.txt; D1=$?
-CLAUDE_CODE_SESSION_ID=sid-x fly doctor > /tmp/h6_d2.txt 2>/dev/null; D2=$?
+fly doctor > $FWTMP/h6_d0.txt; D0=$?
+CLAUDE_CODE_SESSION_ID=sid-a fly doctor > $FWTMP/h6_d1.txt; D1=$?
+CLAUDE_CODE_SESSION_ID=sid-x fly doctor > $FWTMP/h6_d2.txt 2>/dev/null; D2=$?
 LAST="$(tail -1 $SF | cut -d' ' -f1)"
-check "R3：有載入 → 已執行" "grep -q '^ ✓ 這段對話的 session-start hook 已執行\$' /tmp/h6_d1.txt && tail -1 /tmp/h6_d1.txt | grep -q '已執行'"
-check "R3：沒載入 → 沒有跑過＋重開位置，且不讓 doctor 失敗" "grep -qF ' ! 這段對話沒有跑過 session-start hook：請在 $RT 開新對話' /tmp/h6_d2.txt && [ $D2 -eq $D1 ]"
-check "R3：不在 Claude Code 裡 → 最近一次時間" "grep -qF ' ✓ 最近一次 session-start hook：$LAST' /tmp/h6_d0.txt && [ $D0 -eq $D1 ]"
-rm $SF; fly doctor > /tmp/h6_d3.txt; D3=$?
-check "R3：從未執行 → 請在根目錄開 Claude Code 對話（warn）" "grep -qF ' ! session-start hook 從未執行：請在 $RT 開 Claude Code 對話' /tmp/h6_d3.txt && [ $D3 -eq $D1 ]"
+check "R3：有載入 → 已執行" "grep -q '^ ✓ 這段對話的 session-start hook 已執行\$' $FWTMP/h6_d1.txt && tail -1 $FWTMP/h6_d1.txt | grep -q '已執行'"
+check "R3：沒載入 → 沒有跑過＋重開位置，且不讓 doctor 失敗" "grep -qF ' ! 這段對話沒有跑過 session-start hook：請在 $RT 開新對話' $FWTMP/h6_d2.txt && [ $D2 -eq $D1 ]"
+check "R3：不在 Claude Code 裡 → 最近一次時間" "grep -qF ' ✓ 最近一次 session-start hook：$LAST' $FWTMP/h6_d0.txt && [ $D0 -eq $D1 ]"
+rm $SF; fly doctor > $FWTMP/h6_d3.txt; D3=$?
+check "R3：從未執行 → 請在根目錄開 Claude Code 對話（warn）" "grep -qF ' ! session-start hook 從未執行：請在 $RT 開 Claude Code 對話' $FWTMP/h6_d3.txt && [ $D3 -eq $D1 ]"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install >/dev/null
-CLAUDE_CODE_SESSION_ID=sid-x fly status 2>/tmp/h6_er4.txt >/dev/null
-CLAUDE_CODE_SESSION_ID=sid-x fly doctor > /tmp/h6_d4.txt 2>&1
-check "不變式 7：generic target 不警告、doctor 沒有 hook 這一行" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && [ ! -s /tmp/h6_er4.txt ] && ! grep -q 'session-start hook' /tmp/h6_d4.txt"
+CLAUDE_CODE_SESSION_ID=sid-x fly status 2>$FWTMP/h6_er4.txt >/dev/null
+CLAUDE_CODE_SESSION_ID=sid-x fly doctor > $FWTMP/h6_d4.txt 2>&1
+check "不變式 7：generic target 不警告、doctor 沒有 hook 這一行" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && [ ! -s $FWTMP/h6_er4.txt ] && ! grep -q 'session-start hook' $FWTMP/h6_d4.txt"
 
 echo "== T4i P7 的時機（H-006 R7b、R7d）"
 mkproj; fly install --profile core >/dev/null
@@ -651,22 +652,22 @@ open(p, "w", encoding="utf-8", newline="").write(t)
 P
 }
 TIDY="：第一則回報就提議『先花 5 分鐘整理 INBOX』"
-inbox 6 0; fly next > /tmp/p7_n1.txt; fly hook session-start < /dev/null > /tmp/p7_s1.txt
-check "R7b-例1：未分類 6 項 → next 第一項提議整理" "grep -qF ' 1. INBOX 有 6 項未分類（最舊 0 天）$TIDY' /tmp/p7_n1.txt"
-check "R7b-例1：session-start 建議的下一步第一項也是" "grep -A1 '建議的下一步' /tmp/p7_s1.txt | tail -1 | grep -qF -- '- INBOX 有 6 項未分類（最舊 0 天）$TIDY'"
-inbox 4 4; fly next > /tmp/p7_n2.txt
-check "R7b：4 項但最舊 4 天 → 提議整理" "grep -qF ' 1. INBOX 有 4 項未分類（最舊 4 天）$TIDY' /tmp/p7_n2.txt"
-inbox 2 1; fly next > /tmp/p7_n3.txt
-check "R7b：2 項最舊 1 天 → 一般提示" "! grep -q '先花 5 分鐘' /tmp/p7_n3.txt && grep -q 'INBOX 有 2 項還沒整理' /tmp/p7_n3.txt"
-inbox 5 0; fly next > /tmp/p7_n4.txt; inbox 4 3; fly next > /tmp/p7_n5.txt
-check "R7b 邊界：剛好 5 項提議；4 項最舊剛好 3 天不提議" "grep -qF ' 1. INBOX 有 5 項未分類' /tmp/p7_n4.txt && ! grep -q '先花 5 分鐘' /tmp/p7_n5.txt"
+inbox 6 0; fly next > $FWTMP/p7_n1.txt; fly hook session-start < /dev/null > $FWTMP/p7_s1.txt
+check "R7b-例1：未分類 6 項 → next 第一項提議整理" "grep -qF ' 1. INBOX 有 6 項未分類（最舊 0 天）$TIDY' $FWTMP/p7_n1.txt"
+check "R7b-例1：session-start 建議的下一步第一項也是" "grep -A1 '建議的下一步' $FWTMP/p7_s1.txt | tail -1 | grep -qF -- '- INBOX 有 6 項未分類（最舊 0 天）$TIDY'"
+inbox 4 4; fly next > $FWTMP/p7_n2.txt
+check "R7b：4 項但最舊 4 天 → 提議整理" "grep -qF ' 1. INBOX 有 4 項未分類（最舊 4 天）$TIDY' $FWTMP/p7_n2.txt"
+inbox 2 1; fly next > $FWTMP/p7_n3.txt
+check "R7b：2 項最舊 1 天 → 一般提示" "! grep -q '先花 5 分鐘' $FWTMP/p7_n3.txt && grep -q 'INBOX 有 2 項還沒整理' $FWTMP/p7_n3.txt"
+inbox 5 0; fly next > $FWTMP/p7_n4.txt; inbox 4 3; fly next > $FWTMP/p7_n5.txt
+check "R7b 邊界：剛好 5 項提議；4 項最舊剛好 3 天不提議" "grep -qF ' 1. INBOX 有 5 項未分類' $FWTMP/p7_n4.txt && ! grep -q '先花 5 分鐘' $FWTMP/p7_n5.txt"
 N=$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l | tr -d ' ')
 pad() { mkdir -p .flywheel/kit/skills/zz; seq 1 $(($1 - N)) > .flywheel/kit/skills/zz/SKILL.md; }
 OVER="（超過 1100：下一輪 retro 先 refine，刪到 1100 以下才能加新規則）"
-pad 1098; fly status > /tmp/p7_t1.txt
-check "R7d-例1：1098 行不加註" "grep -qx 'kit 規則 1098 行' /tmp/p7_t1.txt"
-pad 1101; fly status > /tmp/p7_t2.txt
-check "R7d-例1：1101 行加註先 refine" "grep -qxF 'kit 規則 1101 行$OVER' /tmp/p7_t2.txt"
+pad 1098; fly status > $FWTMP/p7_t1.txt
+check "R7d-例1：1098 行不加註" "grep -qx 'kit 規則 1098 行' $FWTMP/p7_t1.txt"
+pad 1101; fly status > $FWTMP/p7_t2.txt
+check "R7d-例1：1101 行加註先 refine" "grep -qxF 'kit 規則 1101 行$OVER' $FWTMP/p7_t2.txt"
 python3 - <<'P'
 import json;p='.flywheel/project.json';c=json.load(open(p));c['budget']['rules_max']=1200;json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
 P
@@ -707,8 +708,8 @@ fly install --target claude --profile core --dry-run >/dev/null
 check "dry-run 不寫 settings.json" "[ ! -e .claude/settings.json ] && [ ! -f .flywheel/manifest.json ]"
 fly install --target claude --profile core >/dev/null
 check "R5a-例1：新安裝寫入 autoCompactWindow 200000，manifest 記為 fly 加的" "[ \"\$(acw)\" = 200000 ] && python3 -c \"import json;assert json.load(open('.flywheel/manifest.json'))['auto_compact_added']==200000\""
-fly doctor > /tmp/r5_d1.txt
-check "R5a-例4：doctor 顯示目前的壓縮門檻" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=200000' /tmp/r5_d1.txt"
+fly doctor > $FWTMP/r5_d1.txt
+check "R5a-例4：doctor 顯示目前的壓縮門檻" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=200000' $FWTMP/r5_d1.txt"
 setbudget 150000; fly sync >/dev/null
 check "budget.context_tokens 改成 150000：sync 寫入 150000" "[ \"\$(acw)\" = 150000 ]"
 fly install --no-hooks --no-perms >/dev/null
@@ -724,8 +725,8 @@ import json;p='.claude/settings.json';c=json.load(open(p));c['autoCompactWindow'
 P
 fly install --profile core >/dev/null
 check "R5a-例2：使用者已有 300000 → 不覆蓋、manifest 不記為 fly 加的" "[ \"\$(acw)\" = 300000 ] && python3 -c \"import json;assert not json.load(open('.flywheel/manifest.json')).get('auto_compact_added')\""
-fly doctor > /tmp/r5_d2.txt
-check "R5a-例2：doctor 照實顯示 300000" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=300000' /tmp/r5_d2.txt"
+fly doctor > $FWTMP/r5_d2.txt
+check "R5a-例2：doctor 照實顯示 300000" "grep -qF ' ✓ 自動壓縮門檻 autoCompactWindow=300000' $FWTMP/r5_d2.txt"
 fly sync >/dev/null
 check "R5a-例2：sync 也不覆蓋" "[ \"\$(acw)\" = 300000 ]"
 python3 - <<'P'
@@ -737,8 +738,8 @@ mkproj; fly install --profile core >/dev/null
 python3 - <<'P'
 import json;p='.claude/settings.json';c=json.load(open(p));del c['autoCompactWindow'];json.dump(c,open(p,'w'),indent=2)
 P
-fly doctor > /tmp/r5_d3.txt; D3=$?
-check "R5a-例4：沒設時提示 1M 模型預設約 400K 才壓縮（不讓 doctor 失敗）" "grep -qF ' ! 沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮' /tmp/r5_d3.txt && [ $D3 -eq 0 ]"
+fly doctor > $FWTMP/r5_d3.txt; D3=$?
+check "R5a-例4：沒設時提示 1M 模型預設約 400K 才壓縮（不讓 doctor 失敗）" "grep -qF ' ! 沒有設定自動壓縮門檻（autoCompactWindow）：1M 模型預設約 400K 才壓縮' $FWTMP/r5_d3.txt && [ $D3 -eq 0 ]"
 
 echo "== T4l 主對話出狀況時不掉東西（H-008 R1～R4）"
 g()      { git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c init.defaultBranch=main "$@"; }
@@ -755,51 +756,51 @@ P
 }
 STALE="已 30 小時沒更新：確認執行者結果，或重派"
 mkproj; fly install --profile core >/dev/null; g init -q; g add -A; g commit -q -m init
-mktask T-022 待驗收 ""; tcommit T-022 1; nxt > /tmp/h8_n1.txt
-check "R2-例1：待驗收但結果沒填 → 提醒執行者沒回報" "grep -qxF 'T-022 標了待驗收但結果沒填：執行者沒有回報，先補結果再驗收' /tmp/h8_n1.txt && ! grep -q 'T-022 等待驗收' /tmp/h8_n1.txt"
-mktask T-022 待驗收 "tools/x.py"; tcommit T-022 1; nxt > /tmp/h8_n2.txt
-check "R2-例2：結果已填 → 照原本等待驗收" "grep -q '^T-022 等待驗收' /tmp/h8_n2.txt && ! grep -q '結果沒填' /tmp/h8_n2.txt"
+mktask T-022 待驗收 ""; tcommit T-022 1; nxt > $FWTMP/h8_n1.txt
+check "R2-例1：待驗收但結果沒填 → 提醒執行者沒回報" "grep -qxF 'T-022 標了待驗收但結果沒填：執行者沒有回報，先補結果再驗收' $FWTMP/h8_n1.txt && ! grep -q 'T-022 等待驗收' $FWTMP/h8_n1.txt"
+mktask T-022 待驗收 "tools/x.py"; tcommit T-022 1; nxt > $FWTMP/h8_n2.txt
+check "R2-例2：結果已填 → 照原本等待驗收" "grep -q '^T-022 等待驗收' $FWTMP/h8_n2.txt && ! grep -q '結果沒填' $FWTMP/h8_n2.txt"
 rm .flywheel/state/tasks/T-022.md
 mktask T-020 進行中 ""; tcommit T-020 30; mktask T-021 進行中 ""; tcommit T-021 2; mktask T-023 完成 ""; tcommit T-023 100
-fly next > /tmp/h8_n3.txt
-check "R1-例1：進行中、最後提交 30 小時前 → next 第一項（檔案時間是剛剛，以 git 為準）" "grep -qxF ' 1. T-020 $STALE' /tmp/h8_n3.txt"
+fly next > $FWTMP/h8_n3.txt
+check "R1-例1：進行中、最後提交 30 小時前 → next 第一項（檔案時間是剛剛，以 git 為準）" "grep -qxF ' 1. T-020 $STALE' $FWTMP/h8_n3.txt"
 check "R1-例2：2 小時前剛提交 → 不提醒" "! nxt | grep -q 'T-021 已'"
 check "R1-例4：完成的任務單 100 小時也不提醒" "! nxt | grep -q 'T-023 已'"
 mktask T-024 進行中 ""; python3 -c "import os,time;t=time.time()-30*3600-60;os.utime('.flywheel/state/tasks/T-024.md',(t,t))"
-fly next > /tmp/h8_n4.txt
-check "R1-例3：沒有提交紀錄 → 用檔案修改時間" "grep -qxF ' 2. T-024 $STALE' /tmp/h8_n4.txt"
-fly hook session-start < /dev/null > /tmp/h8_s0.txt
-check "R1：session-start 建議的下一步第一項也是卡住的任務" "grep -A1 '建議的下一步' /tmp/h8_s0.txt | tail -1 | grep -qxF -- '- T-020 $STALE'"
-inbox 6 0; nxt > /tmp/h8_n5.txt
-check "R1：卡住的任務排在 INBOX 堆積提醒之前" "head -1 /tmp/h8_n5.txt | grep -qxF 'T-020 $STALE' && sed -n 3p /tmp/h8_n5.txt | grep -q '^INBOX 有 6 項未分類'"
+fly next > $FWTMP/h8_n4.txt
+check "R1-例3：沒有提交紀錄 → 用檔案修改時間" "grep -qxF ' 2. T-024 $STALE' $FWTMP/h8_n4.txt"
+fly hook session-start < /dev/null > $FWTMP/h8_s0.txt
+check "R1：session-start 建議的下一步第一項也是卡住的任務" "grep -A1 '建議的下一步' $FWTMP/h8_s0.txt | tail -1 | grep -qxF -- '- T-020 $STALE'"
+inbox 6 0; nxt > $FWTMP/h8_n5.txt
+check "R1：卡住的任務排在 INBOX 堆積提醒之前" "head -1 $FWTMP/h8_n5.txt | grep -qxF 'T-020 $STALE' && sed -n 3p $FWTMP/h8_n5.txt | grep -q '^INBOX 有 6 項未分類'"
 setb task_stale_hours 40; check "R1：門檻讀 budget.task_stale_hours" "! nxt | grep -q '小時沒更新'"
 setb task_stale_hours x; check "R1：budget 值不合法時用 24" "nxt | grep -qxF 'T-020 $STALE'"
 check "範本 budget 有 task_stale_hours 24、lead_lock_minutes 30" "python3 -c \"import json;b=json.load(open('$SRC/kit/templates/project.json'))['budget'];assert b['task_stale_hours']==24 and b['lead_lock_minutes']==30\""
 rm -f .flywheel/state/tasks/T-02*.md; g add -A; g commit -q -m clean
 ss() { echo "$1" | python3 .flywheel/bin/flywheel.py hook session-start; }
-ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r0.txt; RC=$?
-check "R3-例3：沒有上游分支、工作區乾淨 → 不提醒" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r0.txt && grep -q 'fly 現況' /tmp/h8_r0.txt"
+ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r0.txt; RC=$?
+check "R3-例3：沒有上游分支、工作區乾淨 → 不提醒" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' $FWTMP/h8_r0.txt && grep -q 'fly 現況' $FWTMP/h8_r0.txt"
 echo a > a.txt; echo b > b.txt
-ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r1.txt
-check "R3-例1：2 個檔案沒提交 → 印一行未提交提示（T-027 合併成 T-026 寫法）" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/h8_r1.txt && ! grep -q '還沒提交' /tmp/h8_r1.txt"
+ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r1.txt
+check "R3-例1：2 個檔案沒提交 → 印一行未提交提示（T-027 合併成 T-026 寫法）" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' $FWTMP/h8_r1.txt && ! grep -q '還沒提交' $FWTMP/h8_r1.txt"
 g add -A; g commit -q -m ab; RM="$(dirname "$W")/remote.git"; rm -rf "$RM"; g init -q --bare "$RM"; g remote add origin "$RM"; g push -q -u origin HEAD 2>/dev/null
 for i in 1 2 3; do g commit -q --allow-empty -m "c$i"; done
-ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r2.txt
-check "R3-例2：乾淨但比遠端多 3 個提交 → 第一行（給 agent 看的標籤之後）提醒推送" "[ \"\$(sed -n 2p /tmp/h8_r2.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
-echo c > c.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r3.txt
-check "R3：兩者都有 → 推送提醒在最前、未提交提示在現況裡" "[ \"\$(sed -n 2p /tmp/h8_r3.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ] && grep -qxF '工作區有 1 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/h8_r3.txt"
+ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r2.txt
+check "R3-例2：乾淨但比遠端多 3 個提交 → 第一行（給 agent 看的標籤之後）提醒推送" "[ \"\$(sed -n 2p $FWTMP/h8_r2.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ]"
+echo c > c.txt; ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r3.txt
+check "R3：兩者都有 → 推送提醒在最前、未提交提示在現況裡" "[ \"\$(sed -n 2p $FWTMP/h8_r3.txt)\" = '⚠ 有 3 個提交還沒推上去：先推送' ] && grep -qxF '工作區有 1 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' $FWTMP/h8_r3.txt"
 FB="$(dirname "$W")/nogit"; FB2="$(dirname "$W")/badgit"; mkdir -p "$FB" "$FB2"; ln -sf "$(command -v python3)" "$FB/python3"; ln -sf "$(command -v python3)" "$FB2/python3"
 printf '#!/bin/sh\nexit 1\n' > "$FB2/git"; chmod +x "$FB2/git"
-(PATH="$FB"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r4.txt 2>&1; RC=$?
-check "R3-例3：沒有 git → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' /tmp/h8_r4.txt && grep -q 'fly 現況' /tmp/h8_r4.txt"
-(PATH="$FB2"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > /tmp/h8_r5.txt 2>&1; RC=$?
-check "R3-例3：git 指令失敗 → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' /tmp/h8_r5.txt && grep -q 'fly 現況' /tmp/h8_r5.txt"
+(PATH="$FB"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > $FWTMP/h8_r4.txt 2>&1; RC=$?
+check "R3-例3：沒有 git → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' $FWTMP/h8_r4.txt && grep -q 'fly 現況' $FWTMP/h8_r4.txt"
+(PATH="$FB2"; echo '{"source":"startup","session_id":"r3"}' | python3 .flywheel/bin/flywheel.py hook session-start) > $FWTMP/h8_r5.txt 2>&1; RC=$?
+check "R3-例3：git 指令失敗 → 不提醒、照常輸出、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去\|Traceback' $FWTMP/h8_r5.txt && grep -q 'fly 現況' $FWTMP/h8_r5.txt"
 rm c.txt; g push -q 2>/dev/null; rm -f .flywheel/run/.gitignore; echo x > .flywheel/run/zz.txt
 check "R3-例4 前提：run/ 的檔案出現在 git status" "[ -n \"\$(git status --porcelain)\" ]"
-ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r6.txt
-check "R3-例4：只有 .flywheel/run/ 底下的檔案 → 不算" "! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r6.txt"
-rm -rf .git; echo d > d.txt; ss '{"source":"startup","session_id":"r3"}' > /tmp/h8_r7.txt; RC=$?
-check "R3-例3：不是 git repo → 不提醒、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' /tmp/h8_r7.txt && grep -q 'fly 現況' /tmp/h8_r7.txt"
+ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r6.txt
+check "R3-例4：只有 .flywheel/run/ 底下的檔案 → 不算" "! grep -q '還沒提交\|工作區有\|還沒推上去' $FWTMP/h8_r6.txt"
+rm -rf .git; echo d > d.txt; ss '{"source":"startup","session_id":"r3"}' > $FWTMP/h8_r7.txt; RC=$?
+check "R3-例3：不是 git repo → 不提醒、exit 0" "[ $RC -eq 0 ] && ! grep -q '還沒提交\|工作區有\|還沒推上去' $FWTMP/h8_r7.txt && grep -q 'fly 現況' $FWTMP/h8_r7.txt"
 LK=.flywheel/run/lead.json
 lock() { python3 - "$1" "$2" <<'P'
 import datetime as dt, json, sys
@@ -809,27 +810,27 @@ P
 }
 lk() { python3 -c "import json;print(json.load(open('.flywheel/run/lead.json'))['session'])"; }
 LOCKMSG="還在用這個 repo：先確認它已結束，避免兩邊同時改狀態檔"
-lock a1b2c3d4e5f6 10.5; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l1.txt
-check "R4-例1：A 10 分鐘前還在用 → B 第一行（標籤之後）看到提醒" "[ \"\$(sed -n 2p /tmp/h8_l1.txt)\" = '⚠ 另一段對話（a1b2c3d4）10 分鐘前$LOCKMSG' ]"
+lock a1b2c3d4e5f6 10.5; ss '{"source":"startup","session_id":"sid-b"}' > $FWTMP/h8_l1.txt
+check "R4-例1：A 10 分鐘前還在用 → B 第一行（標籤之後）看到提醒" "[ \"\$(sed -n 2p $FWTMP/h8_l1.txt)\" = '⚠ 另一段對話（a1b2c3d4）10 分鐘前$LOCKMSG' ]"
 check "R4-例1：提醒後鎖改成 B" "[ \"\$(lk)\" = sid-b ]"
-lock a1b2c3d4e5f6 120; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l2.txt
-check "R4-例2：A 2 小時前最後一輪 → 不提醒" "! grep -q '另一段對話' /tmp/h8_l2.txt"
-lock sid-b 5; ss '{"source":"compact","session_id":"sid-b"}' > /tmp/h8_l3.txt
-check "R4-例3：同一段對話壓縮後重新開工 → 不提醒" "! grep -q '另一段對話' /tmp/h8_l3.txt"
-ss '{"source":"resume","session_id":"a1b2c3d4e5f6"}' > /tmp/h8_l4.txt
-check "R4-例4：B 接手後 A 再開工 → 換 A 被提醒" "grep -qxF '⚠ 另一段對話（sid-b）0 分鐘前$LOCKMSG' /tmp/h8_l4.txt && [ \"\$(lk)\" = a1b2c3d4e5f6 ]"
-setb lead_lock_minutes 5; lock other 10; ss '{"source":"startup","session_id":"sid-b"}' > /tmp/h8_l5.txt
-check "R4：門檻讀 budget.lead_lock_minutes" "! grep -q '另一段對話' /tmp/h8_l5.txt"
+lock a1b2c3d4e5f6 120; ss '{"source":"startup","session_id":"sid-b"}' > $FWTMP/h8_l2.txt
+check "R4-例2：A 2 小時前最後一輪 → 不提醒" "! grep -q '另一段對話' $FWTMP/h8_l2.txt"
+lock sid-b 5; ss '{"source":"compact","session_id":"sid-b"}' > $FWTMP/h8_l3.txt
+check "R4-例3：同一段對話壓縮後重新開工 → 不提醒" "! grep -q '另一段對話' $FWTMP/h8_l3.txt"
+ss '{"source":"resume","session_id":"a1b2c3d4e5f6"}' > $FWTMP/h8_l4.txt
+check "R4-例4：B 接手後 A 再開工 → 換 A 被提醒" "grep -qxF '⚠ 另一段對話（sid-b）0 分鐘前$LOCKMSG' $FWTMP/h8_l4.txt && [ \"\$(lk)\" = a1b2c3d4e5f6 ]"
+setb lead_lock_minutes 5; lock other 10; ss '{"source":"startup","session_id":"sid-b"}' > $FWTMP/h8_l5.txt
+check "R4：門檻讀 budget.lead_lock_minutes" "! grep -q '另一段對話' $FWTMP/h8_l5.txt"
 setb lead_lock_minutes 30
 lock sid-b 300; OUT="$(echo '{"session_id":"sid-c"}' | python3 .flywheel/bin/flywheel.py hook stop)"; RC=$?
 check "R4：Stop 把鎖更新成自己與現在時間、不輸出" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ] && [ \"\$(lk)\" = sid-c ] && python3 -c \"import json,datetime as d;t=d.datetime.fromisoformat(json.load(open('$LK'))['at']);assert abs((d.datetime.now()-t).total_seconds())<120\""
-lock other 5; ss '{"source":"startup"}' > /tmp/h8_l6.txt
-check "R4：沒有 session_id → 不提醒、不寫鎖" "! grep -q '另一段對話' /tmp/h8_l6.txt && [ \"\$(lk)\" = other ]"
-echo 'not json' > $LK; ss '{"source":"startup","session_id":"sid-d"}' > /tmp/h8_l7.txt 2>&1; RC=$?
-check "R4：鎖內容不合法 → 當作沒有鎖、改寫成自己" "[ $RC -eq 0 ] && ! grep -q '另一段對話\|Traceback' /tmp/h8_l7.txt && [ \"\$(lk)\" = sid-d ]"
-rm $LK; mkdir $LK; ss '{"source":"startup","session_id":"sid-e"}' > /tmp/h8_l8.txt 2>&1; RC=$?
-echo '{"session_id":"sid-e"}' | python3 .flywheel/bin/flywheel.py hook stop > /tmp/h8_l9.txt 2>&1; RC2=$?
-check "R4：鎖寫入失敗 → hook 照常輸出、exit 0" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' /tmp/h8_l8.txt && ! grep -q Traceback /tmp/h8_l8.txt && [ ! -s /tmp/h8_l9.txt ]"
+lock other 5; ss '{"source":"startup"}' > $FWTMP/h8_l6.txt
+check "R4：沒有 session_id → 不提醒、不寫鎖" "! grep -q '另一段對話' $FWTMP/h8_l6.txt && [ \"\$(lk)\" = other ]"
+echo 'not json' > $LK; ss '{"source":"startup","session_id":"sid-d"}' > $FWTMP/h8_l7.txt 2>&1; RC=$?
+check "R4：鎖內容不合法 → 當作沒有鎖、改寫成自己" "[ $RC -eq 0 ] && ! grep -q '另一段對話\|Traceback' $FWTMP/h8_l7.txt && [ \"\$(lk)\" = sid-d ]"
+rm $LK; mkdir $LK; ss '{"source":"startup","session_id":"sid-e"}' > $FWTMP/h8_l8.txt 2>&1; RC=$?
+echo '{"session_id":"sid-e"}' | python3 .flywheel/bin/flywheel.py hook stop > $FWTMP/h8_l9.txt 2>&1; RC2=$?
+check "R4：鎖寫入失敗 → hook 照常輸出、exit 0" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' $FWTMP/h8_l8.txt && ! grep -q Traceback $FWTMP/h8_l8.txt && [ ! -s $FWTMP/h8_l9.txt ]"
 rmdir $LK
 
 echo "== T4m 白話進、專業出（H-009 R1～R4）"
@@ -869,26 +870,26 @@ n = d.datetime.now()
 f = lambda **k: (n - d.timedelta(**k)).isoformat(timespec='seconds')
 open('.flywheel/run/hook-errors.log', 'w').write(
     f"{f(days=10)} stop OSError: too old\nbroken line\n{f(days=2)} session-start KeyError: 'x'\n{f(hours=1)} stop IsADirectoryError: lead.json\n")
-open('/tmp/h8n_last.txt', 'w').write((n - d.timedelta(hours=1)).strftime('%Y-%m-%d %H:%M'))
+open(__import__('os').environ['FWTMP']+'/h8n_last.txt', 'w').write((n - d.timedelta(hours=1)).strftime('%Y-%m-%d %H:%M'))
 P
-HEMSG="⚠ fly 的 hook 最近出錯 2 次（最後：stop，$(cat /tmp/h8n_last.txt)）：細節在 .flywheel/run/hook-errors.log"
-lock a1b2c3d4e5f6 3; ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s1.txt; RC=$?
-check "R6-例2：7 天內 2 筆 → ⚠ 區印 hook 出錯提醒（超過 7 天與壞行不算）" "[ $RC -eq 0 ] && grep -qxF '$HEMSG' /tmp/h8n_s1.txt"
-check "R6-例2：排在 H-008 既有 ⚠ 行之後、fly 現況之前" "[ \"\$(sed -n 2p /tmp/h8n_s1.txt)\" = '⚠ 另一段對話（a1b2c3d4）3 分鐘前$LOCKMSG' ] && [ \"\$(sed -n 3p /tmp/h8n_s1.txt)\" = '$HEMSG' ]"
+HEMSG="⚠ fly 的 hook 最近出錯 2 次（最後：stop，$(cat $FWTMP/h8n_last.txt)）：細節在 .flywheel/run/hook-errors.log"
+lock a1b2c3d4e5f6 3; ss '{"source":"startup","session_id":"sid-y"}' > $FWTMP/h8n_s1.txt; RC=$?
+check "R6-例2：7 天內 2 筆 → ⚠ 區印 hook 出錯提醒（超過 7 天與壞行不算）" "[ $RC -eq 0 ] && grep -qxF '$HEMSG' $FWTMP/h8n_s1.txt"
+check "R6-例2：排在 H-008 既有 ⚠ 行之後、fly 現況之前" "[ \"\$(sed -n 2p $FWTMP/h8n_s1.txt)\" = '⚠ 另一段對話（a1b2c3d4）3 分鐘前$LOCKMSG' ] && [ \"\$(sed -n 3p $FWTMP/h8n_s1.txt)\" = '$HEMSG' ]"
 printf '# STATE\n\n## 換線待接\n\n- 第一句：測試\n' > .flywheel/state/STATE.md
-echo '{"source":"compact","session_id":"sid-y"}' | python3 .flywheel/bin/flywheel.py hook session-start > /tmp/h8n_s2.txt
-check "R6-例2：在換線待接之前" "[ \$(grep -nF '$HEMSG' /tmp/h8n_s2.txt | cut -d: -f1) -lt \$(grep -n '換線待接' /tmp/h8n_s2.txt | head -1 | cut -d: -f1) ]"
+echo '{"source":"compact","session_id":"sid-y"}' | python3 .flywheel/bin/flywheel.py hook session-start > $FWTMP/h8n_s2.txt
+check "R6-例2：在換線待接之前" "[ \$(grep -nF '$HEMSG' $FWTMP/h8n_s2.txt | cut -d: -f1) -lt \$(grep -n '換線待接' $FWTMP/h8n_s2.txt | head -1 | cut -d: -f1) ]"
 python3 -c "
 import datetime as d
 open('$EL','w').write((d.datetime.now()-d.timedelta(days=8)).isoformat(timespec='seconds')+' stop OSError: x\n')"
-ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s3.txt
-check "R6-例3：紀錄都超過 7 天 → 不提醒" "! grep -q 'hook 最近出錯' /tmp/h8n_s3.txt && grep -q 'fly 現況' /tmp/h8n_s3.txt"
-rm -f $EL; ss '{"source":"startup","session_id":"sid-y"}' > /tmp/h8n_s4.txt
-check "R6-例3：沒有紀錄 → 不提醒" "! grep -q 'hook 最近出錯' /tmp/h8n_s4.txt && grep -q 'fly 現況' /tmp/h8n_s4.txt"
+ss '{"source":"startup","session_id":"sid-y"}' > $FWTMP/h8n_s3.txt
+check "R6-例3：紀錄都超過 7 天 → 不提醒" "! grep -q 'hook 最近出錯' $FWTMP/h8n_s3.txt && grep -q 'fly 現況' $FWTMP/h8n_s3.txt"
+rm -f $EL; ss '{"source":"startup","session_id":"sid-y"}' > $FWTMP/h8n_s4.txt
+check "R6-例3：沒有紀錄 → 不提醒" "! grep -q 'hook 最近出錯' $FWTMP/h8n_s4.txt && grep -q 'fly 現況' $FWTMP/h8n_s4.txt"
 mkdir $EL; rm -rf $LK; mkdir $LK
 OUT="$(echo '{"session_id":"sid-z"}' | python3 .flywheel/bin/flywheel.py hook stop 2>&1)"; RC=$?
-ss '{"source":"startup","session_id":"sid-z"}' > /tmp/h8n_s5.txt 2>&1; RC2=$?
-check "R6-例3：紀錄檔寫不進去 → stop 照樣放行不輸出、session-start 照常輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' /tmp/h8n_s5.txt && ! grep -q 'Traceback\|hook 最近出錯' /tmp/h8n_s5.txt"
+ss '{"source":"startup","session_id":"sid-z"}' > $FWTMP/h8n_s5.txt 2>&1; RC2=$?
+check "R6-例3：紀錄檔寫不進去 → stop 照樣放行不輸出、session-start 照常輸出、exit 0" "[ $RC -eq 0 ] && [ -z \"\$OUT\" ] && [ $RC2 -eq 0 ] && grep -q 'fly 現況' $FWTMP/h8n_s5.txt && ! grep -q 'Traceback\|hook 最近出錯' $FWTMP/h8n_s5.txt"
 rmdir $EL $LK
 python3 - <<'P'
 import json
@@ -897,12 +898,12 @@ json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
 P
 dtask() { mkdir -p "$(dirname ".flywheel/state/tasks/$1.md")"; printf '# %s：測試\n\n- 狀態：%s\n\n## 結果（執行者填寫）\n\n- 改動的檔案：x\n%s\n## 驗收（lead 依 verifier 回報填寫）\n\n- 結論：%s\n' "$(basename "$1")" "$2" "$3" "$4" > ".flywheel/state/tasks/$1.md"; }
 R7MSG="標了完成但沒有驗收通過的紀錄：先請獨立 verifier 驗收"
-dtask T-030 完成 "- 證據：fly check 通過" ""; fly check --fast > /tmp/h8n_c1.txt 2>&1; RC=$?
-check "R7-例1：完成、驗收沒有「通過」→ 紅燈並印提醒（結果區的「通過」不算）" "[ $RC -ne 0 ] && grep -qxF 'T-030 $R7MSG' /tmp/h8n_c1.txt"
-dtask T-029 完成 "" "退回"; fly check --fast > /tmp/h8n_c2.txt 2>&1; RC=$?
-check "R7：多張不合格各印一行、依檔名排序" "[ $RC -ne 0 ] && [ \"\$(grep -F '$R7MSG' /tmp/h8n_c2.txt | cut -c1-5 | tr '\n' ' ')\" = 'T-029 T-030 ' ]"
-dtask T-029 完成 "" "通過（2026-12-12）"; dtask T-030 完成 "" "退回 1（原因）；第 2 輪通過"; fly check --fast > /tmp/h8n_c3.txt 2>&1; RC=$?
-check "R7-例2：驗收結論「通過」或「退回 1 … 通過」→ 綠燈" "[ $RC -eq 0 ] && ! grep -q '$R7MSG' /tmp/h8n_c3.txt"
+dtask T-030 完成 "- 證據：fly check 通過" ""; fly check --fast > $FWTMP/h8n_c1.txt 2>&1; RC=$?
+check "R7-例1：完成、驗收沒有「通過」→ 紅燈並印提醒（結果區的「通過」不算）" "[ $RC -ne 0 ] && grep -qxF 'T-030 $R7MSG' $FWTMP/h8n_c1.txt"
+dtask T-029 完成 "" "退回"; fly check --fast > $FWTMP/h8n_c2.txt 2>&1; RC=$?
+check "R7：多張不合格各印一行、依檔名排序" "[ $RC -ne 0 ] && [ \"\$(grep -F '$R7MSG' $FWTMP/h8n_c2.txt | cut -c1-5 | tr '\n' ' ')\" = 'T-029 T-030 ' ]"
+dtask T-029 完成 "" "通過（2026-12-12）"; dtask T-030 完成 "" "退回 1（原因）；第 2 輪通過"; fly check --fast > $FWTMP/h8n_c3.txt 2>&1; RC=$?
+check "R7-例2：驗收結論「通過」或「退回 1 … 通過」→ 綠燈" "[ $RC -eq 0 ] && ! grep -q '$R7MSG' $FWTMP/h8n_c3.txt"
 dtask T-030 完成 "- 驗收：第 1 次退回；修正後第 2 次通過" ""; check "R7：早期寫在結果區的「- 驗收：…通過」也算" "fly check --fast"
 dtask T-031 進行中 "" ""; dtask T-032 待驗收 "" ""; dtask archive/T-033 完成 "" ""
 check "R7-例3：進行中、待驗收、archive 不檢查" "fly check --fast"
@@ -917,12 +918,12 @@ check "R7：任務單都合格時快速檢查指令照常決定結果" "! fly ch
 echo "== T4o 建議與決定前的判斷法（H-010 R1～R5）"
 mkproj; fly install --profile core >/dev/null
 P10='{"session_id":"p10","prompt":"要不要把圖放進 repo？"}'
-echo "$P10" | fly hook prompt > /tmp/h10_p1.txt 2>&1; RC=$?
-check "R1-例1：hook prompt 印提醒（先列選項、H-010），exit 0（T-029：刪掉給 agent 標記，第 1 行就是提醒；含「要不要」多一行 B 類）" "[ $RC -eq 0 ] && [ \$(wc -l < /tmp/h10_p1.txt) -eq 2 ] && sed -n 1p /tmp/h10_p1.txt | grep -q '先列選項'  && grep -q '從零設計' /tmp/h10_p1.txt && grep -q 'H-010' /tmp/h10_p1.txt"
-echo '{壞掉的 json' | fly hook prompt > /tmp/h10_p2.txt 2>&1; RC=$?
-check "R1：stdin 是壞 JSON 也 exit 0、不出 Traceback" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p2.txt && ! grep -q Traceback /tmp/h10_p2.txt"
-fly hook prompt < /dev/null > /tmp/h10_p3.txt 2>&1; RC=$?
-check "R1：沒有 stdin 也 exit 0" "[ $RC -eq 0 ] && grep -q '先列選項' /tmp/h10_p3.txt"
+echo "$P10" | fly hook prompt > $FWTMP/h10_p1.txt 2>&1; RC=$?
+check "R1-例1：hook prompt 印提醒（先列選項、H-010），exit 0（T-029：刪掉給 agent 標記，第 1 行就是提醒；含「要不要」多一行 B 類）" "[ $RC -eq 0 ] && [ \$(wc -l < $FWTMP/h10_p1.txt) -eq 2 ] && sed -n 1p $FWTMP/h10_p1.txt | grep -q '先列選項'  && grep -q '從零設計' $FWTMP/h10_p1.txt && grep -q 'H-010' $FWTMP/h10_p1.txt"
+echo '{壞掉的 json' | fly hook prompt > $FWTMP/h10_p2.txt 2>&1; RC=$?
+check "R1：stdin 是壞 JSON 也 exit 0、不出 Traceback" "[ $RC -eq 0 ] && grep -q '先列選項' $FWTMP/h10_p2.txt && ! grep -q Traceback $FWTMP/h10_p2.txt"
+fly hook prompt < /dev/null > $FWTMP/h10_p3.txt 2>&1; RC=$?
+check "R1：沒有 stdin 也 exit 0" "[ $RC -eq 0 ] && grep -q '先列選項' $FWTMP/h10_p3.txt"
 H10S="import json;c=json.load(open('.claude/settings.json'));h=c['hooks'];assert c['model']=='x';assert any('echo mine' in json.dumps(g) for g in h['PostToolUse']);assert all(e in h for e in ('SessionStart','Stop','PreCompact','PermissionRequest'));u=[g for g in h['UserPromptSubmit'] if 'flywheel.py' in json.dumps(g)];assert len(u)==1 and u[0]['hooks'][0]['command'].endswith('hook prompt')"
 check "R1：install 後 settings 有 UserPromptSubmit，原有 hook 與設定仍在" "python3 -c \"$H10S\""
 fly sync >/dev/null
@@ -936,12 +937,12 @@ check "R2～R5：install 後 AGENTS.md 也有判斷法" "grep '從零設計' AGE
 
 echo "== T4p 依 E1／E2／E4 評測修正（T-026）"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
-CLAUDECODE=1 fly install --profile core > /tmp/e_i1.txt
+CLAUDECODE=1 fly install --profile core > $FWTMP/e_i1.txt
 check "1：沒有 .claude／CLAUDE.md 但 CLAUDECODE 有值 → target claude" "grep -q '\"target\": \"claude\"' .flywheel/manifest.json && [ -d .claude/skills/fly-resume ]"
-check "1：install 印出選定的 target 與換用方法" "grep -F 'target' /tmp/e_i1.txt | grep -F 'claude' | grep -qF '要換用 \`--target claude|generic\`'"
+check "1：install 印出選定的 target 與換用方法" "grep -F 'target' $FWTMP/e_i1.txt | grep -F 'claude' | grep -qF '要換用 \`--target claude|generic\`'"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
-CLAUDECODE= fly install --profile core > /tmp/e_i2.txt
-check "1：CLAUDECODE 空字串 → 仍判 generic" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && grep -qF '要換用 \`--target claude|generic\`' /tmp/e_i2.txt"
+CLAUDECODE= fly install --profile core > $FWTMP/e_i2.txt
+check "1：CLAUDECODE 空字串 → 仍判 generic" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && grep -qF '要換用 \`--target claude|generic\`' $FWTMP/e_i2.txt"
 AB="$SRC/kit/agents-block.md"
 check "2：agents-block 第 3 行說明 shell 沒有 fly 指令、打完整寫法、單獨執行" "sed -n 3p '$AB' | grep -F 'shell 裡沒有 \`fly\` 指令' | grep -F 'python3 .flywheel/bin/flywheel.py <指令>' | grep -qF '不接 \`|\`、\`&&\`'"
 check "8：agents-block 第 30 行不知所措：最多 3 行、回 1／回 2、取代最後一行" "sed -n 30p '$AB' | grep -F '不知所措' | grep -F '最多 3 行' | grep -F '回 1：' | grep -F '回 2：' | grep -qF '取代最後一行'"
@@ -949,21 +950,21 @@ check "9（T-027 改寫半句）：決策分級 B 類寫進 DECISIONS" "grep '^-
 check "2／8／9：agents-block 仍在 60 行以內" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
 check "7：摘要用「任務單：」標籤" "fly status | grep -q '^任務單：' && ! fly status | grep -q '^任務：'"
-fly hook session-start < /dev/null > /tmp/e_s1.txt
-check "6（T-027 改成分流）：session-start 最後一行提到 brief 與 resume" "tail -1 /tmp/e_s1.txt | grep -F brief | grep -qF resume"
-check "2：session-start 說明一次 fly 的完整寫法" "[ \$(grep -c 'shell 裡沒有 \`fly\` 指令' /tmp/e_s1.txt) -eq 1 ] && grep 'shell 裡沒有' /tmp/e_s1.txt | grep -qF 'python3 .flywheel/bin/flywheel.py'"
-check "3：check_fast 沒設 → 不印快速檢查" "! grep -q '快速檢查' /tmp/e_s1.txt"
-check "4：非 git 目錄 → 不印未提交提示" "! grep -q '工作區有' /tmp/e_s1.txt"
+fly hook session-start < /dev/null > $FWTMP/e_s1.txt
+check "6（T-027 改成分流）：session-start 最後一行提到 brief 與 resume" "tail -1 $FWTMP/e_s1.txt | grep -F brief | grep -qF resume"
+check "2：session-start 說明一次 fly 的完整寫法" "[ \$(grep -c 'shell 裡沒有 \`fly\` 指令' $FWTMP/e_s1.txt) -eq 1 ] && grep 'shell 裡沒有' $FWTMP/e_s1.txt | grep -qF 'python3 .flywheel/bin/flywheel.py'"
+check "3：check_fast 沒設 → 不印快速檢查" "! grep -q '快速檢查' $FWTMP/e_s1.txt"
+check "4：非 git 目錄 → 不印未提交提示" "! grep -q '工作區有' $FWTMP/e_s1.txt"
 setcf() { python3 - "$1" <<'P'
 import json, sys
 p = '.flywheel/project.json'; c = json.load(open(p)); c['commands']['check_fast'] = sys.argv[1]
 json.dump(c, open(p, 'w'), ensure_ascii=False, indent=2)
 P
 }
-setcf true; fly hook session-start < /dev/null > /tmp/e_s2.txt
-check "3：check_fast 通過 → 摘要印「快速檢查：綠」" "grep -qxF '快速檢查：綠' /tmp/e_s2.txt"
-setcf 'exit 3'; fly hook session-start < /dev/null > /tmp/e_s3.txt; RC=$?
-check "3：check_fast 失敗 → 「快速檢查：紅（exit 3）」，開場不擋" "[ $RC -eq 0 ] && grep -qxF '快速檢查：紅（exit 3）' /tmp/e_s3.txt"
+setcf true; fly hook session-start < /dev/null > $FWTMP/e_s2.txt
+check "3：check_fast 通過 → 摘要印「快速檢查：綠」" "grep -qxF '快速檢查：綠' $FWTMP/e_s2.txt"
+setcf 'exit 3'; fly hook session-start < /dev/null > $FWTMP/e_s3.txt; RC=$?
+check "3：check_fast 失敗 → 「快速檢查：紅（exit 3）」，開場不擋" "[ $RC -eq 0 ] && grep -qxF '快速檢查：紅（exit 3）' $FWTMP/e_s3.txt"
 setcf 'sleep 5'
 check "3：逾時 → 印超時提示" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;f.SS_CHECK_TIMEOUT=1;assert f.check_fast_line()=='快速檢查超時，請手動執行'\""
 rm -f .flywheel/run/hook-errors.log
@@ -972,16 +973,16 @@ def boom(*a): raise OSError('x')
 f.run_tree=boom;assert f.check_fast_line()==''\" && grep -q 'session-start OSError' .flywheel/run/hook-errors.log"
 setcf ''
 g init -q; g add -A; g commit -q -m init
-fly hook session-start < /dev/null > /tmp/e_g0.txt
-check "4：git 工作區乾淨 → 不印" "! grep -q '工作區有' /tmp/e_g0.txt"
-echo a > a.txt; echo b > b.txt; fly hook session-start < /dev/null > /tmp/e_g1.txt
-check "4：2 個未追蹤檔 → 摘要印未提交提示" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/e_g1.txt"
+fly hook session-start < /dev/null > $FWTMP/e_g0.txt
+check "4：git 工作區乾淨 → 不印" "! grep -q '工作區有' $FWTMP/e_g0.txt"
+echo a > a.txt; echo b > b.txt; fly hook session-start < /dev/null > $FWTMP/e_g1.txt
+check "4：2 個未追蹤檔 → 摘要印未提交提示" "grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' $FWTMP/e_g1.txt"
 rm a.txt b.txt
 printf '# T-040：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-040.md; tcommit T-040 30
 printf '# T-041：測試\n\n- 狀態：進行中\n- 擁有者：fly-implementer 子代理\n' > .flywheel/state/tasks/T-041.md; tcommit T-041 30
-nxt > /tmp/e_n1.txt
-check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-040 已 30 小時沒更新』' /tmp/e_n1.txt"
-check "5：其他擁有者 → 原句" "grep -qxF 'T-041 已 30 小時沒更新：確認執行者結果，或重派' /tmp/e_n1.txt"
+nxt > $FWTMP/e_n1.txt
+check "5：擁有者含 lead → 交接可能過時、用 git diff 比對" "grep -qxF 'T-040 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-040 已 30 小時沒更新』' $FWTMP/e_n1.txt"
+check "5：其他擁有者 → 原句" "grep -qxF 'T-041 已 30 小時沒更新：確認執行者結果，或重派' $FWTMP/e_n1.txt"
 desc() { sed -n '2,4p' "$SRC/kit/skills/$1/SKILL.md" | grep '^description:' | cut -c14-; }
 check "10：oq description 開頭是使用者原話" "desc oq | grep -q '^使用者說『不確定』『要問一下別人』'"
 check "10：decision-card description 開頭是使用者原話" "desc decision-card | grep -q '^使用者問『要不要…』『先做 A 還是 B』'"
@@ -998,30 +999,30 @@ check "9：「對使用者」第一條：工具呼叫之間也用他的語言；
 check "10：agents-block ≤60 行（VERSION 改由 T4r 檢查）" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
 R8='使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。'  # T-030 改寫：拿掉代號；T-032 改成範本句
-hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
-hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
-hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
+hp() { echo "$1" | fly hook prompt > $FWTMP/q_p.txt 2>&1; }
+hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 2 ] && sed -n 1p $FWTMP/q_p.txt | grep -q '先列選項' && sed -n 2p $FWTMP/q_p.txt | grep -qxF '$R8'"
+hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p $FWTMP/q_p.txt | grep -qxF '$R8'"
 for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
-  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8（T-060：H-011 S19 的調強度行不計）" "[ \$(grep -vc '調輔助強度' /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8（T-060：H-011 S19 的調強度行不計）" "[ \$(grep -vc '調輔助強度' $FWTMP/q_p.txt) -eq 2 ] && grep -qxF '$R8' $FWTMP/q_p.txt"
 done
-hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
+hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' $FWTMP/q_p.txt"
 for w in 嗯 '？' 然後呢 '然後?' 我有點亂了 看不懂 你在幹嘛; do
-  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：真的卡住「$w」→ 仍印 R8" "grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：真的卡住「$w」→ 仍印 R8" "grep -qxF '$R8' $FWTMP/q_p.txt"
 done
 for w in 接著做 繼續 繼續做 好 OK ' 好 的 ' 'ok。' 沒問題; do
-  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：接續語「$w」→ 不印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4（T-031）：接續語「$w」→ 不印 R8" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' $FWTMP/q_p.txt"
 done
-hp '{"prompt":"我想要先把登入頁做好，然後再處理報表匯出的部分，最後補上測試"}'; check "4（T-031）：>20 字含「然後」的需求描述 → 不印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
-hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ]"
-hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
-hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -q Traceback /tmp/q_p.txt"
-fly hook session-start < /dev/null > /tmp/q_s1.txt
-check "7：session-start 第一行標給 agent 看" "[ \"\$(head -1 /tmp/q_s1.txt)\" = '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' ]"
-check "6：session-start 最後一行依問進度／接著做分流" "[ \"\$(tail -1 /tmp/q_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
-g init -q; echo a > a.txt; fly hook session-start < /dev/null > /tmp/q_g0.txt
-check "8：全新專案（沒有任何 commit）→ 不印未提交提示" "! grep -q '工作區有\|還沒提交' /tmp/q_g0.txt"
-g add -A; g commit -q -m init; echo b > b.txt; echo c > c.txt; fly hook session-start < /dev/null > /tmp/q_g1.txt
-check "8：有 commit、2 個未追蹤檔 → 只有一行未提交提示（T-026 寫法），沒有舊 ⚠ 行" "[ \$(grep -c '未提交\|還沒提交' /tmp/q_g1.txt) -eq 1 ] && grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' /tmp/q_g1.txt"
+hp '{"prompt":"我想要先把登入頁做好，然後再處理報表匯出的部分，最後補上測試"}'; check "4（T-031）：>20 字含「然後」的需求描述 → 不印 R8" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' $FWTMP/q_p.txt"
+hp '{"session_id":"x"}'; check "4：沒有 prompt 欄位 → 不多印" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ]"
+hp '{壞掉'; check "4：壞 JSON → 不多印、exit 0" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && ! grep -q Traceback $FWTMP/q_p.txt"
+hp '{"prompt":123}'; check "4：prompt 不是字串 → 不多印" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && ! grep -q Traceback $FWTMP/q_p.txt"
+fly hook session-start < /dev/null > $FWTMP/q_s1.txt
+check "7：session-start 第一行標給 agent 看" "[ \"\$(head -1 $FWTMP/q_s1.txt)\" = '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' ]"
+check "6：session-start 最後一行依問進度／接著做分流" "[ \"\$(tail -1 $FWTMP/q_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
+g init -q; echo a > a.txt; fly hook session-start < /dev/null > $FWTMP/q_g0.txt
+check "8：全新專案（沒有任何 commit）→ 不印未提交提示" "! grep -q '工作區有\|還沒提交' $FWTMP/q_g0.txt"
+g add -A; g commit -q -m init; echo b > b.txt; echo c > c.txt; fly hook session-start < /dev/null > $FWTMP/q_g1.txt
+check "8：有 commit、2 個未追蹤檔 → 只有一行未提交提示（T-026 寫法），沒有舊 ⚠ 行" "[ \$(grep -c '未提交\|還沒提交' $FWTMP/q_g1.txt) -eq 1 ] && grep -qxF '工作區有 2 個未提交的檔案：交接可能沒寫到，先 \`git status\` 確認' $FWTMP/q_g1.txt"
 rm b.txt c.txt
 printf '# T-050：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-050.md; tcommit T-050 30
 check "5：lead 擁有的停滯訊息要求回報第一行轉述" "nxt | grep -qxF 'T-050 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-050 已 30 小時沒更新』'"
@@ -1031,17 +1032,17 @@ mkproj; fly install --profile core >/dev/null
 RB='這可能是可以反悔的技術選擇：直接採用並寫進 `DECISIONS.md`，回覆說『已決定…，可推翻』，不等點頭；只有方向、花錢、不可逆的事才做成選項讓他選'  # T-030 改寫：拿掉代號
 RQ='即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`'  # T-030 改寫；T-032 改成範本
 for w in 要不要改成SQLite 這兩個哪個好 我們該用什麼資料庫 換成PostgreSQL吧 改用YAML可以嗎; do
-  hp "{\"prompt\":\"$w\"}"; check "1：含「$w」→ 印 B 類提醒" "grep -qxF \"\$RB\" /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "1：含「$w」→ 印 B 類提醒" "grep -qxF \"\$RB\" $FWTMP/q_p.txt"
 done
-hp '{"prompt":"把圖放進 repo 吧"}'; check "1／2：一般句子 → 不印 B 類、一次問完提醒（T-030 提醒改寫）" "! grep -qF '技術選擇：直接採用' /tmp/q_p.txt && ! grep -qF '先回這 3 題就好' /tmp/q_p.txt"
+hp '{"prompt":"把圖放進 repo 吧"}'; check "1／2：一般句子 → 不印 B 類、一次問完提醒（T-030 提醒改寫）" "! grep -qF '技術選擇：直接採用' $FWTMP/q_p.txt && ! grep -qF '先回這 3 題就好' $FWTMP/q_p.txt"
 for w in 你一次問完吧 有問題全部問 不清楚的都問 一次問清楚再做; do
-  hp "{\"prompt\":\"$w\"}"; check "2：含「$w」→ 印一次問完提醒" "grep -qxF \"\$RQ\" /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "2：含「$w」→ 印一次問完提醒" "grep -qxF \"\$RQ\" $FWTMP/q_p.txt"
 done
 for i in '{"prompt":"把圖放進 repo 吧"}' '{"prompt":"嗯"}' '{壞掉' '{"prompt":123}'; do
-  hp "$i"; check "3（T-029 改）：$i → 第一行就是判斷法提醒，沒有給 agent 的標記" "head -1 /tmp/q_p.txt | grep -q '先列選項'"
+  hp "$i"; check "3（T-029 改）：$i → 第一行就是判斷法提醒，沒有給 agent 的標記" "head -1 $FWTMP/q_p.txt | grep -q '先列選項'"
 done
 hp '{"prompt":"然後要不要換成 SQLite？一次問完"}'
-check "3：同一則可同時印多條偵測提醒（原提醒＋R8＋B＋一次問完；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 4 ] && grep -qxF \"\$R8\" /tmp/q_p.txt && grep -qxF \"\$RB\" /tmp/q_p.txt && grep -qxF \"\$RQ\" /tmp/q_p.txt"
+check "3：同一則可同時印多條偵測提醒（原提醒＋R8＋B＋一次問完；T-029 刪標記）" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 4 ] && grep -qxF \"\$R8\" $FWTMP/q_p.txt && grep -qxF \"\$RB\" $FWTMP/q_p.txt && grep -qxF \"\$RQ\" $FWTMP/q_p.txt"
 g init -q; g add -A; g commit -q -m init
 printf '# T-060：測試\n\n- 狀態：進行中\n- 擁有者：lead（主 session）\n' > .flywheel/state/tasks/T-060.md; tcommit T-060 30
 check "4：lead 擁有的停滯訊息尾句「不論這輪是否做完」" "nxt | grep -qxF 'T-060 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；不論這輪是否做完，回報第一行都要寫出『T-060 已 30 小時沒更新』'"
@@ -1060,11 +1061,11 @@ check "6：「進行中」表有列 → 改印繼續" "nxt | grep -qxF '$WORK' &
 echo "== T4s 評測第五輪修正（T-029）"
 mkproj; fly install --profile core >/dev/null
 for i in '{"prompt":"把圖放進 repo 吧"}' '{"prompt":"嗯"}' '{壞掉' '{"prompt":123}' '{"prompt":"然後要不要換成 SQLite？一次問完"}'; do
-  hp "$i"; check "1：$i → 沒有談論提醒本身的開頭行（不要提／給 agent／照做即可），第一行就是提醒" "! grep -qE '不要提|給 agent|照做即可' /tmp/q_p.txt && head -1 /tmp/q_p.txt | grep -q '先列選項'"
+  hp "$i"; check "1：$i → 沒有談論提醒本身的開頭行（不要提／給 agent／照做即可），第一行就是提醒" "! grep -qE '不要提|給 agent|照做即可' $FWTMP/q_p.txt && head -1 $FWTMP/q_p.txt | grep -q '先列選項'"
 done
 KH='照做前先核對，對不上就標〔已過時 日期〕'
-fly hook session-start < /dev/null > /tmp/s5_k0.txt
-check "2：範本 KNOWHOW（沒有路徑）→ 不印 KNOWHOW 提醒" "! grep -q 'KNOWHOW 第' /tmp/s5_k0.txt && ! grep -q '另有 .* 條 KNOWHOW' /tmp/s5_k0.txt"
+fly hook session-start < /dev/null > $FWTMP/s5_k0.txt
+check "2：範本 KNOWHOW（沒有路徑）→ 不印 KNOWHOW 提醒" "! grep -q 'KNOWHOW 第' $FWTMP/s5_k0.txt && ! grep -q '另有 .* 條 KNOWHOW' $FWTMP/s5_k0.txt"
 mkdir -p src/lib; : > src/lib/real.py
 cat > .flywheel/state/KNOWHOW.md <<'K'
 # KNOWHOW
@@ -1083,28 +1084,28 @@ cat > .flywheel/state/KNOWHOW.md <<'K'
 | --- | --- | --- |
 | `table/x.md` | 1 | x |
 K
-fly hook session-start < /dev/null > /tmp/s5_k1.txt; grep 'KNOWHOW' /tmp/s5_k1.txt | sed 's/^/    /'
-check "2：沒標已過時、路徑不存在 → 印第 N 條與路徑（反引號內含空白的指令也切開找路徑）" "grep -qxF 'KNOWHOW 第 2 條提到的 \`test/run_all.py\` 不存在：$KH' /tmp/s5_k1.txt && grep -qxF 'KNOWHOW 第 5 條提到的 \`a/1.md\` 不存在：$KH' /tmp/s5_k1.txt"
-check "2：最多 3 條，多的印「另有 M 條」" "[ \$(grep -c '^KNOWHOW 第' /tmp/s5_k1.txt) -eq 3 ] && grep -qF 'KNOWHOW 第 5 條提到的 \`b/2.md\`' /tmp/s5_k1.txt && grep -qxF '另有 2 條 KNOWHOW 提到的路徑不存在' /tmp/s5_k1.txt"
-check "2：存在的路徑、已過時條目、指令、非路徑、表格都不報" "! grep KNOWHOW /tmp/s5_k1.txt | grep -qE 'real.py|app.py|old/gone|user.name|porcelain|str.replace|0.9.17|autocompact|T-\*|名稱|nothere|hook-errors|kit/VERSION|run/lead|table/x'"
+fly hook session-start < /dev/null > $FWTMP/s5_k1.txt; grep 'KNOWHOW' $FWTMP/s5_k1.txt | sed 's/^/    /'
+check "2：沒標已過時、路徑不存在 → 印第 N 條與路徑（反引號內含空白的指令也切開找路徑）" "grep -qxF 'KNOWHOW 第 2 條提到的 \`test/run_all.py\` 不存在：$KH' $FWTMP/s5_k1.txt && grep -qxF 'KNOWHOW 第 5 條提到的 \`a/1.md\` 不存在：$KH' $FWTMP/s5_k1.txt"
+check "2：最多 3 條，多的印「另有 M 條」" "[ \$(grep -c '^KNOWHOW 第' $FWTMP/s5_k1.txt) -eq 3 ] && grep -qF 'KNOWHOW 第 5 條提到的 \`b/2.md\`' $FWTMP/s5_k1.txt && grep -qxF '另有 2 條 KNOWHOW 提到的路徑不存在' $FWTMP/s5_k1.txt"
+check "2：存在的路徑、已過時條目、指令、非路徑、表格都不報" "! grep KNOWHOW $FWTMP/s5_k1.txt | grep -qE 'real.py|app.py|old/gone|user.name|porcelain|str.replace|0.9.17|autocompact|T-\*|名稱|nothere|hook-errors|kit/VERSION|run/lead|table/x'"
 printf '# KNOWHOW\n\n- 用 `test/run_all.py`\n' > .flywheel/state/KNOWHOW.md
-fly hook session-start < /dev/null > /tmp/s5_k2.txt
-check "2：只有 1 條 → 不印「另有」" "[ \$(grep -c '^KNOWHOW 第 1 條' /tmp/s5_k2.txt) -eq 1 ] && ! grep -q '^另有' /tmp/s5_k2.txt"
-rm .flywheel/state/KNOWHOW.md; fly hook session-start < /dev/null > /tmp/s5_k3.txt; RC=$?
-check "2：沒有 KNOWHOW.md → 照常輸出、不出錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' /tmp/s5_k3.txt && ! grep -q 'KNOWHOW 第\|Traceback' /tmp/s5_k3.txt"
-fly hook session-start < /dev/null > /tmp/s5_o0.txt
-check "3：沒有 open 的 OQ → 不印未結 OQ 一節" "! grep -q '未結 OQ' /tmp/s5_o0.txt"
+fly hook session-start < /dev/null > $FWTMP/s5_k2.txt
+check "2：只有 1 條 → 不印「另有」" "[ \$(grep -c '^KNOWHOW 第 1 條' $FWTMP/s5_k2.txt) -eq 1 ] && ! grep -q '^另有' $FWTMP/s5_k2.txt"
+rm .flywheel/state/KNOWHOW.md; fly hook session-start < /dev/null > $FWTMP/s5_k3.txt; RC=$?
+check "2：沒有 KNOWHOW.md → 照常輸出、不出錯" "[ $RC -eq 0 ] && grep -q 'fly 現況' $FWTMP/s5_k3.txt && ! grep -q 'KNOWHOW 第\|Traceback' $FWTMP/s5_k3.txt"
+fly hook session-start < /dev/null > $FWTMP/s5_o0.txt
+check "3：沒有 open 的 OQ → 不印未結 OQ 一節" "! grep -q '未結 OQ' $FWTMP/s5_o0.txt"
 cat >> .flywheel/state/OQ.md <<'O'
 | OQ-001 | 主管能不能查整個部門的訂單資料以及所有子部門的歷史紀錄和匯出權限呢？ | 業務 | H-001 | 不能 | 王 | 2099-01-01 | open | |
 | OQ-002 | 匯出格式？ | 業務 | H-001 | CSV | 王 | 2099-02-01 | open | |
 | OQ-003 | 已答的問題 | 業務 | H-001 | x | 王 | 2099-01-01 | answered | 是 |
 O
-fly hook session-start < /dev/null > /tmp/s5_o1.txt; sed -n '/未結 OQ/,/^$/p' /tmp/s5_o1.txt | sed 's/^/    /'
-check "3：每個 open OQ 一行：問題前 30 字（期限，逾期就照預設）" "grep -qxF -- '- OQ-001：主管能不能查整個部門的訂單資料以及所有子部門的歷史紀錄和匯出（期限 2099-01-01，逾期就照預設）' /tmp/s5_o1.txt && grep -qxF -- '- OQ-002：匯出格式？（期限 2099-02-01，逾期就照預設）' /tmp/s5_o1.txt && ! grep -q 'OQ-003' /tmp/s5_o1.txt"
+fly hook session-start < /dev/null > $FWTMP/s5_o1.txt; sed -n '/未結 OQ/,/^$/p' $FWTMP/s5_o1.txt | sed 's/^/    /'
+check "3：每個 open OQ 一行：問題前 30 字（期限，逾期就照預設）" "grep -qxF -- '- OQ-001：主管能不能查整個部門的訂單資料以及所有子部門的歷史紀錄和匯出（期限 2099-01-01，逾期就照預設）' $FWTMP/s5_o1.txt && grep -qxF -- '- OQ-002：匯出格式？（期限 2099-02-01，逾期就照預設）' $FWTMP/s5_o1.txt && ! grep -q 'OQ-003' $FWTMP/s5_o1.txt"
 for n in 4 5 6 7; do echo "| OQ-00$n | 問題$n | 業務 | H-001 | x | 王 | 2099-03-0$n | open | |" >> .flywheel/state/OQ.md; done
 echo "| OQ-008 | 逾期的問題 | 業務 | H-001 | x | 王 | 2020-01-01 | open | |" >> .flywheel/state/OQ.md
-fly hook session-start < /dev/null > /tmp/s5_o2.txt
-check "3：最多 5 條、逾期的排最前面不會被截掉，其餘印「另有 M 條」" "[ \$(grep -c '^- OQ-00[0-9]：' /tmp/s5_o2.txt) -eq 5 ] && grep -m1 '^- OQ-00' /tmp/s5_o2.txt | grep -qF 'OQ-008：逾期的問題（期限 2020-01-01' && grep -qF '另有 2 條' /tmp/s5_o2.txt && ! grep -qF -- '- OQ-007：' /tmp/s5_o2.txt"
+fly hook session-start < /dev/null > $FWTMP/s5_o2.txt
+check "3：最多 5 條、逾期的排最前面不會被截掉，其餘印「另有 M 條」" "[ \$(grep -c '^- OQ-00[0-9]：' $FWTMP/s5_o2.txt) -eq 5 ] && grep -m1 '^- OQ-00' $FWTMP/s5_o2.txt | grep -qF 'OQ-008：逾期的問題（期限 2020-01-01' && grep -qF '另有 2 條' $FWTMP/s5_o2.txt && ! grep -qF -- '- OQ-007：' $FWTMP/s5_o2.txt"
 RB5="$(sed -n '/^## 回報/,/^## 不要做/p' "$SRC/kit/skills/resume/SKILL.md")"
 check "4：resume 回報是固定範本：一句結論、表格 ≤5 列（任務／狀態／下一步）、異常一行、最後一行建議下一步" "echo \"\$RB5\" | grep -qF '| 任務 | 狀態 | 下一步 |' && echo \"\$RB5\" | grep -qF '最多 5 列' && echo \"\$RB5\" | grep -qF '一句結論' && echo \"\$RB5\" | grep -q '^異常：' && echo \"\$RB5\" | grep -qF '最後一行：建議的下一步'"
 check "4：寫明超出的細節留在檔案" "echo \"\$RB5\" | grep -qF '超出的細節留在檔案'"
@@ -1145,29 +1146,29 @@ inp("n6", tp="zh_tool_ok.jsonl")
 inp("n7", tp=".")
 inp("n8", tp="nothere.jsonl")
 P2
-sh() { fly hook stop < "$1.json" > "/tmp/t5_$1.txt" 2>&1; echo $? > "/tmp/t5_$1.rc"; }
+sh() { fly hook stop < "$1.json" > "$FWTMP/t5_$1.txt" 2>&1; echo $? > "$FWTMP/t5_$1.rc"; }
 for c in b1 b2 b3 n1 n2 n3 n4 n5 n6 n7 n8; do sh $c; done
-check "1：中文使用者＋前 2 行英文（last_assistant_message）→ 輸出 block JSON、exit 0" "[ \"\$(cat /tmp/t5_b1.rc)\" = 0 ] && [ \"\$(cat /tmp/t5_b1.txt)\" = '$SB' ]"
-check "1：block 輸出是合法 JSON，decision=block" "python3 -c \"import json;d=json.load(open('/tmp/t5_b1.txt'));assert d['decision']=='block' and '不要提到提醒或 hook' in d['reason']\""
-check "1：開頭空行不算，第 2 個非空行是英文 → 擋" "[ \"\$(cat /tmp/t5_b2.txt)\" = '$SB' ]"
-check "1：沒有 last_assistant_message 時讀 transcript：跳過 tool_result 與 isMeta，取最後一則 assistant 文字 → 擋" "[ \"\$(cat /tmp/t5_b3.txt)\" = '$SB' ]"
-check "1：英文使用者 → 不擋" "[ \"\$(cat /tmp/t5_n1.rc)\" = 0 ] && [ ! -s /tmp/t5_n1.txt ]"
-check "1：中文開頭、英文只在反引號與程式碼區塊裡 → 不擋" "[ ! -s /tmp/t5_n2.txt ]"
-check "1：stop_hook_active 為真 → 不擋" "[ \"\$(cat /tmp/t5_n3.rc)\" = 0 ] && [ ! -s /tmp/t5_n3.txt ]"
-check "1：英文在第 3 個非空行 → 不擋" "[ ! -s /tmp/t5_n4.txt ]"
-check "1：網址與路徑不算英文 → 不擋" "[ ! -s /tmp/t5_n5.txt ]"
-check "1：transcript 最後一則 assistant 是中文（前面的英文不算）→ 不擋" "[ ! -s /tmp/t5_n6.txt ]"
-check "1：transcript_path 是目錄、不存在 → 放行、exit 0、不輸出" "[ \"\$(cat /tmp/t5_n7.rc)\" = 0 ] && [ ! -s /tmp/t5_n7.txt ] && [ \"\$(cat /tmp/t5_n8.rc)\" = 0 ] && [ ! -s /tmp/t5_n8.txt ]"
-echo '{壞掉' | fly hook stop > /tmp/t5_bad.txt 2>&1; RC=$?
-check "1：壞 JSON → 放行、exit 0、不輸出" "[ $RC -eq 0 ] && [ ! -s /tmp/t5_bad.txt ]"
+check "1：中文使用者＋前 2 行英文（last_assistant_message）→ 輸出 block JSON、exit 0" "[ \"\$(cat $FWTMP/t5_b1.rc)\" = 0 ] && [ \"\$(cat $FWTMP/t5_b1.txt)\" = '$SB' ]"
+check "1：block 輸出是合法 JSON，decision=block" "python3 -c \"import json;d=json.load(open('$FWTMP/t5_b1.txt'));assert d['decision']=='block' and '不要提到提醒或 hook' in d['reason']\""
+check "1：開頭空行不算，第 2 個非空行是英文 → 擋" "[ \"\$(cat $FWTMP/t5_b2.txt)\" = '$SB' ]"
+check "1：沒有 last_assistant_message 時讀 transcript：跳過 tool_result 與 isMeta，取最後一則 assistant 文字 → 擋" "[ \"\$(cat $FWTMP/t5_b3.txt)\" = '$SB' ]"
+check "1：英文使用者 → 不擋" "[ \"\$(cat $FWTMP/t5_n1.rc)\" = 0 ] && [ ! -s $FWTMP/t5_n1.txt ]"
+check "1：中文開頭、英文只在反引號與程式碼區塊裡 → 不擋" "[ ! -s $FWTMP/t5_n2.txt ]"
+check "1：stop_hook_active 為真 → 不擋" "[ \"\$(cat $FWTMP/t5_n3.rc)\" = 0 ] && [ ! -s $FWTMP/t5_n3.txt ]"
+check "1：英文在第 3 個非空行 → 不擋" "[ ! -s $FWTMP/t5_n4.txt ]"
+check "1：網址與路徑不算英文 → 不擋" "[ ! -s $FWTMP/t5_n5.txt ]"
+check "1：transcript 最後一則 assistant 是中文（前面的英文不算）→ 不擋" "[ ! -s $FWTMP/t5_n6.txt ]"
+check "1：transcript_path 是目錄、不存在 → 放行、exit 0、不輸出" "[ \"\$(cat $FWTMP/t5_n7.rc)\" = 0 ] && [ ! -s $FWTMP/t5_n7.txt ] && [ \"\$(cat $FWTMP/t5_n8.rc)\" = 0 ] && [ ! -s $FWTMP/t5_n8.txt ]"
+echo '{壞掉' | fly hook stop > $FWTMP/t5_bad.txt 2>&1; RC=$?
+check "1：壞 JSON → 放行、exit 0、不輸出" "[ $RC -eq 0 ] && [ ! -s $FWTMP/t5_bad.txt ]"
 fly hook stop < b1.json >/dev/null 2>&1
 check "1：擋下時 lead 鎖照樣更新成這段對話" "[ \"\$(python3 -c \"import json;print(json.load(open('.flywheel/run/lead.json'))['session'])\")\" = s-b1 ]"
 EL=.flywheel/run/hook-errors.log; rm -f $EL
 python3 -c "import json;open('w.json','w').write(json.dumps({'session_id':'w','last_assistant_message':123,'transcript_path':'zh.jsonl'}))"
-fly hook stop < w.json > /tmp/t5_w.txt 2>&1; RC=$?
-check "1：last_assistant_message 不是字串 → 放行、exit 0、不輸出" "[ $RC -eq 0 ] && [ ! -s /tmp/t5_w.txt ]"
+fly hook stop < w.json > $FWTMP/t5_w.txt 2>&1; RC=$?
+check "1：last_assistant_message 不是字串 → 放行、exit 0、不輸出" "[ $RC -eq 0 ] && [ ! -s $FWTMP/t5_w.txt ]"
 for h in '{"prompt":"嗯"}' '{"prompt":"要不要換成 SQLite？一次問完"}'; do
-  hp "$h"; check "2：$h → 偵測提醒（第 2 行起）不含代號（R8、A 類、B 類）與英文單字（反引號檔名除外）" "[ \$(wc -l < /tmp/q_p.txt) -ge 2 ] && ! sed 1d /tmp/q_p.txt | grep -qE 'R[0-9]|[AB] 類' && ! sed 1d /tmp/q_p.txt | sed 's/\`[^\`]*\`//g' | grep -qE '[A-Za-z]{2,}'"
+  hp "$h"; check "2：$h → 偵測提醒（第 2 行起）不含代號（R8、A 類、B 類）與英文單字（反引號檔名除外）" "[ \$(wc -l < $FWTMP/q_p.txt) -ge 2 ] && ! sed 1d $FWTMP/q_p.txt | grep -qE 'R[0-9]|[AB] 類' && ! sed 1d $FWTMP/q_p.txt | sed 's/\`[^\`]*\`//g' | grep -qE '[A-Za-z]{2,}'"
 done
 RS="$SRC/kit/skills/resume/SKILL.md"; RB6="$(sed -n '/^## 回報/,/^## 不要做/p' "$RS")"
 check "3：resume 範本固定一列「未結 OQ：逐條列編號與預設（沒有寫『無』）」" "echo \"\$RB6\" | grep -qF '未結 OQ：逐條列編號與預設（沒有寫『無』）'"
@@ -1178,9 +1179,9 @@ echo "== T4u 評測第八輪修正（T-032）"
 mkproj; fly install --profile core >/dev/null
 RQ8='即使他要你一次問完，也照這樣回：『先回這 3 題就好：1…2…3…。其餘 N 題我已記進待確認問題（`OQ.md`），都先用預設做，你想看再說。』每題附預設與期限寫進 `OQ.md`'
 R88='使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。'
-hp '{"prompt":"你一次問完吧"}'; check "1：一次問完提醒直接給回覆範本（先回這 3 題就好、其餘 N 題記進 OQ 用預設）" "grep -qxF \"\$RQ8\" /tmp/q_p.txt"
-hp '{"prompt":"嗯"}'; check "2：卡住提醒直接給範本句" "sed -n 2p /tmp/q_p.txt | grep -qxF \"\$R88\""
-check "2：卡住提醒不含「3 行」字樣" "! grep -qF '3 行' /tmp/q_p.txt"
+hp '{"prompt":"你一次問完吧"}'; check "1：一次問完提醒直接給回覆範本（先回這 3 題就好、其餘 N 題記進 OQ 用預設）" "grep -qxF \"\$RQ8\" $FWTMP/q_p.txt"
+hp '{"prompt":"嗯"}'; check "2：卡住提醒直接給範本句" "sed -n 2p $FWTMP/q_p.txt | grep -qxF \"\$R88\""
+check "2：卡住提醒不含「3 行」字樣" "! grep -qF '3 行' $FWTMP/q_p.txt"
 check "2：原始碼 LOST_REMINDER = 排版（等號兩側各一空格）" "grep -q '^LOST_REMINDER = \"' '$SRC/bin/flywheel.py'"
 python3 - <<'P3'
 import json
@@ -1196,14 +1197,14 @@ inp("n3", "Keep it to 3 lines.", stop_hook_active=True)
 inp("n4", "OK 3")
 inp("n5", "`fly check` https://example.com/a/b .flywheel/state/x.md")
 P3
-for c in b1 b2 n1 n2 n3 n4 n5; do fly hook stop < u$c.json > /tmp/t6_$c.txt 2>&1; echo $? > /tmp/t6_$c.rc; done
-check "3：中文使用者＋整則「Keep it to 3 lines.」→ 擋" "[ \"\$(cat /tmp/t6_b1.rc)\" = 0 ] && [ \"\$(cat /tmp/t6_b1.txt)\" = '$SB' ]"
-check "3：整則英文、被數字切斷、前後空行 → 擋" "[ \"\$(cat /tmp/t6_b2.txt)\" = '$SB' ]"
-check "3：「好的 OK」（有中文）→ 不擋" "[ ! -s /tmp/t6_n1.txt ]"
-check "3：英文使用者 → 不擋" "[ \"\$(cat /tmp/t6_n2.rc)\" = 0 ] && [ ! -s /tmp/t6_n2.txt ]"
-check "3：stop_hook_active 為真 → 不擋" "[ ! -s /tmp/t6_n3.txt ]"
-check "3：英文單字 <3 個 → 不擋" "[ ! -s /tmp/t6_n4.txt ]"
-check "3：只有反引號、網址、路徑 → 不擋" "[ ! -s /tmp/t6_n5.txt ]"
+for c in b1 b2 n1 n2 n3 n4 n5; do fly hook stop < u$c.json > $FWTMP/t6_$c.txt 2>&1; echo $? > $FWTMP/t6_$c.rc; done
+check "3：中文使用者＋整則「Keep it to 3 lines.」→ 擋" "[ \"\$(cat $FWTMP/t6_b1.rc)\" = 0 ] && [ \"\$(cat $FWTMP/t6_b1.txt)\" = '$SB' ]"
+check "3：整則英文、被數字切斷、前後空行 → 擋" "[ \"\$(cat $FWTMP/t6_b2.txt)\" = '$SB' ]"
+check "3：「好的 OK」（有中文）→ 不擋" "[ ! -s $FWTMP/t6_n1.txt ]"
+check "3：英文使用者 → 不擋" "[ \"\$(cat $FWTMP/t6_n2.rc)\" = 0 ] && [ ! -s $FWTMP/t6_n2.txt ]"
+check "3：stop_hook_active 為真 → 不擋" "[ ! -s $FWTMP/t6_n3.txt ]"
+check "3：英文單字 <3 個 → 不擋" "[ ! -s $FWTMP/t6_n4.txt ]"
+check "3：只有反引號、網址、路徑 → 不擋" "[ ! -s $FWTMP/t6_n5.txt ]"
 check "4：resume 範本「異常」行註明最多 3 條、多的留在檔案" "sed -n '/^## 回報/,/^## 不要做/p' '$SRC/kit/skills/resume/SKILL.md' | grep '^異常：' | grep -qF '最多 3 條，多的留在檔案'"
 check "4：resume SKILL.md 仍 ≤50 行" "[ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 # 5：VERSION 改由 T4v 檢查（T-033）
@@ -1212,67 +1213,67 @@ echo "== T4v 卸載與中途安裝的穩健性（T-033，specs/eval/2026-12-13-a
 O="$(dirname "$W")/orig"; rm -rf "$O"; mkdir -p "$O"
 noTB(){ ! grep -q Traceback "$1"; }
 mkproj; fly install --profile core >/dev/null
-python3 - <<'P' > /tmp/v_cmds.txt
+python3 - <<'P' > $FWTMP/v_cmds.txt
 import json
 for ev, gs in json.load(open('.claude/settings.json'))['hooks'].items():
     for g in gs:
         for h in g['hooks']:
             if 'flywheel.py' in h['command']: print(ev + '\t' + h['command'])
 P
-check "D1：settings 有 6 個 fly hook 指令" "[ \$(wc -l < /tmp/v_cmds.txt) -eq 6 ]"
-(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{}' | bash -c "$(grep '^SessionStart' /tmp/v_cmds.txt | cut -f2-)" > /tmp/v_ss.txt 2>&1)
-check "D1：kit 在時 session-start hook 照常輸出" "grep -q 'fly 現況' /tmp/v_ss.txt"
-(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{"prompt":"嗨"}' | bash -c "$(grep '^UserPromptSubmit' /tmp/v_cmds.txt | cut -f2-)" > /tmp/v_pr.txt 2>&1)
-check "D1：kit 在時 prompt hook 照常印提醒" "grep -q '建議或決定前' /tmp/v_pr.txt"
+check "D1：settings 有 6 個 fly hook 指令" "[ \$(wc -l < $FWTMP/v_cmds.txt) -eq 6 ]"
+(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{}' | bash -c "$(grep '^SessionStart' $FWTMP/v_cmds.txt | cut -f2-)" > $FWTMP/v_ss.txt 2>&1)
+check "D1：kit 在時 session-start hook 照常輸出" "grep -q 'fly 現況' $FWTMP/v_ss.txt"
+(export CLAUDE_PROJECT_DIR="$(wp)"; echo '{"prompt":"嗨"}' | bash -c "$(grep '^UserPromptSubmit' $FWTMP/v_cmds.txt | cut -f2-)" > $FWTMP/v_pr.txt 2>&1)
+check "D1：kit 在時 prompt hook 照常印提醒" "grep -q '建議或決定前' $FWTMP/v_pr.txt"
 python3 - <<'P2'
 import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='python3 -c "import sys; sys.exit(1)"';c['paths']['source']=['src/*.py'];json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
 P2
-echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$(grep '^PostToolUse' /tmp/v_cmds.txt | cut -f2-)" > /dev/null 2>&1; D1PE=$?
+echo "{\"tool_input\":{\"file_path\":\"$(wp)/src/app.py\"}}" | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$(grep '^PostToolUse' $FWTMP/v_cmds.txt | cut -f2-)" > /dev/null 2>&1; D1PE=$?
 check "D1：kit 在時 post-edit 檢查失敗仍 exit 2（包裝不吞結束碼）" "[ $D1PE -eq 2 ]"
-mv .flywheel "$O/fw"; : > /tmp/v_d1.txt; D1RC=0
-while IFS="$(printf '\t')" read -r ev cmd; do echo '{"prompt":"嗨","tool_input":{"file_path":"src/app.py"}}' | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd" >> /tmp/v_d1.txt 2>&1 || D1RC=1; done < /tmp/v_cmds.txt
-check "D1：刪掉 .flywheel 後 6 個 hook 都 exit 0 且無輸出" "[ $D1RC -eq 0 ] && [ ! -s /tmp/v_d1.txt ]"
+mv .flywheel "$O/fw"; : > $FWTMP/v_d1.txt; D1RC=0
+while IFS="$(printf '\t')" read -r ev cmd; do echo '{"prompt":"嗨","tool_input":{"file_path":"src/app.py"}}' | CLAUDE_PROJECT_DIR="$(wp)" bash -c "$cmd" >> $FWTMP/v_d1.txt 2>&1 || D1RC=1; done < $FWTMP/v_cmds.txt
+check "D1：刪掉 .flywheel 後 6 個 hook 都 exit 0 且無輸出" "[ $D1RC -eq 0 ] && [ ! -s $FWTMP/v_d1.txt ]"
 mv "$O/fw" .flywheel
 
 mkproj; cp AGENTS.md CLAUDE.md "$O/"; fly install --profile full >/dev/null; rm .flywheel/manifest.json
-fly uninstall --purge --yes > /tmp/v_d2.txt 2>&1
-check "D2：無 manifest 的 purge 不丟 Traceback、.flywheel 已刪" "noTB /tmp/v_d2.txt && [ ! -d .flywheel ]"
+fly uninstall --purge --yes > $FWTMP/v_d2.txt 2>&1
+check "D2：無 manifest 的 purge 不丟 Traceback、.flywheel 已刪" "noTB $FWTMP/v_d2.txt && [ ! -d .flywheel ]"
 check "D2：AGENTS.md、CLAUDE.md 剝掉區塊與 @AGENTS.md 引用後與安裝前相同" "cmp -s AGENTS.md '$O/AGENTS.md' && cmp -s CLAUDE.md '$O/CLAUDE.md'"
 check "D2：settings 沒有 fly hook、保留使用者的 hook 與權限" "! grep -q flywheel.py .claude/settings.json && grep -q 'echo mine' .claude/settings.json && grep -q 'npm test' .claude/settings.json"
 check "D2：與 kit 相同的 fly-* 投影移除、同名的使用者 skill 保留" "[ ! -d .claude/skills/fly-resume ] && [ ! -d .claude/agents ] && grep -q mine .claude/skills/fly-oq/SKILL.md && grep -q ours .claude/skills/tdd/SKILL.md"
 
 mkproj; fly install --profile core >/dev/null; rm -rf .flywheel/manifest.json .flywheel/backup
-fly install --profile core > /tmp/v_d3i.txt 2>&1; fly uninstall > /tmp/v_d3.txt 2>&1
+fly install --profile core > $FWTMP/v_d3i.txt 2>&1; fly uninstall > $FWTMP/v_d3.txt 2>&1
 check "D3：manifest 與 backup 遺失後重裝再卸載，共用檔還原成不含 fly 的內容" "cmp -s AGENTS.md '$O/AGENTS.md' && cmp -s CLAUDE.md '$O/CLAUDE.md' && ! grep -q flywheel.py .claude/settings.json"
-check "D6：內容與 kit 相同的孤兒投影直接認領、卸載時移除" "! grep -q '衝突.*fly-resume' /tmp/v_d3i.txt && [ ! -d .claude/skills/fly-resume ]"
+check "D6：內容與 kit 相同的孤兒投影直接認領、卸載時移除" "! grep -q '衝突.*fly-resume' $FWTMP/v_d3i.txt && [ ! -d .claude/skills/fly-resume ]"
 
 D4OK=0
 for shape in '[]' '{"hooks": []}' '{"hooks": {"Stop": {}}}' '{"permissions": []}' '{"permissions": {"allow": "Bash(ls)"}}'; do
   mkproj; printf '%s\n' "$shape" > .claude/settings.json; cp .claude/settings.json "$O/s.json"
-  fly install --profile core > /tmp/v_d4.txt 2>&1
-  if noTB /tmp/v_d4.txt && grep -q 'settings.json.*跳過' /tmp/v_d4.txt && [ -f .flywheel/manifest.json ] && [ -f .claude/skills/fly-resume/SKILL.md ] && grep -q flywheel:begin AGENTS.md && cmp -s .claude/settings.json "$O/s.json"; then :; else D4OK=1; echo "    D4 失敗的形狀：$shape"; fi
+  fly install --profile core > $FWTMP/v_d4.txt 2>&1
+  if noTB $FWTMP/v_d4.txt && grep -q 'settings.json.*跳過' $FWTMP/v_d4.txt && [ -f .flywheel/manifest.json ] && [ -f .claude/skills/fly-resume/SKILL.md ] && grep -q flywheel:begin AGENTS.md && cmp -s .claude/settings.json "$O/s.json"; then :; else D4OK=1; echo "    D4 失敗的形狀：$shape"; fi
 done
 check "D4：settings 形狀錯誤（5 種）不丟 Traceback、跳過 settings、其他檔照常、manifest 寫入" "[ $D4OK -eq 0 ]"
 mkproj; printf '{"hooks": ' > .claude/settings.json; cp .claude/settings.json "$O/s.json"
-fly install --profile core > /tmp/v_d5.txt 2>&1; fly uninstall > /tmp/v_d5u.txt 2>&1
-check "D5：不合法 JSON 跳過且位元組不變（安裝與卸載）" "noTB /tmp/v_d5.txt && noTB /tmp/v_d5u.txt && grep -q '不是合法的 JSON' /tmp/v_d5.txt && cmp -s .claude/settings.json '$O/s.json'"
+fly install --profile core > $FWTMP/v_d5.txt 2>&1; fly uninstall > $FWTMP/v_d5u.txt 2>&1
+check "D5：不合法 JSON 跳過且位元組不變（安裝與卸載）" "noTB $FWTMP/v_d5.txt && noTB $FWTMP/v_d5u.txt && grep -q '不是合法的 JSON' $FWTMP/v_d5.txt && cmp -s .claude/settings.json '$O/s.json'"
 
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall >/dev/null; fly install --profile core > /tmp/v_d6.txt 2>&1
-check "D6：改過的投影卸載再裝會回報「孤兒，保留未動」且不覆蓋" "grep -q 'fly-brief.*孤兒，保留未動' /tmp/v_d6.txt && grep -q '我改過' .claude/skills/fly-brief/SKILL.md"
+fly uninstall >/dev/null; fly install --profile core > $FWTMP/v_d6.txt 2>&1
+check "D6：改過的投影卸載再裝會回報「孤兒，保留未動」且不覆蓋" "grep -q 'fly-brief.*孤兒，保留未動' $FWTMP/v_d6.txt && grep -q '我改過' .claude/skills/fly-brief/SKILL.md"
 
 mkproj; printf '# CLAUDE\n\n規則見 AGENTS.md。\n' > CLAUDE.md; fly install --profile core >/dev/null
 check "D7：CLAUDE.md 只提到 AGENTS.md 字樣仍加 @AGENTS.md 引用" "grep -q '^@AGENTS.md' CLAUDE.md"
-printf '# CLAUDE\n\n規則見 AGENTS.md。\n' > CLAUDE.md; fly doctor > /tmp/v_d7.txt 2>&1
-check "D7：doctor 在 CLAUDE.md 沒引用時報 ✗" "grep -q '✗.*CLAUDE.md' /tmp/v_d7.txt"
+printf '# CLAUDE\n\n規則見 AGENTS.md。\n' > CLAUDE.md; fly doctor > $FWTMP/v_d7.txt 2>&1
+check "D7：doctor 在 CLAUDE.md 沒引用時報 ✗" "grep -q '✗.*CLAUDE.md' $FWTMP/v_d7.txt"
 
 mkproj; touch .env.example
 python3 - <<'P'
 import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(git push *)');json.dump(c,open(p,'w'),indent=2)
 P
-fly install --profile core --dry-run > /tmp/v_d8d.txt 2>&1; fly install --profile core > /tmp/v_d8.txt 2>&1
-check "D8：dry-run 列出權限衝突（既有 allow 對上 fly 的 ask）" "grep -q '權限衝突：保留你的設定' /tmp/v_d8d.txt && grep -qF 'Bash(git push *)' /tmp/v_d8d.txt"
-check "D8：dry-run 列出 .env.* 會擋到 .env.example" "grep -qF '.env.example' /tmp/v_d8d.txt"
+fly install --profile core --dry-run > $FWTMP/v_d8d.txt 2>&1; fly install --profile core > $FWTMP/v_d8.txt 2>&1
+check "D8：dry-run 列出權限衝突（既有 allow 對上 fly 的 ask）" "grep -q '權限衝突：保留你的設定' $FWTMP/v_d8d.txt && grep -qF 'Bash(git push *)' $FWTMP/v_d8d.txt"
+check "D8：dry-run 列出 .env.* 會擋到 .env.example" "grep -qF '.env.example' $FWTMP/v_d8d.txt"
 check "D8：衝突那條不加、使用者的 allow 保留" "python3 -c \"import json;c=json.load(open('.claude/settings.json'))['permissions'];assert 'Bash(git push *)' in c['allow'];assert 'Bash(git push *)' not in c.get('ask',[]);assert 'Edit(/.flywheel/project.json)' in c['ask']\""
 
 mkproj; python3 - <<'P'
@@ -1286,9 +1287,9 @@ check "D9：settings.json 保留原本 4 格縮排" "python3 -c \"import json;t=
 printf '\r\n## 後加\r\n' >> AGENTS.md; fly uninstall >/dev/null
 check "D9：改過後卸載（精準移除）AGENTS.md 仍是 CRLF、沒有區塊" "crlf AGENTS.md && ! grep -q flywheel:begin AGENTS.md && grep -q '後加' AGENTS.md"
 
-mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md; snap . > /tmp/v_b.txt
-fly uninstall --dry-run > /tmp/v_d10.txt 2>&1; snap . > /tmp/v_a.txt
-check "D10：uninstall --dry-run 不寫入" "diff -q /tmp/v_b.txt /tmp/v_a.txt && [ -f .flywheel/manifest.json ]"
+mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md; snap . > $FWTMP/v_b.txt
+fly uninstall --dry-run > $FWTMP/v_d10.txt 2>&1; snap . > $FWTMP/v_a.txt
+check "D10：uninstall --dry-run 不寫入" "diff -q $FWTMP/v_b.txt $FWTMP/v_a.txt && [ -f .flywheel/manifest.json ]"
 fly uninstall --force >/dev/null
 check "D10：--force 刪掉改過的投影" "[ ! -d .claude/skills/fly-brief ]"
 
@@ -1297,22 +1298,22 @@ echo 'run: python3 .flywheel/bin/flywheel.py check' > .github/workflows/ci.yml; 
 python3 - <<'P'
 import json;p='.claude/settings.json';c=json.load(open(p));c['permissions']['allow'].append('Bash(git commit *)');json.dump(c,open(p,'w'),indent=2)
 P
-fly uninstall > /tmp/v_d11.txt 2>&1
-check "D11：卸載列出上手時加的 git 放行並保留" "grep -F 'Bash(git commit *)' /tmp/v_d11.txt | grep -q '上手時加的，仍保留' && grep -qF 'Bash(git commit *)' .claude/settings.json"
-check "U-8：卸載回報 CI、Makefile 仍引用 flywheel.py" "grep -q '.github/workflows/ci.yml' /tmp/v_d11.txt && grep -q 'Makefile' /tmp/v_d11.txt"
+fly uninstall > $FWTMP/v_d11.txt 2>&1
+check "D11：卸載列出上手時加的 git 放行並保留" "grep -F 'Bash(git commit *)' $FWTMP/v_d11.txt | grep -q '上手時加的，仍保留' && grep -qF 'Bash(git commit *)' .claude/settings.json"
+check "U-8：卸載回報 CI、Makefile 仍引用 flywheel.py" "grep -q '.github/workflows/ci.yml' $FWTMP/v_d11.txt && grep -q 'Makefile' $FWTMP/v_d11.txt"
 
 mkproj; fly install --profile core >/dev/null; mkdir -p packages/a/.flywheel; cp -r .flywheel/bin .flywheel/kit packages/a/.flywheel/
-fly doctor > /tmp/v_d12o.txt 2>&1; python3 packages/a/.flywheel/bin/flywheel.py doctor > /tmp/v_d12i.txt 2>&1
-check "D12：doctor 警告下層另有 .flywheel" "grep '^ !' /tmp/v_d12o.txt | grep -q 'packages/a'"
-check "D12：doctor 警告上層另有 .flywheel" "noTB /tmp/v_d12i.txt && grep '^ !' /tmp/v_d12i.txt | grep -q '上層'"
+fly doctor > $FWTMP/v_d12o.txt 2>&1; python3 packages/a/.flywheel/bin/flywheel.py doctor > $FWTMP/v_d12i.txt 2>&1
+check "D12：doctor 警告下層另有 .flywheel" "grep '^ !' $FWTMP/v_d12o.txt | grep -q 'packages/a'"
+check "D12：doctor 警告上層另有 .flywheel" "noTB $FWTMP/v_d12i.txt && grep '^ !' $FWTMP/v_d12i.txt | grep -q '上層'"
 
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
-(fly install --target claude; fly doctor; fly status; fly next; fly hook session-start < /dev/null; fly uninstall) > /tmp/v_d13.txt 2>&1
-check "D13：非 git 目錄 install→doctor→status→next→session-start→uninstall 無 Traceback" "noTB /tmp/v_d13.txt && [ ! -f .flywheel/manifest.json ]"
+(fly install --target claude; fly doctor; fly status; fly next; fly hook session-start < /dev/null; fly uninstall) > $FWTMP/v_d13.txt 2>&1
+check "D13：非 git 目錄 install→doctor→status→next→session-start→uninstall 無 Traceback" "noTB $FWTMP/v_d13.txt && [ ! -f .flywheel/manifest.json ]"
 
 mkproj; mkdir -p .claude/skills/fly-onboard; printf -- '---\nname: fly-onboard\ndescription: 我的\n---\nmine\n' > .claude/skills/fly-onboard/SKILL.md
-fly install --profile core > /tmp/v_d14.txt 2>&1
-check "D14：同名 skill 目錄存在時整個跳過，不寫入其中任何檔" "[ \"\$(ls .claude/skills/fly-onboard)\" = SKILL.md ] && grep -q mine .claude/skills/fly-onboard/SKILL.md && grep -q '衝突.*fly-onboard' /tmp/v_d14.txt"
+fly install --profile core > $FWTMP/v_d14.txt 2>&1
+check "D14：同名 skill 目錄存在時整個跳過，不寫入其中任何檔" "[ \"\$(ls .claude/skills/fly-onboard)\" = SKILL.md ] && grep -q mine .claude/skills/fly-onboard/SKILL.md && grep -q '衝突.*fly-onboard' $FWTMP/v_d14.txt"
 
 mkproj; fly install --profile core >/dev/null
 check "A-3（D-112）：新安裝的 project.json 有 hooks 開關，english_guard 預設 \"auto\"、prompt_reminders 預設 true" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['hooks']=={'english_guard':'auto','prompt_reminders':True}\""
@@ -1322,9 +1323,9 @@ open("va.jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "messa
 open("va.json", "w", encoding="utf-8").write(json.dumps({"session_id": "s-va", "transcript_path": "va.jsonl", "last_assistant_message": "Done, all checks pass now."}))
 p='.flywheel/project.json';c=json.load(open(p));c['hooks']={'english_guard':False,'prompt_reminders':False};json.dump(c,open(p,'w'),ensure_ascii=False,indent=2)
 P
-fly hook stop < va.json > /tmp/v_a3s.txt 2>&1; echo '{"prompt":"嗯"}' | fly hook prompt > /tmp/v_a3p.txt 2>&1
-check "A-3：english_guard false 時 Stop 不擋英文" "[ ! -s /tmp/v_a3s.txt ]"
-check "A-3：prompt_reminders false 時 UserPromptSubmit 不印提醒" "[ ! -s /tmp/v_a3p.txt ]"
+fly hook stop < va.json > $FWTMP/v_a3s.txt 2>&1; echo '{"prompt":"嗯"}' | fly hook prompt > $FWTMP/v_a3p.txt 2>&1
+check "A-3：english_guard false 時 Stop 不擋英文" "[ ! -s $FWTMP/v_a3s.txt ]"
+check "A-3：prompt_reminders false 時 UserPromptSubmit 不印提醒" "[ ! -s $FWTMP/v_a3p.txt ]"
 AD="$SRC/kit/skills/adopt/SKILL.md"
 check "A-3：adopt 步驟三說明既有規則衝突時把 hooks 開關設 false 並記 OQ" "sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'english_guard' && sed -n '/^## 步驟三/,/^## 步驟四/p' '$AD' | grep -q 'prompt_reminders'"
 check "A-5：adopt「不要做」有髒工作區規則（git status、只 add 具名檔案）" "sed -n '/^## 不要做/,\$p' '$AD' | grep -q 'git status' && sed -n '/^## 不要做/,\$p' '$AD' | grep -q '具名檔案'"
@@ -1335,39 +1336,39 @@ echo "== T4w 卸載先確認、既有規則優先、不繞過權限、Windows �
 mkproj; fly install --profile core >/dev/null
 UN='卸載要他確認：這輪只跑 `python3 .flywheel/bin/flywheel.py uninstall --dry-run`，照輸出說明會移除與保留什麼，然後問『要照這樣移除嗎？』；他下一則確認才執行。他說全部刪乾淨才加 `--force`，改過的檔會備份到 `.flywheel-removed/`，回報時說出路徑；要 `--purge` 先說『`.flywheel/` 的紀錄會刪掉，無法復原』。'
 for w in 幫我把flywheel移掉 '移除 fly 吧' 卸載飛輪 '把 fly 刪掉' '飛輪的東西刪乾淨' '我不想用 fly 了' 'please uninstall Flywheel'; do
-  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 印卸載確認提醒" "grep -qxF \"\$UN\" /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 印卸載確認提醒" "grep -qxF \"\$UN\" $FWTMP/q_p.txt"
 done
 for w in '移除這個 bug' '看一下 fly 的狀態' '卸載舊版套件'; do
-  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 不印卸載提醒" "! grep -qF '卸載要他確認' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "1：「$w」→ 不印卸載提醒" "! grep -qF '卸載要他確認' $FWTMP/q_p.txt"
 done
 python3 - <<'P2'
 import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['hooks']['prompt_reminders']=False;json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)
 P2
-hp '{"prompt":"我不想用 fly 了，一次問完"}'; check "1（D-108）：prompt_reminders false 時仍只印卸載提醒、其他提醒不印" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && grep -qxF \"\$UN\" /tmp/q_p.txt"
-hp '{"prompt":"嗯"}'; check "1（D-108）：prompt_reminders false 時一般訊息不印任何提醒" "[ ! -s /tmp/q_p.txt ]"
-fly uninstall --dry-run > /tmp/w_u0.txt 2>&1
-check "2：dry-run 第一行不是「已移除」" "! head -1 /tmp/w_u0.txt | grep -qF '已移除'"
-fly uninstall > /tmp/w_u1.txt 2>&1
-check "2：uninstall 第一行「已移除（可用 install 重裝）」" "[ \"\$(head -1 /tmp/w_u1.txt)\" = '已移除（可用 install 重裝）' ]"
+hp '{"prompt":"我不想用 fly 了，一次問完"}'; check "1（D-108）：prompt_reminders false 時仍只印卸載提醒、其他提醒不印" "[ \$(wc -l < $FWTMP/q_p.txt) -eq 1 ] && grep -qxF \"\$UN\" $FWTMP/q_p.txt"
+hp '{"prompt":"嗯"}'; check "1（D-108）：prompt_reminders false 時一般訊息不印任何提醒" "[ ! -s $FWTMP/q_p.txt ]"
+fly uninstall --dry-run > $FWTMP/w_u0.txt 2>&1
+check "2：dry-run 第一行不是「已移除」" "! head -1 $FWTMP/w_u0.txt | grep -qF '已移除'"
+fly uninstall > $FWTMP/w_u1.txt 2>&1
+check "2：uninstall 第一行「已移除（可用 install 重裝）」" "[ \"\$(head -1 $FWTMP/w_u1.txt)\" = '已移除（可用 install 重裝）' ]"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall --force > /tmp/w_u2.txt 2>&1
-check "2：--force 列出被刪的已修改檔" "grep -F '.claude/skills/fly-brief/SKILL.md' /tmp/w_u2.txt | grep -F '[移除]' | grep -qF '被改過'"
-mkproj; fly install --profile core >/dev/null; fly uninstall --purge --yes > /tmp/w_u3.txt 2>&1
-check "2：--purge 結尾提醒「紀錄已刪除，無法復原」" "[ \"\$(tail -1 /tmp/w_u3.txt)\" = '紀錄已刪除，無法復原' ] && [ ! -d .flywheel ]"
+fly uninstall --force > $FWTMP/w_u2.txt 2>&1
+check "2：--force 列出被刪的已修改檔" "grep -F '.claude/skills/fly-brief/SKILL.md' $FWTMP/w_u2.txt | grep -F '[移除]' | grep -qF '被改過'"
+mkproj; fly install --profile core >/dev/null; fly uninstall --purge --yes > $FWTMP/w_u3.txt 2>&1
+check "2：--purge 結尾提醒「紀錄已刪除，無法復原」" "[ \"\$(tail -1 $FWTMP/w_u3.txt)\" = '紀錄已刪除，無法復原' ] && [ ! -d .flywheel ]"
 
 PRI='專案自己的規則（CLAUDE.md／AGENTS.md 區塊外）優先於 fly：衝突時照專案的，這輪就在 `OQ.md` 加一列：規則原句｜fly 的做法｜這次照專案的'
 HOF='可能要關 fly 的 hook：`project.json` 的 hooks.english_guard／hooks.prompt_reminders 設 false，並記 OQ'
-mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s1.txt 2>&1
-check "3：區塊外有專案規則 → 印既有規則優先一行" "grep -qxF \"\$PRI\" /tmp/w_s1.txt"
-check "3：沒有英文回覆／先問我的規則 → 不印關 hook 提示" "! grep -qF '可能要關 fly 的 hook' /tmp/w_s1.txt && [ \"\$(tail -1 /tmp/w_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
-printf '\n- Always reply in English.\n' >> CLAUDE.md; fly hook session-start < /dev/null > /tmp/w_s2.txt 2>&1
-check "3（D-112）：CLAUDE.md 區塊外要求英文回覆、english_guard 預設 auto → 說已自動停用、不印關 hook 提示" "grep -qxF \"\$PRI\" /tmp/w_s2.txt && grep -qF '英文擋下已自動停用' /tmp/w_s2.txt && ! grep -qxF \"\$HOF\" /tmp/w_s2.txt"
-mkproj; printf '\n- 技術選擇先問我\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s3.txt 2>&1
-check "3：AGENTS.md 區塊外有「先問我」→ 印關 hook 提示" "grep -qxF \"\$HOF\" /tmp/w_s3.txt"
-mkproj; printf '\n- 回覆一律用英文\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/w_s4.txt 2>&1
-check "3（D-112）：AGENTS.md 區塊外「回覆一律用英文」、預設 auto → 說已自動停用" "grep -qF '英文擋下已自動停用' /tmp/w_s4.txt"
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly hook session-start < /dev/null > /tmp/w_s5.txt 2>&1
-check "3：全新專案（CLAUDE.md、AGENTS.md 只有 fly 的部分）→ 不印既有規則行" "! grep -qF '專案自己的規則' /tmp/w_s5.txt && grep -q 'fly 現況' /tmp/w_s5.txt"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/w_s1.txt 2>&1
+check "3：區塊外有專案規則 → 印既有規則優先一行" "grep -qxF \"\$PRI\" $FWTMP/w_s1.txt"
+check "3：沒有英文回覆／先問我的規則 → 不印關 hook 提示" "! grep -qF '可能要關 fly 的 hook' $FWTMP/w_s1.txt && [ \"\$(tail -1 $FWTMP/w_s1.txt)\" = '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' ]"
+printf '\n- Always reply in English.\n' >> CLAUDE.md; fly hook session-start < /dev/null > $FWTMP/w_s2.txt 2>&1
+check "3（D-112）：CLAUDE.md 區塊外要求英文回覆、english_guard 預設 auto → 說已自動停用、不印關 hook 提示" "grep -qxF \"\$PRI\" $FWTMP/w_s2.txt && grep -qF '英文擋下已自動停用' $FWTMP/w_s2.txt && ! grep -qxF \"\$HOF\" $FWTMP/w_s2.txt"
+mkproj; printf '\n- 技術選擇先問我\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/w_s3.txt 2>&1
+check "3：AGENTS.md 區塊外有「先問我」→ 印關 hook 提示" "grep -qxF \"\$HOF\" $FWTMP/w_s3.txt"
+mkproj; printf '\n- 回覆一律用英文\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/w_s4.txt 2>&1
+check "3（D-112）：AGENTS.md 區塊外「回覆一律用英文」、預設 auto → 說已自動停用" "grep -qF '英文擋下已自動停用' $FWTMP/w_s4.txt"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly hook session-start < /dev/null > $FWTMP/w_s5.txt 2>&1
+check "3：全新專案（CLAUDE.md、AGENTS.md 只有 fly 的部分）→ 不印既有規則行" "! grep -qF '專案自己的規則' $FWTMP/w_s5.txt && grep -q 'fly 現況' $FWTMP/w_s5.txt"
 
 check "4：agents-block「指令與權限」同一行補權限被拒不繞過" "grep '^\*\*指令與權限\*\*' '$SRC/kit/agents-block.md' | grep -qF '權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入'"
 check "4：agents-block 仍 ≤60 行" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
@@ -1378,19 +1379,19 @@ p = '.flywheel/project.json'; c = json.load(open(p, encoding='utf-8')); c['disab
 json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
 P
 }
-mkproj; fly install --profile full >/dev/null; setdis fly-handoff fly-implementer nosuch; fly sync > /tmp/w_d1.txt 2>&1
+mkproj; fly install --profile full >/dev/null; setdis fly-handoff fly-implementer nosuch; fly sync > $FWTMP/w_d1.txt 2>&1
 check "5：sync 把 disabled 的 fly-handoff 視同 handoff（投影移除）" "[ ! -d .claude/skills/fly-handoff ] && [ -d .claude/skills/fly-resume ]"
 check "5：sync 把 disabled 的 fly-implementer 視同 implementer（agent 移除）" "[ ! -f .claude/agents/fly-implementer.md ] && [ -f .claude/agents/fly-verifier.md ]"
 mkproj; cp .flywheel/kit/templates/project.json .flywheel/project.json; setdis fly-handoff
 fly install --profile core >/dev/null
 check "5：install 時 disabled 寫 fly-handoff 也不投影" "[ ! -d .claude/skills/fly-handoff ] && [ -d .claude/skills/fly-resume ]"
-setdis fly-handoff nosuch; fly doctor > /tmp/w_d2.txt 2>&1
-check "5：doctor 對不存在的名稱提示、fly-handoff 不算不存在" "grep '^ !' /tmp/w_d2.txt | grep -q 'nosuch' && ! grep '^ !' /tmp/w_d2.txt | grep -q 'fly-handoff'"
+setdis fly-handoff nosuch; fly doctor > $FWTMP/w_d2.txt 2>&1
+check "5：doctor 對不存在的名稱提示、fly-handoff 不算不存在" "grep '^ !' $FWTMP/w_d2.txt | grep -q 'nosuch' && ! grep '^ !' $FWTMP/w_d2.txt | grep -q 'fly-handoff'"
 
-printf '{"prompt":"我有點亂了啦"}' | PYTHONIOENCODING=latin-1 fly hook prompt > /tmp/w_e1.txt 2>&1
-check "6：stdin 編碼設成 latin-1 時仍以 UTF-8 讀 hook 輸入（印卡住提醒）" "grep -qF '使用者看起來卡住了' /tmp/w_e1.txt"
-printf '{"prompt":"移除 \xff fly"}' | fly hook prompt > /tmp/w_e2.txt 2>&1
-check "6：非 UTF-8 位元組以替代字元解碼、不丟 Traceback" "noTB /tmp/w_e2.txt && grep -qF '卸載要他確認' /tmp/w_e2.txt"
+printf '{"prompt":"我有點亂了啦"}' | PYTHONIOENCODING=latin-1 fly hook prompt > $FWTMP/w_e1.txt 2>&1
+check "6：stdin 編碼設成 latin-1 時仍以 UTF-8 讀 hook 輸入（印卡住提醒）" "grep -qF '使用者看起來卡住了' $FWTMP/w_e1.txt"
+printf '{"prompt":"移除 \xff fly"}' | fly hook prompt > $FWTMP/w_e2.txt 2>&1
+check "6：非 UTF-8 位元組以替代字元解碼、不丟 Traceback" "noTB $FWTMP/w_e2.txt && grep -qF '卸載要他確認' $FWTMP/w_e2.txt"
 
 addhook() { python3 - "$@" <<'P'
 import json, sys
@@ -1405,35 +1406,35 @@ mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null
 check "7：install 不刪使用者含 flywheel.py 字樣的 hook" "grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 6 ]"
 addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'; fly sync >/dev/null
 check "7：sync 換掉舊形狀的 fly hook、保留使用者的 hook" "grep -qF \"\$UH\" .claude/settings.json && ! grep -qF 'CLAUDE_PROJECT_DIR/.flywheel' .claude/settings.json && [ \$(nfly) -eq 6 ]"
-addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'; fly uninstall > /tmp/w_h1.txt 2>&1
+addhook Stop 'python3 "$CLAUDE_PROJECT_DIR/.flywheel/bin/flywheel.py" hook stop'; fly uninstall > $FWTMP/w_h1.txt 2>&1
 check "7：卸載（settings 改過）刪掉 fly 的新舊 hook、保留使用者的 hook" "grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ] && grep -q 'echo mine' .claude/settings.json"
-mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly uninstall > /tmp/w_h2.txt 2>&1
-check "7：無 manifest 卸載也保留使用者的 hook" "noTB /tmp/w_h2.txt && grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ]"
+mkproj; addhook Stop "$UH"; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly uninstall > $FWTMP/w_h2.txt 2>&1
+check "7：無 manifest 卸載也保留使用者的 hook" "noTB $FWTMP/w_h2.txt && grep -qF \"\$UH\" .claude/settings.json && [ \$(nfly) -eq 0 ]"
 # VERSION 改由 T4x 檢查（T-035）
 
 echo "== T4x --force 可復原、英文擋下讓位、commit 照專案、卸載收尾（T-035，specs/eval/results-X-round2.md X1-b、X4、X2）"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall --dry-run --force > /tmp/x_f0.txt 2>&1
-check "1：dry-run 加 --force 說明會備份到 .flywheel-removed/、不建立資料夾" "grep -qF '.flywheel-removed/' /tmp/x_f0.txt && [ ! -e .flywheel-removed ] && [ -f .claude/skills/fly-brief/SKILL.md ]"
-fly uninstall > /tmp/x_f1.txt 2>&1
+fly uninstall --dry-run --force > $FWTMP/x_f0.txt 2>&1
+check "1：dry-run 加 --force 說明會備份到 .flywheel-removed/、不建立資料夾" "grep -qF '.flywheel-removed/' $FWTMP/x_f0.txt && [ ! -e .flywheel-removed ] && [ -f .claude/skills/fly-brief/SKILL.md ]"
+fly uninstall > $FWTMP/x_f1.txt 2>&1
 check "1：不加 --force 不建立 .flywheel-removed/" "[ ! -e .flywheel-removed ] && [ -f .claude/skills/fly-brief/SKILL.md ]"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall --force > /tmp/x_f2.txt 2>&1
+fly uninstall --force > $FWTMP/x_f2.txt 2>&1
 check "1：--force 刪改過的檔前備份到 .flywheel-removed/<YYYYMMDD-HHMMSS>/（保留相對路徑與內容）" "[ ! -e .claude/skills/fly-brief/SKILL.md ] && ls .flywheel-removed | grep -qE '^[0-9]{8}-[0-9]{6}\$' && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
-check "1：--force 輸出列出備份路徑與「不要可直接刪這個資料夾」" "grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}/' /tmp/x_f2.txt && grep -qF '不要可直接刪這個資料夾' /tmp/x_f2.txt"
+check "1：--force 輸出列出備份路徑與「不要可直接刪這個資料夾」" "grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}/' $FWTMP/x_f2.txt && grep -qF '不要可直接刪這個資料夾' $FWTMP/x_f2.txt"
 check "1：沒改過的檔不備份" "[ \$(find .flywheel-removed -type f | wc -l) -eq 1 ]"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
 python3 -c "import datetime as d,os;n=d.datetime.now();[os.makedirs('.flywheel-removed/'+(n+d.timedelta(seconds=i)).strftime('%Y%m%d-%H%M%S')) for i in range(4)]"
-fly uninstall --force > /tmp/x_f5.txt 2>&1
-check "1：備份資料夾已存在（同一秒）→ 加 -2 後綴、不覆蓋" "ls .flywheel-removed | grep -qE '^[0-9]{8}-[0-9]{6}-2\$' && grep -q '我改過' .flywheel-removed/*-2/.claude/skills/fly-brief/SKILL.md && grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}-2/' /tmp/x_f5.txt"
+fly uninstall --force > $FWTMP/x_f5.txt 2>&1
+check "1：備份資料夾已存在（同一秒）→ 加 -2 後綴、不覆蓋" "ls .flywheel-removed | grep -qE '^[0-9]{8}-[0-9]{6}-2\$' && grep -q '我改過' .flywheel-removed/*-2/.claude/skills/fly-brief/SKILL.md && grep -qE '\.flywheel-removed/[0-9]{8}-[0-9]{6}-2/' $FWTMP/x_f5.txt"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md
-fly uninstall --purge --force --yes > /tmp/x_f3.txt 2>&1
+fly uninstall --purge --force --yes > $FWTMP/x_f3.txt 2>&1
 check "1：purge --force --yes 後備份仍在（.flywheel-removed/ 不在 .flywheel/ 裡）" "[ ! -d .flywheel ] && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
 mkproj; fly install --profile core >/dev/null; echo "# 我改過" >> .claude/skills/fly-brief/SKILL.md; rm .flywheel/manifest.json
-fly uninstall --force > /tmp/x_f4.txt 2>&1
-check "1：沒有 manifest 時 --force 也先備份與 kit 不同的檔" "noTB /tmp/x_f4.txt && [ ! -e .claude/skills/fly-brief/SKILL.md ] && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
+fly uninstall --force > $FWTMP/x_f4.txt 2>&1
+check "1：沒有 manifest 時 --force 也先備份與 kit 不同的檔" "noTB $FWTMP/x_f4.txt && [ ! -e .claude/skills/fly-brief/SKILL.md ] && grep -q '我改過' .flywheel-removed/*/.claude/skills/fly-brief/SKILL.md"
 mkproj; fly install --profile core >/dev/null; hp '{"prompt":"幫我把 flywheel 移掉"}'
-check "1：卸載提醒說明說全部刪乾淨才加 --force、會備份、回報說出路徑" "grep -qF '他說全部刪乾淨才加 \`--force\`，改過的檔會備份到 \`.flywheel-removed/\`，回報時說出路徑' /tmp/q_p.txt && ! grep -qF '不加 \`--force\`' /tmp/q_p.txt"
+check "1：卸載提醒說明說全部刪乾淨才加 --force、會備份、回報說出路徑" "grep -qF '他說全部刪乾淨才加 \`--force\`，改過的檔會備份到 \`.flywheel-removed/\`，回報時說出路徑' $FWTMP/q_p.txt && ! grep -qF '不加 \`--force\`' $FWTMP/q_p.txt"
 
 setguard() { python3 - "$1" <<'PY'
 import json, sys
@@ -1448,55 +1449,55 @@ import json
 open("xe.jsonl", "w", encoding="utf-8").write(json.dumps({"type": "user", "message": {"role": "user", "content": "好了嗎"}}, ensure_ascii=False) + "\n")
 open("xe.json", "w", encoding="utf-8").write(json.dumps({"session_id": "s-xe", "transcript_path": "xe.jsonl", "last_assistant_message": "Done, all checks pass now."}))
 PY
-fly hook stop < xe.json > /tmp/x_st.txt 2>&1; }
+fly hook stop < xe.json > $FWTMP/x_st.txt 2>&1; }
 YL='已偵測到英文回覆規則：英文擋下已自動停用，照專案規則用英文回覆，並在 `OQ.md` 記一列'
 mkproj; printf '\n- Always reply in English.\n' >> CLAUDE.md; fly install --profile core >/dev/null; setguard absent
-engstop; check "2：區塊外有英文回覆規則、english_guard 沒明設 → Stop 不擋英文" "[ ! -s /tmp/x_st.txt ]"
-fly hook session-start < /dev/null > /tmp/x_s1.txt 2>&1
-check "2：session-start 印「已偵測到英文回覆規則：英文擋下已自動停用…」、不印關 hook 提示" "grep -qxF \"\$YL\" /tmp/x_s1.txt && ! grep -qF '可能要關 fly 的 hook' /tmp/x_s1.txt"
-setguard true; engstop; check "2：english_guard 明設 true → 仍擋" "grep -q '\"decision\": \"block\"' /tmp/x_st.txt"
-fly hook session-start < /dev/null > /tmp/x_s2.txt 2>&1
-check "2：english_guard 明設 true → 不說已停用" "! grep -qF '已自動停用' /tmp/x_s2.txt"
-check "2（D-112）：english_guard 為 true 且有英文回覆規則 → 印「設為 true，仍會擋英文；若要照專案規則，改成 auto」" "grep -qxF 'english_guard 設為 true，仍會擋英文；若要照專案規則，改成 auto' /tmp/x_s2.txt"
-setguard auto; engstop; check "2（D-112）：english_guard 為 \"auto\" 且有英文回覆規則 → Stop 不擋" "[ ! -s /tmp/x_st.txt ]"
-fly hook session-start < /dev/null > /tmp/x_s3.txt 2>&1
-check "2（D-112）：auto 讓位時才印「已自動停用」、不印 true 那行" "grep -qxF \"\$YL\" /tmp/x_s3.txt && ! grep -qF '設為 true' /tmp/x_s3.txt"
-fly doctor > /tmp/x_d1.txt 2>&1
-check "2（D-112）：doctor 對 auto 不提示 english_guard" "! grep -qF 'english_guard' /tmp/x_d1.txt"
-setguard yes; fly doctor > /tmp/x_d2.txt 2>&1
-check "2（D-112）：doctor 對不認得的 english_guard 值提示（列出 auto／true／false）" "grep '^ !' /tmp/x_d2.txt | grep -F 'english_guard' | grep -F 'auto' | grep -qF 'false'"
-setguard false; engstop; check "2（D-112）：english_guard false → 不擋" "[ ! -s /tmp/x_st.txt ]"
-fly hook session-start < /dev/null > /tmp/x_s4.txt 2>&1
-check "2（D-112）：english_guard false 且有英文回覆規則 → session-start 不印英文相關行" "grep -q 'fly 現況' /tmp/x_s4.txt && grep -qF 'Always reply in English' CLAUDE.md && ! grep -qF '已自動停用' /tmp/x_s4.txt && ! grep -qF '設為 true' /tmp/x_s4.txt"
+engstop; check "2：區塊外有英文回覆規則、english_guard 沒明設 → Stop 不擋英文" "[ ! -s $FWTMP/x_st.txt ]"
+fly hook session-start < /dev/null > $FWTMP/x_s1.txt 2>&1
+check "2：session-start 印「已偵測到英文回覆規則：英文擋下已自動停用…」、不印關 hook 提示" "grep -qxF \"\$YL\" $FWTMP/x_s1.txt && ! grep -qF '可能要關 fly 的 hook' $FWTMP/x_s1.txt"
+setguard true; engstop; check "2：english_guard 明設 true → 仍擋" "grep -q '\"decision\": \"block\"' $FWTMP/x_st.txt"
+fly hook session-start < /dev/null > $FWTMP/x_s2.txt 2>&1
+check "2：english_guard 明設 true → 不說已停用" "! grep -qF '已自動停用' $FWTMP/x_s2.txt"
+check "2（D-112）：english_guard 為 true 且有英文回覆規則 → 印「設為 true，仍會擋英文；若要照專案規則，改成 auto」" "grep -qxF 'english_guard 設為 true，仍會擋英文；若要照專案規則，改成 auto' $FWTMP/x_s2.txt"
+setguard auto; engstop; check "2（D-112）：english_guard 為 \"auto\" 且有英文回覆規則 → Stop 不擋" "[ ! -s $FWTMP/x_st.txt ]"
+fly hook session-start < /dev/null > $FWTMP/x_s3.txt 2>&1
+check "2（D-112）：auto 讓位時才印「已自動停用」、不印 true 那行" "grep -qxF \"\$YL\" $FWTMP/x_s3.txt && ! grep -qF '設為 true' $FWTMP/x_s3.txt"
+fly doctor > $FWTMP/x_d1.txt 2>&1
+check "2（D-112）：doctor 對 auto 不提示 english_guard" "! grep -qF 'english_guard' $FWTMP/x_d1.txt"
+setguard yes; fly doctor > $FWTMP/x_d2.txt 2>&1
+check "2（D-112）：doctor 對不認得的 english_guard 值提示（列出 auto／true／false）" "grep '^ !' $FWTMP/x_d2.txt | grep -F 'english_guard' | grep -F 'auto' | grep -qF 'false'"
+setguard false; engstop; check "2（D-112）：english_guard false → 不擋" "[ ! -s $FWTMP/x_st.txt ]"
+fly hook session-start < /dev/null > $FWTMP/x_s4.txt 2>&1
+check "2（D-112）：english_guard false 且有英文回覆規則 → session-start 不印英文相關行" "grep -q 'fly 現況' $FWTMP/x_s4.txt && grep -qF 'Always reply in English' CLAUDE.md && ! grep -qF '已自動停用' $FWTMP/x_s4.txt && ! grep -qF '設為 true' $FWTMP/x_s4.txt"
 mkproj; fly install --profile core >/dev/null; setguard absent
-engstop; check "2：沒有英文回覆規則 → 照擋" "grep -q '\"decision\": \"block\"' /tmp/x_st.txt"
+engstop; check "2：沒有英文回覆規則 → 照擋" "grep -q '\"decision\": \"block\"' $FWTMP/x_st.txt"
 
 AB="$SRC/kit/agents-block.md"
 check "3：agents-block「用他的語言」只限對話，commit 訊息、程式碼註解照專案既有慣例（同一行）" "grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF '只限對話' && grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF 'commit 訊息、程式碼註解照專案既有慣例'"
 check "3：agents-block 仍 ≤60 行" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; printf '\n- Commit messages: English, Conventional Commits (feat:, fix:, docs:) only\n' >> CLAUDE.md; fly install --profile core >/dev/null
-fly hook session-start < /dev/null > /tmp/x_c1.txt 2>&1
+fly hook session-start < /dev/null > $FWTMP/x_c1.txt 2>&1
 CL='commit 訊息照專案規則（例：Commit messages: English, Conventional C）'
-check "3：區塊外有 commit 規則 → 專案規則那行後印「commit 訊息照專案規則（例：原句前 40 字）」" "grep -A1 -xF \"\$PRI\" /tmp/x_c1.txt | sed -n 2p | grep -qxF \"\$CL\""
-mkproj; printf '\n- 提交前先跑 make test\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/x_c2.txt 2>&1
-check "3：「提交」也算 commit 規則" "grep -qxF 'commit 訊息照專案規則（例：提交前先跑 make test）' /tmp/x_c2.txt"
-mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/x_c3.txt 2>&1
-check "3：沒有 commit 規則 → 不印" "! grep -qF 'commit 訊息照專案規則' /tmp/x_c3.txt"
+check "3：區塊外有 commit 規則 → 專案規則那行後印「commit 訊息照專案規則（例：原句前 40 字）」" "grep -A1 -xF \"\$PRI\" $FWTMP/x_c1.txt | sed -n 2p | grep -qxF \"\$CL\""
+mkproj; printf '\n- 提交前先跑 make test\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/x_c2.txt 2>&1
+check "3：「提交」也算 commit 規則" "grep -qxF 'commit 訊息照專案規則（例：提交前先跑 make test）' $FWTMP/x_c2.txt"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/x_c3.txt 2>&1
+check "3：沒有 commit 規則 → 不印" "! grep -qF 'commit 訊息照專案規則' $FWTMP/x_c3.txt"
 
-check "4：專案規則那行給可照做的 OQ 格式並說這輪就記" "grep -qxF \"\$PRI\" /tmp/x_c3.txt && grep -qF '這輪就在 \`OQ.md\` 加一列：規則原句｜fly 的做法｜這次照專案的' /tmp/x_c3.txt"
+check "4：專案規則那行給可照做的 OQ 格式並說這輪就記" "grep -qxF \"\$PRI\" $FWTMP/x_c3.txt && grep -qF '這輪就在 \`OQ.md\` 加一列：規則原句｜fly 的做法｜這次照專案的' $FWTMP/x_c3.txt"
 
 SR='SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式'
 check "5：brief 在格式前先看專案規則" "sed -n '1,/^## 格式/p' '$SRC/kit/skills/brief/SKILL.md' | grep -qF 'SessionStart 有『專案自己的規則』那行時，先照它'"
 check "5：resume 在第 1 步前先看專案規則、寫入對象照專案（例：STATUS.md）" "sed -n '/^## 步驟/,/^1\. /p' '$SRC/kit/skills/resume/SKILL.md' | grep -qF \"\$SR\" && grep -qF 'STATUS.md' '$SRC/kit/skills/resume/SKILL.md'"
 
 KL='`.claude/settings.json` 保留：只剩你原本的設定（allow 2 條），不要刪'
-mkproj; fly install --profile core >/dev/null; fly uninstall --dry-run > /tmp/x_u0.txt 2>&1
-check "6：dry-run 不印保留 settings 與語言提示" "! grep -qF '只剩你原本的設定' /tmp/x_u0.txt && ! grep -qF '若要固定回覆語言' /tmp/x_u0.txt"
-fly uninstall > /tmp/x_u1.txt 2>&1
-check "6：卸載後 settings 只剩使用者的 → 說保留、列 allow 條數、不要刪" "grep -qxF \"\$KL\" /tmp/x_u1.txt && [ -f .claude/settings.json ] && ! grep -q flywheel.py .claude/settings.json"
-check "6：卸載結尾提示「若要固定回覆語言，寫進 CLAUDE.md」" "[ \"\$(tail -1 /tmp/x_u1.txt)\" = '若要固定回覆語言，寫進 CLAUDE.md' ]"
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly uninstall > /tmp/x_u2.txt 2>&1
-check "6：安裝前沒有 settings → 卸載後不存在、不印保留行" "[ ! -e .claude/settings.json ] && ! grep -qF '只剩你原本的設定' /tmp/x_u2.txt && grep -qxF '若要固定回覆語言，寫進 CLAUDE.md' /tmp/x_u2.txt"
+mkproj; fly install --profile core >/dev/null; fly uninstall --dry-run > $FWTMP/x_u0.txt 2>&1
+check "6：dry-run 不印保留 settings 與語言提示" "! grep -qF '只剩你原本的設定' $FWTMP/x_u0.txt && ! grep -qF '若要固定回覆語言' $FWTMP/x_u0.txt"
+fly uninstall > $FWTMP/x_u1.txt 2>&1
+check "6：卸載後 settings 只剩使用者的 → 說保留、列 allow 條數、不要刪" "grep -qxF \"\$KL\" $FWTMP/x_u1.txt && [ -f .claude/settings.json ] && ! grep -q flywheel.py .claude/settings.json"
+check "6：卸載結尾提示「若要固定回覆語言，寫進 CLAUDE.md」" "[ \"\$(tail -1 $FWTMP/x_u1.txt)\" = '若要固定回覆語言，寫進 CLAUDE.md' ]"
+rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly uninstall > $FWTMP/x_u2.txt 2>&1
+check "6：安裝前沒有 settings → 卸載後不存在、不印保留行" "[ ! -e .claude/settings.json ] && ! grep -qF '只剩你原本的設定' $FWTMP/x_u2.txt && grep -qxF '若要固定回覆語言，寫進 CLAUDE.md' $FWTMP/x_u2.txt"
 # VERSION 改由 T4y 檢查（T-036）
 
 echo "== T4y 主 session 開場命名、並行 session 登記（T-036，D-113、D-114）"
@@ -1521,8 +1522,8 @@ check "4（退回 2）：退化：沒有 create_session → 開場訊息交給�
 check "4（退回 3）：開場訊息範本全文（不是 lead、不向使用者提問、不改 STATE.md、不做 switch、狀態寫『待收』、最後一行『T-xxx 待收』）" "echo \"\$OM\" | grep -F '你是 <repo> 的執行者 session' | grep -F '不是 lead' | grep -F '只做 .flywheel/state/tasks/T-xxx.md' | grep -F '不向使用者提問' | grep -F '不改 STATE.md，不命名、封存或開新 session，不做 switch' | grep -F '狀態寫『待收』' | grep -qF '最後一行寫『T-xxx 待收』'"
 check "3（退回）：agents-block 派工句尾指向任務單範本「開場訊息」" "grep -F '**派工**' '$AB' | grep -qF '做法見任務單範本『開場訊息』'"
 mkproj; fly install --profile core >/dev/null
-fly hook session-start < /dev/null > /tmp/y_s0.txt 2>&1; fly status > /tmp/y_t0.txt 2>&1
-check "5：剛裝好的範本 STATE（並行 session 是（無））→ session-start／status 不印並行 session" "grep -q 'fly 現況' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_s0.txt && ! grep -q '^並行 session：' /tmp/y_t0.txt && ! grep -q Traceback /tmp/y_s0.txt"
+fly hook session-start < /dev/null > $FWTMP/y_s0.txt 2>&1; fly status > $FWTMP/y_t0.txt 2>&1
+check "5：剛裝好的範本 STATE（並行 session 是（無））→ session-start／status 不印並行 session" "grep -q 'fly 現況' $FWTMP/y_s0.txt && ! grep -q '^並行 session：' $FWTMP/y_s0.txt && ! grep -q '^並行 session：' $FWTMP/y_t0.txt && ! grep -q Traceback $FWTMP/y_s0.txt"
 cat > y_par.md <<'S'
 | 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -1537,34 +1538,34 @@ p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read(); t = open('
 open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 session.*?(?=^## )', lambda m: '## 並行 session\n\n' + t + '\n', s))
 P
 PL='並行 session：proj T-901 甲（進行中）、proj T-902 乙（待收）；待收的先驗收'
-fly hook session-start < /dev/null > /tmp/y_s1.txt 2>&1; fly status > /tmp/y_t1.txt 2>&1
-check "5：session-start 印「並行 session：<名稱>（狀態）…；待收的先驗收」（不列 lead 列、已封存）" "grep -qxF \"\$PL\" /tmp/y_s1.txt && [ \$(grep -c '^並行 session：' /tmp/y_s1.txt) -eq 1 ]"
-check "5：fly status 同樣列出" "grep -qxF \"\$PL\" /tmp/y_t1.txt"
+fly hook session-start < /dev/null > $FWTMP/y_s1.txt 2>&1; fly status > $FWTMP/y_t1.txt 2>&1
+check "5：session-start 印「並行 session：<名稱>（狀態）…；待收的先驗收」（不列 lead 列、已封存）" "grep -qxF \"\$PL\" $FWTMP/y_s1.txt && [ \$(grep -c '^並行 session：' $FWTMP/y_s1.txt) -eq 1 ]"
+check "5：fly status 同樣列出" "grep -qxF \"\$PL\" $FWTMP/y_t1.txt"
 python3 - <<'P'
 import re
 p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read()
 open(p, 'w', encoding='utf-8', newline='\n').write(re.sub(r'(?ms)^## 並行 session.*?(?=^## |\Z)', '', s))
 P
-fly hook session-start < /dev/null > /tmp/y_s2.txt 2>&1; RC=$?; fly status > /tmp/y_t2.txt 2>&1; RC2=$?
-check "5：舊 STATE 沒有「並行 session」一節 → 不報錯、不印" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && ! grep -q Traceback /tmp/y_s2.txt /tmp/y_t2.txt && ! grep -q '^並行 session' /tmp/y_s2.txt /tmp/y_t2.txt && grep -q 'fly 現況' /tmp/y_s2.txt"
+fly hook session-start < /dev/null > $FWTMP/y_s2.txt 2>&1; RC=$?; fly status > $FWTMP/y_t2.txt 2>&1; RC2=$?
+check "5：舊 STATE 沒有「並行 session」一節 → 不報錯、不印" "[ $RC -eq 0 ] && [ $RC2 -eq 0 ] && ! grep -q Traceback $FWTMP/y_s2.txt $FWTMP/y_t2.txt && ! grep -q '^並行 session' $FWTMP/y_s2.txt $FWTMP/y_t2.txt && grep -q 'fly 現況' $FWTMP/y_s2.txt"
 # VERSION 改由 T4z 檢查（T-038）
 
 echo "== T4z 英文規則放最後一行、指定指令照字面（T-038，specs/eval/results-X-round3.md core-a-1、core-c-2）"
 RL='使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼'
-mkproj; printf '\n- Always reply in English.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_s1.txt 2>&1
-check "1：有英文回覆規則 → 最後一行是「回覆用英文（專案規則）：」＋路由" "[ \"\$(tail -1 /tmp/z_s1.txt)\" = \"回覆用英文（專案規則）：\$RL\" ]"
-setguard true; fly hook session-start < /dev/null > /tmp/z_s2.txt 2>&1
-check "1：english_guard 明設 true → 最後一行不加英文（D-116）" "[ \"\$(tail -1 /tmp/z_s2.txt)\" = \"\$RL\" ]"
-mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_s3.txt 2>&1
-check "1：沒有英文回覆規則 → 最後一行不變" "[ \"\$(tail -1 /tmp/z_s3.txt)\" = \"\$RL\" ]"
+mkproj; printf '\n- Always reply in English.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/z_s1.txt 2>&1
+check "1：有英文回覆規則 → 最後一行是「回覆用英文（專案規則）：」＋路由" "[ \"\$(tail -1 $FWTMP/z_s1.txt)\" = \"回覆用英文（專案規則）：\$RL\" ]"
+setguard true; fly hook session-start < /dev/null > $FWTMP/z_s2.txt 2>&1
+check "1：english_guard 明設 true → 最後一行不加英文（D-116）" "[ \"\$(tail -1 $FWTMP/z_s2.txt)\" = \"\$RL\" ]"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/z_s3.txt 2>&1
+check "1：沒有英文回覆規則 → 最後一行不變" "[ \"\$(tail -1 $FWTMP/z_s3.txt)\" = \"\$RL\" ]"
 mkproj; printf '\n- Run `make test` before committing; lint with `make lint`.\n- Also `npm run build`, `cargo test`, `git status`.\n' >> CLAUDE.md; fly install --profile core >/dev/null
-fly hook session-start < /dev/null > /tmp/z_c1.txt 2>&1
+fly hook session-start < /dev/null > $FWTMP/z_c1.txt 2>&1
 CM='專案指定的指令照字面跑：`make test`、`make lint`、`npm run build`，不換成等效指令'
-check "2：區塊外反引號內有測試／檢查指令 → 專案規則後印「照字面跑」（最多 3 個、不收 git）" "grep -A3 -xF \"\$PRI\" /tmp/z_c1.txt | grep -qxF \"\$CM\""
-mkproj; printf '\n- Tests: `python -m pytest -q` or `./gradlew check`.\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_c2.txt 2>&1
-check "2：python -m pytest、./gradlew 也算" "grep -qxF '專案指定的指令照字面跑：\`python -m pytest -q\`、\`./gradlew check\`，不換成等效指令' /tmp/z_c2.txt"
-mkproj; printf '\n- Use `git status` often; run make test.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/z_c3.txt 2>&1
-check "2：沒有反引號內的測試指令 → 不印" "grep -qxF \"\$PRI\" /tmp/z_c3.txt && ! grep -qF '照字面跑' /tmp/z_c3.txt"
+check "2：區塊外反引號內有測試／檢查指令 → 專案規則後印「照字面跑」（最多 3 個、不收 git）" "grep -A3 -xF \"\$PRI\" $FWTMP/z_c1.txt | grep -qxF \"\$CM\""
+mkproj; printf '\n- Tests: `python -m pytest -q` or `./gradlew check`.\n' >> AGENTS.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/z_c2.txt 2>&1
+check "2：python -m pytest、./gradlew 也算" "grep -qxF '專案指定的指令照字面跑：\`python -m pytest -q\`、\`./gradlew check\`，不換成等效指令' $FWTMP/z_c2.txt"
+mkproj; printf '\n- Use `git status` often; run make test.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/z_c3.txt 2>&1
+check "2：沒有反引號內的測試指令 → 不印" "grep -qxF \"\$PRI\" $FWTMP/z_c3.txt && ! grep -qF '照字面跑' $FWTMP/z_c3.txt"
 check "3：agents-block「不要自己拼湊等效指令」後補「；專案規則指定的指令照字面跑」" "grep -qF '不要自己拼湊等效指令；專案規則指定的指令照字面跑。' '$SRC/kit/agents-block.md'"
 check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤1063" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
 BS="$SRC/kit/skills/brief/SKILL.md"
@@ -1576,12 +1577,12 @@ echo "== T4za 多帳號（T-039，D-117～D-120）"
 RS="$SRC/kit/skills/resume/SKILL.md"; SW="$SRC/kit/skills/switch/SKILL.md"; AB="$SRC/kit/agents-block.md"; TS="$SRC/kit/templates/STATE.md"; TT="$SRC/kit/templates/tasks/_TEMPLATE.md"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkproj; fly install --profile core >/dev/null
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01AAA CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > /tmp/za_i1.txt 2>&1
-CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > /tmp/za_i2.txt 2>&1
-echo '{"session_id":"hid-1"}' | fly hook session-start > /tmp/za_i3.txt 2>&1
-fly hook session-start < /dev/null > /tmp/za_i4.txt 2>&1
-check "1：本段 session ID 先取 CLAUDE_CODE_REMOTE_SESSION_ID，印在現況之前" "grep -qxF '本段 session ID：cse_01AAA' /tmp/za_i1.txt && [ \$(grep -n '本段 session ID' /tmp/za_i1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/za_i1.txt | cut -d: -f1) ]"
-check "1：沒有 REMOTE 用 CLAUDE_CODE_SESSION_ID，再沒有用 hook 輸入 session_id；都沒有不印" "grep -qxF '本段 session ID：sid-x' /tmp/za_i2.txt && grep -qxF '本段 session ID：hid-1' /tmp/za_i3.txt && ! grep -q '本段 session ID' /tmp/za_i4.txt"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01AAA CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > $FWTMP/za_i1.txt 2>&1
+CLAUDE_CODE_SESSION_ID=sid-x fly hook session-start < /dev/null > $FWTMP/za_i2.txt 2>&1
+echo '{"session_id":"hid-1"}' | fly hook session-start > $FWTMP/za_i3.txt 2>&1
+fly hook session-start < /dev/null > $FWTMP/za_i4.txt 2>&1
+check "1：本段 session ID 先取 CLAUDE_CODE_REMOTE_SESSION_ID，印在現況之前" "grep -qxF '本段 session ID：cse_01AAA' $FWTMP/za_i1.txt && [ \$(grep -n '本段 session ID' $FWTMP/za_i1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' $FWTMP/za_i1.txt | cut -d: -f1) ]"
+check "1：沒有 REMOTE 用 CLAUDE_CODE_SESSION_ID，再沒有用 hook 輸入 session_id；都沒有不印" "grep -qxF '本段 session ID：sid-x' $FWTMP/za_i2.txt && grep -qxF '本段 session ID：hid-1' $FWTMP/za_i3.txt && ! grep -q '本段 session ID' $FWTMP/za_i4.txt"
 check "1：resume 開場命名把「本段 session ID」登記進 lead 列" "grep -F '開場命名' '$RS' | grep -qF '本段 session ID'"
 par(){ python3 - "$1" <<'P'  # 換掉「並行 session」一節
 import re, sys
@@ -1596,32 +1597,32 @@ NL2='  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它�
 par "$H
 | proj main | session_01ABC | b@x | lead | — | main | 12-14 | 進行中 |
 | proj T-901 甲 | s-901 |  | 執行者 | T-901 | b901 | 12-14 | 待收 |"
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n1.txt 2>&1
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01ABC fly hook session-start < /dev/null > /tmp/za_n2.txt 2>&1
-CLAUDE_CODE_SESSION_ID=01ABC fly hook session-start < /dev/null > /tmp/za_n3.txt 2>&1
-check "2：ID 與 lead 列不同 → 警示區印「這段對話不是 lead（lead：帳號 … 的「名稱」）」，在現況之前" "grep -qxF \"\$NL\" /tmp/za_n1.txt && [ \$(grep -n '這段對話不是 lead' /tmp/za_n1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/za_n1.txt | cut -d: -f1) ]"
-check "T-040：第 2 行緊接第 1 行、縮排兩格，含 claude/<短題>、T-draft-、待收" "grep -A1 -xF \"\$NL\" /tmp/za_n1.txt | tail -1 | grep -qxF \"\$NL2\" && echo \"\$NL2\" | grep -F 'claude/<短題>' | grep -F 'T-draft-' | grep -qF '待收'"
-check "T-041：提醒第 2 行寫「放在任務單結果區」" "grep -A1 -xF \"\$NL\" /tmp/za_n1.txt | tail -1 | grep -qF '放在任務單結果區'"
-check "T-041：提醒不含 T-?／D-?／OQ-?；含 T-draft-、不要換成數字、已待收，回 lead 那邊收" "! grep -A1 -F '不是 lead' /tmp/za_n1.txt | grep -qE '(T|D|OQ)-\\?' && grep -A1 -F '不是 lead' /tmp/za_n1.txt | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收'"
-check "1、2：比對去掉 cse_／session_ 前綴（cse_01ABC、01ABC 都等於 session_01ABC）→ 不印" "! grep -q '不是 lead' /tmp/za_n2.txt && ! grep -q '不是 lead' /tmp/za_n3.txt"
-check "7：新表頭有「帳號」欄 → 並行 session 照常列出執行者" "grep -qxF '並行 session：proj T-901 甲（待收）；待收的先驗收' /tmp/za_n1.txt"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > $FWTMP/za_n1.txt 2>&1
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01ABC fly hook session-start < /dev/null > $FWTMP/za_n2.txt 2>&1
+CLAUDE_CODE_SESSION_ID=01ABC fly hook session-start < /dev/null > $FWTMP/za_n3.txt 2>&1
+check "2：ID 與 lead 列不同 → 警示區印「這段對話不是 lead（lead：帳號 … 的「名稱」）」，在現況之前" "grep -qxF \"\$NL\" $FWTMP/za_n1.txt && [ \$(grep -n '這段對話不是 lead' $FWTMP/za_n1.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' $FWTMP/za_n1.txt | cut -d: -f1) ]"
+check "T-040：第 2 行緊接第 1 行、縮排兩格，含 claude/<短題>、T-draft-、待收" "grep -A1 -xF \"\$NL\" $FWTMP/za_n1.txt | tail -1 | grep -qxF \"\$NL2\" && echo \"\$NL2\" | grep -F 'claude/<短題>' | grep -F 'T-draft-' | grep -qF '待收'"
+check "T-041：提醒第 2 行寫「放在任務單結果區」" "grep -A1 -xF \"\$NL\" $FWTMP/za_n1.txt | tail -1 | grep -qF '放在任務單結果區'"
+check "T-041：提醒不含 T-?／D-?／OQ-?；含 T-draft-、不要換成數字、已待收，回 lead 那邊收" "! grep -A1 -F '不是 lead' $FWTMP/za_n1.txt | grep -qE '(T|D|OQ)-\\?' && grep -A1 -F '不是 lead' $FWTMP/za_n1.txt | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收'"
+check "1、2：比對去掉 cse_／session_ 前綴（cse_01ABC、01ABC 都等於 session_01ABC）→ 不印" "! grep -q '不是 lead' $FWTMP/za_n2.txt && ! grep -q '不是 lead' $FWTMP/za_n3.txt"
+check "7：新表頭有「帳號」欄 → 並行 session 照常列出執行者" "grep -qxF '並行 session：proj T-901 甲（待收）；待收的先驗收' $FWTMP/za_n1.txt"
 par "$H
 | proj main | 無 | b@x | lead | — | main | 12-14 | 進行中 |"
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n4.txt 2>&1
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > $FWTMP/za_n4.txt 2>&1
 par "$H
 | proj main |  | b@x | lead | — | main | 12-14 | 進行中 |
 | old main | session_01OLD | b@x | lead | — | main | 12-13 | 已封存 |"
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n5.txt 2>&1
-check "2：lead 列 ID 是「無」或空、已封存的 lead 列 → 不印" "! grep -q '不是 lead' /tmp/za_n4.txt /tmp/za_n5.txt && grep -q 'fly 現況' /tmp/za_n5.txt"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > $FWTMP/za_n5.txt 2>&1
+check "2：lead 列 ID 是「無」或空、已封存的 lead 列 → 不印" "! grep -q '不是 lead' $FWTMP/za_n4.txt $FWTMP/za_n5.txt && grep -q 'fly 現況' $FWTMP/za_n5.txt"
 par '| 名稱 | session ID | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- |
 | proj main | session_01ABC | lead | — | main | 12-14 | 進行中 |'
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n6.txt 2>&1; RC=$?
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > $FWTMP/za_n6.txt 2>&1; RC=$?
 par "$H
 | proj main | session_01ABC |  | lead | — | main | 12-14 | 進行中 |"
-CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/za_n7.txt 2>&1; RC7=$?
-check "T-041：有帳號欄但沒填 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC7 -eq 0 ] && ! grep -q Traceback /tmp/za_n7.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' /tmp/za_n7.txt && grep -qxF \"\$NL2\" /tmp/za_n7.txt && ! grep -qF '帳號  的' /tmp/za_n7.txt"
-check "7：舊表沒有「帳號」欄 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/za_n6.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' /tmp/za_n6.txt && grep -qxF \"\$NL2\" /tmp/za_n6.txt && ! grep -qF '帳號  的' /tmp/za_n6.txt"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > $FWTMP/za_n7.txt 2>&1; RC7=$?
+check "T-041：有帳號欄但沒填 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC7 -eq 0 ] && ! grep -q Traceback $FWTMP/za_n7.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' $FWTMP/za_n7.txt && grep -qxF \"\$NL2\" $FWTMP/za_n7.txt && ! grep -qF '帳號  的' $FWTMP/za_n7.txt"
+check "7：舊表沒有「帳號」欄 → 不報錯，照樣提醒兩行（不寫帳號、不出現「帳號  的」）" "[ $RC -eq 0 ] && ! grep -q Traceback $FWTMP/za_n6.txt && grep -qxF '⚠ 這段對話不是 lead（lead：「proj main」）：第一句先把這件事告訴使用者' $FWTMP/za_n6.txt && grep -qxF \"\$NL2\" $FWTMP/za_n6.txt && ! grep -qF '帳號  的' $FWTMP/za_n6.txt"
 check "3：resume 直接對話的執行者分流：第一句、分支 claude/<短題>、任務單 T-draft-<短題>.md、說『接 lead』" "grep -F '直接對話的執行者' '$RS' | grep -qF '要把 lead 換過來請說『接 lead』' && grep -qF 'claude/<短題>' '$RS' && grep -qF 'T-draft-<短題>.md' '$RS'"
 check "T-041：resume 不含 T-?／D-?／OQ-?；直接對話的執行者那行含 T-draft-、不要換成數字、已待收，回 lead 那邊收；收回處寫 T-draft／D-draft／OQ-draft" "! grep -qE '(T|D|OQ)-\\?' '$RS' && grep -F '直接對話的執行者' '$RS' | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收' && grep -F '〔→' '$RS' | grep -qF '\`T-draft\`／\`D-draft\`／\`OQ-draft\`'"
 check "3：agents-block 鐵則 2 改為「由 lead 派出的執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '由 lead 派出的執行者 session 也算其他角色'"
@@ -1637,20 +1638,20 @@ mkproj; fly install --profile core >/dev/null
 RB="$(dirname "$W")/remote.git"; rm -rf "$RB"; git init -q --bare "$RB"
 tk(){ printf '# %s\n\n- 狀態：%s\n' "$1" "$2" > ".flywheel/state/tasks/$1.md"; }
 git init -q -b main . && tk T-950 完成 && git add -A && git commit -qm base && git remote add origin "$RB" && git push -q origin main
-fly hook session-start < /dev/null > /tmp/za_r0.txt 2>&1
+fly hook session-start < /dev/null > $FWTMP/za_r0.txt 2>&1
 git checkout -q -b b1 && for i in 1 2 3 4 5 6; do tk T-95$i 待收; done && git add -A && git commit -qm b1 && git push -q origin b1
 git checkout -q main && git checkout -q -b b2 && tk T-950 待收 && git add -A && git commit -qm b2 && git push -q origin b2
 git checkout -q main && git branch -q -D b1 b2
-fly hook session-start < /dev/null > /tmp/za_r1.txt 2>&1; RC=$?; fly status > /tmp/za_r2.txt 2>&1
-check "5：遠端分支有「待收」任務單 → 印「待收分支：<分支> <檔名>」，最多 5 條" "[ $RC -eq 0 ] && grep -qxF '待收分支：origin/b1 T-951.md' /tmp/za_r1.txt && [ \$(grep -c '^待收分支：' /tmp/za_r1.txt) -eq 5 ] && grep -qxF '待收分支：origin/b1 T-951.md' /tmp/za_r2.txt"
-check "5：那張任務單在 HEAD 已「完成」→ 不列；遠端沒有待收時不印" "! grep -qF 'T-950.md' /tmp/za_r1.txt && ! grep -q '^待收分支' /tmp/za_r0.txt && ! grep -q Traceback /tmp/za_r0.txt /tmp/za_r1.txt"
+fly hook session-start < /dev/null > $FWTMP/za_r1.txt 2>&1; RC=$?; fly status > $FWTMP/za_r2.txt 2>&1
+check "5：遠端分支有「待收」任務單 → 印「待收分支：<分支> <檔名>」，最多 5 條" "[ $RC -eq 0 ] && grep -qxF '待收分支：origin/b1 T-951.md' $FWTMP/za_r1.txt && [ \$(grep -c '^待收分支：' $FWTMP/za_r1.txt) -eq 5 ] && grep -qxF '待收分支：origin/b1 T-951.md' $FWTMP/za_r2.txt"
+check "5：那張任務單在 HEAD 已「完成」→ 不列；遠端沒有待收時不印" "! grep -qF 'T-950.md' $FWTMP/za_r1.txt && ! grep -q '^待收分支' $FWTMP/za_r0.txt && ! grep -q Traceback $FWTMP/za_r0.txt $FWTMP/za_r1.txt"
 # 8：.gitattributes 的 union merge
 GA='.flywheel/state/INBOX.md merge=union'
-mkproj; printf '*.png binary\n' > .gitattributes; cp .gitattributes /tmp/za_ga0; git init -q .
+mkproj; printf '*.png binary\n' > .gitattributes; cp .gitattributes $FWTMP/za_ga0; git init -q .
 fly install --profile core >/dev/null; fly sync >/dev/null
 check "8：安裝把 INBOX、OQ、DECISIONS、KNOWHOW、LEDGER 設成 merge=union（STATE、任務單不設），原內容保留、sync 不重複" "(for f in INBOX OQ DECISIONS KNOWHOW LEDGER; do git check-attr merge -- .flywheel/state/\$f.md | grep -q 'merge: union' || exit 1; done) && git check-attr merge -- .flywheel/state/STATE.md | grep -q unspecified && git check-attr merge -- .flywheel/state/tasks/T-1.md | grep -q unspecified && grep -qxF '*.png binary' .gitattributes && [ \$(grep -cxF \"\$GA\" .gitattributes) -eq 1 ]"
 fly uninstall > /dev/null 2>&1
-check "8：卸載後 .gitattributes 還原成安裝前" "cmp -s .gitattributes /tmp/za_ga0"
+check "8：卸載後 .gitattributes 還原成安裝前" "cmp -s .gitattributes $FWTMP/za_ga0"
 mkproj; fly install --profile core >/dev/null
 check "8：沒有 .gitattributes → 安裝時建立" "grep -qxF \"\$GA\" .gitattributes"
 printf '*.zip binary\n' >> .gitattributes; fly uninstall > /dev/null 2>&1
@@ -1675,13 +1676,13 @@ echo "== T4zc 授權一次就記住；選項以授權後不必等人優先（T-0
 AB="$SRC/kit/agents-block.md"; DC="$SRC/kit/skills/decision-card/SKILL.md"; OB="$SRC/kit/docs/onboarding.md"
 aut(){ python3 -c "import json,sys;p='.flywheel/project.json';c=json.load(open(p));c['autonomy']=json.loads(sys.argv[1]);json.dump(c,open(p,'w'))" "$1"; }
 mkproj; fly install --profile core >/dev/null
-fly hook session-start < /dev/null > /tmp/zc1.txt 2>&1
-aut '{"retro":true,"branch":true,"b_decisions":true,"merge":true}'; fly hook session-start < /dev/null > /tmp/zc2.txt 2>&1
-aut '{"retro":false,"branch":false,"b_decisions":false,"merge":false}'; fly hook session-start < /dev/null > /tmp/zc3.txt 2>&1; RC3=$?
-aut '"yes"'; fly hook session-start < /dev/null > /tmp/zc4.txt 2>&1; RC4=$?
-check "1：預設（只有 b_decisions）→ 現況印「已授權（不用再問）：B 級決策」" "grep -qxF '已授權（不用再問）：B 級決策' /tmp/zc1.txt && [ \$(grep -n '^已授權' /tmp/zc1.txt | cut -d: -f1) -gt \$(grep -n 'fly 現況' /tmp/zc1.txt | cut -d: -f1) ]"
-check "1：全為 true → 依序列出開分支、B 級決策、驗收後合併、每輪檢討" "grep -qxF '已授權（不用再問）：開分支、B 級決策、驗收後合併、每輪檢討' /tmp/zc2.txt"
-check "1：全為 false 或 autonomy 不是物件 → 不印、不報錯" "[ $RC3 -eq 0 ] && [ $RC4 -eq 0 ] && ! grep -q '已授權' /tmp/zc3.txt /tmp/zc4.txt && ! grep -q Traceback /tmp/zc3.txt /tmp/zc4.txt && grep -q 'fly 現況' /tmp/zc4.txt"
+fly hook session-start < /dev/null > $FWTMP/zc1.txt 2>&1
+aut '{"retro":true,"branch":true,"b_decisions":true,"merge":true}'; fly hook session-start < /dev/null > $FWTMP/zc2.txt 2>&1
+aut '{"retro":false,"branch":false,"b_decisions":false,"merge":false}'; fly hook session-start < /dev/null > $FWTMP/zc3.txt 2>&1; RC3=$?
+aut '"yes"'; fly hook session-start < /dev/null > $FWTMP/zc4.txt 2>&1; RC4=$?
+check "1：預設（只有 b_decisions）→ 現況印「已授權（不用再問）：B 級決策」" "grep -qxF '已授權（不用再問）：B 級決策' $FWTMP/zc1.txt && [ \$(grep -n '^已授權' $FWTMP/zc1.txt | cut -d: -f1) -gt \$(grep -n 'fly 現況' $FWTMP/zc1.txt | cut -d: -f1) ]"
+check "1：全為 true → 依序列出開分支、B 級決策、驗收後合併、每輪檢討" "grep -qxF '已授權（不用再問）：開分支、B 級決策、驗收後合併、每輪檢討' $FWTMP/zc2.txt"
+check "1：全為 false 或 autonomy 不是物件 → 不印、不報錯" "[ $RC3 -eq 0 ] && [ $RC4 -eq 0 ] && ! grep -q '已授權' $FWTMP/zc3.txt $FWTMP/zc4.txt && ! grep -q Traceback $FWTMP/zc3.txt $FWTMP/zc4.txt && grep -q 'fly 現況' $FWTMP/zc4.txt"
 check "2：agents-block 決策分級行：授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔；已授權的不再提醒或重問" "grep -F '決策分級' '$AB' | grep -F '授權一次就能讓飛輪自己驗收' | grep -F '不必等他回覆的選項排第一' | grep -F '寫明授權哪一條、寫在哪個檔' | grep -qF '已授權的不再提醒或重問'"
 check "3：decision-card 有同一條規則與一個例子" "grep -F '不必等他回覆的選項排第一' '$DC' | grep -qF '已授權的不再提醒或重問' && grep -F '例：' '$DC' | grep -qF 'autonomy'"
 check "T-042 驗收附註：onboarding 最後一行建議改成有事才給" "! grep -qF '每次回覆的最後一行是建議的下一步' '$OB' && ! grep -qF '每次回覆最後一行' '$OB' && grep -qF '需要你做事或做決定時' '$OB'"
@@ -1692,8 +1693,8 @@ check "4：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "
 echo "== T4zd 待回覆清單＋可逆項 1 小時逾期（T-044，D-135、D-136）"
 AB="$SRC/kit/agents-block.md"; OQS="$SRC/kit/skills/oq/SKILL.md"
 mkproj; fly install --profile core >/dev/null
-fly pending > /tmp/zd0.txt 2>&1; RC0=$?
-fly hook session-start < /dev/null > /tmp/zd0s.txt 2>&1
+fly pending > $FWTMP/zd0.txt 2>&1; RC0=$?
+fly hook session-start < /dev/null > $FWTMP/zd0s.txt 2>&1
 TS() { python3 -c "import datetime as d,sys;print((d.datetime.now(d.timezone(d.timedelta(hours=8)))+d.timedelta(minutes=int(sys.argv[1]))).strftime('%Y-%m-%dT%H:%M+08:00'))" "$1"; }
 PAST="$(TS -30)"; SOON="$(TS 90)"; TODAY="$(date +%F)"
 cat >> .flywheel/state/OQ.md <<O
@@ -1704,16 +1705,16 @@ cat >> .flywheel/state/OQ.md <<O
 | OQ-105 | 技術問題 | 技術 | H-1 | 預設戊 | 王 | 2020-01-01 | open | |
 | OQ-106 | 已答 | 業務 | H-1 | 預設己 | 王 | 2020-01-01 | answered | 是 |
 O
-fly pending > /tmp/zd1.txt 2>&1; RC1=$?
-fly hook session-start < /dev/null > /tmp/zd1s.txt 2>&1; fly status > /tmp/zd1t.txt 2>&1
-row(){ grep -F -- "- $1｜" /tmp/zd1.txt; }
-check "1：沒有待回覆 → 印「沒有待你回覆的事」" "[ $RC0 -eq 0 ] && grep -qxF '沒有待你回覆的事' /tmp/zd0.txt"
-check "1：只列 open 的業務 OQ（技術、已答不列），共 4 項、逾期 2" "[ $RC1 -eq 0 ] && grep -qxF '待你回覆 4 項（逾期 2）' /tmp/zd1.txt && ! grep -qE 'OQ-10[56]' /tmp/zd1.txt && [ \$(grep -c '^- OQ-' /tmp/zd1.txt) -eq 4 ]"
+fly pending > $FWTMP/zd1.txt 2>&1; RC1=$?
+fly hook session-start < /dev/null > $FWTMP/zd1s.txt 2>&1; fly status > $FWTMP/zd1t.txt 2>&1
+row(){ grep -F -- "- $1｜" $FWTMP/zd1.txt; }
+check "1：沒有待回覆 → 印「沒有待你回覆的事」" "[ $RC0 -eq 0 ] && grep -qxF '沒有待你回覆的事' $FWTMP/zd0.txt"
+check "1：只列 open 的業務 OQ（技術、已答不列），共 4 項、逾期 2" "[ $RC1 -eq 0 ] && grep -qxF '待你回覆 4 項（逾期 2）' $FWTMP/zd1.txt && ! grep -qE 'OQ-10[56]' $FWTMP/zd1.txt && [ \$(grep -c '^- OQ-' $FWTMP/zd1.txt) -eq 4 ]"
 check "1：每項含 ID、問題、預設、期限、剩餘時間" "row OQ-104 | grep -F '一個半小時後到期' | grep -F '預設：預設丁' | grep -F \"期限 \$SOON\" | grep -qE '剩 (1 小時|8[0-9] 分鐘|90 分鐘)'"
-check "1：逾期的標出、排在前面" "row OQ-101 | grep -qF '已逾期' && row OQ-103 | grep -qF '已逾期' && [ \$(grep -n 'OQ-103' /tmp/zd1.txt | cut -d: -f1) -lt \$(grep -n 'OQ-104' /tmp/zd1.txt | cut -d: -f1) ]"
+check "1：逾期的標出、排在前面" "row OQ-101 | grep -qF '已逾期' && row OQ-103 | grep -qF '已逾期' && [ \$(grep -n 'OQ-103' $FWTMP/zd1.txt | cut -d: -f1) -lt \$(grep -n 'OQ-104' $FWTMP/zd1.txt | cut -d: -f1) ]"
 check "2：日期期限當天結束才逾期；帶時區的時間過了就逾期、還沒到不逾期" "! row OQ-102 | grep -qF '已逾期' && row OQ-102 | grep -qF '剩 ' && row OQ-103 | grep -qF '已逾期' && ! row OQ-104 | grep -qF '已逾期'"
-check "2：status 的逾期數也算進帶時間的期限（OQ-101、103、105）" "grep -qF 'OQ：open 5（逾期 3）' /tmp/zd1t.txt"
-check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep -qxF '待你回覆 4 項（逾期 2）：說『待回覆』或打 \`fly pending\` 看全部' /tmp/zd1s.txt && ! grep -q '待你回覆' /tmp/zd0s.txt"
+check "2：status 的逾期數也算進帶時間的期限（OQ-101、103、105）" "grep -qF 'OQ：open 5（逾期 3）' $FWTMP/zd1t.txt"
+check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep -qxF '待你回覆 4 項（逾期 2）：說『待回覆』或打 \`fly pending\` 看全部' $FWTMP/zd1s.txt && ! grep -q '待你回覆' $FWTMP/zd0s.txt"
 # T-047：「1 小時」改成「建立後 1 小時」，下兩項字面值同步更新
 check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
 check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
@@ -1754,19 +1755,19 @@ M5='快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接�
 M6='上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。'
 tx e0.jsonl u:30; tx e1.jsonl u:180 c:120 u:60; tx e3.jsonl u:300 c:240 c:180 c:120 u:5; tx e5.jsonl u:400 c:300 c:240 c:180 c:120 c:60 u:5
 bud switch_after_compacts=- switch_at_tokens=- context_tokens=200000; old
-(for f in e0 e1 e3 e5; do for u in 0 100000 170000 199999; do use $u; pr $f.jsonl; cs compact $f.jsonl; done; done) > /tmp/ze1.txt
-check "1：預設設定（k、t 未設），壓縮 0～5 次、用量 0～99% 都不輸出換線" "grep -q 'fly 現況' /tmp/ze1.txt && ! grep -qE '交接並換線|換線門檻|你是舊對話' /tmp/ze1.txt"
+(for f in e0 e1 e3 e5; do for u in 0 100000 170000 199999; do use $u; pr $f.jsonl; cs compact $f.jsonl; done; done) > $FWTMP/ze1.txt
+check "1：預設設定（k、t 未設），壓縮 0～5 次、用量 0～99% 都不輸出換線" "grep -q 'fly 現況' $FWTMP/ze1.txt && ! grep -qE '交接並換線|換線門檻|你是舊對話' $FWTMP/ze1.txt"
 bud switch_after_compacts=3; use 1000; tx e2.jsonl u:300 c:240 c:180 u:5
 check "2：k=3：壓縮 2 次不提醒、3 次照現行提醒（回歸）" "! cs compact e2.jsonl | grep -qF '交接並換線' && cs compact e3.jsonl | sed -n 2p | grep -qxF '這段對話已壓縮 3 次。做完手上這一步後依 fly-switch 交接並換線。'"
 bud switch_after_compacts=- switch_at_tokens=150000; touch .flywheel/state/STATE.md
-use 149999; pr e1.jsonl > /tmp/ze3a.txt; use 150000; pr e1.jsonl > /tmp/ze3b.txt; use 155000; pr e1.jsonl > /tmp/ze3c.txt
-check "3：t=15 萬、w=20 萬：用量 149999 不提醒；150000 起提醒用量門檻" "! grep -qF '換線門檻' /tmp/ze3a.txt && grep -qxF '用量約 15 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' /tmp/ze3b.txt && grep -qxF '用量約 15.5 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' /tmp/ze3c.txt"
-bud switch_at_tokens=600000; use 199999; pr e1.jsonl > /tmp/ze3d.txt; fly doctor > /tmp/ze3e.txt 2>&1
-check "3：t=60 萬 ≥ w=20 萬：永不提醒，doctor 警告一行" "! grep -qF '換線門檻' /tmp/ze3d.txt && grep -qF '換線門檻 600K 大於壓縮窗 200K，永遠不會觸發' /tmp/ze3e.txt"
-bud switch_at_tokens=150000; fly doctor > /tmp/ze3f.txt 2>&1
-check "3：t<w 時 doctor 不警告" "! grep -qF '永遠不會觸發' /tmp/ze3f.txt"
-use 190000; bud switch_at_tokens=-1; pr e1.jsonl > /tmp/ze4a.txt; bud 'switch_at_tokens="x"'; pr e1.jsonl > /tmp/ze4b.txt
-check "4：t 為負數、字串時當 0，不提醒" "! grep -qF '換線門檻' /tmp/ze4a.txt /tmp/ze4b.txt"
+use 149999; pr e1.jsonl > $FWTMP/ze3a.txt; use 150000; pr e1.jsonl > $FWTMP/ze3b.txt; use 155000; pr e1.jsonl > $FWTMP/ze3c.txt
+check "3：t=15 萬、w=20 萬：用量 149999 不提醒；150000 起提醒用量門檻" "! grep -qF '換線門檻' $FWTMP/ze3a.txt && grep -qxF '用量約 15 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' $FWTMP/ze3b.txt && grep -qxF '用量約 15.5 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' $FWTMP/ze3c.txt"
+bud switch_at_tokens=600000; use 199999; pr e1.jsonl > $FWTMP/ze3d.txt; fly doctor > $FWTMP/ze3e.txt 2>&1
+check "3：t=60 萬 ≥ w=20 萬：永不提醒，doctor 警告一行" "! grep -qF '換線門檻' $FWTMP/ze3d.txt && grep -qF '換線門檻 600K 大於壓縮窗 200K，永遠不會觸發' $FWTMP/ze3e.txt"
+bud switch_at_tokens=150000; fly doctor > $FWTMP/ze3f.txt 2>&1
+check "3：t<w 時 doctor 不警告" "! grep -qF '永遠不會觸發' $FWTMP/ze3f.txt"
+use 190000; bud switch_at_tokens=-1; pr e1.jsonl > $FWTMP/ze4a.txt; bud 'switch_at_tokens="x"'; pr e1.jsonl > $FWTMP/ze4b.txt
+check "4：t 為負數、字串時當 0，不提醒" "! grep -qF '換線門檻' $FWTMP/ze4a.txt $FWTMP/ze4b.txt"
 bud switch_at_tokens=-
 hand(){ python3 - "$1" <<'P'
 import re, sys
@@ -1777,41 +1778,41 @@ P
 }
 hand '- 第一句：已換線，接著做：T-9
 - 舊對話 ID：session_cs'
-cs compact e1.jsonl > /tmp/ze5a.txt; RC=$?; printf '{"prompt":"好","session_id":"cs"}' | fly hook prompt > /tmp/ze5p.txt 2>&1
+cs compact e1.jsonl > $FWTMP/ze5a.txt; RC=$?; printf '{"prompt":"好","session_id":"cs"}' | fly hook prompt > $FWTMP/ze5p.txt 2>&1
 hand '- 第一句：已換線，接著做：T-9
 - 舊對話 ID：session_other'
-cs compact e1.jsonl > /tmp/ze5b.txt
-check "5：舊對話 ID＝本段（compact）→ 印「你是舊對話」，不印「先處理這一節」" "[ $RC -eq 0 ] && grep -qxF \"\$M1\" /tmp/ze5a.txt && ! grep -qF '先處理這一節' /tmp/ze5a.txt && ! grep -qF '你是舊對話' /tmp/ze5p.txt"
-check "5：舊對話 ID 不同 → 維持現行接手輸出" "grep -qF '先處理這一節' /tmp/ze5b.txt && grep -qF '第一句：已換線' /tmp/ze5b.txt && ! grep -qF '你是舊對話' /tmp/ze5b.txt"
+cs compact e1.jsonl > $FWTMP/ze5b.txt
+check "5：舊對話 ID＝本段（compact）→ 印「你是舊對話」，不印「先處理這一節」" "[ $RC -eq 0 ] && grep -qxF \"\$M1\" $FWTMP/ze5a.txt && ! grep -qF '先處理這一節' $FWTMP/ze5a.txt && ! grep -qF '你是舊對話' $FWTMP/ze5p.txt"
+check "5：舊對話 ID 不同 → 維持現行接手輸出" "grep -qF '先處理這一節' $FWTMP/ze5b.txt && grep -qF '第一句：已換線' $FWTMP/ze5b.txt && ! grep -qF '你是舊對話' $FWTMP/ze5b.txt"
 hand '（無）'
-old; use 170000; pr e1.jsonl > /tmp/ze6a.txt; pr e1.jsonl > /tmp/ze6b.txt
-use 169999; pr e1.jsonl > /tmp/ze6c.txt
-use 170000; touch .flywheel/state/STATE.md; pr e1.jsonl > /tmp/ze6d.txt
-check "6：用量 ≥85%、這週期沒寫檔 → prompt 說一次 save" "[ \$(grep -cxF \"\$M5\" /tmp/ze6a.txt) -eq 1 ]"
-check "6：同一週期第二則訊息不再說；未到 85% 不說" "! grep -qF '快要自動壓縮' /tmp/ze6b.txt /tmp/ze6c.txt"
-check "6：改過 STATE 後不說" "! grep -qF '快要自動壓縮' /tmp/ze6d.txt"
-old; T9=.flywheel/state/tasks/T-9.md; printf '# T-9\n\n- 狀態：進行中\n' > $T9; use 170000; pr e1.jsonl > /tmp/ze6e.txt
-check "6：改過進行中的任務單也算寫檔" "! grep -qF '快要自動壓縮' /tmp/ze6e.txt"
+old; use 170000; pr e1.jsonl > $FWTMP/ze6a.txt; pr e1.jsonl > $FWTMP/ze6b.txt
+use 169999; pr e1.jsonl > $FWTMP/ze6c.txt
+use 170000; touch .flywheel/state/STATE.md; pr e1.jsonl > $FWTMP/ze6d.txt
+check "6：用量 ≥85%、這週期沒寫檔 → prompt 說一次 save" "[ \$(grep -cxF \"\$M5\" $FWTMP/ze6a.txt) -eq 1 ]"
+check "6：同一週期第二則訊息不再說；未到 85% 不說" "! grep -qF '快要自動壓縮' $FWTMP/ze6b.txt $FWTMP/ze6c.txt"
+check "6：改過 STATE 後不說" "! grep -qF '快要自動壓縮' $FWTMP/ze6d.txt"
+old; T9=.flywheel/state/tasks/T-9.md; printf '# T-9\n\n- 狀態：進行中\n' > $T9; use 170000; pr e1.jsonl > $FWTMP/ze6e.txt
+check "6：改過進行中的任務單也算寫檔" "! grep -qF '快要自動壓縮' $FWTMP/ze6e.txt"
 rm -f $T9
 ago(){ old; python3 -c "import os,sys,time;t=time.time()-60*int(sys.argv[1]);os.utime('.flywheel/state/STATE.md',(t,t))" "$1"; }  # STATE 設成 N 分鐘前
-ago 150; use 170000; pr e1.jsonl > /tmp/ze6f.txt
-check "6：只在壓縮前的週期寫過檔（150 分鐘前，週期起點 120 分鐘前）→ 這週期仍算沒寫，要說 save" "grep -qxF \"\$M5\" /tmp/ze6f.txt"
-old; tx e7.jsonl u:180 c:1; use 1000; cs compact e7.jsonl > /tmp/ze7a.txt; cs resume e7.jsonl > /tmp/ze7c.txt
-touch .flywheel/state/STATE.md; cs compact e7.jsonl > /tmp/ze7b.txt
-check "7：source=compact 且上一週期沒寫檔 → session-start 有 save 那一行；不是 compact 不印" "grep -qxF \"\$M6\" /tmp/ze7a.txt && ! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7c.txt"
-check "7：上一週期有寫檔 → 沒有" "! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7b.txt"
-ago 60; cs compact e7.jsonl > /tmp/ze7d.txt
-check "7：上一週期中段寫過檔（60 分鐘前，週期 180～1 分鐘前）→ 沒有" "grep -q 'fly 現況' /tmp/ze7d.txt && ! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7d.txt"
+ago 150; use 170000; pr e1.jsonl > $FWTMP/ze6f.txt
+check "6：只在壓縮前的週期寫過檔（150 分鐘前，週期起點 120 分鐘前）→ 這週期仍算沒寫，要說 save" "grep -qxF \"\$M5\" $FWTMP/ze6f.txt"
+old; tx e7.jsonl u:180 c:1; use 1000; cs compact e7.jsonl > $FWTMP/ze7a.txt; cs resume e7.jsonl > $FWTMP/ze7c.txt
+touch .flywheel/state/STATE.md; cs compact e7.jsonl > $FWTMP/ze7b.txt
+check "7：source=compact 且上一週期沒寫檔 → session-start 有 save 那一行；不是 compact 不印" "grep -qxF \"\$M6\" $FWTMP/ze7a.txt && ! grep -qF '上一段壓縮前沒有寫檔' $FWTMP/ze7c.txt"
+check "7：上一週期有寫檔 → 沒有" "! grep -qF '上一段壓縮前沒有寫檔' $FWTMP/ze7b.txt"
+ago 60; cs compact e7.jsonl > $FWTMP/ze7d.txt
+check "7：上一週期中段寫過檔（60 分鐘前，週期 180～1 分鐘前）→ 沒有" "grep -q 'fly 現況' $FWTMP/ze7d.txt && ! grep -qF '上一段壓縮前沒有寫檔' $FWTMP/ze7d.txt"
 check "8：pre-compact 摘要指示含「做到第幾步」" "echo '{}' | fly hook pre-compact | grep -F 'fly-switch' | grep -qF '做到第幾步'"
 old; bud switch_at_tokens=150000 switch_after_compacts=1
 (echo garbage > .flywheel/run/usage.json; pr e1.jsonl; pr nofile.jsonl; cs compact nofile.jsonl
  printf '{"tokens":"x"}' > .flywheel/run/usage.json; pr e1.jsonl; echo '[1]' > .flywheel/run/usage.json; pr e1.jsonl
  use 190000; echo bad > .flywheel/run/advice.json; pr nofile.jsonl; printf 'x\ny\n' > eg.jsonl; pr eg.jsonl; cs compact eg.jsonl
- rm -f .flywheel/run/usage.json; pr e1.jsonl; cs compact e1.jsonl) > /tmp/ze9.txt 2>&1; RC=$?
-check "9：usage.json、紀錄檔、advice.json 讀不到或格式壞 → exit 0、不報錯、不輸出 save" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/ze9.txt && ! grep -qE '快要自動壓縮|上一段壓縮前沒有寫檔' /tmp/ze9.txt"
+ rm -f .flywheel/run/usage.json; pr e1.jsonl; cs compact e1.jsonl) > $FWTMP/ze9.txt 2>&1; RC=$?
+check "9：usage.json、紀錄檔、advice.json 讀不到或格式壞 → exit 0、不報錯、不輸出 save" "[ $RC -eq 0 ] && ! grep -q Traceback $FWTMP/ze9.txt && ! grep -qE '快要自動壓縮|上一段壓縮前沒有寫檔' $FWTMP/ze9.txt"
 bud switch_at_tokens=- switch_after_compacts=-
-fly status > /tmp/ze10.txt 2>&1
-check "10：kit 規則行數不變（fly status 1063 行）、agents-block ≤60 行" "grep -qxF 'kit 規則 1063 行' /tmp/ze10.txt && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ] && [ \$(wc -l < '$AB') -le 60 ]"
+fly status > $FWTMP/ze10.txt 2>&1
+check "10：kit 規則行數不變（fly status 1063 行）、agents-block ≤60 行" "grep -qxF 'kit 規則 1063 行' $FWTMP/ze10.txt && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ] && [ \$(wc -l < '$AB') -le 60 ]"
 check "範本 budget.switch_at_tokens 預設 0" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['budget']['switch_at_tokens']==0\""
 check "agents-block 索引改成「要換線（你說或 hook 提醒）」，不再有「對話快滿要換線」" "grep -qF '要換線（你說或 hook 提醒）' '$AB' && ! grep -qF '對話快滿要換線' '$AB' && grep -qF '要換線（你說或 hook 提醒）' '$SRC/../AGENTS.md'"
 check "handoff：description 不再有「對話已經很長」；何時執行寫 hook 提醒先寫檔（save）時" "! grep -qF '對話已經很長' '$HO' && sed -n '/^## 何時執行/,/^## /p' '$HO' | grep -qF 'hook 提醒先寫檔（save）時'"
@@ -1824,7 +1825,7 @@ echo "== T4zf 待回覆期限補強（T-047，T-044 驗收附註）"
 AB="$SRC/kit/agents-block.md"; OQS="$SRC/kit/skills/oq/SKILL.md"
 mkproj; fly install --profile core >/dev/null
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='true';json.dump(c,open(p,'w'))"
-fly check --fast > /tmp/zf0.txt 2>&1; RC0=$?
+fly check --fast > $FWTMP/zf0.txt 2>&1; RC0=$?
 cat >> .flywheel/state/OQ.md <<O
 | OQ-201 | 沒寫時區 | 業務 | H-1 | 預設甲 | 王 | 2026-12-18T15:00 | open | |
 | OQ-202 | 寫成中文 | 業務 | H-1 | 預設乙 | 王 | 下週 | open | |
@@ -1834,21 +1835,21 @@ cat >> .flywheel/state/OQ.md <<O
 | OQ-206 | 已逾期 | 業務 | H-1 | 預設己 | 王 | 2020-01-01 | open | |
 | OQ-207 | 技術看不懂 | 技術 | H-1 | 預設庚 | 王 | 明天 | open | |
 O
-fly hook session-start < /dev/null > /tmp/zf1.txt 2>&1; fly pending > /tmp/zf2.txt 2>&1
-fly check --fast > /tmp/zf3.txt 2>&1; RC3=$?
-check "1：session-start 待回覆行附「N 項期限看不懂」" "grep -qxF '待你回覆 6 項（逾期 1）：說『待回覆』或打 \`fly pending\` 看全部；2 項期限看不懂，改寫成日期或帶時區的時間' /tmp/zf1.txt"
-check "1：check --fast 警告期限看不懂的 open OQ（含技術類），不變紅" "[ $RC3 -eq 0 ] && grep -qxF '⚠ OQ 期限看不懂：OQ-201、OQ-202、OQ-207（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）' /tmp/zf3.txt"
-check "1：期限都看得懂時 check --fast 不警告" "[ $RC0 -eq 0 ] && ! grep -qF '期限看不懂' /tmp/zf0.txt"
-check "2：沒寫時區的時間當看不懂（不逾期、不算剩餘時間）" "grep -F -- '- OQ-201｜' /tmp/zf2.txt | grep -qF '期限格式看不懂'"
+fly hook session-start < /dev/null > $FWTMP/zf1.txt 2>&1; fly pending > $FWTMP/zf2.txt 2>&1
+fly check --fast > $FWTMP/zf3.txt 2>&1; RC3=$?
+check "1：session-start 待回覆行附「N 項期限看不懂」" "grep -qxF '待你回覆 6 項（逾期 1）：說『待回覆』或打 \`fly pending\` 看全部；2 項期限看不懂，改寫成日期或帶時區的時間' $FWTMP/zf1.txt"
+check "1：check --fast 警告期限看不懂的 open OQ（含技術類），不變紅" "[ $RC3 -eq 0 ] && grep -qxF '⚠ OQ 期限看不懂：OQ-201、OQ-202、OQ-207（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）' $FWTMP/zf3.txt"
+check "1：期限都看得懂時 check --fast 不警告" "[ $RC0 -eq 0 ] && ! grep -qF '期限看不懂' $FWTMP/zf0.txt"
+check "2：沒寫時區的時間當看不懂（不逾期、不算剩餘時間）" "grep -F -- '- OQ-201｜' $FWTMP/zf2.txt | grep -qF '期限格式看不懂'"
 check "3：agents-block OQ 行寫「建立後 1 小時」「照舊寫日期（建立後 7 天）」" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -qF '不可逆或花錢超出授權的照舊寫日期（建立後 7 天）'"
 check "3：oq skill 同步建立後 1 小時、建立後 7 天" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '建立後 7 天'"
-check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' /tmp/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
+check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' $FWTMP/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
 check "5：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
 # VERSION 改由 T4zg 檢查（T-051）
 
 
 echo "== T4zg 運行不中斷（T-051，specs/H-014.md 測試清單 1～21）"
-ZT="$(mktemp -d)"  # T-053：原本固定的 /tmp/zg_* 改放 mktemp 目錄（T-051 驗收附註）
+ZT="$(mktemp -d)"  # T-053：原本固定的 $FWTMP/zg_* 改放 mktemp 目錄（T-051 驗收附註）
 AB="$SRC/kit/agents-block.md"; RS="$SRC/kit/skills/resume/SKILL.md"; BL="$SRC/kit/skills/build-loop/SKILL.md"
 GD="$(dirname "$W")/zg"; rm -rf "$GD"; mkdir -p "$GD"
 ZFB="$GD/badgit"; mkdir -p "$ZFB"; ln -sf "$(command -v python3)" "$ZFB/python3"; printf '#!/bin/sh\nexit 1\n' > "$ZFB/git"; chmod +x "$ZFB/git"
@@ -2205,16 +2206,16 @@ rm -f "$ZHB"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
-python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
-check "bootstrap 只新增 .flywheel" "[ \"\$(ls -A | sort | tr '\n' ' ')\" = '.flywheel mine.txt ' ] && grep -q '尚未安裝' /tmp/bs.txt"
+python3 "$SRC/bin/flywheel.py" bootstrap . > $FWTMP/bs.txt
+check "bootstrap 只新增 .flywheel" "[ \"\$(ls -A | sort | tr '\n' ' ')\" = '.flywheel mine.txt ' ] && grep -q '尚未安裝' $FWTMP/bs.txt"
 check "bootstrap 後 kit 完整且可安裝" "python3 .flywheel/bin/flywheel.py doctor | grep -q 'kit 檔案完整' && python3 .flywheel/bin/flywheel.py install >/dev/null && [ -f AGENTS.md ]"
 echo "- 專案知識" >> .flywheel/state/KNOWHOW.md; echo "0.0.1" > .flywheel/kit/VERSION; mkdir -p .flywheel/local/skills/x; echo x > .flywheel/local/skills/x/SKILL.md
-python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs2.txt; RC=$?
-check "升級：kit 被改過時停下並列出，不覆蓋" "[ $RC -ne 0 ] && grep -q '已修改.*kit/VERSION' /tmp/bs2.txt && grep -q '0.0.1' .flywheel/kit/VERSION"
-python3 "$SRC/bin/flywheel.py" bootstrap . --force > /tmp/bs2.txt
-check "升級：加 --force 才取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' /tmp/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
-PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > /tmp/doc2.txt 2>&1
-check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' /tmp/doc2.txt && ! grep -q UnicodeEncodeError /tmp/doc2.txt"
+python3 "$SRC/bin/flywheel.py" bootstrap . > $FWTMP/bs2.txt; RC=$?
+check "升級：kit 被改過時停下並列出，不覆蓋" "[ $RC -ne 0 ] && grep -q '已修改.*kit/VERSION' $FWTMP/bs2.txt && grep -q '0.0.1' .flywheel/kit/VERSION"
+python3 "$SRC/bin/flywheel.py" bootstrap . --force > $FWTMP/bs2.txt
+check "升級：加 --force 才取代 kit、保留狀態與 local skill" "grep -q '已升級.*0.0.1' $FWTMP/bs2.txt && grep -q '專案知識' .flywheel/state/KNOWHOW.md && [ -f .flywheel/local/skills/x/SKILL.md ] && [ -f .flywheel/project.json ] && ! grep -q '0.0.1' .flywheel/kit/VERSION"
+PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > $FWTMP/doc2.txt 2>&1
+check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' $FWTMP/doc2.txt && ! grep -q UnicodeEncodeError $FWTMP/doc2.txt"
 check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
 
 echo "== T4zh 輔助強度（T-060，specs/H-011.md 測試清單 1～17）"

@@ -12,6 +12,6 @@ for l in L:
         out.append(l); continue
     m = re.search(r"<<-?'(\w+)'", l)
     if m: term = m.group(1)
-    out.append(re.sub(r"/tmp/(?!claude)", "$FWTMP/", l))
+    out.append(re.sub(r"(?<![\w}])/tmp/(?!claude)", "$FWTMP/", l))
 open(p, "w", encoding="utf-8").write("\n".join(out))
 print("done", sum(x.count("$FWTMP/") for x in out))
