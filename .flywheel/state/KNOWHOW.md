@@ -18,7 +18,7 @@
 - 測試裡呼叫 `hook session-start` 要加 `< /dev/null`：它會讀 stdin 的 hook 輸入。（T-005）
 - test.sh 的 T4 之後各段（T4b、board、gc、sync）沿用同一個專案狀態；新的測試段要用 `mkproj` 重設時，放在 T5 前面。（T-008）〔確認 2026-12-11〕〔確認 2026-12-12〕〔確認 2026-12-13〕
 - Git Bash 的 sed 位址範圍用中文樣式（`/## 中文/,/^中文/`）會報「missing command」；測試裡要切段落改用 python。（T-009）
-- 新 clone 沒有 `dist/`（被 .gitignore 排除），`fly gen` 會在寫 zip 時失敗：先 `mkdir -p dist` 再跑。（T-013）〔確認 2026-12-11〕〔確認 2026-12-12〕〔確認 2026-12-13〕
+- 新 clone 沒有 `dist/`（被 .gitignore 排除），`fly gen` 會在寫 zip 時失敗：先 `mkdir -p dist` 再跑。（T-013）〔確認 2026-12-11〕〔確認 2026-12-12〕〔確認 2026-12-13〕〔確認 2026-12-18〕
 - 在 Claude Code 裡跑 fly 指令，這段對話沒被 session-start hook 記下時 stderr 會有一行 ⚠ 警告，不影響結果；test.sh 開頭已 unset `CLAUDE_CODE_SESSION_ID`，要測警告的測試自己帶假的 id。（T-013）
 - 測試資料往狀態檔塞表格列時要插在表格內：RETRO 的失敗紀錄表後面還有「各輪回顧」，接在檔尾會被當成另一個表格。（T-008）
 - Claude Code 的 `/autocompact` 顯示：1M 版模型預設在約 400K 時自動壓縮（auto 模式）。要壓在 200K 左右，得換 200K 版模型或調門檻（H-006 P5 要查設定方式）。（人：adam 2026-12-10）
@@ -83,3 +83,4 @@
 - 2026-12-18 OQ 期限看不懂（沒寫時區的 `YYYY-MM-DDTHH:MM`、中文、空白）不會逾期，飛輪會一直等：`fly check --fast` 會印「⚠ OQ 期限看不懂：…」（只警告），session-start 待回覆行尾附「N 項期限看不懂」。看到就把期限改寫成 `YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM+08:00`（src: T-047）
 - 2026-12-18 test.sh 的 `ago` 在 T4ze 被改寫成「設 STATE 時間（分鐘）」，T4l 的 `tcommit`／`nxt` 之後若照用會得到錯的提交時間（任務單永遠不逾時、測試白綠或白紅）；T4zg 起另定 `hago`（小時）與 `tco`。要測遠端任務分支（進度行、最後提交）照 T4zg 的 `tbr`：在分支提交後推到暫存 bare origin，回 main 刪本機分支，只留遠端追蹤 ref。寫 `.flywheel/run/lead.json` 前先 `mkdir -p .flywheel/run`（沒帶 session_id 的 session-start 不會建）（src: T-051）
 - 2026-12-19 本機（4 核）同時有 3 個以上子角色跑 `fly check` 時，負載 6+ 會出現不穩定的紅燈（逾時類），與改動無關。驗收要跑完整 check 時錯開，或派到雲端執行者各自的容器（H-015 R2、D-140）。
+- test.sh 裡要測金鑰掃描時，樣本在執行時組字串（如 `"sk-$(printf 'A%.0s' $(seq 24))"`），不要把樣式原文寫進被追蹤的檔，否則 `fly check` 前置掃描會擋 repo 自己。替身標記只認檔案前 5 行的 `STANDIN: OQ-xxx`。（T-063）

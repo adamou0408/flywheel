@@ -2009,6 +2009,86 @@ PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > /tmp/doc2.txt 
 check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' /tmp/doc2.txt && ! grep -q UnicodeEncodeError /tmp/doc2.txt"
 check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
 
+echo "== T-063 缺環境造替身（specs/H-017.md 測試清單 1～17）"
+T63="$(mktemp -d)"
+fpy()   { python3 -c "import sys; sys.path.insert(0, '.flywheel/bin'); import flywheel as f; $1"; }
+oqrow() { printf '| %s | %s | %s | - | %s | lead | 2026-12-18T15:00+08:00 | %s | |\n' "$@" >> .flywheel/state/OQ.md; }
+setfast(){ python3 - "$1" <<'P'
+import json, sys
+p = ".flywheel/project.json"; c = json.load(open(p, encoding="utf-8"))
+c.setdefault("commands", {})["check_fast"] = sys.argv[1]
+json.dump(c, open(p, "w", encoding="utf-8", newline="\n"), ensure_ascii=False, indent=2)
+P
+}
+mkproj; fly install --profile core >/dev/null; g init -q -b main .; setfast "touch ran.txt"
+oqrow OQ-031 金流串接 環境 "先用替身 tests/fakes/payment_fake.py；換真條件：環境變數 PAYMENT_API_KEY 存在" assumed
+oqrow OQ-032 退款規則 業務 "全額退" open
+mkdir -p tests/fakes features
+printf '"""付款替身"""\n\n# STANDIN: OQ-031\n' > tests/fakes/payment_fake.py
+printf '1\n2\n3\n4\n5\n6\n7\n# STANDIN: OQ-031\n' > tests/fakes/late.py
+printf '# TEST-DOUBLE\n"""換真後留作測試"""\n' > tests/fakes/old_fake.py
+printf 'Feature: 付款\n\n  @standin-OQ-031\n  Scenario: 成功\n    Given 金額 100\n' > features/pay.feature
+g add -A
+check "1：第 3 行的 STANDIN 標記算、第 8 行不算" "fpy \"d = f.standin_scan()[0]; assert d['OQ-031']['files'] == ['tests/fakes/payment_fake.py'], d\""
+check "2：.feature 的 @standin 標籤列入 tags" "fpy \"d = f.standin_scan()[0]; assert d['OQ-031']['tags'] == ['features/pay.feature'], d\""
+check "10：TEST-DOUBLE 不算替身中" "fpy \"d, bad = f.standin_scan(); assert all('old_fake' not in x for v in d.values() for x in v['files']) and not bad, (d, bad)\""
+env -u PAYMENT_API_KEY python3 .flywheel/bin/flywheel.py status > "$T63/s5.txt" 2>&1
+check "5：assumed 且環境變數未設 → 替身中 1 項（換真條件：PAYMENT_API_KEY）" "grep -q '^替身中 1 項：OQ-031 .*（換真條件：PAYMENT_API_KEY）' '$T63/s5.txt'"
+PAYMENT_API_KEY=x python3 .flywheel/bin/flywheel.py status > "$T63/s6.txt" 2>&1
+check "6：環境變數已設 → 換真條件已成立：開任務換真並跑契約測試" "grep -q 'OQ-031 .*換真條件已成立：開任務換真並跑契約測試' '$T63/s6.txt' && ! grep -q '（換真條件：PAYMENT_API_KEY）' '$T63/s6.txt'"
+sed -i.bak 's/| assumed |/| answered |/' .flywheel/state/OQ.md
+check "7：已 answered 還有 2 處標記 → 已回答但還有替身標記 2 處：換真任務沒收尾" "fpy \"s = f.standin_line(); assert 'OQ-031 已回答但還有替身標記 2 處：換真任務沒收尾' in s and '替身中' not in s, s\""
+mv .flywheel/state/OQ.md.bak .flywheel/state/OQ.md
+cp features/pay.feature features/refund.feature; g add -A
+check "9：兩個情境檔同一標籤、一個替身檔 → 替身中只算 1 項" "fpy \"s = f.standin_line(); d = f.standin_scan()[0]; assert s.startswith('替身中 1 項：') and len(d['OQ-031']['tags']) == 2, s\""
+printf '# STANDIN: OQ-040\n' > tests/fakes/ghost.py; printf '// STANDIN: OQ-032\n' > tests/fakes/biz.js; g add -A
+check "3：標記指向不存在的 OQ-040 → 對不上" "fpy \"bad = f.standin_scan()[1]; assert any('OQ-040' in b and 'ghost.py' in b for b in bad), bad\""
+check "4：標記指向業務類 OQ-032 → 對不上" "fpy \"bad = f.standin_scan()[1]; assert any('OQ-032' in b and 'biz.js' in b for b in bad), bad\""
+rm -f ran.txt; fly check --fast > "$T63/c3.txt" 2>&1; RC=$?
+check "3／13：check --fast 紅燈：exit 非 0、訊息含「替身標記對不上」、不跑專案指令" "[ $RC -ne 0 ] && grep -q '替身標記對不上' '$T63/c3.txt' && [ ! -e ran.txt ]"
+fly standin > "$T63/st1.txt" 2>&1; RC=$?
+check "14：fly standin 有對不上 → exit 1，列出各環境 OQ 與標記所在檔" "[ $RC -eq 1 ] && grep -q 'OQ-031' '$T63/st1.txt' && grep -q 'tests/fakes/payment_fake.py' '$T63/st1.txt' && grep -q 'features/refund.feature' '$T63/st1.txt' && grep -q 'OQ-040' '$T63/st1.txt'"
+g rm -q -f tests/fakes/ghost.py tests/fakes/biz.js
+fly standin > "$T63/st2.txt" 2>&1; RC=$?
+check "14：fly standin 標記都對得上 → exit 0" "[ $RC -eq 0 ]"
+rm -f ran.txt; fly check --fast > "$T63/c13.txt" 2>&1; RC=$?
+check "13：check --fast 掃描綠燈時照常跑專案指令（回歸）" "[ $RC -eq 0 ] && [ -e ran.txt ]"
+FLY_STANDIN_BUDGET_MS=0 python3 .flywheel/bin/flywheel.py hook session-start < /dev/null > "$T63/h15.txt" 2>&1; RC=$?
+check "15：session-start 掃描逾時 → 不印替身行、hook-errors.log 一列、exit 0" "[ $RC -eq 0 ] && grep -q 'fly 現況' '$T63/h15.txt' && ! grep -q '替身中' '$T63/h15.txt' && grep -q 'standin' .flywheel/run/hook-errors.log"
+env -u PAYMENT_API_KEY python3 .flywheel/bin/flywheel.py hook session-start < /dev/null > "$T63/h15b.txt" 2>&1
+check "5：session-start 沒逾時就印替身中一行（只印一次）" "[ \$(grep -c '^替身中 1 項' '$T63/h15b.txt') -eq 1 ]"
+SK="sk-$(printf 'A%.0s' $(seq 24))"
+printf 'API = "%s"\n' "$SK" > config.py; printf 'x = 1\nAPI = "%s"  # fly:allow-secret\n' "$SK" > sample.py
+printf 'a\0b\n%s\n' "$SK" > blob.dat; python3 -c "import sys; open('big.txt', 'w').write('x' * 1100000 + '\n' + sys.argv[1] + '\n')" "$SK"
+printf 'k = "sk-short"\n' > short.py; g add -A
+rm -f ran.txt; fly check --fast > "$T63/c11.txt" 2>&1; RC=$?
+check "11：sk- 加 24 字元 → 命中，訊息有檔名行號、不含金鑰本身；不跑專案指令" "[ $RC -ne 0 ] && grep -q '金鑰樣式：config.py:1（' '$T63/c11.txt' && ! grep -qF '$SK' '$T63/c11.txt' && [ ! -e ran.txt ]"
+check "11：fly:allow-secret 的行、二進位檔、>1 MB 的檔略過" "fpy \"assert f.secret_scan(['sample.py', 'blob.dat', 'big.txt']) == [], f.secret_scan(['sample.py', 'blob.dat', 'big.txt'])\" && ! grep -q 'sample.py\|blob.dat\|big.txt' '$T63/c11.txt'"
+check "12：sk-short 不命中" "fpy \"assert f.secret_scan(['short.py']) == []\""
+P1="-----BEGIN RSA PRIVATE"; P2=" KEY-----"
+printf 'AKIA%s\n%s%s\nghp_%s\nxoxb-%s\n' "$(printf 'B%.0s' $(seq 16))" "$P1" "$P2" "$(printf 'c%.0s' $(seq 36))" "1234567890-abc" > keys.txt; g add keys.txt
+check "12：AKIA、BEGIN RSA PRIVATE KEY、ghp_、xoxb- 各一例命中" "fpy \"h = f.secret_scan(['keys.txt']); assert [x[1] for x in h] == [1, 2, 3, 4] and len({x[2] for x in h}) == 4, h\""
+mkproj; fly install --profile core >/dev/null; g init -q -b main .; g add -A
+check "8：沒有環境 OQ、沒有標記 → standin_line 空字串" "fpy \"assert f.standin_line() == ''\""
+fly hook session-start < /dev/null > "$T63/h8.txt" 2>&1
+check "8：session-start 不印替身行" "grep -q 'fly 現況' '$T63/h8.txt' && ! grep -q '替身中\|換真\|替身標記' '$T63/h8.txt'"
+fly standin > "$T63/st0.txt" 2>&1; RC=$?
+check "14：fly standin 無標記 → exit 0" "[ $RC -eq 0 ]"
+python3 - <<'P'
+import os
+for i in range(5000):
+    d = f"src/m{i // 100}"; os.makedirs(d, exist_ok=True)
+    open(f"{d}/f{i}.py", "w").write("x = 1\n" * 20)
+P
+g add -A
+check "非功能：5,000 個追蹤檔內兩個掃描合計 ≤ 500 ms" "fpy \"import time; t = time.monotonic(); f.standin_scan(); f.secret_scan(f.tracked_files()); e = time.monotonic() - t; assert e <= 0.5, e\""
+AB="$SRC/kit/agents-block.md"
+check "16：kit 規則行數前後相同（1063）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -eq 1063 ] && [ \$(wc -l < '$AB') -le 60 ]"
+check "16：oq、build-loop、verify skill 與 OQ 範本寫進環境類與替身規則" "grep -q '／環境（缺金鑰' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'STANDIN: OQ-xxx' '$SRC/kit/skills/oq/SKILL.md' && grep -q '在接頭後造替身並寫契約測試' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '以替身驗證：OQ-xxx' '$SRC/kit/skills/verify/SKILL.md' && grep -q '目前用假的 X 測過' '$SRC/kit/skills/verify/SKILL.md' && grep -q '／環境（缺外部東西，預設先用替身，H-017）' '$SRC/kit/templates/OQ.md' '$SRC/state/OQ.md'"
+(cd "$SRC/.." && python3 .flywheel/bin/flywheel.py check --fast) > "$T63/c17.txt" 2>&1; RC=$?
+check "17：本 repo 自己跑 check --fast 綠燈（不誤判現有檔）" "[ $RC -eq 0 ] && ! grep -q '金鑰樣式\|替身標記對不上' '$T63/c17.txt'"
+rm -rf "$T63"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

@@ -17,7 +17,8 @@
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
-  check [--fast]  執行 project.json 設定的檢查指令
+  check [--fast]  先掃金鑰樣式與替身標記，再執行 project.json 設定的檢查指令
+  standin         列出替身中的環境類 OQ、標記位置與換真條件（H-017）
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
   hook session-start | post-edit | stop | pre-compact | permission   （由 hook 呼叫）
@@ -1100,7 +1101,7 @@ def not_lead_line(sid: str) -> str:
             " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面")  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
 
 
-def status_lines() -> list:
+def status_lines(hook: bool = False) -> list:
     man = load_json(MANIFEST, {})
     cfg = project()
     st = read(STATE / "STATE.md")
@@ -1127,6 +1128,9 @@ def status_lines() -> list:
     par = parallel_line()
     if par:
         lines.append(par)
+    sl = standin_status_line(hook)  # H-017 D3
+    if sl:
+        lines.append(sl)
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
@@ -1491,6 +1495,150 @@ def git_out(*args) -> "str | None":
     return r.stdout.strip() if r.returncode == 0 else None
 
 
+# H-017：缺環境造替身。替身中只由 OQ.md（類型「環境」）、程式標記、情境標籤三處算出（不另開狀態檔，D-151）
+STANDIN_MARK = re.compile(r"STANDIN:\s*(OQ-\d+)")  # 只看檔案前 5 行
+STANDIN_TAG = re.compile(r"@standin-(OQ-\d+)\b")  # 只看 .feature 裡 @ 開頭的標籤行
+SCAN_MAX_BYTES = 1024 * 1024
+SECRET_PATTERNS = [("sk- 金鑰", r"sk-[A-Za-z0-9]{20,}"), ("AWS 金鑰", r"AKIA[0-9A-Z]{16}"),
+                   ("私鑰", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), ("GitHub 權杖", r"ghp_[A-Za-z0-9]{36}"),
+                   ("Slack 權杖", r"xox[bp]-[A-Za-z0-9-]{10,}")]
+SECRET_ANY = re.compile("|".join(p for _, p in SECRET_PATTERNS))
+SECRET_EACH = [(n, re.compile(p)) for n, p in SECRET_PATTERNS]
+_TEXT_CACHE = {}
+
+
+def tracked_files() -> list:
+    """git 追蹤或已暫存的檔（相對專案根目錄）；沒有 git 或失敗回空清單（沒進 git 就不會被提交）。"""
+    out = git_out("ls-files", "-z", "--cached")
+    return sorted({f for f in (out or "").split("\0") if f})
+
+
+def scan_text(rel: str) -> "str | None":
+    """掃描用的文字；不存在、>1 MB、二進位（前 8 KB 有 NUL）回 None。同一行程內快取。"""
+    if rel not in _TEXT_CACHE:
+        p, txt = ROOT / rel, None
+        try:
+            if p.is_file() and p.stat().st_size <= SCAN_MAX_BYTES:
+                data = p.read_bytes()
+                if b"\0" not in data[:8192]:
+                    txt = data.decode("utf-8", errors="replace")
+        except OSError:
+            txt = None
+        _TEXT_CACHE[rel] = txt
+    return _TEXT_CACHE[rel]
+
+
+def env_oq_rows() -> dict:
+    return {r["ID"]: r for r in table_rows(read(STATE / "OQ.md")) if r.get("ID", "").startswith("OQ-")}
+
+
+def standin_scan() -> tuple:
+    """回傳（{oq_id: {"oq": 列或 None, "files": [...], "tags": [...]}}, 標記對不上清單）。
+    環境 OQ 一律列入（沒有標記也列）；標記或標籤指向不存在或非環境類的 OQ 列入對不上。"""
+    rows = env_oq_rows()
+    res = {k: {"oq": r, "files": [], "tags": []} for k, r in rows.items() if r.get("類型", "").strip() == "環境"}
+    bad = []
+    for rel in tracked_files():
+        txt = scan_text(rel)
+        if not txt or ("STANDIN" not in txt and "@standin-" not in txt):
+            continue
+        found = [("files", m) for m in STANDIN_MARK.findall("\n".join(txt.splitlines()[:5]))]
+        if rel.endswith(".feature"):
+            found += [("tags", m) for ln in txt.splitlines() if ln.lstrip().startswith("@") for m in STANDIN_TAG.findall(ln)]
+        for kind, oq in found:
+            if oq in res:
+                if rel not in res[oq][kind]:
+                    res[oq][kind].append(rel)
+            else:
+                why = "不存在" if oq not in rows else f"類型是「{rows[oq].get('類型', '').strip() or '空白'}」不是環境"
+                item = f"{rel} → {oq}（{why}）"
+                if item not in bad:
+                    bad.append(item)
+    return res, bad
+
+
+def swap_env(row: dict) -> str:
+    """預設假設裡的換真條件「環境變數 NAME 存在」的 NAME；沒寫回空字串。"""
+    m = re.search(r"換真條件[：:]\s*環境變數\s*`?([A-Za-z_][A-Za-z0-9_]*)`?\s*存在", row.get("預設假設", ""))
+    return m.group(1) if m else ""
+
+
+def oq_short(row: dict) -> str:
+    q = re.split(r"[，。？?、：:（(；\s]", (row.get("問題") or "").strip(), maxsplit=1)[0]
+    return q[:12]
+
+
+def standin_line(scan=None) -> str:
+    """決策表 D3：替身中 N 項、換真條件已成立、已回答但還有標記；什麼都沒有回空字串。"""
+    res, _ = scan if scan is not None else standin_scan()
+    live, left = [], []
+    for k, v in sorted(res.items()):
+        name, env, st = oq_short(v["oq"]), swap_env(v["oq"]), v["oq"].get("狀態", "").strip()
+        if st in ("open", "assumed"):
+            if env and env in os.environ:
+                live.append(f"{k} {name} 換真條件已成立：開任務換真並跑契約測試")
+            else:
+                live.append(f"{k} {name}" + (f"（換真條件：{env}）" if env else ""))
+        elif v["files"] or v["tags"]:
+            left.append(f"{k} 已回答但還有替身標記 {len(v['files']) + len(v['tags'])} 處：換真任務沒收尾")
+    parts = ([f"替身中 {len(live)} 項：" + "；".join(live)] if live else []) + left
+    return "｜".join(parts)
+
+
+def standin_status_line(hook: bool) -> str:
+    """status 與 session-start 的替身行；session-start 掃描超過 1 秒就不印、記 hook-errors.log（H-017 非功能）。"""
+    t0 = time.monotonic()
+    try:
+        scan = standin_scan()
+        budget = float(os.environ.get("FLY_STANDIN_BUDGET_MS", "1000")) / 1000  # 測試用：設 0 模擬逾時
+        if hook and time.monotonic() - t0 >= budget:
+            raise TimeoutError(f"standin_scan 超過 {budget:g} 秒，略過替身行")
+        return standin_line(scan)
+    except Exception as e:  # noqa: BLE001 — 不能擋開場或 status
+        log_hook_error("session-start" if hook else "status", e)
+        return ""
+
+
+def secret_scan(paths) -> list:
+    """命中清單 [(檔, 行號, 樣式名)]；行內有 fly:allow-secret 的略過；不回傳命中的字串本身（H-017 R5）。"""
+    hits = []
+    for rel in paths:
+        txt = scan_text(rel)
+        if not txt or not SECRET_ANY.search(txt):
+            continue
+        for i, ln in enumerate(txt.splitlines(), 1):
+            if "fly:allow-secret" in ln or not SECRET_ANY.search(ln):
+                continue
+            hits += [(rel, i, n) for n, rx in SECRET_EACH if rx.search(ln)][:1]
+    return hits
+
+
+def precheck_lines() -> list:
+    """fly check 前置掃描：金鑰樣式與替身標記對不上；有任一項就紅燈、不跑專案指令。"""
+    out = [f"金鑰樣式：{f}:{i}（{n}）" for f, i, n in secret_scan(tracked_files())]
+    out += [f"替身標記對不上：{b}" for b in standin_scan()[1]]
+    return out
+
+
+def cmd_standin(a):
+    res, bad = standin_scan()
+    if not res:
+        say("沒有環境類 OQ")
+    for k, v in sorted(res.items()):
+        env = swap_env(v["oq"])
+        cond = f"換真條件 {env}：{'已成立' if env in os.environ else '未成立'}" if env else "換真條件：未寫（OQ 得到答案時換）"
+        say(f"{k} {oq_short(v['oq'])}｜{v['oq'].get('狀態', '').strip() or '?'}｜{cond}")
+        say("  標記：" + ("、".join(v["files"]) or "無"))
+        say("  標籤：" + ("、".join(v["tags"]) or "無"))
+    line = standin_line((res, bad))
+    if line:
+        say(line)
+    say("標記對不上：" + ("無" if not bad else ""))
+    for b in bad:
+        say(f"  {b}")
+    return 1 if bad else 0
+
+
 def line_value(text: str, key: str) -> str:
     """`- key：值` 的值（只看同一行，值是空的回空字串）。"""
     m = re.search(rf"(?m)^[-*]?[ \t]*{re.escape(key)}[：:][ \t]*(\S.*?)[ \t]*$", text or "")
@@ -1773,6 +1921,12 @@ def unverified_done() -> list:
 
 
 def cmd_check(a):
+    pre = precheck_lines()  # H-017 R5、標記對不上：紅燈時不跑專案指令（測試清單 13）
+    if pre:
+        for ln in pre:
+            say(ln)
+        say("前置掃描紅燈：專案檢查指令沒有執行（金鑰移出被追蹤的檔、或修正替身標記後再跑；確定不是金鑰就在該行加 fly:allow-secret）")
+        return 1
     if not a.fast:
         return run_named("check")
     bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
@@ -2622,7 +2776,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2799,7 +2953,8 @@ def main():
     p.set_defaults(fn=cmd_uninstall)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
                      ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
-                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
+                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check),
+                     ("standin", cmd_standin)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
