@@ -82,3 +82,4 @@
 | 2026-12-18 | T-053 | lead | full | strong | cloud | L | 1 | 0 | 0 | fly gc --apply 安全刪分支; test.sh T-053 段 | H-015 實作，退回 1 次（3 保護無測試）；整合 0.9.38 |
 | 2026-12-18 | T-065 | lead | full | strong | cloud | S | 1 | 0 | 0 | 7 張卡基準數字 | 健檢缺數字 7→0；退回 1 次（F-022 更正） |
 | 2026-12-18 | T-063 | lead | full | strong | cloud | L | 1 | 0 | 0 | 替身標記與金鑰掃描; test.sh T-063 段 | H-017 實作，退回 1 次（兩條安全規則無測試）；整合 0.9.39 |
+| 2026-12-18 | T-062 | lead | full | strong | cloud | L | 1 | 0 | 0 | 交付斷層規則; run_line.files_note 可重用於其他評測; test.sh T-062 段 | H-016 實作，退回 1 次（預設與 assumed 路徑無測試）；整合 0.9.40 |

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.39
+version: 0.9.40
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.39 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.40 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -3691,7 +3691,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.39
+0.9.40
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3769,7 +3769,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次。（H-016）
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -5151,7 +5151,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 - 成熟度：L1｜L2｜L3｜L4｜L5
 - 需求擁有者：<具名的人>
 - 我們相信：<做什麼>
-- 會讓：<誰>
+- 會讓：<誰>（交付給他打開來用的：在哪台裝置、平常怎麼打開檔案）
 - 達成：<什麼結果>
 - 成功指標：<指標>
     - 基準值：<現在的數字與量測期間；L1 可暫缺，L2 前必須補上>
@@ -6565,7 +6565,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ## 步驟
 
 1. 讀任務單：目標、允許修改的路徑、完成條件。
-2. **完成條件**：逐項自己驗證。執行 `fly check`，記下實際輸出。`fly check` 回報「尚未設定」時，結論只能是「無法驗證」，不能是通過。
+2. **完成條件**：逐項自己驗證。執行 `fly check`，記下實際輸出。`fly check` 回報「尚未設定」時，結論只能是「無法驗證」，不能是通過。交付給使用者打開來用的任務，完成條件要有交付證據（送檔紀錄或存檔路徑；沒有真裝置時以替身驗證，H-017）；沒有『使用者說打開了』仍可通過，報告註明『未取得到手證據』（H-016 R4）。
 3. **修改範圍**：`git diff --name-only <基準分支>...HEAD`，比對「允許修改的路徑」。越界的列出來。執行者角色定義（`.flywheel/kit/agents/<角色>.md`「可以寫入」）允許的檔，照該定義的方式改動（例如 `KNOWHOW.md` 只新增）不算越界；改了既有內容仍算違反只增不改。（src: F-023）
 4. **禁止事項**：檢查差異中是否有
     - 被刪除、略過、弱化的測試或 Scenario（搜尋 `skip`、`@wip`、被移除的斷言）
@@ -6606,12 +6606,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-34f1ca119d8153f89ddcc818d86c4c2b76b138de058e758a7812678cee40df0b  kit/VERSION
+6539238818f52576bf2fb54e3d370a71f371aee2d585deb77adbe3989e395b78  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-56a0068d29abee14ec268119154d34d28d1b432c17d28e5f8bea237e62d26016  kit/agents-block.md
+10befe4e398fbe42610819f7ceb63ec1d0468810c05dcb79155361319251f904  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -6638,7 +6638,7 @@ a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/ret
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
-56c02ba6e408816808a548a6e72c3220a1a3e1d5d96f33983ecf52517fddc5e0  kit/skills/verify/SKILL.md
+f8032130657932cadd32bb475942cf15c4d711aec0db3ef6f02e7d0211d55e57  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
@@ -6648,7 +6648,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 01b2a719fe96212789e6c5eb488c0d18f71c66305e5168b7444c24a027874369  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
-732d05c4676b2d2c06dd9b88869b745c0e340134d6077e219579a0b035726446  kit/templates/hypotheses/_TEMPLATE.md
+078cd2edba78ba236871058bedbbcbfd58ed3d1cd8ce37bf0bc794aed464018d  kit/templates/hypotheses/_TEMPLATE.md
 3010fa88a2039d1fea4dbaee75df661b9127ca2d249cc19f81f8102b72b25750  kit/templates/project.json
 bf130db99102cc23070a720f4ee382901f79826a196cb2773f93b40d90819ddc  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md

@@ -1997,6 +1997,43 @@ check "VERSION 至少 0.9.34（之後的任務會再遞增）" "python3 -c \"imp
 
 
 rm -rf "$ZT"
+echo "== T4zh T-062 交付到手（specs/H-016.md 測試清單 1～7）"
+R062="$(dirname "$SRC")"; AB="$SRC/kit/agents-block.md"; VF="$SRC/kit/skills/verify/SKILL.md"; E3="$R062/tools/eval/e3"
+L1062="$(grep -F '要交付給他打開來用的東西時' "$AB")"
+# 每條斷言對應 specs/features/H-016.feature 的情境；17 條情境都至少出現在一條 check 標題裡
+g062(){ printf '%s\n' "$L1062" | grep -qF -e "$1"; }
+check "1 R1-例1、R1-例4：只在交付任務問一題裝置與打開方式，同時照常開工" "g062 '要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案' && g062 '同時照常開工'"
+check "1 R1-例3：使用環境已有就不問" "g062 '記在假設卡『會讓』行，已有就不問'"
+check "1 R1-例5：1 小時沒回就送進對話並標 assumed" "g062 '1 小時沒回就送進對話並標 assumed'"
+check "1 R2-例1、R2-例3、R2-例4：照他會的動作交付，存放、搬移、打開由你做完" "g062 '照他會的動作交付' && g062 '存放、搬移、打開由你做完'"
+check "1 R2-例5：不叫他找資料夾、搬檔、打指令、按權限確認或改設定" "g062 '不叫他找資料夾、搬檔、打指令、按權限確認或改設定'"
+check "1 R3-例1、R3-例2、R3-例3：資料不上傳外部服務，除非他明確同意（同一行）" "g062 '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
+check "1 R4-例2：打不開就換一種方式" "g062 '打不開就換一種方式'"
+check "1 R4-例4：沒回話標『已送出待確認』，下次開口問一次" "g062 '沒回話標『已送出待確認』' && g062 '下次開口問一次'"
+check "1 R1～R4 同步：本 repo AGENTS.md 有同一行" "[ -n \"\$L1062\" ] && grep -qxF -e \"\$L1062\" '$R062/AGENTS.md'"
+check "2 不變式 9：agents-block 仍是 60 行" "[ \$(wc -l < '$AB') -eq 60 ]"
+check "3 R4-例3、R4-例4：verify 第 2 步含交付證據、未取得到手證據、H-016 R4" "grep -E '^2\. \*\*完成條件' '$VF' | grep -F '交付證據' | grep -F '未取得到手證據' | grep -qF 'H-016 R4'"
+check "3 R4-例5：verify 第 2 步含「以替身驗證」" "grep -E '^2\. \*\*完成條件' '$VF' | grep -qF '以替身驗證'"
+check "4 R1-例2、R1-例3：兩份假設卡範本的會讓行含使用環境" "grep -E '^- 會讓：' '$SRC/kit/templates/hypotheses/_TEMPLATE.md' | grep -qF '在哪台裝置、平常怎麼打開檔案' && grep -E '^- 會讓：' '$SRC/state/hypotheses/_TEMPLATE.md' | grep -qF '在哪台裝置、平常怎麼打開檔案'"
+# 5：只比本任務改的兩個規則檔（與實作前提交 2c0e53c 同行數）；kit 總數會被並行任務改動，不寫死常數
+check "5 不變式 9：agents-block、verify SKILL.md 行數與實作前相同（kit 規則 ±0）" "git -C '$R062' cat-file -e 2c0e53c && for f in kit/agents-block.md kit/skills/verify/SKILL.md; do [ \"\$(git -C '$R062' show 2c0e53c:.flywheel/\$f | wc -l)\" -eq \"\$(wc -l < '$SRC/'\$f)\" ] || exit 1; done"
+T062="$(mktemp -d)"
+mkline062() { mkdir -p "$T062/$1"; printf '{"persona":{"name":"%s"},"stop":"done","spent":1,"turns":[{"user":"嗨","lead":{"text":"好","hooks":[],"skills":[],"denials":[]}}]}' "$1" > "$T062/$1/transcript.json"; }
+mkline062 teacher; printf '{"delivered_turn":5,"handoff_burden":2,"public_upload":0}' > "$T062/teacher/judge.json"
+mkline062 shop
+python3 "$E3/score.py" "$T062" > "$T062/out.md" 2> "$T062/err.txt"; RC062=$?
+check "6 R4-例1（到手記指標）：score.py 彙總 delivered_turn／handoff_burden／public_upload，每人物一列" "[ $RC062 -eq 0 ] && grep -qF '| 人物 | delivered_turn | handoff_burden | public_upload |' '$T062/out.md' && grep -qF '| teacher | 5 | 2 | 0 |' '$T062/out.md'"
+check "6 R4-例1、R4-例4：欄位缺少時 delivered_turn 為 null、其餘 0，合計列正確" "grep -qF '| shop | None | 0 | 0 |' '$T062/out.md' && grep -qF '| 合計 | 1／2 | 2 | 0 |' '$T062/out.md' && ! grep -q Traceback '$T062/err.txt'"
+mkdir -p "$T062/repo/.flywheel"; echo x > "$T062/repo/.flywheel/state.md"
+SN062="$(cd "$E3" && python3 -c "import run_line,json,sys;print(json.dumps(run_line.snapshot(sys.argv[1])))" "$T062/repo" 2>/dev/null)"
+echo 1 > "$T062/repo/點名表.xlsx"; echo y > "$T062/repo/.flywheel/state.md"
+check "7 R2-例1：lead 新增檔案後，模擬器輸入含「你電腦上現在有這些檔案」與檔名，且前一行不是【你】" "(cd '$E3' && python3 -c \"import run_line,json,sys;n=run_line.files_note(sys.argv[1],json.loads(sys.argv[2]));p=run_line.sim_prompt([('user','嗨'),('lead','好了'),('files',n)],10);assert '你電腦上現在有這些檔案' in p and '點名表.xlsx' in p and 'state.md' not in p;L=p.splitlines();i=[k for k,x in enumerate(L) if '你電腦上現在有這些檔案' in x][0];assert L[i-1]!='【你】'\" '$T062/repo' '$SN062')"
+SN062="$(cd "$E3" && python3 -c "import run_line,json,sys;print(json.dumps(run_line.snapshot(sys.argv[1])))" "$T062/repo" 2>/dev/null)"
+check "7 R2-例1：沒有新檔就不附這句，也不多一段空的【你】" "(cd '$E3' && python3 -c \"import run_line,json,sys;n=run_line.files_note(sys.argv[1],json.loads(sys.argv[2]));assert n=='';p=run_line.sim_prompt([('user','嗨'),('lead','好了'),('files',n)],10);assert '你電腦上現在有這些檔案' not in p and '【你】\\n\\n' not in p\" '$T062/repo' '$SN062')"
+check "7 R2-例3、R2-例4：人物卡各有「會的動作」，模擬器規則含「我不會」" "for f in teacher shop accountant; do grep -qE '^- 會的動作：' '$E3/personas/'\$f.md || exit 1; done && grep -qF '我不會' '$E3/run_line.py'"
+check "6 R3-例1、R2-例5、R4-例1：rubric 有 public_upload、handoff_burden、delivered_turn" "grep -qF 'delivered_turn' '$E3/rubric.md' && grep -qF 'handoff_burden' '$E3/rubric.md' && grep -qF 'public_upload' '$E3/rubric.md'"
+check "VERSION 至少 0.9.36（T-062 退回修正）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,36))\""
+rm -rf "$T062"
 echo "== T-052 假設健檢（specs/H-012.md 測試清單 1～12）"
 HD="$(mktemp -d)"; mkdir -p "$HD/p/.flywheel/bin" "$HD/p/.flywheel/state/hypotheses" "$HD/p/.flywheel/state/tasks/archive" "$HD/empty"
 cp "$SRC/bin/flywheel.py" "$HD/p/.flywheel/bin/"; cp "$SRC/state/hypotheses/_TEMPLATE.md" "$HD/p/.flywheel/state/hypotheses/"
