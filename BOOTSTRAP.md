@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.43
+version: 0.9.44
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.43 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.44 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b7271f179c5e57c224bfdc9e6ccaf4645199eb82813ead6e043ad56496e14426`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `11d6715e7be4f5941115c60704b92584a460afae1ae9e0baf740c62c25198564`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2981,14 +2981,35 @@ def check_fast_line() -> str:
         return ""
 
 
+SOURCE_EXTS = {"py", "js", "ts", "tsx", "jsx", "go", "rs", "java", "kt", "rb", "php", "cs", "swift",
+               "c", "cc", "cpp", "h", "sh"}  # paths.source 沒填時的退回清單（T-072）
+SOURCE_SKIP_DIRS = {"node_modules", "dist", "build", "venv"}  # 加上所有以 . 開頭的目錄（含 .flywheel、.venv）
+
+
+def has_fallback_source() -> bool:
+    """專案根目錄與第二層（略過隱藏目錄與 SOURCE_SKIP_DIRS）有沒有常見副檔名的原始碼檔（T-072）。"""
+    def is_src(p: Path) -> bool:
+        return p.is_file() and p.suffix[1:].lower() in SOURCE_EXTS
+    for p in ROOT.iterdir():
+        if p.name.startswith("."):
+            continue
+        if is_src(p):
+            return True
+        if p.is_dir() and p.name not in SOURCE_SKIP_DIRS and any(is_src(q) for q in p.iterdir()):
+            return True
+    return False
+
+
 def no_check_line() -> str:
-    """commands.check 空、paths.source 對到至少 1 個檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。"""
+    """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
+    paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
     try:
         cfg = project()
         if (cfg.get("commands") or {}).get("check"):
             return ""
         globs = (cfg.get("paths") or {}).get("source") or []
-        if not any(p.is_file() for g in globs for p in ROOT.glob(g)):
+        found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
+        if not found:
             return ""
         return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
@@ -3720,7 +3741,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.43
+0.9.44
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6635,7 +6656,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-883517ed45fe36e42b07c62752d021ee8d6849da5db103a36075038f4106b7d1  kit/VERSION
+0d7e33167df661deb418a696fd185d78223217c3bc125e08ea4c8b5c7e4d3078  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

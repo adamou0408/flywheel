@@ -2816,14 +2816,35 @@ def check_fast_line() -> str:
         return ""
 
 
+SOURCE_EXTS = {"py", "js", "ts", "tsx", "jsx", "go", "rs", "java", "kt", "rb", "php", "cs", "swift",
+               "c", "cc", "cpp", "h", "sh"}  # paths.source 沒填時的退回清單（T-072）
+SOURCE_SKIP_DIRS = {"node_modules", "dist", "build", "venv"}  # 加上所有以 . 開頭的目錄（含 .flywheel、.venv）
+
+
+def has_fallback_source() -> bool:
+    """專案根目錄與第二層（略過隱藏目錄與 SOURCE_SKIP_DIRS）有沒有常見副檔名的原始碼檔（T-072）。"""
+    def is_src(p: Path) -> bool:
+        return p.is_file() and p.suffix[1:].lower() in SOURCE_EXTS
+    for p in ROOT.iterdir():
+        if p.name.startswith("."):
+            continue
+        if is_src(p):
+            return True
+        if p.is_dir() and p.name not in SOURCE_SKIP_DIRS and any(is_src(q) for q in p.iterdir()):
+            return True
+    return False
+
+
 def no_check_line() -> str:
-    """commands.check 空、paths.source 對到至少 1 個檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。"""
+    """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
+    paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
     try:
         cfg = project()
         if (cfg.get("commands") or {}).get("check"):
             return ""
         globs = (cfg.get("paths") or {}).get("source") or []
-        if not any(p.is_file() for g in globs for p in ROOT.glob(g)):
+        found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
+        if not found:
             return ""
         return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
