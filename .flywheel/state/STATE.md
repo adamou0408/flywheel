@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 02:16 雲端（main＝kit 0.9.42，PASS 882｜FAIL 0；X6 第一輪（0.9.37）7/12 未達標，新手情境掉；T-067 驗收中；T-070 在 0.9.42 重跑沒過的情境；T-071 補全新專案檢查指令與回復說明）
+- 最後更新：2026-12-19 02:22 雲端（main＝kit 0.9.42，PASS 882｜FAIL 0；X6 第一輪（0.9.37）7/12 未達標，新手情境掉；T-067 已合併；T-071 驗收中；T-070 在 0.9.42 重跑沒過的情境；T-071 補全新專案檢查指令與回復說明）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -57,7 +57,8 @@
 | flywheel T-068 驗收 | session_01W8bP5KGXDDA2njkWiUDxQx | A | 驗收者 | T-068 | （唯讀） | 12-19 02:00 | 已封存 |
 | flywheel T-067 驗收 | session_01W8bP5KZ1AUfK8oLTUrYrxZ | A | 驗收者 | T-067 | （唯讀） | 12-19 02:14 | 已封存 |
 | flywheel T-070 X6 第二輪 | session_01W8bP5LbFsMrBTyqHmtPZBz | A | 執行者 | T-070 | claude/T-070-x6r2 | 12-19 02:15 | 進行中 |
-| flywheel T-071 檢查指令 | session_01W8bP5GV3h8pNTuWRTJTK8N | A | 執行者 | T-071 | claude/T-071-checkcmd | 12-19 02:15 | 進行中 |
+| flywheel T-071 檢查指令 | session_01W8bP5GV3h8pNTuWRTJTK8N | A | 執行者 | T-071 | claude/T-071-checkcmd | 12-19 02:15 | 待收 |
+| flywheel T-071 驗收 | session_01W8bP5LmTneWatGdD2fM8Lf | A | 驗收者 | T-071 | （唯讀） | 12-19 02:22 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
