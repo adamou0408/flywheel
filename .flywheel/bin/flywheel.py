@@ -3047,26 +3047,27 @@ _AI = r"(Claude|claude|AI|ai|工具|這個程式|助理|助手|我)"
 _TERM = r"(終端機|終端|terminal|iterm|命令提示字元|powershell|cmd|命令列|shell|bash|zsh)"
 SETUP_ASK_RES = [re.compile(p, re.I) for p in (
     # 0 按允許：按／點／選＋允許／Allow；「核准」另看有沒有跳出視窗語境
-    r"(按|點|選|click|press|tap|select|hit)[^。，]{0,12}((?<!會)允許(?!(店長|店員|老闆|客人|顧客|員工|使用者|他|她))|allow|approve|核准|[「『“\"](是|yes|確定|ok|同意|好)[」』”\"]|\s(yes|ok)\b)",
-    # 1 加允許規則、給 Claude／工具加權限
-    rf"允許(規則|清單|名單)|白名單|allow ?(規則|清單|rules?|list)|allowlist|/permissions|settings\.json[^。]{{0,30}}(allow|permission|允許|權限)|(加|新增|給|開)[^。，]{{0,8}}{_AI}[^。，]{{0,16}}(權限|permission)|{_AI}[^。，]{{0,4}}(加|新增|開)[^。，]{{0,4}}(權限|permission)",
-    # 2 改設定：權限／核准／允許＋打開／勾／開啟／加（句中要有「設定」或對象是 Claude／工具）
+    r"(按|點|選|click|press|tap|select|hit)[^。，]{0,12}((?<!會)允許(?!(店長|店員|老闆|客人|顧客|員工|使用者|他|她))|allow|approve|核准|[「『“\"](是|yes|確定|ok|同意|好)[」』”\"]|\s(yes|ok)\b|同意|好(?=[，。]|$))",
+    # 1 加允許規則、給 Claude／工具加權限、改權限設定檔或設定值
+    rf"允許(規則|清單|名單)|白名單|allow ?(規則|清單|rules?|list)|allowlist|/permissions|settings\.json[^。]{{0,30}}(allow|permission|允許|權限)|(settings(\.local)?\.json|defaultMode|acceptEdits|bypassPermissions|permissions|allowedTools|dangerously)[^。]{{0,30}}(改成|改為|設成|設為|設定成|加上|加入|換成|=|:)|(加|新增|給|開)[^。，]{{0,8}}{_AI}[^。，]{{0,16}}(權限|permission)|{_AI}[^。，]{{0,4}}(加|新增|開)[^。，]{{0,4}}(權限|permission)",
+    # 2 改設定：權限／核准／允許＋打開／勾／開啟／加
     rf"(權限|核准|允許|取用|存取|permission)[^。，]{{0,8}}(打開|開啟|開起來|勾|啟用|加上|turn on|enable)|(打開|開啟|啟用|勾選|enable|turn on)[^。，]{{0,8}}(權限|自動核准|核准|permission)|(勾選|勾起|啟用)[^。，]{{0,4}}{_AI}",
     # 3 貼指令：貼進／貼到對話框、在對話框貼上、複製後按 Enter
     rf"貼(進|到|在|入)[^。，]{{0,12}}(對話框|聊天框|輸入框|視窗|{_TERM})|在[^。，]{{0,8}}(對話框|聊天框|輸入框|視窗|{_TERM})[^。，]{{0,4}}(貼|輸入|打(?!開))|(貼|輸入|打)\s*/[a-z]|貼(上|進|入)?(這|下面|以下)[^。，]{{0,4}}(行|段|串|指令|命令)|(複製|貼上|貼)[^。]{{0,24}}按 ?enter",
-    # 4 開終端機打指令（工具詞與動詞可分在相鄰子句）
-    rf"{_TERM}[^。]{{0,24}}?(輸入|打入|鍵入|打(?!開|算|折)|執行|跑|type|run)",
+    # 4 開終端機打指令（工具詞與動詞可分在相鄰子句），或叫人執行像指令的字（git、npm、pip…）
+    rf"{_TERM}[^。]{{0,24}}?(輸入|打入|鍵入|打(?!開|算|折)|執行|跑|type|run)|(輸入|打入|鍵入|打|執行|跑|type|run)(一下|一次|看看)?\s*[「『`\"]?\s*(git|npm|npx|pip3?|python3?|node|cd|brew|yarn|pnpm|make|curl|docker|sudo|apt(-get)?|uv|ls|chmod)(?![a-z])",
     # 5 允許 Claude／工具讀取、存取
     rf"(允許|開放|授權)[^。，]{{0,6}}{_AI}[^。，]{{0,10}}(讀取|存取|使用|取用|修改|開啟|access)|允許[^。，]{{0,3}}(存取|讀取|access)",
+    # 6 叫使用者找檔案或資料夾、拖曳、搬移、複製到某處（D-210，H-016 不叫他找資料夾、搬檔）
+    r"(找到|找出|找一下|去找|搜尋|翻出)[^。，]{0,12}(資料夾|檔案|文件夾|目錄|檔|folder|file|路徑)|拖(曳|拉|進|到|放|過去)|drag|(搬|移|複製|拷貝|copy|move|放|存|丟|拉)(到|進|至|去|回)[^。，]{0,12}(資料夾|桌面|目錄|硬碟|隨身碟|雲端|下載|folder|desktop|專案|裡)|把[^。，]{0,16}(檔案|檔|資料夾|文件夾|附件)[^。，]{0,8}(搬|移|複製|拷貝|拖|放|存|丟|解壓)",
 )]
 _POPUP_RE = re.compile(r"跳出|彈出|視窗|確認|畫面|詢問|問你|會問|看到|出現|popup|dialog", re.I)
-_SETTING_RE = re.compile(rf"設定|偏好|settings?|{_AI}", re.I)
 SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
 _DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行過|(?<!就)完了|(?<!就)完成了|[修改弄裝設]好了")
 _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它)")
 _ASK_RE = re.compile(r"請|麻煩|你|妳|需要你|要你|得先|必須|要先|需要先|接下來|下一步|就好|就可以|就行|記得|別忘|不要忘")
 _LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|之後|最後|現在|只要|直接|也)+")
-_IMP_RE = re.compile(r"(按|點|選|勾|打開|開|到|去|在|把|複製|貼|輸入|執行|跑|搜尋|允許|加|新增|進|用|click|press|open|run|type|paste)", re.I)
+_IMP_RE = re.compile(r"(按|點|選|勾|打開|開|到|去|在|把|複製|貼|輸入|執行|跑|搜尋|允許|加|新增|進|用|找|拖|搬|移|放|存|丟|改|設|click|press|open|run|type|paste|drag)", re.I)
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3077,7 +3078,7 @@ def _setup_clause_asks(sent: str, clause: str, kind: int) -> bool:
     head = _LEAD_RE.sub("", clause)
     if _OTHER_RE.match(head):
         return False  # 主詞是第三人：店長按下核准後…
-    if head.startswith("我") and not re.search(r"你|妳|請|麻煩", clause):
+    if head.startswith("我") and not re.search(r"(需要|要|請|想請|希望|得|讓)(你|妳)|請|麻煩", clause):
         return False  # AI 自己做的事：我在終端機跑過…
     if kind == 0:
         return True  # 確認框只有使用者看得到，按允許一定是叫他按
@@ -3095,11 +3096,9 @@ def asks_user_setup(text: str) -> bool:
     for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
         for kind, r in enumerate(SETUP_ASK_RES):
             for m in r.finditer(sent):
-                if kind == 0 and ("核准" in m.group(0) or re.search(r"[」』”\"]$|yes$|ok$", m.group(0), re.I)) and not (
+                if kind == 0 and re.search(r"核准|同意$|好$|[」』”\"]$|yes$|ok$", m.group(0), re.I) and not (
                         _POPUP_RE.search(sent) and re.search(r"允許|權限|allow|存取|核准|問", sent, re.I)):
                     continue  # 「店長按下核准」是業務流程；按「是」要有確認框語境
-                if kind == 2 and not _SETTING_RE.search(sent):
-                    continue
                 e = m.end() - 1
                 a = sent.rfind("，", 0, e) + 1
                 b = sent.find("，", e)

@@ -2738,7 +2738,7 @@ for s in '店員允許改價' '設定好了，明天會自動寄' '我在終端�
   check "T-082 退回誤判：「$s」不擋" "[ -z \"\$(t82stop '$s')\" ]"
 done
 check "T-082 退回：> 引用行不擋" "[ -z \"\$(t82stop \"\$(printf '> 跳出確認我會按允許\n我改用網頁連結。')\")\" ]"
-check "T-082 退回：六個動作類別各一句只命中自己" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;h=lambda t:[i for i,r in enumerate(f.SETUP_ASK_RES) if r.search(t)];assert h('請在設定裡給 Claude 加讀取權限')==[1] and h('請到設定把相機權限打開')==[2] and h('請點確認視窗的允許')==[0] and h('把這行貼進對話框')==[3] and h('打開終端機輸入 ls')==[4] and h('請允許 Claude 讀取桌面')==[5]\""
+check "T-082 退回：七個動作類別各一句只命中自己" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;h=lambda t:[i for i,r in enumerate(f.SETUP_ASK_RES) if r.search(t)];assert h('請在設定裡給 Claude 加讀取權限')==[1] and h('請到設定把相機權限打開')==[2] and h('請點確認視窗的允許')==[0] and h('把這行貼進對話框')==[3] and h('打開終端機輸入 ls')==[4] and h('請允許 Claude 讀取桌面')==[5] and h('請把檔案拖進視窗')==[6] and h('把 defaultMode 改成 acceptEdits')==[1] and h('請執行 npm install')==[4]\""
 check "T-082 R2：assist_guard false 或 stop_hook_active → 不擋" "t82cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ] && t82cfg pass && [ -z \"\$(t82stop '跳出確認時請按允許。' '{\"stop_hook_active\": true}')\" ]"
 t82cfg "c.setdefault('hooks',{})['english_guard']=True"
 t82stop "$(printf 'Here is the thing you asked for today\n1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n跳出確認時請按允許。\n')" > "$T82/st3.txt"
@@ -2899,6 +2899,12 @@ check "T-082 D-208 子句判斷：同一句換成叫使用者 → block" "t82a '
 check "T-082 D-208：核准沒有確認框語境不算（業務流程），有就算" "t82a '店長按下核准後，價目表才會更新。' 0 && t82a '畫面跳出時記得點核准。' 1"
 check "T-082 D-208：權限欄位受詞不是 Claude／工具／AI 不算" "t82a '價目表新增了一欄權限，標出誰能改價。' 0 && t82a '請給 Claude 新增讀取權限。' 1"
 check "T-082 D-208：引號裡的問號不切句（確認框文字）" "t82a '你等一下會看到「Allow Claude to edit?」，點 Yes。' 1"
+check "T-082 第三次退回：確認框語境裡點沒加引號的同意 → block；沒有確認框語境不擋" "t82a '權限詢問跳出來時記得點同意。' 1 && t82a '客人在網頁上點同意，就算完成報名。' 0"
+check "T-082 第三次退回：改設定不再要求句中有設定字樣" "t82a '麻煩把完整磁碟取用打開。' 1"
+check "T-082 第三次退回：設定檔或設定值改成／設成 → block" "t82a '請把 defaultMode 改成 acceptEdits。' 1"
+check "T-082 第三次退回：叫人執行像指令的字（不必出現終端機）→ block；AI 自己執行不擋" "t82a '麻煩執行 pip install pandas。' 1 && t82a '我執行 pip install pandas 後就好了。' 0"
+check "T-082 第三次退回（D-210）：叫使用者搬檔、拖曳 → block；AI、第三人、已完成不擋" "t82a '請把報表搬到桌面的資料夾。' 1 && t82a '我把報表搬到桌面的資料夾了。' 0 && t82a '店員會把收據放到共用資料夾。' 0 && t82a '報表已經複製到雲端，連結在下面。' 0"
+check "T-082 第三次退回：命中動作但不是叫使用者（沒有請你、不是祈使句）不擋" "t82a '這份報表是在終端機執行 make 產生的。' 0"
 rm -rf "$T82"
 
 echo
