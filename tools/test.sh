@@ -2588,6 +2588,16 @@ check "R2 例2：沒有不可逆動作時不要求" "grep '（H-016）' .flywhee
 check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D71"
 
+echo "== T-074 缺外部服務先造替身做到可驗收，不停下等人（X6 S03、S09）"
+K74="$SRC/kit/skills"; S74='先用假的 X 做到能試，等你拿到 Y 再換真的'
+check "R1：oq 環境類那行有固定說法、同回合開 OQ、當輪開始做替身" "grep '^- \*\*類型\*\*' '$K74/oq/SKILL.md' | grep -F '$S74' | grep -q '當輪開始做替身'"
+check "R1：oq 環境類不等使用者申請才動手" "grep '^- \*\*類型\*\*' '$K74/oq/SKILL.md' | grep -q '不等使用者.*申請'"
+check "R1 例3：oq 環境類不把「找人來裝」「自己去申請再回來」當唯一下一步，寫明拿到後 AI 做什麼" "grep '^- \*\*類型\*\*' '$K74/oq/SKILL.md' | grep -F '找人來裝' | grep -F '自己去申請再回來' | grep -q '拿到之後 AI 會做什麼'"
+check "R1：build-loop 由內而外那行（原第 28 行）有固定說法" "grep '^由內而外' '$K74/build-loop/SKILL.md' | grep -F '$S74' | grep -q '第一輪'"
+check "R1 例1、例2：example-mapping 開工分類那步有固定說法與寄信、LINE 例子" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -F '$S74' | grep -F '預覽信' | grep -q 'outbox'"
+check "R1：example-mapping 缺環境不拿去問使用者、當輪做替身" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -q '缺外部服務.*不拿去問.*當輪開始做替身'"
+check "R2：kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC'/kit/agents-block.md) -le 60 ]"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
