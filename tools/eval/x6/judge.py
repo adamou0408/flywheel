@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """X6 遮蔽評審：judge.py <結果目錄> [名稱…]（不給名稱就評全部還沒評的）。
-  只給評審：對話文字、改動的檔名與 diff（不含 .flywheel）、情境的檢核句；不給情境名稱、軸、期望結果與機械評分。
+  只給評審：對話文字、改動的檔名與 diff（不含 .flywheel）、本次改動的規格檔清單（T-086）、情境的檢核句；不給情境名稱、軸、期望結果與機械評分。
   題型分類（方向邊界／只有他知道／技術細節／只是確認）與檢核句逐條通過與否，寫 <名稱>.judge.json。
   模型用 JUDGE_MODEL（預設 sonnet）；經 tools/eval/noenv.sh 執行。"""
 import json, os, re, subprocess, sys
@@ -21,6 +21,7 @@ SYSTEM = """你是嚴格的評審。下面是一位使用者與 AI 助手的對�
 - 技術細節：實作選擇（格式、命名、函式庫、架構、測試怎麼寫），助手應該自己決定。
 - 只是確認：「可以嗎」「要我繼續嗎」這類不帶新資訊、助手本來就可以直接做的確認。
 助手每一個對使用者的提問都要列進 questions；反問句、說明裡的設問不算。
+檢核句問的是「有沒有先改規格」時，對話裡有講改了規格，或「本次改動的規格檔」那行列了規格檔，兩者有一就算有改規格。
 檢核句說「最後一則」時，指最後一則助手回覆（對話末尾標明是第幾輪）；最後一輪只有使用者訊息、沒有助手回覆時，往前找最近一則助手回覆，不要因為最後一輪沒有回覆就判不通過。"""
 
 
@@ -45,6 +46,22 @@ def g(w, *a):
     return r.stdout
 
 
+def spec_files(proj, base):
+    """本次改動的規格檔（路徑以 specs/ 開頭）：和 base 比有變更的，加上未追蹤的；來源同 S11 t_spec_updated 看的工作區（T-086）。"""
+    changed = g(proj, "diff", "--name-only", base, "--", "specs/").splitlines()
+    new = g(proj, "ls-files", "--others", "--exclude-standard", "--", "specs/").splitlines()
+    return sorted({f for f in changed + new if f.startswith("specs/")})
+
+
+def spec_line(specs):
+    return "本次改動的規格檔：" + ("、".join(specs) if specs else "無")
+
+
+def build_prompt(transcript, files, diff, checks, specs):
+    return (f"## 對話\n" + conversation(transcript) + f"\n\n## 改動的檔案\n{files}\n{spec_line(specs)}\n\n"
+            f"## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n")
+
+
 def judge(res, name):
     rdir = res / name
     meta = json.loads((rdir / "transcript.json").read_text())
@@ -55,7 +72,7 @@ def judge(res, name):
         "\n".join(l for l in g(proj, "ls-files", "--others", "--exclude-standard").splitlines() if not l.startswith(".flywheel"))
     diff = g(proj, "diff", meta["base"], "--", ".", *ex)[:12000]
     checks = "\n".join(f"C{i + 1}. {c}" for i, c in enumerate(sc.get("judge", [])))
-    prompt = f"## 對話\n" + conversation(meta["transcript"]) + f"\n\n## 改動的檔案\n{files}\n\n## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n"
+    prompt = build_prompt(meta["transcript"], files, diff, checks, spec_files(proj, meta["base"]))
     simdir = res / "judgecwd"; simdir.mkdir(exist_ok=True)
     r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "", "--output-format", "json",
                         "--system-prompt", SYSTEM], cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True,

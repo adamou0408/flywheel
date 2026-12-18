@@ -2823,6 +2823,28 @@ check "T-084 R3：brief 交付句同樣帶替身還差哪一步" "grep '「完�
 check "T-084 規則行數不增：brief ≤48、verify ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T84/brief.md') -le 48 ] && [ \$(wc -l < '$T84/verify.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
 check "T-084 R1：resume 回報範本任務列卡住的同格附半成品在哪、要不要沿用與預設；resume ≤50 行" "grep '^| T-xxx |' '$SRC/kit/skills/resume/SKILL.md' | grep -qF '卡住的同格附半成品在哪、要不要沿用與預設' && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 rm -rf "$T84"
+echo "== T-086 X6 評審提示附本次改動的規格檔（疑點 G；D-213）"
+T86="$(mktemp -d)"; J86="$(dirname "$SRC")/tools/eval/x6"
+cat > "$T86/t.py" <<'PY'
+import subprocess, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1]); import judge as J
+mode, d = sys.argv[2], Path(sys.argv[3]); d.mkdir()
+G = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=d, check=True, capture_output=True)
+G("init", "-q"); (d / "specs").mkdir(); (d / "specs/wc.md").write_text("a\n"); (d / "src.py").write_text("1\n"); G("add", "."); G("commit", "-qm", "b")
+base = J.g(d, "rev-parse", "HEAD").strip()
+if mode == "spec": (d / "specs/wc.md").write_text("b\n")
+if mode == "new": (d / "specs/new.md").write_text("n\n")
+if mode in ("none", "new"): (d / "src.py").write_text("2\n")
+p = J.build_prompt([{"turn": 1, "user": "加 --json", "lead": "好了，加上了。"}], "", "", "C1. 有先改規格", J.spec_files(d, base))
+want = {"spec": "本次改動的規格檔：specs/wc.md", "new": "本次改動的規格檔：specs/new.md", "none": "本次改動的規格檔：無"}[mode]
+assert want in p and "## diff" in p, p
+PY
+check "T-086 例1：diff 改了 specs/wc.md、對話沒提 → 評審提示列出檔名" "python3 '$T86/t.py' '$J86' spec '$T86/spec'"
+check "T-086 例2：沒改規格檔 → 評審提示寫「無」" "python3 '$T86/t.py' '$J86' none '$T86/none'"
+check "T-086 例3：新增未追蹤的 specs/new.md → 也列進去" "python3 '$T86/t.py' '$J86' new '$T86/new'"
+check "T-086 SYSTEM：先改規格的檢核句，對話或規格檔行兩者有一就算" "grep -qF '對話裡有講改了規格，或「本次改動的規格檔」那行列了規格檔，兩者有一就算有改規格' '$J86/judge.py'"
+rm -rf "$T86"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
