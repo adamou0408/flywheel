@@ -2412,6 +2412,25 @@ check "13：kit 規則行數前後相同（1063）、agents-block ≤60 行" "[ 
 check "VERSION 至少 0.9.35（T-053）" "python3 -c \"import sys;v=tuple(map(int,open('$K53/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
 cd "$SRC/.."; rm -rf "$D53" "$O53"
 
+echo "== T-069 LEDGER 更正標記（T-069）"
+D69="$(mktemp -d)"; cd "$D69"; kitcopy; fly install --profile core >/dev/null 2>&1
+c69(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;r={'退回次數':sys.argv[1],'問使用者次數':sys.argv[2],'備註':sys.argv[3]};print(f.count(r,'退回次數'),f.count(r,'問使用者次數'))" "$@"; }
+check "1：〔更正 …：退回 1、問使用者 0；…〕→ 採用 1 和 0" "[ \"\$(c69 0 3 '第 4 次〔更正 2026-12-12：退回 1、問使用者 0；兩欄填反〕')\" = '1 0' ]"
+check "2：只寫退回 → 問使用者照原值" "[ \"\$(c69 3 2 '〔更正 2026-12-12：退回 1；誤填〕')\" = '1 2' ]"
+check "3：問使用者「待查」→ 照原值、不崩潰" "[ \"\$(c69 3 1 '〔更正 2026-12-12：退回 1、問使用者待查；退回欄誤填 3〕')\" = '1 1' ]"
+check "4：同列兩個標記 → 採用最後一個" "[ \"\$(c69 0 0 '〔更正 12-12：退回 1、問使用者 2〕 〔更正 12-13：退回 4、問使用者 5〕')\" = '4 5' ]"
+check "5：沒有標記 → 原值；備註裡的「更正」字樣（無〔〕）不算" "[ \"\$(c69 2 3 '帳本 3 列更正、退回 9')\" = '2 3' ]"
+T69="$(python3 -c "import datetime as d;print(d.date.today().isoformat())")"
+H69='| 日期 | 任務 | 角色 | 模式 | 模型層級 | 地端或雲端 | 規模 | 退回次數 | 問使用者次數 | 中斷次數 | 留下的資產 | 備註 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+printf '%s\n| %s | T-001 甲 | lead | full | strong | 雲端 | S | 3 | 1 | 0 | x | y |\n| %s | T-002 乙 | lead | full | strong | 雲端 | S | 0 | 3 | 0 | x | y |\n' "$H69" "$T69" "$T69" > .flywheel/state/LEDGER.md
+cl69(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.stdout.reconfigure(encoding='utf-8');print(f.cost_line())"; }
+check "6：沒有標記時 status 成本行逐字不變" "[ \"\$(cl69)\" = '成本（最近 30 天）：退回 3 次（還沒有前 30 天可以比）｜問使用者 4 次（還沒有前 30 天可以比）' ]"
+printf '%s\n| %s | T-001 甲 | lead | full | strong | 雲端 | S | 3 | 1 | 0 | x | y〔更正 %s：退回 1、問使用者待查〕 |\n| %s | T-002 乙 | lead | full | strong | 雲端 | S | 0 | 3 | 0 | x | y〔更正 %s：退回 3、問使用者 0〕 |\n' "$H69" "$T69" "$T69" "$T69" "$T69" > .flywheel/state/LEDGER.md
+check "7：有標記時 status 成本行採用更正（退回 1+3、問使用者 1+0）" "fly status | grep -qF '成本（最近 30 天）：退回 4 次（還沒有前 30 天可以比）｜問使用者 1 次（還沒有前 30 天可以比）'"
+check "8：讀這兩欄只經 count()，不各自寫正則" "! grep -qE 'get\\(\"(退回次數|問使用者次數)\"' '$SRC/bin/flywheel.py'"
+cd "$SRC/.."; rm -rf "$D69"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
