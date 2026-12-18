@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 雲端（kit 0.9.34 已合併 main；看門狗排程 trig_01UdKiU7LtebXTeeXqa2Atx8 每 3 小時；T-052～T-056 平行進行中）
+- 最後更新：2026-12-19 01:11 雲端（kit 0.9.34 在 main；工作分支已收 T-052、T-057；T-053、T-058、T-059 驗收中；T-060～T-064 進行中；全收後整合合併 main）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -41,6 +41,7 @@
 | flywheel T-061 架構重選實作 | session_01W8bP5KMKgrJMeQHEoGy5jc | A | 執行者 | T-061 | claude/T-061-impl | 12-19 01:03 | 進行中 |
 | flywheel T-062 交付斷層實作 | session_01W8bP5HDVLYsLRw5h6guHfe | A | 執行者 | T-062 | claude/T-062-impl | 12-19 01:04 | 進行中 |
 | flywheel T-063 替身實作 | session_01W8bP5J86B3QP6FXZV6Dyqg | A | 執行者 | T-063 | claude/T-063-impl | 12-19 01:08 | 進行中 |
+| flywheel T-064 回歸評測 | session_01W8bP5GpyFhe65uXh7dKv4K | A | 執行者 | T-064 | claude/T-064-eval | 12-19 01:11 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
