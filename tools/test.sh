@@ -2611,6 +2611,15 @@ mkdir -p lib; echo 'x' > lib/a.py; s72 '' '["src/*.py"]'
 check "R1 例4：source 有值時只看它（lib/a.py 不算）→ 不印" "! h72"
 echo 'print(1)' > app.py; s72 'true' '[]'
 check "R1 例5：check 有值 → 一律不印" "! h72"
+rm -rf app.py lib; s72 '' '[]'
+for d72 in .venv .hidden venv dist; do
+  mkdir -p "$d72"; echo 'x' > "$d72/x.py"
+  check "R1 例3：只有 $d72/x.py → 不印" "! h72"
+  rm -rf "$d72"
+done
+mkdir -p a/b; echo 'x' > a/b/c.py
+check "R1：只有 a/b/c.py（第三層）→ 不印" "! h72"
+rm -rf a
 cd "$SRC/.."; rm -rf "$D72"
 
 echo
