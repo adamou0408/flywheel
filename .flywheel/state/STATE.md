@@ -56,6 +56,7 @@
 | flywheel T-069 驗收 | session_01W8bP5KrNgH9YaCxu6bxxmf | A | 驗收者 | T-069 | （唯讀） | 12-19 01:43 | 已封存 |
 | flywheel T-068 驗收 | session_01W8bP5KGXDDA2njkWiUDxQx | A | 驗收者 | T-068 | （唯讀） | 12-19 02:00 | 已封存 |
 | flywheel T-067 驗收 | session_01W8bP5KZ1AUfK8oLTUrYrxZ | A | 驗收者 | T-067 | （唯讀） | 12-19 02:14 | 進行中 |
+| flywheel T-070 X6 第二輪 | session_01W8bP5LbFsMrBTyqHmtPZBz | A | 執行者 | T-070 | claude/T-070-x6r2 | 12-19 02:15 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
