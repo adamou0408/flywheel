@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8aca99204dfa0749034c2a4de5515b0e7626ee0ce4438d0b81d7ea96e63457ca`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8bb0663a3a8ea885feeb6d8ea0203d5745ff7da2d2969108d1453acbb02ef90e`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3241,6 +3241,7 @@ def assist_block(inp: dict) -> "str | None":
     return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
 
 
+NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
 
 
@@ -3270,7 +3271,7 @@ def first_turn(path) -> "tuple[bool, str | None]":
 
 def resume_block(inp: dict) -> "str | None":
     """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單時要含「上次做到」，否則回 block 理由。
-    執行者 session（第一則使用者訊息含「執行者 session」）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
+    非 lead 對話（第一則使用者訊息含 NOT_LEAD_WORDS 任一）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
         return None
     sid = "".join(str(inp.get("session_id") or "").split())
@@ -3285,7 +3286,7 @@ def resume_block(inp: dict) -> "str | None":
     text = inp.get("last_assistant_message")
     if text is None:
         text = last_texts(inp.get("transcript_path"))[0]
-    if not isinstance(text, str) or not text.strip() or "上次做到" in text or "執行者 session" in user:
+    if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
         return None
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")):
         return None

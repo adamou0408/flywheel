@@ -2729,6 +2729,13 @@ check "T-083 例6：hooks.assist_guard false → 不擋" "[ -z \"\$(t83stop s83f
 python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['hooks'].pop('assist_guard');json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
 t83stop s83g lead "$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n5. 要寄副本嗎？')" > "$T83/g.txt"
 check "T-083 例7：與題數擋下同時成立 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T83/g.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T83/g.txt',encoding='utf-8'));assert d['decision']=='block' and '$G83' in d['reason'] and '問了 5 題' in d['reason']\""
+t83tx ver '你是 flywheel 的獨立驗收者（verifier），不是 lead。只驗收 T-001'; t83tx ver2 '請以驗收者身分檢查 T-001'
+t83tx ver3 'act as verifier for T-001'; t83tx dog '你是看門狗（H-014）：排程開的新對話，只收件。'; t83tx nl '這段對話不是 lead，只讀'
+check "T-083 例4b：驗收開場原句「你是 flywheel 的獨立驗收者（verifier），不是 lead…」→ 不擋" "[ -z \"\$(t83stop s83v1 ver '功能做好了')\" ]"
+check "T-083 例4c：第一則含「驗收者」→ 不擋" "[ -z \"\$(t83stop s83v2 ver2 '功能做好了')\" ]"
+check "T-083 例4d：第一則含「verifier」→ 不擋" "[ -z \"\$(t83stop s83v3 ver3 '功能做好了')\" ]"
+check "T-083 例4e：看門狗提示開場 → 不擋" "[ -z \"\$(t83stop s83v4 dog '功能做好了')\" ]"
+check "T-083 例4f：第一則含「不是 lead」→ 不擋" "[ -z \"\$(t83stop s83v5 nl '功能做好了')\" ]"
 sed -i 's/^- 狀態：進行中/- 狀態：待收/' .flywheel/state/tasks/T-001.md
 check "T-083 例3：沒有進行中任務 → 不擋" "[ -z \"\$(t83stop s83h lead '功能做好了')\" ]"
 check "T-083 kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
