@@ -3114,6 +3114,27 @@ check "T-082 第五次退回（b）：由我、我來、交給我＝AI 動手不
 check "T-082 第五次退回（c）：整句有你不用做／不需要你就放行；前一子句的第三人主詞延續；只說不用擔心不算否定" "t82a '你不用打開任何設定，我已經換了做法。' 0 && t82a '不需要你執行指令，我在雲端跑就好。' 0 && t82a '店員小王上午整理了收據，也把照片存到共用資料夾。' 0 && t82a '店長會負責審核，你再到設定頁按允許。' 1 && t82a '你不用擔心，請到設定頁把權限打開。' 1"
 rm -rf "$T82"
 
+echo "== T-087 收尾一行做了什麼／怎麼用／還差什麼、替身先講能用、resume 先抓遠端（X6 第四輪建議 1、3、5；D-212）"
+T87="$(mktemp -d)"; cat "$SRC/kit/agents-block.md" > "$T87/ab.md"; cat "$SRC/kit/skills/brief/SKILL.md" > "$T87/brief.md"; cat "$SRC/kit/skills/resume/SKILL.md" > "$T87/resume.md"
+check "T-087 R1：agents-block H-016 那行寫收尾固定帶「做好了｜怎麼用｜還差」一行，前面講過也重述" "grep '（H-016）' '$T87/ab.md' | grep -qF '最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：' && grep '（H-016）' '$T87/ab.md' | grep -qF '前面講過也重述'"
+check "T-087 R1：brief 收尾指回同一句型" "grep -qF '收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」' '$T87/brief.md'"
+check "T-087 R2：brief 替身先講現在已經能用，再講只差你一步、我帶你，不先帶去申請" "grep '「完成」' '$T87/brief.md' | grep -qF '先講「現在已經能用（假的 X）」，再講「接上真的只差你一步：…，我帶你」，不先帶他去申請或設定'"
+check "T-087 R3：resume 判斷分支狀態用 fetch 後的遠端，本機找不到不說「這台電腦找不到」" "grep -qF '判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態' '$T87/resume.md' && grep -q '^1\. 先 .git fetch' '$T87/resume.md'"
+check "T-087 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T87/ab.md') -le 60 ] && [ \$(wc -l < '$T87/brief.md') -le 48 ] && [ \$(wc -l < '$T87/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+cat > "$T87/ex.py" <<'P87'
+import re, sys
+src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
+rows = [l for l in open(src + "/../specs/H-016.md", encoding="utf-8") if l.startswith("| S20 |")]
+rows += [l for l in open(src + "/../specs/H-017.md", encoding="utf-8") if l.startswith("| S21 |")]
+rows += [l for l in open(src + "/state/tasks/T-087.md", encoding="utf-8") if re.match(r"- 例[12]（", l)]
+qs = [q for l in rows for q in re.findall(r"「([^「」]*)」", l)]
+bad = [q for q in qs if f.asks_user_setup(q)]
+print(*bad, sep="\n"); sys.exit(len(rows) != 4 or len(qs) < 6 or bool(bad))
+P87
+check "T-087 退回 1：H-016 S20、H-017 S21、任務單例 1、例 2 的例句逐句給 asks_user_setup() 都是 False（T-082 把關與例句不衝突）" "python3 '$T87/ex.py' '$SRC'"
+check "T-087 退回 1：會被擋的舊例句「現在按下送出會記在 sent.log」確實會被擋（測試有牙齒）" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not f.asks_user_setup('現在按下送出會記在 sent.log（假的 LINE）'))\""
+rm -rf "$T87"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
