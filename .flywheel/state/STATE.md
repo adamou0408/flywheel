@@ -32,6 +32,8 @@
 | flywheel T-056 交付斷層 | session_01W8bP5LH21PZGsK19Rc3MFe | A | 執行者 | T-056 | claude/T-056-spec | 12-19 00:50 | 進行中 |
 | flywheel T-052 假設健檢實作 | session_01W8bP5Jw3ShnAiZfKgzqU5R | A | 執行者 | T-052 | claude/T-052-impl | 12-19 00:51 | 進行中 |
 | flywheel T-053 資源把關實作 | session_01W8bP5LdpeSggk5RpBeLGty | A | 執行者 | T-053 | claude/T-053-impl | 12-19 00:51 | 進行中 |
+| flywheel T-057 替身 | session_01W8bP5Krhn9oi5aiYRMTyUM | A | 執行者 | T-057 | claude/T-057-spec | 12-19 00:53 | 進行中 |
+| flywheel T-058 情境矩陣 | session_01W8bP5LsnYCLq44eNBCSUPK | A | 執行者 | T-058 | claude/T-058-eval | 12-19 00:53 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
