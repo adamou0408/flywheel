@@ -3802,7 +3802,7 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
@@ -5791,7 +5791,7 @@ description: 使用者問『要不要…』『先做 A 還是 B』『該不該�
 
 - 可逆的技術選擇 → B 級，自己決定並記錄，不要問。
 - 技術類 OQ → 交給 architect。
-- 只有影響「時間、成本、風險、使用者看得到的行為、方向」的才問。
+- 只有影響「時間、成本、風險、使用者看得到的行為、方向」的才問。改正式資料前固定用這句問：「副本試轉 120 筆都對，原檔備份在 backup/2026-12-19/，出問題我放回原檔就好。要我現在換正式的嗎？」（試轉有不同就寫「3 筆格式不同已列出」）；沒改正式資料就不用。不叫他按權限確認框的「允許」或改設定，需要權限就換不需權限的做法或寫 OQ（H-016）。
 
 ## 格式
 
@@ -6642,7 +6642,7 @@ dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-828a717d228f78077e836ab26fd84a72b39c20b0ebf9f034ac4e799544934488  kit/agents-block.md
+5ea823759ee32fe1062b26f51689abd1a100fef04a7faba1ef1f13af7dbc223b  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -6656,7 +6656,7 @@ c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/proce
 6f1d72c2ba2082d66a2931ac673f102b5e01da641dd72fc079b6c3b8408549fd  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
+d929a784741974892b07e3d19840d2c390a7dfcec9f43008a9818c7b94587774  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
 a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md

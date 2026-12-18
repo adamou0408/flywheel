@@ -2,18 +2,18 @@
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "4217aafbcd9089f572649593a141bb9a40f7f997f2ebdbab787683f56fb2ef57",
     ".claude/skills/fly-brief/SKILL.md": "0e41f0ccac94d64b900ea1dfbe539492af6497c0cc379a27e4eba5ad41ecb887",
-    ".claude/skills/fly-build-loop/SKILL.md": "2e35548a5bba73c5eec1cb6f6504cfc28dc3d2ad5d2cd9135259192a95521f9c",
+    ".claude/skills/fly-build-loop/SKILL.md": "97ec2f68cc14aa2619ea0a70aead3673b5b08c1915022f48372e88b512b5f16a",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "c353389a790b76eb21ef5ccdd9feb8526ec82ee8bb1a062ebe48eda6e0661d0d",
-    ".claude/skills/fly-decision-card/SKILL.md": "eb5b614d1c6a62148a2598c996963af2e24081ecf59d5f286c34e838dbb90ebf",
-    ".claude/skills/fly-example-mapping/SKILL.md": "9dfa79ec53da1316abfabce684c258810d59a9de5c01fce3082280d46daddef6",
+    ".claude/skills/fly-decision-card/SKILL.md": "7e8146b1ce4179af6b3fcf28ab4ab8c10413508d0da31faa92a05990e5f631d0",
+    ".claude/skills/fly-example-mapping/SKILL.md": "e0a2d7ec108673f0cab5cb74a581629db29b2a63316d3bc54c7dc28d839cb4c0",
     ".claude/skills/fly-handoff/SKILL.md": "1d86edae32c490f97252709c4ff65e362a2c3f7f9c686f98f1027aba22caf4a3",
     ".claude/skills/fly-inbox-triage/SKILL.md": "64cc7bf5e2a1b94bcfba97098e83b922c28c39712b6d0e93e1a27fbf4676a8d0",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
-    ".claude/skills/fly-oq/SKILL.md": "29d460b2e680aaf44f4842129034e5e0cb24f93d90e85735de967b8e313c4461",
+    ".claude/skills/fly-oq/SKILL.md": "10953dd03446279f4a29bb1699b42a080bf9d680fd9e148851e53c99016ee084",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "2e289db121e47c8be6026361fe889eb6785438730c98cb192e6341dee599e991",
+    ".claude/skills/fly-resume/SKILL.md": "419ea6eb19682223ee8566ce2d32d8a6e744318906ee6497c061553e3c50a81e",
     ".claude/skills/fly-retro/SKILL.md": "97f016e57cbba3e8002d505e5ce482209b81152e3605cf5f912cd41ec0a0872b",
     ".claude/skills/fly-spec-writer/SKILL.md": "86334453472251732d7817fc7144f0c2a981c37741eeda295d6bbf5ade4e8d64",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": false,
-      "sha": "795b54f8f6afc9adea73fd9949343d5f9a36334295da097ddde3e530846fb026"
+      "sha": "510ed96ef008e5d35eda4f22889503394a5fc86fc7a55828765ed26b74617851"
     },
     "CLAUDE.md": {
       "created": true,

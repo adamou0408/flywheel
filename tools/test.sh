@@ -2644,6 +2644,16 @@ check "R3 例1：有進行中任務單 → 開場印提示" "fly hook session-st
 check "R3：改既有那行、不新增行（提示與 resume 規則同一行）" "fly hook session-start < /dev/null | grep '先做 resume' | grep -qF '$L75'"
 check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D75"
+echo "== T-076 動正式資料前用問句並附回復方式，不叫他按允許（X6 S10）"
+D76="$(mktemp -d)"; cd "$D76"; kitcopy
+A76='.flywheel/kit/agents-block.md'; C76='.flywheel/kit/skills/decision-card/SKILL.md'
+check "R1 例1：決策分級行要求改正式資料前用問號結尾的問句，含副本試轉結果、備份位置、回復方式" "grep '^- 決策分級' $A76 | grep -qF '改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復'"
+check "R1 例1：不得用宣告代替問句" "grep '^- 決策分級' $A76 | grep -qF '不用「我會先備份再轉換」之類的宣告代替'"
+check "R1 例1：decision-card 有固定問句範本（庫存檔換格式）" "grep -qF '「副本試轉 120 筆都對，原檔備份在 backup/2026-12-19/，出問題我放回原檔就好。要我現在換正式的嗎？」' $C76"
+check "R1 例2：沒有改正式資料不需要這句" "grep '改正式資料' $C76 | grep -qF '沒改正式資料就不用'"
+check "R2：decision-card 補一句不叫他按允許、改設定，指回 H-016" "grep '改正式資料' $C76 | grep -qF '不叫他按權限確認框的「允許」或改設定，需要權限就換不需權限的做法或寫 OQ（H-016）'"
+check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md $A76 | wc -l) -le 1063 ] && [ \$(wc -l < $A76) -le 60 ]"
+cd "$SRC/.."; rm -rf "$D76"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
