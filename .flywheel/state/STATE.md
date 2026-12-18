@@ -32,16 +32,17 @@
 | flywheel T-056 交付斷層 | session_01W8bP5LH21PZGsK19Rc3MFe | A | 執行者 | T-056 | claude/T-056-spec | 12-19 00:50 | 已封存 |
 | flywheel T-052 假設健檢實作 | session_01W8bP5Jw3ShnAiZfKgzqU5R | A | 執行者 | T-052 | claude/T-052-impl | 12-19 00:51 | 已封存 |
 | flywheel T-053 資源把關實作 | session_01W8bP5LdpeSggk5RpBeLGty | A | 執行者 | T-053 | claude/T-053-impl | 12-19 00:51 | 進行中 |
-| flywheel T-053 驗收 | session_01W8bP5HKCPj6z5wTGAWSBd3 | A | 驗收者 | T-053 | （唯讀） | 12-19 01:05 | 進行中 |
+| flywheel T-053 驗收 | session_01W8bP5HKCPj6z5wTGAWSBd3 | A | 驗收者 | T-053 | （唯讀） | 12-19 01:05 | 待重驗 |
 | flywheel T-057 替身 | session_01W8bP5Krhn9oi5aiYRMTyUM | A | 執行者 | T-057 | claude/T-057-spec | 12-19 00:53 | 已封存 |
 | flywheel T-058 情境矩陣 | session_01W8bP5LsnYCLq44eNBCSUPK | A | 執行者 | T-058 | claude/T-058-eval | 12-19 00:53 | 進行中 |
-| flywheel T-058 驗收 | session_01W8bP5J4kmELSkNus1nW8sK | A | 驗收者 | T-058 | （唯讀） | 12-19 01:08 | 進行中 |
-| flywheel T-059 驗收 | session_01W8bP5KwcSZiUUEJGSWFXmF | A | 驗收者 | T-059 | （唯讀） | 12-19 01:10 | 進行中 |
+| flywheel T-058 驗收 | session_01W8bP5J4kmELSkNus1nW8sK | A | 驗收者 | T-058 | （唯讀） | 12-19 01:08 | 待重驗 |
+| flywheel T-059 驗收 | session_01W8bP5KwcSZiUUEJGSWFXmF | A | 驗收者 | T-059 | （唯讀） | 12-19 01:10 | 已封存 |
 | flywheel T-060 輔助強度實作 | session_01W8bP5HzwKmGkJCqXqu8JzS | A | 執行者 | T-060 | claude/T-060-impl | 12-19 01:02 | 進行中 |
 | flywheel T-061 架構重選實作 | session_01W8bP5KMKgrJMeQHEoGy5jc | A | 執行者 | T-061 | claude/T-061-impl | 12-19 01:03 | 進行中 |
 | flywheel T-062 交付斷層實作 | session_01W8bP5HDVLYsLRw5h6guHfe | A | 執行者 | T-062 | claude/T-062-impl | 12-19 01:04 | 進行中 |
 | flywheel T-063 替身實作 | session_01W8bP5J86B3QP6FXZV6Dyqg | A | 執行者 | T-063 | claude/T-063-impl | 12-19 01:08 | 進行中 |
 | flywheel T-064 回歸評測 | session_01W8bP5GpyFhe65uXh7dKv4K | A | 執行者 | T-064 | claude/T-064-eval | 12-19 01:11 | 進行中 |
+| flywheel T-061 驗收 | session_01W8bP5KFC6bP5VkiABG4qT8 | A | 驗收者 | T-061 | （唯讀） | 12-19 01:12 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 

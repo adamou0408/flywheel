@@ -70,3 +70,5 @@
 | 2026-12-18 | T-057 | lead | full | strong | cloud | M | 0 | 0 | 0 | specs/H-017.md; H-017.feature | 替身規格，驗收一次通過 |
 | 2026-12-18 | T-052 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 1 | hypothesis_health／evidence --today；test.sh T-052 段 | H-012 實作 |
 | 2026-12-18 | T-052 | lead | full | strong | cloud | M | 0 | 0 | 0 | fly evidence 假設健檢段; test.sh T-052 段 | H-012 實作，驗收一次通過 |
+| 2026-12-18 | T-059 | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | test.sh T4zh 8 項、design.md 成熟度定義表、KNOWHOW 並行 test.sh 一條 |  |
+| 2026-12-18 | T-059 | lead | full | strong | local | M | 0 | 0 | 0 | design.md 成熟度表; test.sh T4zh; KNOWHOW 聯集合併法 | L0 定義實作，驗收一次通過 |

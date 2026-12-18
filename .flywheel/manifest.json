@@ -1,14 +1,14 @@
 {
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "8c04a4639f93b06c54ebb78ecc8599999490b525bae4d74e26b384d215097821",
-    ".claude/skills/fly-brief/SKILL.md": "197e48af415035c9ca122c46a53bcf97723880de4fa0a0a861c9c85dca567e1e",
+    ".claude/skills/fly-brief/SKILL.md": "0e41f0ccac94d64b900ea1dfbe539492af6497c0cc379a27e4eba5ad41ecb887",
     ".claude/skills/fly-build-loop/SKILL.md": "a002b955956c2cc84c50106fc529face936e6eae198df73b720a80a619fc61e1",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
     ".claude/skills/fly-decision-card/SKILL.md": "eb5b614d1c6a62148a2598c996963af2e24081ecf59d5f286c34e838dbb90ebf",
     ".claude/skills/fly-example-mapping/SKILL.md": "e0a2d7ec108673f0cab5cb74a581629db29b2a63316d3bc54c7dc28d839cb4c0",
     ".claude/skills/fly-handoff/SKILL.md": "192ea5ff158f081876484fdff0c926d6906e24cfb90f4808712e7b765cccb1ae",
-    ".claude/skills/fly-inbox-triage/SKILL.md": "48282c0a4f0283afc95fec235145cd2357b7ffb160c7f43573823e5280e93f7b",
+    ".claude/skills/fly-inbox-triage/SKILL.md": "0b3b87ae357b576485126ec067bf4dc81f87ef165244b7dd9443d0e6f86a9125",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "1e00b9f0dea071d87bcf5ed0c7535a4d534ca02d32bef24f0218da2d8b6d748e",

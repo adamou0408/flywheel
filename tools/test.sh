@@ -2063,11 +2063,33 @@ P
 check "非功能：50 卡、500 列 LEDGER、200 任務單 ≤ 200 ms" "python3 -c \"
 import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$HD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
 import datetime as d;t=time.perf_counter();r=m.hypothesis_health(d.date(2026,12,20));e=time.perf_counter()-t;assert len(r)==50 and e<0.2,e\""
-check "VERSION 0.9.35" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.35 ]"
+check "VERSION 至少 0.9.35" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
 rm -rf "$HD" "$HO" "$HO.9"
 
 
 
+
+echo "== T4zh 成熟度 L0 正式定義（T-059，specs/L0-definition.md 測試清單 1～7）"
+IT="$SRC/kit/skills/inbox-triage/SKILL.md"; BF="$SRC/kit/skills/brief/SKILL.md"; DS="$SRC/kit/docs/design.md"
+mkproj; fly install --profile core >/dev/null
+printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2（說明文字）/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
+sed -e 's/^# H-xxx：<名稱>/# H-002：誤寫 L0/' -e 's/^- 成熟度：.*/- 成熟度：L0/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-002.md
+sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
+ZHB="$(mktemp)"; fly board >/dev/null; cp .flywheel/state/BOARD.md "$ZHB"
+L0SEC(){ python3 -c "import re,sys;t=open(sys.argv[1],encoding='utf-8').read();m=re.search(r'subgraph L0\[.*?\n  end',t,re.S);print(m.group(0) if m else '')" "$1"; }
+check "1：board 有 L0 原話泳道、泳道內 INBOX 未分類 1 項、箭頭從 L0 開始" "grep -qF 'subgraph L0[\"L0 原話\"]' '$ZHB' && L0SEC '$ZHB' | grep -qF 'L0n[\"INBOX 未分類 1 項\"]' && grep -qxF '  L0 --> L1 --> L2 --> L3 --> L4 --> L5' '$ZHB'"
+check "1：L0 泳道不列原話內容；誤寫 L0 的卡不歸入 L0 泳道" "! grep -qF '匯出按鈕' '$ZHB' && ! L0SEC '$ZHB' | grep -q H002"
+check "2：圖下方不再有獨立的「INBOX 未分類：1 項」，只剩泳道與一頁現況各一次" "! grep -qxF 'INBOX 未分類：1 項' '$ZHB' && [ \$(grep -c 'INBOX 未分類' '$ZHB') -eq 2 ]"
+python3 -c "import re;p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read();open(p,'w',encoding='utf-8').write(t.replace('- 想要一個匯出按鈕\n','- \n'))"
+fly board >/dev/null; cp .flywheel/state/BOARD.md "$ZHB"
+check "3：INBOX 未分類清空後 L0 泳道是空白節點" "L0SEC '$ZHB' | grep -qF 'L0e[\" \"]' && ! grep -qF 'L0n[' '$ZHB'"
+check "4：回歸：H-001 仍在 L2 泳道、完成任務收成一行" "python3 -c \"import re;t=open('$ZHB',encoding='utf-8').read();m=re.search(r'subgraph L2.*?\\n  end',t,re.S);assert m and 'H001' in m.group(0)\" && grep -q '已完成 1 張：T-001' '$ZHB'"
+printf -- '- 再一句\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+check "5：回歸：fly status 仍有「INBOX 未分類：1」" "fly status | grep -q 'INBOX 未分類：1'"
+check "6：inbox-triage 含「成熟度 L0」與「L0→L1」；brief 含「各等級的意思見」；design.md「## 成熟度」小節六列都在" "grep -qF '成熟度 L0' '$IT' && grep -qF 'L0→L1' '$IT' && grep -qF '各等級的意思見' '$BF' && grep -qx '## 成熟度' '$DS' && [ \$(sed -n '/^## 成熟度\$/,/^## [^成]/p' '$DS' | grep -cE '^\\| L[0-5] \\|') -eq 6 ] && grep -qF '成熟度 L0 到 L5（定義見下方『成熟度』）' '$DS'"
+check "7：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ]"
+rm -f "$ZHB"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
