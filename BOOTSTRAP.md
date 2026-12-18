@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.44
+version: 0.9.45
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.44 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.45 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `47418d848e52cc49e747e22589a41bc149525c8f5e56ca2d04180dfe5616e1b2`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `f813e4926a37bb639c664535548b6b9797e34bf72d03bfacbf8b78c12fcc64e2`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2981,14 +2981,35 @@ def check_fast_line() -> str:
         return ""
 
 
+SOURCE_EXTS = {"py", "js", "ts", "tsx", "jsx", "go", "rs", "java", "kt", "rb", "php", "cs", "swift",
+               "c", "cc", "cpp", "h", "sh"}  # paths.source 沒填時的退回清單（T-072）
+SOURCE_SKIP_DIRS = {"node_modules", "dist", "build", "venv"}  # 加上所有以 . 開頭的目錄（含 .flywheel、.venv）
+
+
+def has_fallback_source() -> bool:
+    """專案根目錄與第二層（略過隱藏目錄與 SOURCE_SKIP_DIRS）有沒有常見副檔名的原始碼檔（T-072）。"""
+    def is_src(p: Path) -> bool:
+        return p.is_file() and p.suffix[1:].lower() in SOURCE_EXTS
+    for p in ROOT.iterdir():
+        if p.name.startswith("."):
+            continue
+        if is_src(p):
+            return True
+        if p.is_dir() and p.name not in SOURCE_SKIP_DIRS and any(is_src(q) for q in p.iterdir()):
+            return True
+    return False
+
+
 def no_check_line() -> str:
-    """commands.check 空、paths.source 對到至少 1 個檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。"""
+    """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
+    paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
     try:
         cfg = project()
         if (cfg.get("commands") or {}).get("check"):
             return ""
         globs = (cfg.get("paths") or {}).get("source") or []
-        if not any(p.is_file() for g in globs for p in ROOT.glob(g)):
+        found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
+        if not found:
             return ""
         return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
@@ -3722,7 +3743,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.44
+0.9.45
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -5676,7 +5697,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 5. 全部通過時才重構；重構後再跑一次。
 6. 回到第 1 步。
 
-由內而外：先做不依賴資料庫、網路、畫面的核心邏輯，再做外圍。核心邏輯的測試應該以毫秒計。碰外部東西時本機能跑真的就用真的；不能就照 oq 記環境類 OQ、在接頭後造替身並寫契約測試，正式設定缺環境要明確失敗，不停下等人（H-017）。
+由內而外：先做不依賴資料庫、網路、畫面的核心邏輯，再做外圍。核心邏輯的測試應該以毫秒計。碰外部東西時本機能跑真的就用真的；不能就照 oq 記環境類 OQ、在接頭後造替身並寫契約測試，正式設定缺環境要明確失敗，不停下等人；第一輪就說「先用假的 X 做到能試，等你拿到 Y 再換真的」（H-017）。
 
 ## 修改沒有測試的既有程式碼
 
@@ -5852,7 +5873,7 @@ description: 要把 L1 的假設卡磨成規則與具體例子、準備通過 Do
 ## 每一輪（限時，最多 3 個問題）
 
 1. 從假設卡挑一條還沒有例子的規則，或一個還模糊的地方。
-2. 先分類：可逆的細節（門檻數字、措辭、排序）自擬為預設，寫成例子、src 標「lead 擬」，不逐題問；只把方向、範圍、不可逆、花錢的問題拿去問。（H-006 R4a、R4b）
+2. 先分類：可逆的細節（門檻數字、措辭、排序）自擬為預設，寫成例子、src 標「lead 擬」，不逐題問；只把方向、範圍、不可逆、花錢的問題拿去問；缺外部服務、帳號、金鑰不拿去問，當輪說「先用假的 X 做到能試，等你拿到 Y 再換真的」、照 oq 開環境類 OQ 並當輪開始做替身（例：學校信箱密碼還沒有 → 先寄到資料夾的預覽信；LINE 通知還沒申請 → 先寫進 outbox 檔）。（H-006 R4a、R4b；H-017）
 3. 要問的，自己先擬兩個具體情況，請使用者判斷：
     - 「王小明負責客戶 A。他問客戶 B 的訂單，系統應該拒絕，對嗎？」
     - 「如果他是主管呢？」
@@ -6121,7 +6142,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 
 在 `.flywheel/state/OQ.md` 新增一列，每一欄都要填：
 
-- **類型**：業務（只有使用者或需求擁有者答得出來）／技術（architect 可以答）／環境（缺金鑰、帳號、服務、裝置或資料樣本；預設假設寫『先用替身 <路徑>；換真條件：環境變數 <NAME> 存在』，花錢的期限 7 天）
+- **類型**：業務（只有使用者或需求擁有者答得出來）／技術（architect 可以答）／環境（缺金鑰、帳號、服務、裝置或資料樣本；預設假設寫『先用替身 <路徑>；換真條件：環境變數 <NAME> 存在』，花錢的期限 7 天；第一輪就對使用者說「先用假的 X 做到能試，等你拿到 Y 再換真的」，同一回合開這列 OQ 並當輪開始做替身，不等使用者去申請才動手；不把「找人來裝」「自己去申請再回來」當唯一下一步，要申請的東西寫在這列並寫明拿到之後 AI 會做什麼）
 - **擋住什麼**：哪個假設、規則、任務
 - **預設假設**：如果沒人回答，我們會怎麼做。寫不出預設假設的才算「阻塞」。
 - **負責人**：具名
@@ -6637,7 +6658,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-0d7e33167df661deb418a696fd185d78223217c3bc125e08ea4c8b5c7e4d3078  kit/VERSION
+e36cd06be5bbf2cdc2402512986aa952814867d0fd1134c6b5b71b9556e17c8e  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -6653,16 +6674,16 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
 22a382353c4e88af54f19c50c5ed236c8eed35f600ea24a813043bb8bf25b4d1  kit/skills/brief/SKILL.md
-6f1d72c2ba2082d66a2931ac673f102b5e01da641dd72fc079b6c3b8408549fd  kit/skills/build-loop/SKILL.md
+52640bfb800bb9ced646be442bf35c5fc04f5a532979d6801b8a9f33bc873f58  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 d929a784741974892b07e3d19840d2c390a7dfcec9f43008a9818c7b94587774  kit/skills/decision-card/SKILL.md
-c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
+e93b5ccd7b2951a18efc8ef935c3b6136678cae1add7306b8aac300545428f43  kit/skills/example-mapping/SKILL.md
 37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
 a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-ed850ac254acf09e71ded8ee988c9ac6aecf846ac1c69378f21db79c5122ca1b  kit/skills/oq/SKILL.md
+0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 ab292231e661753f8bad4f501fb04000352ac39868041e885c3b5ac2bcdfa207  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
