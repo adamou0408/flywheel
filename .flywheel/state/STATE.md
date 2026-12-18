@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 01:55 雲端（main＝kit 0.9.41，PASS 874｜FAIL 0；H-011～H-017 七項實作全進 main；T-069 驗收中；T-067、T-068 評測中；T-069 收件後套 isolate_tmp）
+- 最後更新：2026-12-19 02:05 雲端（main＝kit 0.9.42，PASS 882｜FAIL 0；H-011～H-017 七項實作、LEDGER 更正標記、test.sh 暫存檔隔離都已進 main；T-067 X6 實跑中；T-068 驗收中）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -51,9 +51,10 @@
 | flywheel T-066 授權讀法 | session_01W8bP5JpT4nvLpGELFiNJbp | A | 執行者 | T-066 | claude/T-066-fix | 12-19 01:29 | 已封存 |
 | flywheel T-067 X6 實跑 | session_01W8bP5K6n5SyKj98MWJWrtG | A | 執行者 | T-067 | claude/T-067-x6run | 12-19 01:31 | 進行中 |
 | flywheel T-068 退步格重跑 | session_01W8bP5JqekSp5kmHDR9xqGc | A | 執行者 | T-068 | claude/T-068-recheck | 12-19 01:31 | 進行中 |
-| flywheel T-069 帳本更正 | session_01W8bP5GW7Swc8cX6c5W18Gt | A | 執行者 | T-069 | claude/T-069-ledgerfix | 12-19 01:35 | 進行中 |
+| flywheel T-069 帳本更正 | session_01W8bP5GW7Swc8cX6c5W18Gt | A | 執行者 | T-069 | claude/T-069-ledgerfix | 12-19 01:35 | 已封存 |
 | flywheel T-066 驗收 | session_01W8bP5HeEspJ9tacyB21LCD | A | 驗收者 | T-066 | （唯讀） | 12-19 01:40 | 已封存 |
-| flywheel T-069 驗收 | session_01W8bP5KrNgH9YaCxu6bxxmf | A | 驗收者 | T-069 | （唯讀） | 12-19 01:43 | 進行中 |
+| flywheel T-069 驗收 | session_01W8bP5KrNgH9YaCxu6bxxmf | A | 驗收者 | T-069 | （唯讀） | 12-19 01:43 | 已封存 |
+| flywheel T-068 驗收 | session_01W8bP5KGXDDA2njkWiUDxQx | A | 驗收者 | T-068 | （唯讀） | 12-19 02:00 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
