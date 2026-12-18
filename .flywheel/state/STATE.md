@@ -59,7 +59,8 @@
 | flywheel T-070 X6 第二輪 | session_01W8bP5LbFsMrBTyqHmtPZBz | A | 執行者 | T-070 | claude/T-070-x6r2 | 12-19 02:15 | 進行中 |
 | flywheel T-071 檢查指令 | session_01W8bP5GV3h8pNTuWRTJTK8N | A | 執行者 | T-071 | claude/T-071-checkcmd | 12-19 02:15 | 已封存 |
 | flywheel T-071 驗收 | session_01W8bP5LmTneWatGdD2fM8Lf | A | 驗收者 | T-071 | （唯讀） | 12-19 02:22 | 已封存 |
-| flywheel T-072 原始碼退回清單 | session_01W8bP5M7qPgNRL7BkuabhTh | A | 執行者 | T-072 | claude/T-072-srcfallback | 12-19 02:29 | 進行中 |
+| flywheel T-072 原始碼退回清單 | session_01W8bP5M7qPgNRL7BkuabhTh | A | 執行者 | T-072 | claude/T-072-srcfallback | 12-19 02:29 | 待收 |
+| flywheel T-072 驗收 | session_01W8bP5LHhBpVqpPr2WSXxyw | A | 驗收者 | T-072 | （唯讀） | 12-19 02:35 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
