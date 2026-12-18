@@ -3042,68 +3042,71 @@ def question_count(text: str) -> int:
 
 
 SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
-# T-082（D-208）：認句型，不認單句。先找「動作類別」，再看命中處所在子句是不是在叫使用者動手。
-_AI = r"(Claude|claude|AI|ai|工具|這個程式|助理|助手|我)"
-_TERM = r"(終端機|終端|terminal|iterm|命令提示字元|powershell|cmd|命令列|shell|bash|zsh)"
-SETUP_ASK_RES = [re.compile(p, re.I) for p in (
-    # 0 按允許：按／點／選＋允許／Allow；「核准」另看有沒有跳出視窗語境
-    r"(按|點|選|click|press|tap|select|hit)[^。，]{0,12}((?<!會)允許(?!(店長|店員|老闆|客人|顧客|員工|使用者|他|她))|allow|approve|核准|[「『“\"](是|yes|確定|ok|同意|好)[」』”\"]|\s(yes|ok)\b|同意|好(?=[，。]|$))",
-    # 1 加允許規則、給 Claude／工具加權限、改權限設定檔或設定值
-    rf"允許(規則|清單|名單)|白名單|allow ?(規則|清單|rules?|list)|allowlist|/permissions|settings\.json[^。]{{0,30}}(allow|permission|允許|權限)|(settings(\.local)?\.json|defaultMode|acceptEdits|bypassPermissions|permissions|allowedTools|dangerously)[^。]{{0,30}}(改成|改為|設成|設為|設定成|加上|加入|換成|=|:)|(加|新增|給|開)[^。，]{{0,8}}{_AI}[^。，]{{0,16}}(權限|permission)|{_AI}[^。，]{{0,4}}(加|新增|開)[^。，]{{0,4}}(權限|permission)",
-    # 2 改設定：權限／核准／允許＋打開／勾／開啟／加
-    rf"(權限|核准|允許|取用|存取|permission)[^。，]{{0,8}}(打開|開啟|開起來|勾|啟用|加上|turn on|enable)|(打開|開啟|啟用|勾選|enable|turn on)[^。，]{{0,8}}(權限|自動核准|核准|permission)|(勾選|勾起|啟用)[^。，]{{0,4}}{_AI}",
-    # 3 貼指令：貼進／貼到對話框、在對話框貼上、複製後按 Enter
-    rf"貼(進|到|在|入)[^。，]{{0,12}}(對話框|聊天框|輸入框|視窗|{_TERM})|在[^。，]{{0,8}}(對話框|聊天框|輸入框|視窗|{_TERM})[^。，]{{0,4}}(貼|輸入|打(?!開))|(貼|輸入|打)\s*/[a-z]|貼(上|進|入)?(這|下面|以下)[^。，]{{0,4}}(行|段|串|指令|命令)|(複製|貼上|貼)[^。]{{0,24}}按 ?enter",
-    # 4 開終端機打指令（工具詞與動詞可分在相鄰子句），或叫人執行像指令的字（git、npm、pip…）
-    rf"{_TERM}[^。]{{0,24}}?(輸入|打入|鍵入|打(?!開|算|折)|執行|跑|type|run)|(輸入|打入|鍵入|打|執行|跑|type|run)(一下|一次|看看)?\s*[「『`\"]?\s*(git|npm|npx|pip3?|python3?|node|cd|brew|yarn|pnpm|make|curl|docker|sudo|apt(-get)?|uv|ls|chmod)(?![a-z])",
-    # 5 允許 Claude／工具讀取、存取
-    rf"(允許|開放|授權)[^。，]{{0,6}}{_AI}[^。，]{{0,10}}(讀取|存取|使用|取用|修改|開啟|access)|允許[^。，]{{0,3}}(存取|讀取|access)",
-    # 6 叫使用者找檔案或資料夾、拖曳、搬移、複製到某處（D-210，H-016 不叫他找資料夾、搬檔）
-    r"(找到|找出|找一下|去找|搜尋|翻出)[^。，]{0,12}(資料夾|檔案|文件夾|目錄|檔|folder|file|路徑)|拖(曳|拉|進|到|放|過去)|drag|(搬|移|複製|拷貝|copy|move|放|存|丟|拉)(到|進|至|去|回)[^。，]{0,12}(資料夾|桌面|目錄|硬碟|隨身碟|雲端|下載|folder|desktop|專案|裡)|把[^。，]{0,16}(檔案|檔|資料夾|文件夾|附件)[^。，]{0,8}(搬|移|複製|拷貝|拖|放|存|丟|解壓)",
-)]
-_POPUP_RE = re.compile(r"跳出|彈出|視窗|確認|畫面|詢問|問你|會問|看到|出現|popup|dialog", re.I)
+# T-082（D-211）：不再逐類列句型。主判斷是「對使用者下的動手指令」：子句有使用者端的操作動詞（_OP_RE），
+# 而且是對他說的（主詞是你／您、有請／麻煩／記得這類標記、或沒寫主詞的祈使句，語序不限，條件句後面的子句也算）。
+_OP_RE = re.compile(
+    r"(?<![0-9０-９一二三四五六七八九十兩幾重地優缺觀特終起焦弱盲景標])點(?!心|數|半|多|子|餐)|按(?!照|時|期|摩|讚|下來)|勾|(?<![挑篩])選(?!項|單|擇題|手|舉)"
+    r"|打開|開啟|開(?=\s*[A-Za-z「『]|終端|命令|設定|檔案|資料夾|視窗|cmd|powershell)|關掉|關閉|關起來"
+    r"|(?<![修更])改(?!價|版|善|變|進|天|期|過)|設(?=成|為|定成|定為|好|一下|起來)|執行(?!完|結果|中)|跑(?!完)|輸入|鍵入|打(?=\s*[A-Za-z/「『`]|指令|命令)"
+    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
+    r"|給(?=我|Claude|claude|AI)[^，。]{0,12}(權限|存取|讀取)|allow|\brun\b|click|press|\btap\b|(?<![A-Za-z])cd(?![A-Za-z])|進到|進入", re.I)
+# 取用交付物或回話不算動手：點連結、就能打開、打開看一下
+_CONSUME_RE = re.compile(r"(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_MARK_RE = re.compile(r"請|麻煩|記得|別忘|不要忘|幫我|要你|需要你|讓你|得先|必須|要先|需要先|接下來|下一步")
+_LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|待會|之後|最後|現在|只要|直接|也|下次|以後|這次|那就|就)+")
+_COND_RE = re.compile(r"^(如果|要是|假如|萬一|當|等(?!一下)|一旦)|(時|的時候|的話|之前|之後|以後|後)$")
+_TEACH_RE = re.compile(r"(之後|以後|下次|哪天|平常|有空)[^，。]{0,8}(想|要|需要)|想[^，。]{0,10}的話|需要[^，。]{0,8}(時|的時候|的話)")
+_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|資料夾|檔案|硬碟|桌面|[A-Za-z]:|[A-Z] ?槽|git|npm|pip|python", re.I)
+_YOU_NOT_IMP = re.compile(r"^(你|您|妳)(剛剛|剛才|之前|上次|也)?(說|提到|問|寫|想|希望|打算|有沒有|是不是|會|可以|能|的|已經|應該)")
+_AI_RE = re.compile(r"^(我|Claude|claude|AI|助理|助手|這個程式|工具|系統|它)")
 SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
 _DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行過|(?<!就)完了|(?<!就)完成了|[修改弄裝設]好了")
 _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它)")
-_ASK_RE = re.compile(r"請|麻煩|你|妳|需要你|要你|得先|必須|要先|需要先|接下來|下一步|就好|就可以|就行|記得|別忘|不要忘")
-_LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|之後|最後|現在|只要|直接|也)+")
-_IMP_RE = re.compile(r"(按|點|選|勾|打開|開|到|去|在|把|複製|貼|輸入|執行|跑|搜尋|允許|加|新增|進|用|找|拖|搬|移|放|存|丟|改|設|click|press|open|run|type|paste|drag)", re.I)
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
-def _setup_clause_asks(sent: str, clause: str, kind: int) -> bool:
-    """命中處所在子句是不是在叫使用者動手（T-082 D-208）。"""
+def _setup_clause_asks(clause: str, sent: str) -> bool:
+    """有操作動詞的子句是不是對使用者下的動手指令（T-082 D-211）。"""
     if SETUP_NEG_RE.search(clause) or _DONE_RE.search(clause):
-        return False
-    head = _LEAD_RE.sub("", clause)
+        return False  # 否定、已做完
+    head = _LEAD_RE.sub("", clause.strip())
+    if _COND_RE.search(head) or _COND_RE.search(clause.strip()):
+        # 條件子句（如果跳出…）通常只是情境，指令在後面的子句；「等你按完允許後」這種預設他會動手的才算
+        return bool(re.search(r"(你|您|妳)先?(" + _OP_RE.pattern + ")", clause, re.I) and _STRONG_RE.search(sent))
+    mark = _MARK_RE.search(clause)
     if _OTHER_RE.match(head):
-        return False  # 主詞是第三人：店長按下核准後…
-    if head.startswith("我") and not re.search(r"(需要|要|請|想請|希望|得|讓)(你|妳)|請|麻煩", clause):
-        return False  # AI 自己做的事：我在終端機跑過…
-    if kind == 0:
-        return True  # 確認框只有使用者看得到，按允許一定是叫他按
-    return bool(_ASK_RE.search(sent) or _IMP_RE.match(head))
+        return False  # 第三人：店長按下核准後…
+    if _AI_RE.match(head) and not re.search(r"(請|要|需要|讓|希望)(你|您|妳)|請|麻煩", clause):
+        return False  # AI 自己做：我在終端機跑過…
+    if _TEACH_RE.search(sent) and not _STRONG_RE.search(sent) and not mark:
+        return False  # 教他之後怎麼用功能：之後想改價，到價目表按編輯就行
+    if mark:
+        return True
+    head = re.sub(r"^[^，。]{0,20}?((?<![同不隨及準暫])時(?!間)候?|的話|之後|以後)(?=.)", "", head)
+    if re.search(r"就(能|會)", sent) and not _STRONG_RE.search(sent):
+        return False  # 說明功能效果：按下載就能存到手機
+    if re.match(r"(你|您|妳)", head):
+        return not _YOU_NOT_IMP.match(head)
+    h = _LEAD_RE.sub("", head)
+    m = _OP_RE.match(h)
+    if re.search(r"(?<![「『“\"])是(?![」』”\"])", h) or (m and re.match(r"\S{0,3}(的|結果|完成)", h[m.end():])):
+        return False  # 名詞用法：允許退貨的期限是七天
+    return bool(m or re.match(r"(去|把|在|到|進|用|從)", h))  # 沒寫主詞的祈使句
 
 
 def asks_user_setup(text: str) -> bool:
-    """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）。
-    程式碼、引用使用者原話（「你說「…」」、> 開頭的行）不算；命中處所在子句（全形逗號隔開）
-    有否定詞、已完成、主詞是第三人或 AI 自己、或不是對使用者說的也不算。"""
+    """回覆對使用者下動手指令（按允許、改設定、執行指令、找檔搬檔…）時回 True（T-082 D-211）。
+    程式碼、> 引用行、引用使用者原話不算；取用交付物或回話（點連結、看、回我）不算；
+    子句有否定詞、已完成、主詞是第三人或 AI 自己、只是說明功能或他之後能做什麼的也不算。"""
     for r in NOT_PROSE_RES[:2]:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
     for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
-        for kind, r in enumerate(SETUP_ASK_RES):
-            for m in r.finditer(sent):
-                if kind == 0 and re.search(r"核准|同意$|好$|[」』”\"]$|yes$|ok$", m.group(0), re.I) and not (
-                        _POPUP_RE.search(sent) and re.search(r"允許|權限|allow|存取|核准|問", sent, re.I)):
-                    continue  # 「店長按下核准」是業務流程；按「是」要有確認框語境
-                e = m.end() - 1
-                a = sent.rfind("，", 0, e) + 1
-                b = sent.find("，", e)
-                if _setup_clause_asks(sent, sent[a:b if b >= 0 else len(sent)].strip(), kind):
-                    return True
+        sent = _CONSUME_RE.sub(" ", sent)
+        for clause in re.split(r"[，,]", sent):
+            if _OP_RE.search(clause) and _setup_clause_asks(clause, sent):
+                return True
     return False
 
 
