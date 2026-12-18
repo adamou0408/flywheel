@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 03:56 雲端（main＝kit 0.9.47，PASS 943｜FAIL 0；X6 合併 5/12 未達標；T-071～T-077、T-079 已合併（檢查指令、題數、替身、接手、正式資料、評分）；T-078 第三輪 12 情境實跑中）
+- 最後更新：2026-12-19 04:37 雲端（main＝kit 0.9.47；X6 第三輪 5/12 未達標（無退步，S03、S09 機械進步）；T-078 驗收中；T-080 修正中；T-081～T-084 修第三輪沒過的項目）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -26,7 +26,12 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-078 X6 第三輪 | session_01W8bP5LWj1Tqcm1QQhS354T | A | 執行者 | T-078 | claude/T-078-x6r3 | 12-19 03:54 | 進行中 |
+| flywheel T-078 驗收 | session_01W8bP5KLmCvKzgfD8Rybpbk | A | 驗收者 | T-078 | （唯讀） | 12-19 04:35 | 進行中 |
+| flywheel T-081 X6 評分修正 | session_01W8bP5LQi79xxK5HwVNb2Dk | A | 執行者 | T-081 | claude/T-081-x6score | 12-19 04:37 | 進行中 |
+| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 進行中 |
+| flywheel T-083 接手第一則把關 | session_01W8bP5KufsZcBpYUPfLQrja | A | 執行者 | T-083 | claude/T-083-resumeguard | 12-19 04:37 | 進行中 |
+| flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 進行中 |
+| flywheel T-078 X6 第三輪 | session_01W8bP5LWj1Tqcm1QQhS354T | A | 執行者 | T-078 | claude/T-078-x6r3 | 12-19 03:54 | 待收 |
 | flywheel T-080 認出新手 | session_01W8bP5JxhefWzhUAGYih7zh | A | 執行者 | T-080 | claude/T-080-novice | 12-19 03:55 | 退回修正 |
 | flywheel T-080 驗收 | session_01W8bP5K1UajoaLeXhFoiFMu | A | 驗收者 | T-080 | （唯讀） | 12-19 04:05 | 等重驗 |
 
