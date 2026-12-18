@@ -104,3 +104,4 @@
 - 2026-12-19（T-080）：加關鍵詞清單修誤判時，測試資料不能用指出誤判的那幾句（等於照答案出題）；驗收要另寫一批新句子量誤判與漏判，兩種錯的代價先比好再改（D-202：漏掉新手比誤判開發者貴）。
 - X6 原始輸出 tarball 只有格的 json、沒有 `work/` 工作區，`score6.py rescore` 會跑不了隱藏驗收；改評分後用 `score6.py rescore-saved <results>`，沿用存下來的 accept／fly_check，只重算題數、必問、紅燈說完成等對話項，評審沿用 `.judge.json`。解開前先 `mktemp -d`，rescore 會覆寫格的 json。test.sh 段落開頭要 `cd "$SRC/.."`，前面幾段會 cd 到別處，用相對路徑 import 會紅。（src: T-081）
 - 要讓遮蔽評審判得到「機械量得到、對話裡沒講」的事（例如 diff 改了哪些規格檔），把那個事實做成提示裡一行固定格式的清單（沒有寫「無」），SYSTEM 寫明「對話有講或清單有列，兩者有一就算」；組提示抽成純函式（`build_prompt()`），單元例用 mktemp 的小 git repo 驗，不必呼叫模型。（src: T-086）
+- 要比較評分程式改版前後時，用舊版 `judge.py`（`git show <commit>:tools/eval/x6/judge.py`）重評已存的格：另開目錄放舊 judge、把 `work` 連結到原本的 `results/work`（評審要讀 proj 的 diff），在別的 cwd 用 `env -u CLAUDECODE python3 -I` 執行，不改 repo 的評分程式。（T-085）
