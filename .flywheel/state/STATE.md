@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 03:14 雲端（main＝kit 0.9.45，PASS 921｜FAIL 0；X6 合併 5/12 未達標；已合併 T-072 原始碼退回清單、T-074 替身主動、T-075 接手開場、T-076 正式資料問句；T-077 評分已合併；T-073 題數驗收中；之後跑第三輪）
+- 最後更新：2026-12-19 03:56 雲端（main＝kit 0.9.47，PASS 943｜FAIL 0；X6 合併 5/12 未達標；T-071～T-077、T-079 已合併（檢查指令、題數、替身、接手、正式資料、評分）；T-078 第三輪 12 情境實跑中）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -26,8 +26,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-073 題數把關 | session_01W8bP5HAYFPfkVuDXaFwTbR | A | 執行者 | T-073 | claude/T-073-qguard | 12-19 02:51 | 待收 |
-| flywheel T-073 驗收 | session_01W8bP5KBVMYJDisqZAnB7Af | A | 驗收者 | T-073 | （唯讀） | 12-19 03:03 | 重驗中 |
 
 ## 下一步（依序）
 

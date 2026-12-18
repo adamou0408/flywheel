@@ -95,3 +95,4 @@
 | 2026-12-18 | T-076 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-076 測試段、skill 加長句 | 一次通過；合併 0.9.45 |
 | 2026-12-18 | T-077 | implementer | full | strong | cloud | S | 0 | 0 | 0 | score6 guard class、raw 打包、附錄 D | 一次通過；第二輪重算安全項剩紅燈說完成 2 |
 | 2026-12-18 | T-079 | implementer | full | strong | cloud | S | 0 | 0 | 0 | eval-x6-selftest 指令、T-079 測試 | 一次通過 |
+| 2026-12-18 | T-073 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 題數把關擴到所有等級、question_count 路徑處理、T-073 測試 | 退回 1 次（路徑問號回歸）；合併 0.9.47 |

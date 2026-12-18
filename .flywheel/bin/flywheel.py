@@ -2512,7 +2512,7 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
-        ab = assist_block(inp)  # H-011：新手把關，與英文擋下合併成一個 block
+        ab = assist_block(inp)  # H-011／T-073：回覆把關，與英文擋下合併成一個 block
         if ab:
             reasons.append(ab)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
@@ -3030,17 +3030,21 @@ PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
 QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
+ASCII_PATH_RE = re.compile(r"(?:[!->@-~]|\?(?=[!-~]))*[/\\](?:[!->@-~]|\?(?=[!-~]))*")  # ? 後面接 ASCII 才算路徑的一部分：「a/b?」句尾問號照算
 
 
 def question_count(text: str) -> int:
-    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算。"""
-    return len(QUESTION_RE.findall(prose(text)))
+    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算；路徑只去 ASCII 部分，「爸爸/媽媽嗎？」照算（T-073）。"""
+    for r in NOT_PROSE_RES[:3]:
+        text = r.sub(" ", text)
+    text = NOT_PROSE_RES[4].sub(" ", ASCII_PATH_RE.sub(" ", text))
+    return len(QUESTION_RE.findall(text))
 
 
 def assist_block(inp: dict) -> "str | None":
-    """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
+    """回覆把關（H-011）：題數所有等級都管（T-073）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
-    if st["level"] != "新手" or not hook_on("assist_guard") or inp.get("stop_hook_active"):
+    if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
     text = inp.get("last_assistant_message")
     if text is None:
@@ -3048,11 +3052,13 @@ def assist_block(inp: dict) -> "str | None":
     if not isinstance(text, str) or not text.strip():
         return None
     why = []
+    m = question_count(text)
+    if st["level"] != "新手":
+        return f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題" if m > st["questions"] else None
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
     t = prose(text)
-    m = question_count(text)
     if m > st["questions"]:
         why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
     t = PAREN_RE.sub(" ", t)

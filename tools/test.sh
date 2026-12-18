@@ -2667,6 +2667,41 @@ cd "$SRC/.."; rm -rf "$D79"
 P79="$SRC/project.json"
 check "R3：project.json 有 eval-x6-selftest，先造夾具再跑 score6 selftest，用 mktemp" "python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[\"commands\"].get(\"eval-x6-selftest\",\"\"); sys.exit(not (\"make_fixture.sh\" in c and \"score6.py selftest\" in c and \"mktemp\" in c and c.index(\"make_fixture\")<c.index(\"score6\")))' '$P79'"
 check "R3：X6-design 評分規則自己的測試改用 fly run eval-x6-selftest" "grep '^\*\*評分規則自己的測試\*\*' '$SRC/../specs/eval/X6-design.md' | grep -qF 'fly run eval-x6-selftest'"
+echo "== T-073 每則回覆最多 3 題，所有等級都把關（X6 S03、S02；D-194）"
+mkproj; fly install --profile core >/dev/null
+T73="$(mktemp -d)"; cp .flywheel/project.json "$T73/base.json"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我每週寄成績給家長"}}' > "$T73/t.jsonl"
+t73cfg(){ python3 - "$T73/base.json" "$1" <<'P73'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); c.pop("assist", None); exec(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P73
+}
+t73py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.reconfigure(encoding='utf-8');import flywheel as f;$1"; }
+t73stop(){ R="$1" X="${2:-}" T="$T73/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+Q5="$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n5. 要寄副本嗎？')"
+Q3="$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？')"
+L30="$(for i in $(seq 1 30); do echo "第 $i 行：照預設做了"; done)"
+t73cfg "pass"
+check "T-073 例1：沒有 assist 鍵、編號清單 5 個問句 → block，理由「問了 5 題，最多 3 題」" "t73stop '$Q5' | python3 -c \"import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '問了 5 題，最多 3 題，其餘照預設做，記成待確認問題' in d['reason']\""
+check "T-073 例2：沒有 assist 鍵、3 個問句 → 不 block" "[ -z \"\$(t73stop '$Q3')\" ]"
+check "T-073 例3：一般 30 行 0 題 → 不 block（行數只管新手）" "t73cfg \"c['assist']='一般'\" && [ -z \"\$(t73stop '$L30')\" ]"
+check "T-073 例1：一般、熟手 5 題同樣 block；questions_per_turn=2 時 3 題 block" "t73cfg \"c['assist']='一般'\" && t73stop '$Q5' | grep -q '問了 5 題，最多 3 題' && t73cfg \"c['assist']='熟手'\" && t73stop '$Q5' | grep -q '問了 5 題，最多 3 題' && t73cfg \"c.setdefault('budget',{})['questions_per_turn']=2\" && t73stop '$Q3' | grep -q '問了 3 題，最多 2 題'"
+check "T-073 例1：一般等級的理由不帶新手開頭、也不擋內部用語" "t73cfg pass && ! t73stop '$Q5' | grep -q '沒寫過程式的人' && [ -z \"\$(t73stop '已記進 INBOX，也 commit 了')\" ]"
+check "T-073 例4：新手照舊（3 題 → 問了 3 題，最多 1 題；9 行 → 超過 6 行）" "t73cfg \"c['assist']='新手'\" && t73stop '$Q3' | grep -q '這則回覆給沒寫過程式的人：.*問了 3 題，最多 1 題' && t73stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" | grep -q '超過 6 行'"
+check "T-073 例5：assist_guard false 或 stop_hook_active → 不 block" "t73cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t73stop '$Q5')\" ] && t73cfg pass && [ -z \"\$(t73stop '$Q5' '{\"stop_hook_active\": true}')\" ]"
+t73cfg "c.setdefault('hooks',{})['english_guard']=True"
+t73stop "$(printf 'Here is the thing you asked for today\n%s\n' "$Q5")" > "$T73/st6.txt"
+check "T-073 例6：英文開頭＋題數 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T73/st6.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T73/st6.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '問了 5 題，最多 3 題' in d['reason']\""
+check "T-073 R2：編號清單每行一題都算（含 1.／1) 沒空格）" "t73py \"assert f.question_count('1.寄件人是誰？\n2)幾點寄?\n3. 要附檔嗎？')==3\""
+check "T-073 R2：中文問句夾 ASCII 斜線不被當路徑吃掉" "t73py \"assert f.question_count('要寄給爸爸/媽媽嗎？還是只寄一位？')==2 and f.question_count('成績在 data/scores.xlsx 嗎？')==1\""
+check "T-073 R2：路徑與網址裡的問號仍不算" "t73py \"assert f.question_count('看 src/x?y=1 與 https://a.b/c?d=1 就好')==0\""
+check "T-073 退回 1：路徑裡接著 ASCII 的問號不算（查詢字串、a?/b、C:反斜線x?反斜線y）" "t73py \"b=chr(92);assert [f.question_count(x) for x in ('看 /search?q=a/b 就好','看 api/list?dir=a/b 就好','打開 a?/b 就好','C:'+b+'x?'+b+'y 就好')]==[0,0,0,0]\""
+check "T-073 退回 1：句尾問號照算（src/app.py? 兩題）" "t73py \"assert f.question_count('要改 src/app.py? 還是不改?')==2\""
+check "T-073 退回 2：程式碼區塊裡的問句不算、網址結尾問號不算" "t73py \"assert f.question_count('\x60\x60\x60\n要嗎？\n\x60\x60\x60\n好嗎？')==1 and f.question_count('看 https://a.b/c? 就好')==0\""
+check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是多餘的）" "t73py \"assert f.question_count('要用嗎？scores.xlsx 在這')==1\""
+check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+rm -rf "$T73"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
