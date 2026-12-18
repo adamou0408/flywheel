@@ -3072,6 +3072,7 @@ _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主�
 _NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
 _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
+_LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3118,7 +3119,8 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
-    for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
+    for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
+        sent = _LABEL_RE.sub("", sent)  # T-089：收尾行「怎麼用：…｜還差：…」先拿掉行首短標籤
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
         sent = _CONSUME_RE.sub(" ", sent)

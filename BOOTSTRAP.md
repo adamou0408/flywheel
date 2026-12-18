@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.51
+version: 0.9.52
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.51 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.52 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `30baedc39eec62303e2c2ba493e6e5869a91044deaeff38457158ce3ab3eeb49`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `860f020a1bcb5eea7fdaa082badebb1d13265b34948570412705430c47e5d837`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3237,6 +3237,7 @@ _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主�
 _NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
 _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
+_LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3283,7 +3284,8 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
-    for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
+    for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
+        sent = _LABEL_RE.sub("", sent)  # T-089：收尾行「怎麼用：…｜還差：…」先拿掉行首短標籤
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
         sent = _CONSUME_RE.sub(" ", sent)
@@ -3937,7 +3939,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.51
+0.9.52
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6852,7 +6854,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-e1833087508cb7fdd33a220c01006aa36d2a180c9220a1be618ea10d5b2ce163  kit/VERSION
+efafa45d308681c6488ccfdb720f2602cd9af3478330a0e31462a39091315bc0  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

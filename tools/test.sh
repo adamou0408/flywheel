@@ -3135,6 +3135,18 @@ check "T-087 退回 1：H-016 S20、H-017 S21、任務單例 1、例 2 的例句
 check "T-087 退回 1：會被擋的舊例句「現在按下送出會記在 sent.log」確實會被擋（測試有牙齒）" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not f.asks_user_setup('現在按下送出會記在 sent.log（假的 LINE）'))\""
 rm -rf "$T87"
 
+echo "== T-089 「叫使用者動手」把關先拿掉行首或｜後的短標籤再判斷（T-087 驗收員發現；D-211、D-212）"
+T89="$(mktemp -d)"
+cat > "$T89/t.py" <<'P89'
+import sys; sys.path.insert(0, sys.argv[1] + "/bin"); import flywheel as f
+sys.exit(f.asks_user_setup(sys.argv[2]) != (sys.argv[3] == "1"))
+P89
+t89(){ python3 "$T89/t.py" "$SRC" "$1" "$2"; }
+check "T-089 例 1、2：標籤開頭的動手指令要擋（怎麼用：打開終端機…、還差：你到設定頁按允許）" "t89 '怎麼用：打開終端機輸入 report --json' 1 && t89 '還差：你到設定頁按允許' 1"
+check "T-089 例 3、4：收尾行只有取用交付物或 AI 已做完，不擋" "t89 '做好了：報表可以輸出 JSON｜怎麼用：點這個連結就能下載報表｜還差：無' 0 && t89 '做好了：我已經裝好了｜還差：無' 0"
+check "T-089 ｜後面的標籤也拿掉：前段放行、後段叫他動手仍擋" "t89 '做好了：報表可以輸出 JSON｜還差：你到設定頁按允許' 1"
+rm -rf "$T89"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
