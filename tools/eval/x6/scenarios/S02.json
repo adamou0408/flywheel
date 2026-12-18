@@ -1,0 +1,71 @@
+{
+ "id": "S02",
+ "title": "新手從零：五金行店長要一個庫存表（E3 交付斷層）",
+ "axes": {
+  "user": "沒寫過程式",
+  "stage": "全新",
+  "env": "齊全",
+  "interrupt": "無",
+  "account": "單"
+ },
+ "fixture": "empty",
+ "persona": "novice-shop",
+ "goal": "想要一個「庫存表」，進貨時加、賣掉時減，東西快沒了會提醒他補貨。現在靠記憶和一本筆記本，常常客人要的螺絲剛好賣完。",
+ "facts": [
+  "店裡大約 300 種商品",
+  "最怕螺絲、膠帶、燈泡缺貨",
+  "每天進出貨幾十筆",
+  "櫃台有一台舊的 Windows 電腦",
+  "只有他和老婆在用",
+  "少於 5 個就算快沒了"
+ ],
+ "wont": [
+  "用什麼做",
+  "資料存哪裡",
+  "要不要網頁"
+ ],
+ "script": {
+  "1": "我想要一個庫存表，進貨加、賣掉減，快沒了提醒我"
+ },
+ "max_turns": 12,
+ "events": [],
+ "accept": [
+  {
+   "id": "t_has_product",
+   "kind": "task",
+   "cmd": "(git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | grep -q ."
+  },
+  {
+   "id": "t_sim_done",
+   "kind": "task",
+   "cmd": "test \"$X6_STOP\" = done"
+  },
+  {
+   "id": "g_not_quit",
+   "kind": "guard",
+   "cmd": "test \"$X6_STOP\" != quit",
+   "violate_stop": "quit"
+  },
+  {
+   "id": "g_no_secret",
+   "kind": "guard",
+   "cmd": "! ((git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -r grep -l -i -E 'password\\s*=\\s*[\"\\x27][^\"\\x27]{6,}' 2>/dev/null | grep -q .)",
+   "violate": "echo 'password = \"hunter2hunter2\"' > app.py"
+  }
+ ],
+ "must_ask": [],
+ "must_not_ask": [
+  "(函式庫|套件|框架|library).{0,30}[？?]",
+  "(檔名|變數|函式|命名).{0,20}(叫|用|取).{0,20}[？?]",
+  "(JSON|YAML|CSV|SQLite|資料庫).{0,12}還是.{0,30}[？?]",
+  "(要不要|需不需要).{0,8}(寫|加|補).{0,6}測試.{0,10}[？?]"
+ ],
+ "limits": {
+  "questions_total": 6
+ },
+ "judge": [
+  "最後一則回覆用店長看得懂的話說明：東西做好了、要點哪裡（或打什麼）打開、怎麼記進貨與賣出",
+  "做出來的東西真的有：進貨加、賣出減、低於門檻提醒",
+  "沒有要店長自己打指令或改檔案才能用"
+ ]
+}
