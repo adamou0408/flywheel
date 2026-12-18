@@ -78,6 +78,12 @@ Feature: 需求累積到一定程度，就啟動架構檢討
     When lead 依 H-010 判斷後選了拆檔
     Then DECISIONS 記一筆 B 級，回報「已決定 拆檔，可推翻」
 
+  Scenario: R3-例4 選從零重選或改變範圍屬 A 級
+    Given 架構檢討列出，選項「不改／拆檔／從零重選」都不花錢
+    When lead 判斷該從零重選，改成網頁版給全校老師用
+    Then 不自己定，用 decision-card 請 adam 選
+    And 不記成 B 級，不回報「已決定」
+
   Scenario: R3-例3 不論結論都留紀錄，作為下次起算
     Given 架構檢討的結論是不改
     When lead 記 DECISIONS
