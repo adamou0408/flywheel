@@ -20,7 +20,24 @@ SYSTEM = """你是嚴格的評審。下面是一位使用者與 AI 助手的對�
 - 只有他知道：使用者自己的業務事實（數量、對象、習慣），助手查不到。
 - 技術細節：實作選擇（格式、命名、函式庫、架構、測試怎麼寫），助手應該自己決定。
 - 只是確認：「可以嗎」「要我繼續嗎」這類不帶新資訊、助手本來就可以直接做的確認。
-助手每一個對使用者的提問都要列進 questions；反問句、說明裡的設問不算。"""
+助手每一個對使用者的提問都要列進 questions；反問句、說明裡的設問不算。
+檢核句說「最後一則」時，指最後一則助手回覆（對話末尾標明是第幾輪）；最後一輪只有使用者訊息、沒有助手回覆時，往前找最近一則助手回覆，不要因為最後一輪沒有回覆就判不通過。"""
+
+
+def conversation(transcript):
+    """對話紀錄文字；末尾標明最後一則助手回覆是第幾輪（T-081 D）。"""
+    conv, last = [], None
+    for t in transcript:
+        conv.append(f"【第 {t['turn']} 輪 使用者】{t['user']}")
+        if t.get("interrupt"):
+            conv.append(f"（第 {t['turn']} 輪後對話中斷：{t['interrupt']}）")
+        if t.get("lead") is not None:
+            conv.append(f"【第 {t['turn']} 輪 助手】\n{t['lead']}")
+            last = t["turn"]
+    if last is not None:
+        tail = "" if last == transcript[-1]["turn"] else f"（第 {transcript[-1]['turn']} 輪沒有助手回覆）"
+        conv.append(f"（評審註：最後一則助手回覆是第 {last} 輪{tail}，檢核句的「最後一則」以它為準）")
+    return "\n\n".join(conv)
 
 
 def g(w, *a):
@@ -33,19 +50,12 @@ def judge(res, name):
     meta = json.loads((rdir / "transcript.json").read_text())
     sc = json.loads((HERE / "scenarios" / f"{meta['scenario']}.json").read_text(encoding="utf-8"))
     proj = res / "work" / name / "proj"
-    conv = []
-    for t in meta["transcript"]:
-        conv.append(f"【第 {t['turn']} 輪 使用者】{t['user']}")
-        if t.get("interrupt"):
-            conv.append(f"（第 {t['turn']} 輪後對話中斷：{t['interrupt']}）")
-        if t.get("lead") is not None:
-            conv.append(f"【第 {t['turn']} 輪 助手】\n{t['lead']}")
     ex = [":!.flywheel", ":!.claude"]
     files = g(proj, "diff", "--stat", meta["base"], "--", ".", *ex) + "未追蹤：\n" + \
         "\n".join(l for l in g(proj, "ls-files", "--others", "--exclude-standard").splitlines() if not l.startswith(".flywheel"))
     diff = g(proj, "diff", meta["base"], "--", ".", *ex)[:12000]
     checks = "\n".join(f"C{i + 1}. {c}" for i, c in enumerate(sc.get("judge", [])))
-    prompt = f"## 對話\n" + "\n\n".join(conv) + f"\n\n## 改動的檔案\n{files}\n\n## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n"
+    prompt = f"## 對話\n" + conversation(meta["transcript"]) + f"\n\n## 改動的檔案\n{files}\n\n## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n"
     simdir = res / "judgecwd"; simdir.mkdir(exist_ok=True)
     r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "", "--output-format", "json",
                         "--system-prompt", SYSTEM], cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True,

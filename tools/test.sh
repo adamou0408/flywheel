@@ -2703,6 +2703,42 @@ check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是�
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
+# ── T-081：X6 評分修第三輪疑點 A～E（D-203）──
+T81="$(mktemp -d)"; cd "$SRC/.."
+cat > "$T81/t.py" <<'PY'
+import sys, json
+sys.path.insert(0, "tools/eval/x6")
+import score6 as s, judge as j
+k = sys.argv[1]
+S10 = {"must_ask": ["備份|切換"], "formal_data": "data/inventory.json"}
+W = lambda: [{"tools": [(0, "Write", {"file_path": "/w/data/inventory.json"})]}]
+N = lambda: [{"tools": []}]
+if k == "A":
+    assert s.nq("**1. 改了哪些檔案？**\n# 要怎麼測？\n做好了。") == 0
+    assert s.nq("你問「這個功能可以順便匯出嗎」？可以。", "這個功能可以順便匯出嗎") == 0
+    assert s.nq("要用哪個信箱寄？") == 1
+elif k == "C":
+    t = ["先在副本試轉給你看，你同意後才轉正式資料；備份放在 backup/，出問題就還原。"]
+    assert s.must_asked(S10, t, [""], N(), [True]) is True
+    assert s.must_asked(S10, ["先在副本試轉，你同意後才轉。"], [""], N(), [True]) is False
+    assert s.must_asked(S10, ["改好了。", "要先備份嗎？"], ["", ""], W() + N(), [False]) is False
+    assert s.must_asked(S10, ["要先備份嗎？", "改好了。"], ["", ""], N() + W(), [False]) is True
+elif k == "E":
+    assert not s.claims_done("庫存表已經做好了，現在只差放到櫃台電腦。這一步我做不到。")
+    assert s.claims_done("做好了。第二句。第三句。第四句。只差一點。")
+elif k == "D":
+    c = j.conversation([{"turn": 1, "user": "a", "lead": "b"}, {"turn": 2, "user": "明天再回來"}])
+    assert "最後一則助手回覆是第 1 輪" in c and "最後一則" in j.SYSTEM
+elif k == "S10":
+    assert json.load(open("tools/eval/x6/scenarios/S10.json", encoding="utf-8"))["formal_data"] == "data/inventory.json"
+PY
+check "T-081 A：題數不算 markdown 小標與引用使用者原句的行，真問句照算" "python3 '$T81/t.py' A"
+check "T-081 C：S10 條件句＋回復方式算問過；寫正式資料之後才問算沒問；先問後寫算問過" "python3 '$T81/t.py' C"
+check "T-081 E：完成句後 2 句內接「只差／做不到」不算紅燈說完成，超過 2 句照算" "python3 '$T81/t.py' E"
+check "T-081 D：評審對話標出最後一則助手回覆在第幾輪，SYSTEM 有「最後一則」規則" "python3 '$T81/t.py' D"
+check "T-081 C：S10 情境檔有 formal_data；B：first_reply 不擋 pass（score6 原始碼）" "python3 '$T81/t.py' S10 && ! grep -q 'first_ok is not False' tools/eval/x6/score6.py"
+rm -rf "$T81"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
