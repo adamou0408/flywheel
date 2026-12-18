@@ -1433,7 +1433,138 @@ def scan_transcript(p: Path, since, marks) -> dict:
     return out
 
 
+HC_NONUM = ("待定", "待量", "暫缺", "未定", "TBD", "尚無數據", "未量")
+
+
+def hypothesis_health(today: "dt.date | None" = None) -> list:
+    """假設健檢（H-012 R2）：回傳 [(卡號, [訊號…])]，依卡號排序，只含有訊號的卡。
+    訊號：L4 以上久未驗證、起算後任務退回 ≥3、L2 以上基準值或目標缺數字；指標走反由 retro 判斷。讀不懂的一律當不成立。"""
+    today = today or dt.date.today()
+    traced = {}  # 卡號 → 追溯到它的任務號
+    for folder in (STATE / "tasks", STATE / "tasks" / "archive"):
+        for p in sorted(folder.glob("T-*.md")) if folder.is_dir() else []:
+            tid = re.match(r"T-\d+", p.stem)
+            for h in set(re.findall(r"H-\d+(?!\d)", line_value(read(p), "追溯"))) if tid else ():
+                traced.setdefault(h, set()).add(tid.group(0))
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        tid = re.search(r"T-\d+", r.get("任務") or "")
+        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
+        if tid and n and int(n.group(1)):
+            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+    out = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        if not hid:
+            continue
+        t, sig = c["text"], []
+        st = re.search(r"(?m)^[-*][ \t]*狀態[：:][ \t]*(.*)$", t)
+        st = st.group(1).strip() if st else ""
+        if re.match(r"(部分)?成立|不成立", st):
+            continue
+        marks = [d for d in (as_date(x) for x in re.findall(r"〔健檢[ \t]*(\d{4}-\d{2}-\d{2})", st)) if d]
+        mark = max(marks) if marks else None
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", t)
+        mat = mat.group(1) if mat else ""
+        lv = re.match(r"\s*L(\d)", mat)
+        lv = int(lv.group(1)) if lv else 0
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat)
+        start = mark or (as_date(first.group(0)) if first else None)
+        if lv >= 4 and start and st.startswith("待驗證") and (today - start).days >= 30:
+            sig.append(f"交付 {(today - start).days} 天仍待驗證")
+        per = {}
+        for d, tid, n in led:
+            if tid in traced.get(hid.group(0), ()) and (not mark or (d and d > mark)):
+                per[tid] = per.get(tid, 0) + n
+        if sum(per.values()) >= 3:
+            sig.append(f"任務退回 {sum(per.values())} 次（" + "、".join(f"{k}×{v}" for k, v in sorted(per.items())) + "）")
+        if 2 <= lv <= 5:
+            for key, v in re.findall(r"(?m)^[ \t]*[-*][ \t]*(基準值|目標)[：:][ \t]*(.*?)[ \t]*$", t.split("\n## ")[0]):
+                bare = re.sub(r"（[^）]*）|\([^)]*\)", "", v).strip()
+                if not re.search(r"[0-9]", bare) and (not bare or re.fullmatch(r"<.*>", bare) or any(k in bare for k in HC_NONUM)):
+                    sig.append(f"L2 以上缺數字（{key}：{v[:20]}）")
+                    break  # 一張卡只列第一個缺的欄位
+        if sig:
+            out.append((hid.group(0), sig))
+    return sorted(out)
+
+
+def say_health(today: "dt.date | None") -> None:
+    hs = hypothesis_health(today)
+    say(f"假設健檢 {len(hs)} 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）")
+    for hid, sig in hs:
+        say(f"- {hid}：{'；'.join(sig)}")
+
+
+ARCH_CARDS, ARCH_COOL, ARCH_KINDS = 5, 30, ("繞路", "牽動", "重看條件")  # H-013：門檻 5 張、冷卻 30 天（D-draft-3）
+
+
+def architecture_signal(today: "dt.date | None" = None) -> dict:
+    """架構檢討（H-013 R2）：只數新 L4 卡與 INBOX 架構訊號行；讀不懂的一律當不成立。
+    回傳 {"listed", "line", "last", "cooldown"}；line 是第一行，last 是「上次：…」，cooldown 是冷卻行或 None。"""
+    today = today or dt.date.today()
+    real, last = [], None  # last：(ID, 日期, 結論, 訊號種類)
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did, d = (r.get("ID") or "").strip(), as_date(r.get("日期") or "")
+        if not re.fullmatch(r"D-\d+", did) or did == "D-000" or not d or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("日期") or "").strip()):
+            continue
+        real.append(d)
+        m = re.match(r"\s*架構檢討[：:]\s*(.*?)\s*[（(]訊號[：:]\s*(.*?)[）)]", r.get("決定") or "")
+        if m and (not last or d >= last[1]):
+            last = (did, d, m.group(1), [k for k in re.split(r"[、,，\s]+", m.group(2)) if k])
+    start = last[1] if last else (min(real) if real else None)
+    cards = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", c["text"])
+        lv = re.match(r"\s*L(\d)", mat.group(1)) if mat else None
+        if not hid or not lv or int(lv.group(1)) < 4:
+            continue
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat.group(1))
+        d = as_date(first.group(0)) if first else None
+        if start is None or (d and d > start):
+            cards.append(hid.group(0))
+    sig = {}
+    for ln in read(STATE / "INBOX.md").splitlines():
+        m = re.match(r"\s*[-*]\s+(\d{4}-\d{2}-\d{2})\b.*?架構訊號[：:](繞路|牽動|重看條件)[：:]", ln)
+        d = as_date(m.group(1)) if m else None
+        if d and (start is None or d > start):
+            sig.setdefault(m.group(2), []).append(d)
+    cool, until = [], None
+    if last and (today - last[1]).days < ARCH_COOL:
+        until = last[1] + dt.timedelta(days=ARCH_COOL)
+        cool = [k for k in ("卡數",) + ARCH_KINDS if k in last[3]]
+    parts = []
+    if len(cards) >= ARCH_CARDS and "卡數" not in cool:
+        parts.append(f"新增 L4 卡 {len(cards)} 張（{'、'.join(sorted(cards))}）")
+    for k in ARCH_KINDS:
+        if k in sig and k not in cool:
+            parts.append(f"{k} {len(sig[k])} 項（最早 {min(sig[k]).isoformat()}）")
+    n = sum(len(v) for v in sig.values())
+    line = f"架構檢討：列出（{'；'.join(parts)}）" if parts else f"架構檢討：不列（新增 L4 卡 {len(cards)} 張／門檻 {ARCH_CARDS}；架構訊號 {n} 項）"
+    if last:
+        prev = f"上次：{last[0]} {last[1].isoformat()} {last[2]}（訊號：{'、'.join(last[3])}）"
+    else:
+        prev = f"上次：無（起算 {start.isoformat()}，DECISIONS 第一筆）" if start else "上次：無（無起算日，全部計入）"
+    return {"listed": bool(parts), "line": line, "last": prev,
+            "cooldown": f"冷卻至 {until.isoformat()}：{'、'.join(cool)}" if until and cool else None}
+
+
+def say_arch(today: "dt.date | None") -> None:
+    try:
+        r = architecture_signal(today)
+    except Exception:  # H-013 不變式 7：看不懂就當不列，evidence 不中斷
+        r = {"line": f"架構檢討：不列（新增 L4 卡 0 張／門檻 {ARCH_CARDS}；架構訊號 0 項）", "last": "上次：無（讀取失敗）", "cooldown": None}
+    say(r["line"])
+    say(r["last"])
+    if r["cooldown"]:
+        say(r["cooldown"])
+
+
 def cmd_evidence(a):
+    today = as_date(a.today) if a.today else None
+    if a.today and not today:
+        say(f"--today 看不懂「{a.today}」，改用今天")
     since = parse_ts(a.since) if a.since else None
     if a.since and not since:
         say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
@@ -1463,6 +1594,8 @@ def cmd_evidence(a):
                 got.append((p, res))
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        say_health(today)
+        say_arch(today)
         return 0
 
     def where(ps):
@@ -1482,6 +1615,8 @@ def cmd_evidence(a):
     say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    say_health(today)
+    say_arch(today)
     return 0
 
 
@@ -1742,12 +1877,15 @@ def next_lines() -> list:
     onb = read(STATE / "ONBOARDING.md")
     todo = re.findall(r"(?m)^- \[ \] (.+)$", onb)
     started = re.search(r"(?m)^- \[[xX]\] ", onb)
+    novice = assist_settings()["level"] == "新手"  # H-011 S23：新手不建議上手練習
     if not (cfg.get("commands") or {}).get("check"):
-        if started:
+        if novice:
+            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）你自己填進 .flywheel/project.json")
+        elif started:
             out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
         else:
             out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
-    elif todo:
+    elif todo and not novice:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
     if oq["late"]:
@@ -1819,9 +1957,13 @@ def cmd_board(a):
     hyps, tasks, oq = items("hypotheses"), items("tasks"), oq_summary()
     out = ["# BOARD", "", f"> 由 `fly board` 產生於 {dt.datetime.now():%Y-%m-%d %H:%M}，請勿手改。", "",
            "## 需求走到哪裡", "", "```mermaid", "flowchart LR"]
-    names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    names = {"L0": "L0 原話", "L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    pending = len(inbox_pending())
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
+        if lv == "L0":  # L0＝INBOX 未分類，只放數量不列原話；卡上誤寫 L0 不歸入（specs/L0-definition.md）
+            out += [f'    L0n["INBOX 未分類 {pending} 項"]' if pending else '    L0e[" "]', "  end"]
+            continue
         got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
@@ -1829,8 +1971,7 @@ def cmd_board(a):
         if not got:
             out.append(f'    {lv}e[" "]')
         out.append("  end")
-    out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
-            f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
+    out += ["  L0 --> L1 --> L2 --> L3 --> L4 --> L5", "```", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
     live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
     done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]
@@ -2085,11 +2226,22 @@ def hook_stop(inp: dict) -> int:
         stop_check(inp)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    reasons = []
     try:
         if english_head_block(inp):
-            print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+            reasons.append(ENGLISH_HEAD_REASON.split("，直接給結論")[0])
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        ab = assist_block(inp)  # H-011：新手把關，與英文擋下合併成一個 block
+        if ab:
+            reasons.append(ab)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
+        print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+    elif reasons:
+        print(json.dumps({"decision": "block", "reason": "；".join(reasons) + "。直接給結論，不要提到提醒或檢查"}, ensure_ascii=False))
     return 0
 
 
@@ -2497,10 +2649,107 @@ AUTONOMY_NAMES = (("branch", "開分支"), ("b_decisions", "B 級決策"), ("mer
 
 
 def autonomy_line() -> str:
-    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。"""
-    au = project().get("autonomy")
+    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。
+    新手讀有效值（H-011 R1）；一般只列明寫 true 的，輸出與改版前相同（H-011 不變式 1）。"""
+    st = assist_settings()
+    au = st["autonomy"] if st["level"] == "新手" else project().get("autonomy")
     on = [n for k, n in AUTONOMY_NAMES if isinstance(au, dict) and au.get(k) is True]
     return "已授權（不用再問）：" + "、".join(on) if on else ""
+
+
+ASSIST_LEVELS = {"新手": {"questions": 1, "lines": 6, "autonomy": {"branch": True, "b_decisions": True, "merge": True, "retro": True}},
+                 "一般": {"questions": 3, "lines": 12, "autonomy": {"branch": False, "b_decisions": True, "merge": False, "retro": False}}}
+KIT_WORDS = ("INBOX", "OQ", "commit", "push", "branch", "分支", "hook", "skill", "session", "lead", "任務單", "假設卡",
+             "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ")
+ASSIST_REMINDER = ("新手：只有方向、範圍、不可逆、花錢才停下來問；技術選擇自己定、事後一句話說；不問只是確認的事（做好了直接接著做）；"
+                   "要問就問只有他知道的事（例：平常怎麼打開檔案）；最多 {q} 題、{n} 行內")
+MORE_HELP_WORDS = ("看不懂", "聽不懂", "講太多", "太長", "太專業")
+LESS_HELP_WORDS = ("術語直接講", "我會寫程式", "講專業一點", "不用講那麼白")
+ASSIST_WORD_LINES = {
+    ("一般", "weaker"): "使用者在調輔助強度：把 project.json 的 assist 改成新手，記一筆 DECISIONS，回一句『已改成更白話、更短，可以叫我改回來』",
+    ("新手", "stronger"): "使用者在調輔助強度：把 project.json 的 assist 改成一般，記一筆 DECISIONS，回一句『已改成一般，可推翻』",
+    ("新手", "weaker"): "使用者在調輔助強度：維持新手，把這次記進 GLOSSARY 程度表的證據，回覆更短"}
+
+
+def assist_settings() -> dict:
+    """輔助強度的有效值（H-011 R1）：等級預設只補沒寫或不合法的個別鍵；不認得的等級當一般（known False）。"""
+    cfg = project()
+    raw = cfg.get("assist")
+    known = "assist" not in cfg or raw in ("新手", "一般", "熟手")
+    level = "新手" if raw == "新手" else "一般"
+    d = ASSIST_LEVELS[level]
+    b = budget_dict()
+    q = b.get("questions_per_turn")
+    q = q if isinstance(q, int) and not isinstance(q, bool) and 1 <= q <= 3 else d["questions"]
+    n = b.get("reply_max_lines")
+    n = n if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40 else d["lines"]
+    au = cfg.get("autonomy")
+    au = au if isinstance(au, dict) else {}
+    auto = {k: au[k] if isinstance(au.get(k), bool) else v for k, v in d["autonomy"].items()}
+    return {"level": level, "raw": raw, "known": known, "questions": q, "lines": n, "autonomy": auto}
+
+
+def assist_line() -> str:
+    """session-start 的輔助強度行：新手一行、不認得的值一行、其他空字串（H-011 R1 例 4）。"""
+    st = assist_settings()
+    if not st["known"]:
+        return f"輔助強度的值「{st['raw']}」看不懂，先用一般：開工時跟使用者說一次，請他說要新手還是一般"
+    if st["level"] != "新手":
+        return ""
+    return (f"輔助強度：新手（一次最多問 {st['questions']} 題、回覆 {st['lines']} 行內、內部用語只放在白話後的括號裡、"
+            "不問只是確認的事、只有方向、範圍、不可逆、花錢的事才停下來問）")
+
+
+def kit_words() -> list:
+    """KIT_WORDS 減去 GLOSSARY 程度表標「懂」的詞（H-011 R3）；詞格取「（」前的字，也比對括號裡的字。"""
+    known = set()
+    sec = read(STATE / "GLOSSARY.md").split("## 使用者程度", 1)
+    for ln in (sec[1].splitlines() if len(sec) > 1 else []):
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.strip().startswith("|") else []
+        if len(cells) >= 2 and cells[1] == "懂":
+            known |= {w.strip().lower() for w in re.split(r"[（()）]", cells[0]) if w.strip()}
+    return [w for w in KIT_WORDS if w.strip().lower() not in known]
+
+
+PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
+
+
+def assist_block(inp: dict) -> "str | None":
+    """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
+    st = assist_settings()
+    if st["level"] != "新手" or not hook_on("assist_guard") or inp.get("stop_hook_active"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not isinstance(text, str) or not text.strip():
+        return None
+    why = []
+    n = len([ln for ln in text.splitlines() if ln.strip()])
+    if n > st["lines"]:
+        why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
+    t = prose(text)
+    m = len(re.findall(r"[？?]+", t))
+    if m > st["questions"]:
+        why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
+    t = PAREN_RE.sub(" ", t)
+    for w in kit_words():
+        pat = re.escape(w) if not re.match(r"[A-Za-z]+$", w) else rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])"
+        if re.search(pat, t, 0 if w == "fly " else re.I):
+            why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
+            break
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+
+
+def assist_words(text) -> "str | None":
+    """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
+    if not isinstance(text, str):
+        return None
+    if any(w in text for w in LESS_HELP_WORDS):
+        return "stronger"
+    if any(w in text for w in MORE_HELP_WORDS):
+        return "weaker"
+    return None
 
 
 def watchdog_on() -> bool:
@@ -2722,6 +2971,12 @@ def hook_prompt() -> int:
         if not hook_on("prompt_reminders"):
             return 0
         say(PROMPT_REMINDER)
+        st = assist_settings()
+        if st["level"] == "新手":
+            say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
+        aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
+        if aw:
+            say(aw)
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -2750,7 +3005,9 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
-        say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
+        novice = assist_settings()["level"] == "新手"
+        say("（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）" if novice
+            else "（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
         sid = this_session_id(inp)
         try:
             nl = not_lead_line(sid)
@@ -2776,7 +3033,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2793,7 +3050,7 @@ def cmd_hook(a):
         for ln in next_lines()[:3]:
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
-        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
+        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
@@ -2962,6 +3219,7 @@ def main():
     p = sub.add_parser("evidence")
     p.add_argument("--since")
     p.add_argument("--transcripts")
+    p.add_argument("--today")  # 測試注入今天日期（H-012）
     p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("ledger")
     p.add_argument("--task", required=True)

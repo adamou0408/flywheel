@@ -84,3 +84,8 @@
 - 2026-12-18 test.sh 的 `ago` 在 T4ze 被改寫成「設 STATE 時間（分鐘）」，T4l 的 `tcommit`／`nxt` 之後若照用會得到錯的提交時間（任務單永遠不逾時、測試白綠或白紅）；T4zg 起另定 `hago`（小時）與 `tco`。要測遠端任務分支（進度行、最後提交）照 T4zg 的 `tbr`：在分支提交後推到暫存 bare origin，回 main 刪本機分支，只留遠端追蹤 ref。寫 `.flywheel/run/lead.json` 前先 `mkdir -p .flywheel/run`（沒帶 session_id 的 session-start 不會建）（src: T-051）
 - 2026-12-19 本機（4 核）同時有 3 個以上子角色跑 `fly check` 時，負載 6+ 會出現不穩定的紅燈（逾時類），與改動無關。驗收要跑完整 check 時錯開，或派到雲端執行者各自的容器（H-015 R2、D-140）。
 - test.sh 裡要測金鑰掃描時，樣本在執行時組字串（如 `"sk-$(printf 'A%.0s' $(seq 24))"`），不要把樣式原文寫進被追蹤的檔，否則 `fly check` 前置掃描會擋 repo 自己。替身標記只認檔案前 5 行的 `STANDIN: OQ-xxx`。（T-063）
+- 2026-12-18 要測跟「今天」有關的判斷（天數門檻、逾期）時，flywheel.py 的指令加 `--today YYYY-MM-DD` 注入日期，不要在測試裡改系統時間；`fly evidence --today` 是範例。加新輸出到既有指令後，先 grep test.sh 有沒有「只印 N 行」這種數行數的舊斷言（T-052 撞到 H-004 R1-例7）（src: T-052）
+- 2026-12-18 test.sh 各段把輸出寫到固定的 `/tmp/*.txt`（如 `/tmp/q_p.txt`）：同機另一個 session 也在跑 test.sh（例如突變測試同時開 3 份）時會互相覆寫，T4q 的 R8 等項目每次紅的不一樣。看到這種「每輪不同項目紅」先 `pgrep -fax 'bash tools/test.sh'`（-x 整行比對，免得算到自己的 bash -c），等其他份跑完再跑 `fly check`；新段的暫存檔用 `mktemp`（T4zh 照做）。`fly board` 的 L0 泳道＝INBOX 未分類計數，原本圖下方的「INBOX 未分類：N 項」已刪（src: T-059）
+- 並行跑 fly check 時 prompt hook 測試（接續語不印 R8、B 類提醒）會時紅時綠；同版本重跑轉綠就不算退回理由，另開任務修測試時序。（src: T-057 驗收 12-19）
+- 多條實作分支都在 tools/test.sh 尾端加段：先 `git show :1:/:2:/:3:` 取三版，用 `git merge-file --union` 合併，再把寫死的 `VERSION = x` 改成「至少 x」；SHA256SUMS、BOOTSTRAP.md、manifest、.claude 投影取任一邊後重跑 gen、sync。（src: T-059 收件 12-19）
+- tools/test.sh 寫死 /tmp/ 共 843 處，多份同時跑互相覆寫（偶發紅的原因）。修法：`python3 tools/isolate_tmp.py tools/test.sh` 改成每次執行專用的 $FWTMP/（不用 TT，已有段落拿 TT 當變數）；12-19 在暫存區兩份同時跑都 709/0。要等並行分支全合併後再套，否則聯集合併會留下新舊兩行。（src: lead 12-19）

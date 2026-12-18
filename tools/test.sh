@@ -343,7 +343,7 @@ echo "== T4d 上手時的授權（H-002）"
 mkproj; fly install --profile full >/dev/null
 check "新安裝不預先放行 git 的寫入指令" "! grep -Eq 'Bash\(git (add|commit|switch|worktree) \*\)' .claude/settings.json"
 check "fly 入口、唯讀 git、ask、deny 不變" "python3 -c \"import json;p=json.load(open('.claude/settings.json'))['permissions'];a=p['allow'];assert 'Bash(python3 .flywheel/bin/flywheel.py *)' in a and all('Bash(git %s *)' % c in a for c in ('status','diff','log','branch'));assert 'Bash(git push *)' in p['ask'] and 'Edit(/.flywheel/project.json)' in p['ask'];assert 'Read(./.env)' in p['deny'] and 'Bash(git push --force *)' in p['deny'] and 'Bash(git reset --hard *)' in p['deny']\""
-check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True,'merge':False,'watchdog':False}\""
+check "新安裝的 project.json 有 autonomy 預設（T-060：H-011 範本只留 b_decisions、watchdog）" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'b_decisions':True,'watchdog':False}\""
 check "ONBOARDING 範本有練習 7" "grep -q '^- \[ \] 7 決定哪些事不用問，看設定被寫進專案' .flywheel/state/ONBOARDING.md"
 python3 - <<'P'  # 模擬 0.7 以前的安裝：fly 加過 git add／commit
 import json
@@ -508,7 +508,7 @@ check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 
 check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' /tmp/ev_red.txt"
 check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' /tmp/ev_quiet.txt && grep -q 'hook 沒載入：0 段' /tmp/ev_quiet.txt && grep -q '改壞重改 0 次' /tmp/ev_quiet.txt && grep -q 'verifier 退回 0 次' /tmp/ev_quiet.txt && grep -q '紅燈後說完成 0 次' /tmp/ev_quiet.txt"
 check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' /tmp/ev_junk.txt && grep -q '問使用者 0 次' /tmp/ev_junk.txt && ev tr_junk"
-check "R1-例7：找不到紀錄時只印一行說明，結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(wc -l < /tmp/ev_none.txt) -eq 1 ]"
+check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段與 H-013 架構檢討段；T-061 改），結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-\|^架構檢討\|^上次：\|^冷卻至' /tmp/ev_none.txt) -eq 1 ]"
 check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' /tmp/ev_meta.txt"
 check "--since 格式看不懂時提示並改用預設起點" "python3 .flywheel/bin/flywheel.py evidence --since garbage --transcripts tr_ask | grep -q 'since 看不懂'"
 check "輸出不含對話原文" "! grep -q '王小明' /tmp/ev_ask.txt && ! grep -q '測試沒驗到' /tmp/ev_reject.txt"
@@ -677,7 +677,7 @@ check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則
 check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
 
 echo "== T4k 少問 B／C、自動合併、換線後舊對話（H-006 R4a～R4d、R2a）"
-check "R4d：範本 autonomy.merge 預設 false" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy']['merge'] is False\""
+check "R4d：範本 autonomy.merge 預設不是 true（T-060：H-011 拿掉此鍵）" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy'].get('merge') is not True\""
 check "R4a：example-mapping 可逆細節 lead 自擬、src 標 lead 擬" "grep -q 'H-006 R4a' '$SRC/kit/skills/example-mapping/SKILL.md' && grep -q 'lead 擬' '$SRC/kit/skills/example-mapping/SKILL.md'"
 check "R4c：brief 附『我自己定了哪些』表、推翻走 change-triage" "grep -q 'H-006 R4c' '$SRC/kit/skills/brief/SKILL.md' && grep -q '我自己定了哪些' '$SRC/kit/skills/brief/SKILL.md' && grep -q 'change-triage' '$SRC/kit/skills/brief/SKILL.md'"
 check "R4d：驗收通過後依 autonomy.merge 合併或先問" "grep -q 'H-006 R4d' '$SRC/kit/skills/verify/SKILL.md' && grep -q 'autonomy.merge' '$SRC/kit/skills/verify/SKILL.md'"
@@ -1002,7 +1002,7 @@ hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
 hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
-  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8（T-060：H-011 S19 的調強度行不計）" "[ \$(grep -vc '調輔助強度' /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
 done
 hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
 for w in 嗯 '？' 然後呢 '然後?' 我有點亂了 看不懂 你在幹嘛; do
@@ -1988,12 +1988,181 @@ check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送
 check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
 check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
 check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3、watchdog_max_tasks 3；本 repo watchdog true" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert c['autonomy']['watchdog'] is False and c['budget']['watchdog_hours']==3 and c['budget']['watchdog_max_tasks']==3;assert json.load(open('$SRC/project.json'))['autonomy']['watchdog'] is True\""
-check "VERSION 0.9.34" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.34 ]"
+check "VERSION 至少 0.9.34（之後的任務會再遞增）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,34))\""
 
 
 
 
 
+
+echo "== T-052 假設健檢（specs/H-012.md 測試清單 1～12）"
+HD="$(mktemp -d)"; mkdir -p "$HD/p/.flywheel/bin" "$HD/p/.flywheel/state/hypotheses" "$HD/p/.flywheel/state/tasks/archive" "$HD/empty"
+cp "$SRC/bin/flywheel.py" "$HD/p/.flywheel/bin/"; cp "$SRC/state/hypotheses/_TEMPLATE.md" "$HD/p/.flywheel/state/hypotheses/"
+HO="$(mktemp)"
+hc(){ printf '# %s：測試卡\n\n- 成熟度：%s\n- 會讓：x\n- 達成：y\n- 成功指標：z\n    - 基準值：%s\n    - 目標：%s\n- 狀態：%s\n' "$1" "$2" "$3" "$4" "$5" > "$HD/p/.flywheel/state/hypotheses/$1.md"; }
+hreset(){ rm -f "$HD"/p/.flywheel/state/hypotheses/H-*.md "$HD"/p/.flywheel/state/tasks/T-*.md "$HD"/p/.flywheel/state/tasks/archive/T-*.md
+  printf '| 日期 | 任務 | 角色 | 退回次數 | 備註 |\n| --- | --- | --- | --- | --- |\n' > "$HD/p/.flywheel/state/LEDGER.md"; }
+hled(){ printf '| %s | %s | implementer | %s | — |\n' "$1" "$2" "$3" >> "$HD/p/.flywheel/state/LEDGER.md"; }
+htask(){ printf '# %s：測試\n\n- 狀態：完成\n- 追溯：%s R1／specs/x.md\n' "$2" "$3" > "$HD/p/.flywheel/state/tasks/$1$2.md"; }
+hev(){ (cd "$HD/p" && python3 .flywheel/bin/flywheel.py evidence --transcripts "$HD/empty" --today "$1") > "$HO" 2>&1; }
+hhas(){ grep -qxF -- "$1" "$HO"; }
+hno(){ ! grep -q -- "^- $1：" "$HO"; }
+hreset; hc H-001 'L4（2026-12-12 已交付；先前 L3：2026-12-06）' '3 次' '0 次' 待驗證
+hev 2027-01-10; check "1：L4 起算 2026-12-12、today 2027-01-10（29 天）不列（C5）" "hno H-001"
+hev 2027-01-11; check "1：today 2027-01-11 列「交付 30 天仍待驗證」（C4）" "hhas '- H-001：交付 30 天仍待驗證'"
+hc H-001 'L4（2026-12-12 已交付）' '3 次' '0 次' 成立; hev 2027-03-01
+check "2：狀態「成立」不列（C10）" "hno H-001 && hhas '假設健檢 0 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）'"
+hc H-001 'L4（2026-12-12 已交付）' '3 次' '0 次' '待驗證〔健檢 2026-12-20 繼續〕〔健檢 2027-01-11 繼續〕'
+hev 2027-01-20; check "3：〔健檢 2027-01-11 繼續〕、today 2027-01-20 不列（C11）" "hno H-001"
+hev 2027-02-10; check "3：today 2027-02-10 從 01-11 起算列「交付 30 天」" "hhas '- H-001：交付 30 天仍待驗證'"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask archive/ T-102 'H-003、H-004'; htask '' T-103 H-0031
+hled 2026-12-10 T-101 2; hled 2026-12-11 T-102 1; hled 2026-12-11 T-103 5; hled 2026-12-11 T-104 4
+hev 2027-01-01; check "4：兩張任務單追溯 H-003、退回 2＋1：列「任務退回 3 次（T-101×2、T-102×1）」（C7）" "hhas '- H-003：任務退回 3 次（T-101×2、T-102×1）'"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask archive/ T-102 H-003; hled 2026-12-10 T-101 1; hled 2026-12-11 T-102 1
+hev 2027-01-01; check "4：合計 2 不列" "hno H-003"
+hc H-003 'L3（2026-12-06）' '3 次' '0 次' '待驗證〔健檢 2026-12-10 繼續〕'; hled 2026-12-09 T-101 5; hled 2026-12-12 T-102 1
+hev 2027-01-01; check "4：健檢標記日期之前的 LEDGER 列不算" "hno H-003"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask '' T-102 H-003
+hled 2026-12-10 T-101 '1（說明）'; hled 2026-12-10 T-101 ''; hled 2026-12-10 T-102 '—'; hled 2026-12-10 T-102 2; printf '| 壞掉的列\n' >> "$HD/p/.flywheel/state/LEDGER.md"
+hev 2027-01-01; check "5：退回欄「1（說明）」算 1、空白與「—」算 0、壞列不出錯（合計 3）" "hhas '- H-003：任務退回 3 次（T-101×1、T-102×2）'"
+hreset; hc H-006 'L2（2026-12-09）' '7／7' 待定 待驗證; hc H-005 'L1（2026-12-09）' '' 待定 待驗證
+hc H-009 'L2（2026-12-10）' '退回 7 次／30 天；『看不懂』次數待量' '減半' 待驗證; hc H-001 'L4（2026-12-12）' '目前沒有換線機制，尚無數據（2026-12-06）' '5 次' 待驗證
+hc H-002 'L2（2026-12-12）' '3 次' '比之前少一半' 待驗證; hc H-007 'L3（2026-12-12）' '<現在的數字與量測期間>' '5' 待驗證
+hev 2026-12-20; sed 's/^/    /' "$HO"
+check "6：L2、目標「待定」列「L2 以上缺數字（目標：待定）」（C8）" "hhas '- H-006：L2 以上缺數字（目標：待定）'"
+check "6：L1、基準值空白不列（C9）" "hno H-005"
+check "6：基準值有數字、其中一項待量不列（C17）" "hno H-009"
+check "6：L4、基準值數字只在括號裡（尚無數據）列，原文取前 20 字" "hhas '- H-001：L2 以上缺數字（基準值：目前沒有換線機制，尚無數據（2026-1）'"
+check "6：目標「比之前少一半」無數字無關鍵字不列" "hno H-002"
+check "6：還是範本的 <…> 算缺數字" "hhas '- H-007：L2 以上缺數字（基準值：<現在的數字與量測期間>）'"
+check "6：健檢項數 3" "grep -q '^假設健檢 3 項' '$HO'"
+hreset; hc H-006 'L4（2026-11-01）' '7／7' 待定 待驗證; htask '' T-013 H-006; hled 2026-12-10 T-013 3
+hev 2026-12-20; check "7：同一卡多個訊號合成一列，以「；」分隔" "hhas '- H-006：交付 49 天仍待驗證；任務退回 3 次（T-013×3）；L2 以上缺數字（目標：待定）' && [ \$(grep -c '^- H-006' '$HO') -eq 1 ]"
+hreset; hc H-010 'L4（2026-12-12）' '2 次' '0 次' 待驗證; hev 2026-12-20
+check "8：沒有訊號印「假設健檢 0 項（…）」且沒有項目行（C12）" "hhas '假設健檢 0 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）' && ! grep -q '^- H-' '$HO'"
+check "9：找不到對話紀錄時先印說明再印健檢段，結束碼 0（C16）" "(cd '$HD/p' && python3 .flywheel/bin/flywheel.py evidence --transcripts '$HD/empty' --today 2026-12-20) > '$HO.9' && head -1 '$HO.9' | grep -q '找不到這一輪的對話紀錄' && sed -n 2p '$HO.9' | grep -q '^假設健檢 0 項'"
+hreset; hc H-020 '待補' '' '' 待驗證; hc H-021 'L4（某天）' '' '' 待驗證; hc H-022 'L4（2026-13-45）' '3' '4' 待驗證
+printf 'garbage\n' > "$HD/p/.flywheel/state/hypotheses/H-023.md"
+check "10：成熟度沒有 L、日期看不懂：不列、不出錯" "hev 2027-06-01 && hno H-020 && hno H-022 && hno H-023 && ! grep -q Traceback '$HO'"
+check "10：日期看不懂的 L4 卡仍檢查缺數字，一張卡只列第一個缺的欄位" "hhas '- H-021：L2 以上缺數字（基準值：）'"
+check "11：_TEMPLATE.md 不被當成卡" "! grep -q '_TEMPLATE\|H-xxx' '$HO'"
+check "12：kit 規則行數維持 1063 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 1063 行'"
+check "R3：retro 輸入讀健檢段並給建議、產出範本有「假設健檢」行" "grep -qF '報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄）' '$SRC/kit/skills/retro/SKILL.md' && grep -qF -- '- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）' '$SRC/kit/skills/retro/SKILL.md'"
+check "R1：inbox-triage 新目的先比對各卡的會讓／達成" "grep -qF '先比對 \`hypotheses/\` 各卡的會讓／達成' '$SRC/kit/skills/inbox-triage/SKILL.md'"
+check "R1：兩份假設卡範本「關聯」有重疊行" "grep -qF -- '- 重疊：<H-xxx：為什麼另開；沒有寫「無」>' '$SRC/kit/templates/hypotheses/_TEMPLATE.md' && cmp -s '$SRC/kit/templates/hypotheses/_TEMPLATE.md' '$SRC/state/hypotheses/_TEMPLATE.md'"
+python3 - "$HD/perf" "$SRC/bin/flywheel.py" <<'P'
+import os, sys, shutil
+r = sys.argv[1]; os.makedirs(r + "/.flywheel/bin"); shutil.copy(sys.argv[2], r + "/.flywheel/bin/")
+for d in ("hypotheses", "tasks"): os.makedirs(f"{r}/.flywheel/state/{d}")
+for i in range(50):
+    open(f"{r}/.flywheel/state/hypotheses/H-{i:03}.md", "w", encoding="utf-8").write(f"# H-{i:03}\n\n- 成熟度：L4（2026-01-01）\n    - 基準值：待量\n    - 目標：待定\n- 狀態：待驗證\n")
+for i in range(200):
+    open(f"{r}/.flywheel/state/tasks/T-{i:03}.md", "w", encoding="utf-8").write(f"# T\n\n- 追溯：H-{i % 50:03}\n")
+open(f"{r}/.flywheel/state/LEDGER.md", "w", encoding="utf-8").write("| 日期 | 任務 | 退回次數 |\n| --- | --- | --- |\n" + "".join(f"| 2026-02-01 | T-{i % 200:03} | 1 |\n" for i in range(500)))
+P
+check "非功能：50 卡、500 列 LEDGER、200 任務單 ≤ 200 ms" "python3 -c \"
+import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$HD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+import datetime as d;t=time.perf_counter();r=m.hypothesis_health(d.date(2026,12,20));e=time.perf_counter()-t;assert len(r)==50 and e<0.2,e\""
+check "VERSION 至少 0.9.35" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
+# VERSION 改由 T-061 檢查（T-061）
+rm -rf "$HD" "$HO" "$HO.9"
+
+echo "== T-061 架構檢討觸發（specs/H-013.md 測試清單 1～11）"
+AD="$(mktemp -d)"; mkdir -p "$AD/p/.flywheel/bin" "$AD/p/.flywheel/state/hypotheses" "$AD/empty"
+cp "$SRC/bin/flywheel.py" "$AD/p/.flywheel/bin/"; cp "$SRC/state/hypotheses/_TEMPLATE.md" "$AD/p/.flywheel/state/hypotheses/"
+AO="$(mktemp)"; AS="$AD/p/.flywheel/state"
+areset(){ rm -f "$AS"/hypotheses/H-*.md
+  printf '| ID | 日期 | 等級 | 決定 | 理由 | 誰決定 | 可逆 | 取代 | 關聯 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| D-000 | <日期> | A | （範例）採用 fly | x | 使用者 | 是 | — | — |\n' > "$AS/DECISIONS.md"
+  printf '# INBOX\n\n## 未分類\n\n' > "$AS/INBOX.md"; }
+acard(){ printf '# %s：卡\n\n- 成熟度：%s\n- 狀態：待驗證\n' "$1" "$2" > "$AS/hypotheses/$1.md"; }
+adec(){ printf '| %s | %s | B | %s | x | agent | 是 | — | — |\n' "$1" "$2" "$3" >> "$AS/DECISIONS.md"; }
+ainb(){ printf -- '- %s lead：架構訊號：%s：%s\n' "$1" "$2" "$3" >> "$AS/INBOX.md"; }
+aev(){ (cd "$AD/p" && python3 .flywheel/bin/flywheel.py evidence --transcripts "$AD/empty" --today "$1") > "$AO" 2>&1; }
+ahas(){ grep -qxF -- "$1" "$AO"; }
+areset; adec D-001 2026-12-06 '採用 fly'
+for h in H-001 H-002 H-003 H-004 H-010; do acard $h 'L4（2026-12-12 已交付；先前 L3：2026-12-06）'; done
+aev 2026-12-20; sed 's/^/    /' "$AO"
+check "1：5 張 L4 卡（2026-12-12）、起算 2026-12-06：列出（C3、C11）" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-001、H-002、H-003、H-004、H-010））'"
+check "1：上次：無（起算 2026-12-06，DECISIONS 第一筆）" "ahas '上次：無（起算 2026-12-06，DECISIONS 第一筆）'"
+check "1：架構檢討段在假設健檢段之後" "[ \$(grep -n '^假設健檢' '$AO' | cut -d: -f1) -lt \$(grep -n '^架構檢討：' '$AO' | cut -d: -f1) ]"
+rm "$AS/hypotheses/H-010.md"; aev 2026-12-20
+check "2：只有 4 張：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）（C4）" "ahas '架構檢討：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）'"
+acard H-005 'L4（2026-12-06）'; acard H-006 'L3（2026-12-15）'; aev 2026-12-20
+check "3：L4 日期等於起算日不算、L3 不算、_TEMPLATE 不算" "ahas '架構檢討：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）'"
+acard H-007 'L5（2026-12-13）'; aev 2026-12-20
+check "3：L5 也算 L4 以上" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-001、H-002、H-003、H-004、H-007））'"
+areset; adec D-001 2027-01-01 '採用 fly'; adec D-009 2027-01-05 '架構檢討：拆檔（訊號：卡數）'
+for h in H-001 H-002 H-003 H-004 H-005; do acard $h 'L4（2027-01-04）'; done; aev 2027-01-20
+check "4：架構檢討紀錄之前進 L4 的卡不算（不變式 3）" "ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）' && ahas '上次：D-009 2027-01-05 拆檔（訊號：卡數）'"
+for h in H-011 H-012 H-013 H-014 H-015; do acard $h 'L4（2027-01-06）'; done; aev 2027-02-20
+check "4：紀錄之後 5 張才列" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-011、H-012、H-013、H-014、H-015））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-10 繞路 '某檔太大只能分段讀，3 次'; aev 2027-01-13
+check "5：架構訊號行（繞路）列出「繞路 1 項（最早 2027-01-10）」（C5）" "ahas '架構檢討：列出（繞路 1 項（最早 2027-01-10））'"
+areset; adec D-001 2026-12-01 '採用 fly'; adec D-002 2027-01-01 '架構檢討：不改（訊號：繞路）'; ainb 2027-01-10 繞路 '又分段讀'
+aev 2027-01-13
+check "6：冷卻中同種類不列，印冷卻至 2027-01-31：繞路（C8）" "ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 1 項）' && ahas '冷卻至 2027-01-31：繞路' && ahas '上次：D-002 2027-01-01 不改（訊號：繞路）'"
+aev 2027-02-01
+check "6：過了 30 天列出繞路（C10）" "ahas '架構檢討：列出（繞路 1 項（最早 2027-01-10））' && ! grep -q '^冷卻至' '$AO'"
+areset; adec D-001 2026-12-01 '採用 fly'; adec D-002 2027-01-01 '架構檢討：不改（訊號：繞路）'; ainb 2027-01-10 牽動 '成績、出缺席、通知'
+aev 2027-01-13
+check "6：冷卻只擋繞路，牽動照列（C9）" "ahas '架構檢討：列出（牽動 1 項（最早 2027-01-10））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-01 繞路 '當天'; ainb 2026-12-30 牽動 '之前'; ainb 2027-01-03 重看條件 'D-001 兩人同填'; ainb 2027-01-02 重看條件 '更早一筆'
+aev 2027-01-13
+check "7：起算日之前（含當天）的訊號行不算；同種多行取最早" "ahas '架構檢討：列出（重看條件 2 項（最早 2027-01-02））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-05 其他 '不是三種之一'; printf -- '- 2027-01-06 架構訊號：繞路\n- 某天 lead：架構訊號：繞路：沒有日期\n' >> "$AS/INBOX.md"
+check "8：種類不在三種內、格式不對的行不算，不出錯" "aev 2027-01-13 && ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）'"
+areset; rm -f "$AS/DECISIONS.md" "$AS/INBOX.md"; acard H-001 'L4'; acard H-002 'L4（2026-13-45）'; acard H-003 '待補'
+check "9：DECISIONS、INBOX 不存在：上次無起算日，結束碼 0" "aev 2027-01-13 && ahas '上次：無（無起算日，全部計入）' && ! grep -q Traceback '$AO'"
+printf '| ID | 日期 | 決定 |\n| --- | --- | --- |\n| D-001 | 2027-01-01 | 採用 |\n| 壞掉的列\n| D-002 | 2027-13-40 | 架構檢討：不改（訊號：繞路） |\n' > "$AS/DECISIONS.md"
+check "9：成熟度沒日期、日期看不懂、DECISIONS 壞列：不算、不出錯，結束碼 0（C17）" "aev 2027-01-13 && ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）' && ahas '上次：無（起算 2027-01-01，DECISIONS 第一筆）' && ! grep -q Traceback '$AO'"
+check "10：--transcripts 空資料夾：找不到紀錄、健檢段、架構檢討段依序" "aev 2027-01-13 && head -1 '$AO' | grep -q '找不到這一輪的對話紀錄' && grep -q '^架構檢討：' '$AO'"
+sk(){ sed -n "/^## $2/,/^## /p" "$SRC/kit/skills/$1/SKILL.md" | grep -q '（H-013'; }
+check "11：retro「輸入」與「產出」有（H-013" "sk retro 輸入 && grep -qF '｜架構檢討：<不列／列出→結論 D-xxx>' '$SRC/kit/skills/retro/SKILL.md'"
+check "11：change-triage 步驟一、步驟二有（H-013" "sk change-triage 步驟一 && sk change-triage 步驟二"
+check "11：inbox-triage 步驟二有（H-013" "sk inbox-triage 步驟二"
+check "11：spec-writer 決策分級有（H-013" "sk spec-writer 決策分級"
+check "11：adopt 步驟五有（H-013" "sk adopt 步驟五"
+check "11：kit 規則行數維持 1063 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 1063 行'"
+python3 - "$AD/perf" "$SRC/bin/flywheel.py" <<'P'
+import os, sys, shutil
+r = sys.argv[1]; os.makedirs(r + "/.flywheel/bin"); shutil.copy(sys.argv[2], r + "/.flywheel/bin/"); os.makedirs(r + "/.flywheel/state/hypotheses")
+for i in range(50):
+    open(f"{r}/.flywheel/state/hypotheses/H-{i:03}.md", "w", encoding="utf-8").write(f"# H-{i:03}\n\n- 成熟度：L4（2026-02-{i % 28 + 1:02}）\n")
+open(f"{r}/.flywheel/state/DECISIONS.md", "w", encoding="utf-8").write("| ID | 日期 | 決定 |\n| --- | --- | --- |\n" + "".join(f"| D-{i:03} | 2026-01-{i % 28 + 1:02} | {'架構檢討：不改（訊號：繞路）' if i % 50 == 0 else 'x'} |\n" for i in range(1, 301)))
+open(f"{r}/.flywheel/state/INBOX.md", "w", encoding="utf-8").write("".join(f"- 2026-02-{i % 28 + 1:02} lead：架構訊號：{('繞路', '牽動', '重看條件')[i % 3]}：x\n" for i in range(500)))
+P
+check "非功能：50 卡、300 筆 DECISIONS、500 行 INBOX ≤ 100 ms" "python3 -c \"
+import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$AD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+import datetime as d;t=time.perf_counter();r=m.architecture_signal(d.date(2026,3,1));e=time.perf_counter()-t;assert r['listed'] and e<0.1,e\""
+check "VERSION 至少 0.9.36" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,36))\""
+rm -rf "$AD" "$AO"
+# VERSION 改由 T4zh 檢查（T-060）
+
+
+
+
+
+echo "== T4zh 成熟度 L0 正式定義（T-059，specs/L0-definition.md 測試清單 1～7）"
+IT="$SRC/kit/skills/inbox-triage/SKILL.md"; BF="$SRC/kit/skills/brief/SKILL.md"; DS="$SRC/kit/docs/design.md"
+mkproj; fly install --profile core >/dev/null
+printf -- '- 想要一個匯出按鈕\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+sed -e 's/^# H-xxx：<名稱>/# H-001：自然語言查詢訂單/' -e 's/^- 成熟度：.*/- 成熟度：L2（說明文字）/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-001.md
+sed -e 's/^# H-xxx：<名稱>/# H-002：誤寫 L0/' -e 's/^- 成熟度：.*/- 成熟度：L0/' .flywheel/state/hypotheses/_TEMPLATE.md > .flywheel/state/hypotheses/H-002.md
+sed -e 's/^# T-xxx：<任務名稱>/# T-001：權限過濾/' -e 's/^- 狀態：.*/- 狀態：完成/' .flywheel/state/tasks/_TEMPLATE.md > .flywheel/state/tasks/T-001.md
+ZHB="$(mktemp)"; fly board >/dev/null; cp .flywheel/state/BOARD.md "$ZHB"
+L0SEC(){ python3 -c "import re,sys;t=open(sys.argv[1],encoding='utf-8').read();m=re.search(r'subgraph L0\[.*?\n  end',t,re.S);print(m.group(0) if m else '')" "$1"; }
+check "1：board 有 L0 原話泳道、泳道內 INBOX 未分類 1 項、箭頭從 L0 開始" "grep -qF 'subgraph L0[\"L0 原話\"]' '$ZHB' && L0SEC '$ZHB' | grep -qF 'L0n[\"INBOX 未分類 1 項\"]' && grep -qxF '  L0 --> L1 --> L2 --> L3 --> L4 --> L5' '$ZHB'"
+check "1：L0 泳道不列原話內容；誤寫 L0 的卡不歸入 L0 泳道" "! grep -qF '匯出按鈕' '$ZHB' && ! L0SEC '$ZHB' | grep -q H002"
+check "2：圖下方不再有獨立的「INBOX 未分類：1 項」，只剩泳道與一頁現況各一次" "! grep -qxF 'INBOX 未分類：1 項' '$ZHB' && [ \$(grep -c 'INBOX 未分類' '$ZHB') -eq 2 ]"
+python3 -c "import re;p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read();open(p,'w',encoding='utf-8').write(t.replace('- 想要一個匯出按鈕\n','- \n'))"
+fly board >/dev/null; cp .flywheel/state/BOARD.md "$ZHB"
+check "3：INBOX 未分類清空後 L0 泳道是空白節點" "L0SEC '$ZHB' | grep -qF 'L0e[\" \"]' && ! grep -qF 'L0n[' '$ZHB'"
+check "4：回歸：H-001 仍在 L2 泳道、完成任務收成一行" "python3 -c \"import re;t=open('$ZHB',encoding='utf-8').read();m=re.search(r'subgraph L2.*?\\n  end',t,re.S);assert m and 'H001' in m.group(0)\" && grep -q '已完成 1 張：T-001' '$ZHB'"
+printf -- '- 再一句\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
+check "5：回歸：fly status 仍有「INBOX 未分類：1」" "fly status | grep -q 'INBOX 未分類：1'"
+check "6：inbox-triage 含「成熟度 L0」與「L0→L1」；brief 含「各等級的意思見」；design.md「## 成熟度」小節六列都在" "grep -qF '成熟度 L0' '$IT' && grep -qF 'L0→L1' '$IT' && grep -qF '各等級的意思見' '$BF' && grep -qx '## 成熟度' '$DS' && [ \$(sed -n '/^## 成熟度\$/,/^## [^成]/p' '$DS' | grep -cE '^\\| L[0-5] \\|') -eq 6 ] && grep -qF '成熟度 L0 到 L5（定義見下方『成熟度』）' '$DS'"
+check "7：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 1063 ]"
+rm -f "$ZHB"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
@@ -2008,6 +2177,129 @@ check "升級：加 --force 才取代 kit、保留狀態與 local skill" "grep -
 PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > /tmp/doc2.txt 2>&1
 check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' /tmp/doc2.txt && ! grep -q UnicodeEncodeError /tmp/doc2.txt"
 check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
+
+echo "== T4zh 輔助強度（T-060，specs/H-011.md 測試清單 1～17）"
+mkproj; fly install --profile core >/dev/null
+T60="$(mktemp -d)"; cp .flywheel/project.json "$T60/base.json"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我看一下進度"}}' > "$T60/t.jsonl"
+t60cfg(){ python3 - "$T60/base.json" "$1" <<'P'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); exec(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P
+}
+t60py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.reconfigure(encoding='utf-8');import flywheel as f;$1"; }
+t60ss(){ python3 .flywheel/bin/flywheel.py hook session-start < /dev/null; }
+t60pr(){ P="$1" python3 -c "import json,os;print(json.dumps({'prompt':os.environ['P']}))" | python3 .flywheel/bin/flywheel.py hook prompt; }
+t60stop(){ R="$1" X="${2:-}" T="$T60/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+# 1
+t60cfg "pass"; t60ss >/dev/null; t60ss > "$T60/ss0.txt"; t60pr "好" > "$T60/pr0.txt"
+t60cfg "c['assist']='一般'"; t60ss > "$T60/ss1.txt"; t60pr "好" > "$T60/pr1.txt"
+t60cfg "c['assist']='熟手'"; t60ss > "$T60/ss2.txt"; t60pr "好" > "$T60/pr2.txt"
+check "1：沒寫 assist、一般、熟手的 session-start 與 prompt 輸出逐字相同" "cmp -s '$T60/ss0.txt' '$T60/ss1.txt' && cmp -s '$T60/ss0.txt' '$T60/ss2.txt' && cmp -s '$T60/pr0.txt' '$T60/pr1.txt' && cmp -s '$T60/pr0.txt' '$T60/pr2.txt'"
+check "1：沒寫 assist 時表頭、結尾照舊，沒有輔助強度行與新手提醒" "grep -q '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' '$T60/ss0.txt' && grep -q '上手練習還沒做完時主動提議帶他做' '$T60/ss0.txt' && ! grep -q '輔助強度' '$T60/ss0.txt' && ! grep -q '^新手：' '$T60/pr0.txt'"
+# 2
+t60cfg "c['assist']='新手'"
+check "2：新手 assist_settings 為 1 題、6 行、四項授權 true" "t60py \"s=f.assist_settings();assert s['level']=='新手' and s['known'] and s['questions']==1 and s['lines']==6 and all(s['autonomy'][k] for k in ('branch','b_decisions','merge','retro'))\""
+check "2：新手 assist_line 含「最多問 1 題」「6 行內」" "t60py \"l=f.assist_line();assert '最多問 1 題' in l and '6 行內' in l and l.startswith('輔助強度：新手')\""
+check "2：新手已授權行含開分支、B 級決策、驗收後合併、每輪檢討" "t60py \"l=f.autonomy_line();assert all(w in l for w in ('開分支','B 級決策','驗收後合併','每輪檢討'))\""
+# 3
+t60cfg "c['assist']='新手';c.setdefault('budget',{})['questions_per_turn']=2"
+check "3：新手＋questions_per_turn 2 → 有效 2、行含「最多問 2 題」、行數仍 6" "t60py \"s=f.assist_settings();assert s['questions']==2 and s['lines']==6 and '最多問 2 題' in f.assist_line()\""
+# 4
+t60cfg "c['assist']='新手';c.setdefault('autonomy',{})['merge']=False"
+check "4：新手＋autonomy.merge false → 已授權行不含驗收後合併" "t60py \"l=f.autonomy_line();assert '驗收後合併' not in l and '開分支' in l\""
+# 5
+t60cfg "c['assist']='熟手'"
+check "5：熟手＝一般，assist_line 空字串" "t60py \"s=f.assist_settings();assert s['level']=='一般' and s['known'] and f.assist_line()==''\""
+for v in '"初學"' '3' 'None'; do
+  t60cfg "c['assist']=$v"
+  check "5：assist=$v → 一般＋看不懂那行" "t60py \"s=f.assist_settings();l=f.assist_line();assert s['level']=='一般' and not s['known'] and '看不懂，先用一般' in l and '請他說要新手還是一般' in l\""
+done
+t60cfg "c['assist']='初學'"
+check "5：初學那行印在 session-start" "t60ss | grep -q '輔助強度的值「初學」看不懂，先用一般'"
+# 6
+for v in 0 '"6"' 99 True; do
+  t60cfg "c['assist']='新手';c.setdefault('budget',{})['reply_max_lines']=$v"
+  check "6：reply_max_lines=$v 不合法 → 新手預設 6" "t60py \"assert f.assist_settings()['lines']==6\""
+done
+t60cfg "c['assist']='新手';c.setdefault('budget',{})['reply_max_lines']=8"
+check "6：reply_max_lines 8 合法 → 8，行含「8 行內」" "t60py \"assert f.assist_settings()['lines']==8 and '8 行內' in f.assist_line()\""
+# 7
+t60cfg "c['assist']='新手'"
+check "7：新手 prompt 含 ASSIST_REMINDER（最多 1 題、6 行內）" "t60pr '好' | grep -q '^新手：只有方向、範圍、不可逆、花錢才停下來問.*最多 1 題、6 行內'"
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['prompt_reminders']=False"
+check "7：prompt_reminders false → 新手也不含" "! t60pr '好' | grep -q '^新手：'"
+# 8
+t60cfg "c['assist']='新手'"
+check "8：新手 3 個問句 → 問了 3 題，最多 1 題" "t60stop '格子做好了，好了就回我，我再繼續？
+要用藍色嗎？
+要加標題嗎？' | grep -q '問了 3 題，最多 1 題'"
+check "8：反引號裡的「?」不算 → 問了 2 題" "t60stop '要用藍色嗎？
+要加標題嗎？
+可以跑 \`ls?\` 看看' | grep -q '問了 2 題，最多 1 題'"
+check "8：一般同樣回覆放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '好了嗎？
+要用藍色嗎？
+要加標題嗎？')\" ]"
+# 9
+t60cfg "c['assist']='新手'"; t60ss > "$T60/ss3.txt"
+check "9：新手表頭換新句、沒有舊表頭" "grep -q '（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）' '$T60/ss3.txt' && ! grep -q '回覆使用者時改寫成白話，不要原樣貼' '$T60/ss3.txt'"
+check "9：新手 session-start 沒有「上手練習」、有輔助強度行接在已授權行後" "! grep -q '上手練習' '$T60/ss3.txt' && grep -A1 '^已授權（不用再問）' '$T60/ss3.txt' | grep -q '^輔助強度：新手'"
+# 10
+check "10：新手回覆有 INBOX → 擋，理由含 INBOX" "t60stop '已記進 INBOX' | grep -q '內部用語『INBOX』'"
+check "10：INBOX 在反引號、程式碼區塊、（INBOX）、(INBOX) 裡 → 放行" "[ -z \"\$(t60stop '看 \`INBOX\` 那段')\" ] && [ -z \"\$(t60stop '程式：
+\`\`\`
+INBOX
+\`\`\`')\" ] && [ -z \"\$(t60stop '我先記下來了（INBOX）')\" ] && [ -z \"\$(t60stop '我先記下來了(INBOX)')\" ]"
+check "10：INBOX（我記下來了）→ 擋" "t60stop '已放進 INBOX（我記下來了）' | grep -q 'INBOX'"
+check "10：一般回覆有 INBOX、commit → 放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '已記進 INBOX，也 commit 了')\" ]"
+t60cfg "c['assist']='新手'"
+printf '| 分支（branch） | 懂 | 測試 |\n' >> .flywheel/state/GLOSSARY.md
+check "10：GLOSSARY 標懂的「分支」→ 放行；kit_words 不含分支" "[ -z \"\$(t60stop '我開了一個分支')\" ] && t60py \"assert '分支' not in f.kit_words() and 'INBOX' in f.kit_words()\""
+# 11
+check "11：新手 9 個非空行 → 超過 6 行" "t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" | grep -q '超過 6 行'"
+check "11：stop_hook_active true → 放行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" '{\"stop_hook_active\": true}')\" ]"
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['assist_guard']=False"
+check "11：assist_guard false → 放行；session-start 仍印輔助強度行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\")\" ] && t60ss | grep -q '^輔助強度：新手'"
+# 12
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['english_guard']=True"
+t60stop "$(printf 'Here is the thing you asked for today\n%s\n' 2 3 4 5 6 7 8 9)" > "$T60/st12.txt"
+check "12：英文開頭＋超過行數 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T60/st12.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T60/st12.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '超過 6 行' in d['reason']\""
+# 13
+check "13：assist_words weaker／stronger／None" "t60py \"assert f.assist_words('你講太多了，看不懂')=='weaker' and f.assist_words('我會寫一點程式，術語直接講沒關係')=='stronger' and f.assist_words('好') is None\""
+t60cfg "c['assist']='一般'"
+check "13：S19 一般＋看不懂 → 改成新手那行" "t60pr '你講太多了，看不懂' | grep -q '使用者在調輔助強度：把 project.json 的 assist 改成新手，記一筆 DECISIONS，回一句『已改成更白話、更短，可以叫我改回來』'"
+check "13：一般＋要專業 → 不多印" "! t60pr '術語直接講沒關係' | grep -q '使用者在調輔助強度'"
+t60cfg "c['assist']='新手'"
+check "13：S20 新手＋要專業 → 改成一般那行" "t60pr '我會寫一點程式，術語直接講沒關係' | grep -q '使用者在調輔助強度：.*改成一般.*DECISIONS.*已改成一般，可推翻'"
+check "13：S21 新手＋看不懂 → 維持新手、記 GLOSSARY、回覆更短" "t60pr '看不懂' | grep -q '使用者在調輔助強度：.*維持新手.*GLOSSARY.*更短'"
+# 14
+t60cfg "c['assist']='新手'"
+check "14：新手、檢查指令沒設定 → 只說先照 adopt 盤點，不提練習" "t60py \"t='\\\\n'.join(f.next_lines());assert '先照 adopt 盤點專案' in t and '上手' not in t and '七個小練習' not in t\""
+t60cfg "c['assist']='新手';c.setdefault('commands',{})['check']='true'"
+check "14：新手、有檢查指令、ONBOARDING 未完成 → 沒有上手練習" "t60py \"t='\\\\n'.join(f.next_lines());assert '上手練習' not in t\""
+t60cfg "c.setdefault('commands',{})['check']='true'"
+check "14：一般照舊出上手練習還有 N 項" "t60py \"t='\\\\n'.join(f.next_lines());assert '上手練習還有' in t\""
+# 15
+t60cfg "c['assist']='新手'"; rm -f .flywheel/run/hook-errors.log
+check "15：assist_block 例外 → hook-errors.log 一筆、放行、exit 0" "t60py \"
+import io,json
+def boom(): raise RuntimeError('t60boom')
+f.kit_words=boom
+sys.stdin=io.StringIO(json.dumps({'last_assistant_message':'已記進 INBOX'}))
+out=io.StringIO();o=sys.stdout;sys.stdout=out
+rc=f.hook_stop(f.hook_input());sys.stdout=o
+assert rc==0 and out.getvalue()=='', out.getvalue()
+\" && grep -q 't60boom' .flywheel/run/hook-errors.log"
+# 16
+check "16：kit 規則 ≤1063 行、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
+check "16：agents-block 與 AGENTS.md「12 行以內（開場有『輔助強度』行時照它）」" "grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/kit/agents-block.md' && grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/../AGENTS.md'"
+check "16：範本拿掉 questions_per_turn、branch、merge、retro" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert 'questions_per_turn' not in c['budget'] and not set(c['autonomy'])&{'branch','merge','retro'} and c['autonomy']['b_decisions'] is True\""
+check "VERSION 至少 0.9.35（T-060）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
+# 17
+check "17：ASSIST_REMINDER 含 A 級四項與技術選擇自己定" "t60py \"r=f.ASSIST_REMINDER;assert '方向、範圍、不可逆、花錢' in r and '技術選擇自己定' in r\""
+check "17：adopt 第 49 行含「技術設定你依盤點自己填」" "sed -n 49p '$SRC/kit/skills/adopt/SKILL.md' | grep -q '技術設定你依盤點自己填' && sed -n 49p '$SRC/kit/skills/adopt/SKILL.md' | grep -q '你寫過程式嗎？'"
+rm -rf "$T60"
 
 echo "== T-063 缺環境造替身（specs/H-017.md 測試清單 1～17）"
 T63="$(mktemp -d)"
@@ -2084,7 +2376,7 @@ g add -A
 check "非功能：5,000 個追蹤檔內兩個掃描合計 ≤ 500 ms" "fpy \"import time; t = time.monotonic(); f.standin_scan(); f.secret_scan(f.tracked_files()); e = time.monotonic() - t; assert e <= 0.5, e\""
 AB="$SRC/kit/agents-block.md"
 check "16：kit 規則行數前後相同（1063）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -eq 1063 ] && [ \$(wc -l < '$AB') -le 60 ]"
-check "16：oq、build-loop、verify skill 與 OQ 範本寫進環境類與替身規則" "grep -q '／環境（缺金鑰' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'STANDIN: OQ-xxx' '$SRC/kit/skills/oq/SKILL.md' && grep -q '在接頭後造替身並寫契約測試' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '以替身驗證：OQ-xxx' '$SRC/kit/skills/verify/SKILL.md' && grep -q '目前用假的 X 測過' '$SRC/kit/skills/verify/SKILL.md' && grep -q '／環境（缺外部東西，預設先用替身，H-017）' '$SRC/kit/templates/OQ.md' '$SRC/state/OQ.md'"
+check "16：oq、build-loop、verify skill 與 OQ 範本寫進環境類與替身規則" "grep -q '／環境（缺金鑰' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'STANDIN: OQ-xxx' '$SRC/kit/skills/oq/SKILL.md' && grep -q '在接頭後造替身並寫契約測試' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '正式設定缺環境要明確失敗' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '替身資料對外沒標『示範資料』' '$SRC/kit/skills/verify/SKILL.md' && grep -q '以替身驗證：OQ-xxx' '$SRC/kit/skills/verify/SKILL.md' && grep -q '目前用假的 X 測過' '$SRC/kit/skills/verify/SKILL.md' && grep -q '／環境（缺外部東西，預設先用替身，H-017）' '$SRC/kit/templates/OQ.md' '$SRC/state/OQ.md'"
 (cd "$SRC/.." && python3 .flywheel/bin/flywheel.py check --fast) > "$T63/c17.txt" 2>&1; RC=$?
 check "17：本 repo 自己跑 check --fast 綠燈（不誤判現有檔）" "[ $RC -eq 0 ] && ! grep -q '金鑰樣式\|替身標記對不上' '$T63/c17.txt'"
 rm -rf "$T63"

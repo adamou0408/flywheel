@@ -113,6 +113,7 @@ for f in files:
     parts.append(f"\n## `.flywheel/{f}`\n\n````{lang}\n{body}\n````\n")
 out_md.write_bytes("".join(parts).encode("utf-8"))
 
+out_zip.parent.mkdir(parents=True, exist_ok=True)  # 新 clone 沒有 dist/（.gitignore）
 with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as z:
     for f in files:
         info = zipfile.ZipInfo(f".flywheel/{f}")

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.34
+version: 0.9.37
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.34 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.37 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c3b3e8ddf990330f98e9a0011bec12c3c926807a8e5bf3c145afe6cbc8fdea4f`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `6afd5aa9c21cca2dcf9ffe2105d929207171fb209550986d9ebf049418715486`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1598,7 +1598,138 @@ def scan_transcript(p: Path, since, marks) -> dict:
     return out
 
 
+HC_NONUM = ("待定", "待量", "暫缺", "未定", "TBD", "尚無數據", "未量")
+
+
+def hypothesis_health(today: "dt.date | None" = None) -> list:
+    """假設健檢（H-012 R2）：回傳 [(卡號, [訊號…])]，依卡號排序，只含有訊號的卡。
+    訊號：L4 以上久未驗證、起算後任務退回 ≥3、L2 以上基準值或目標缺數字；指標走反由 retro 判斷。讀不懂的一律當不成立。"""
+    today = today or dt.date.today()
+    traced = {}  # 卡號 → 追溯到它的任務號
+    for folder in (STATE / "tasks", STATE / "tasks" / "archive"):
+        for p in sorted(folder.glob("T-*.md")) if folder.is_dir() else []:
+            tid = re.match(r"T-\d+", p.stem)
+            for h in set(re.findall(r"H-\d+(?!\d)", line_value(read(p), "追溯"))) if tid else ():
+                traced.setdefault(h, set()).add(tid.group(0))
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        tid = re.search(r"T-\d+", r.get("任務") or "")
+        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
+        if tid and n and int(n.group(1)):
+            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+    out = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        if not hid:
+            continue
+        t, sig = c["text"], []
+        st = re.search(r"(?m)^[-*][ \t]*狀態[：:][ \t]*(.*)$", t)
+        st = st.group(1).strip() if st else ""
+        if re.match(r"(部分)?成立|不成立", st):
+            continue
+        marks = [d for d in (as_date(x) for x in re.findall(r"〔健檢[ \t]*(\d{4}-\d{2}-\d{2})", st)) if d]
+        mark = max(marks) if marks else None
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", t)
+        mat = mat.group(1) if mat else ""
+        lv = re.match(r"\s*L(\d)", mat)
+        lv = int(lv.group(1)) if lv else 0
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat)
+        start = mark or (as_date(first.group(0)) if first else None)
+        if lv >= 4 and start and st.startswith("待驗證") and (today - start).days >= 30:
+            sig.append(f"交付 {(today - start).days} 天仍待驗證")
+        per = {}
+        for d, tid, n in led:
+            if tid in traced.get(hid.group(0), ()) and (not mark or (d and d > mark)):
+                per[tid] = per.get(tid, 0) + n
+        if sum(per.values()) >= 3:
+            sig.append(f"任務退回 {sum(per.values())} 次（" + "、".join(f"{k}×{v}" for k, v in sorted(per.items())) + "）")
+        if 2 <= lv <= 5:
+            for key, v in re.findall(r"(?m)^[ \t]*[-*][ \t]*(基準值|目標)[：:][ \t]*(.*?)[ \t]*$", t.split("\n## ")[0]):
+                bare = re.sub(r"（[^）]*）|\([^)]*\)", "", v).strip()
+                if not re.search(r"[0-9]", bare) and (not bare or re.fullmatch(r"<.*>", bare) or any(k in bare for k in HC_NONUM)):
+                    sig.append(f"L2 以上缺數字（{key}：{v[:20]}）")
+                    break  # 一張卡只列第一個缺的欄位
+        if sig:
+            out.append((hid.group(0), sig))
+    return sorted(out)
+
+
+def say_health(today: "dt.date | None") -> None:
+    hs = hypothesis_health(today)
+    say(f"假設健檢 {len(hs)} 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）")
+    for hid, sig in hs:
+        say(f"- {hid}：{'；'.join(sig)}")
+
+
+ARCH_CARDS, ARCH_COOL, ARCH_KINDS = 5, 30, ("繞路", "牽動", "重看條件")  # H-013：門檻 5 張、冷卻 30 天（D-draft-3）
+
+
+def architecture_signal(today: "dt.date | None" = None) -> dict:
+    """架構檢討（H-013 R2）：只數新 L4 卡與 INBOX 架構訊號行；讀不懂的一律當不成立。
+    回傳 {"listed", "line", "last", "cooldown"}；line 是第一行，last 是「上次：…」，cooldown 是冷卻行或 None。"""
+    today = today or dt.date.today()
+    real, last = [], None  # last：(ID, 日期, 結論, 訊號種類)
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did, d = (r.get("ID") or "").strip(), as_date(r.get("日期") or "")
+        if not re.fullmatch(r"D-\d+", did) or did == "D-000" or not d or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("日期") or "").strip()):
+            continue
+        real.append(d)
+        m = re.match(r"\s*架構檢討[：:]\s*(.*?)\s*[（(]訊號[：:]\s*(.*?)[）)]", r.get("決定") or "")
+        if m and (not last or d >= last[1]):
+            last = (did, d, m.group(1), [k for k in re.split(r"[、,，\s]+", m.group(2)) if k])
+    start = last[1] if last else (min(real) if real else None)
+    cards = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", c["text"])
+        lv = re.match(r"\s*L(\d)", mat.group(1)) if mat else None
+        if not hid or not lv or int(lv.group(1)) < 4:
+            continue
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat.group(1))
+        d = as_date(first.group(0)) if first else None
+        if start is None or (d and d > start):
+            cards.append(hid.group(0))
+    sig = {}
+    for ln in read(STATE / "INBOX.md").splitlines():
+        m = re.match(r"\s*[-*]\s+(\d{4}-\d{2}-\d{2})\b.*?架構訊號[：:](繞路|牽動|重看條件)[：:]", ln)
+        d = as_date(m.group(1)) if m else None
+        if d and (start is None or d > start):
+            sig.setdefault(m.group(2), []).append(d)
+    cool, until = [], None
+    if last and (today - last[1]).days < ARCH_COOL:
+        until = last[1] + dt.timedelta(days=ARCH_COOL)
+        cool = [k for k in ("卡數",) + ARCH_KINDS if k in last[3]]
+    parts = []
+    if len(cards) >= ARCH_CARDS and "卡數" not in cool:
+        parts.append(f"新增 L4 卡 {len(cards)} 張（{'、'.join(sorted(cards))}）")
+    for k in ARCH_KINDS:
+        if k in sig and k not in cool:
+            parts.append(f"{k} {len(sig[k])} 項（最早 {min(sig[k]).isoformat()}）")
+    n = sum(len(v) for v in sig.values())
+    line = f"架構檢討：列出（{'；'.join(parts)}）" if parts else f"架構檢討：不列（新增 L4 卡 {len(cards)} 張／門檻 {ARCH_CARDS}；架構訊號 {n} 項）"
+    if last:
+        prev = f"上次：{last[0]} {last[1].isoformat()} {last[2]}（訊號：{'、'.join(last[3])}）"
+    else:
+        prev = f"上次：無（起算 {start.isoformat()}，DECISIONS 第一筆）" if start else "上次：無（無起算日，全部計入）"
+    return {"listed": bool(parts), "line": line, "last": prev,
+            "cooldown": f"冷卻至 {until.isoformat()}：{'、'.join(cool)}" if until and cool else None}
+
+
+def say_arch(today: "dt.date | None") -> None:
+    try:
+        r = architecture_signal(today)
+    except Exception:  # H-013 不變式 7：看不懂就當不列，evidence 不中斷
+        r = {"line": f"架構檢討：不列（新增 L4 卡 0 張／門檻 {ARCH_CARDS}；架構訊號 0 項）", "last": "上次：無（讀取失敗）", "cooldown": None}
+    say(r["line"])
+    say(r["last"])
+    if r["cooldown"]:
+        say(r["cooldown"])
+
+
 def cmd_evidence(a):
+    today = as_date(a.today) if a.today else None
+    if a.today and not today:
+        say(f"--today 看不懂「{a.today}」，改用今天")
     since = parse_ts(a.since) if a.since else None
     if a.since and not since:
         say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
@@ -1628,6 +1759,8 @@ def cmd_evidence(a):
                 got.append((p, res))
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        say_health(today)
+        say_arch(today)
         return 0
 
     def where(ps):
@@ -1647,6 +1780,8 @@ def cmd_evidence(a):
     say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    say_health(today)
+    say_arch(today)
     return 0
 
 
@@ -1907,12 +2042,15 @@ def next_lines() -> list:
     onb = read(STATE / "ONBOARDING.md")
     todo = re.findall(r"(?m)^- \[ \] (.+)$", onb)
     started = re.search(r"(?m)^- \[[xX]\] ", onb)
+    novice = assist_settings()["level"] == "新手"  # H-011 S23：新手不建議上手練習
     if not (cfg.get("commands") or {}).get("check"):
-        if started:
+        if novice:
+            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）你自己填進 .flywheel/project.json")
+        elif started:
             out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
         else:
             out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
-    elif todo:
+    elif todo and not novice:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
     if oq["late"]:
@@ -1984,9 +2122,13 @@ def cmd_board(a):
     hyps, tasks, oq = items("hypotheses"), items("tasks"), oq_summary()
     out = ["# BOARD", "", f"> 由 `fly board` 產生於 {dt.datetime.now():%Y-%m-%d %H:%M}，請勿手改。", "",
            "## 需求走到哪裡", "", "```mermaid", "flowchart LR"]
-    names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    names = {"L0": "L0 原話", "L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    pending = len(inbox_pending())
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
+        if lv == "L0":  # L0＝INBOX 未分類，只放數量不列原話；卡上誤寫 L0 不歸入（specs/L0-definition.md）
+            out += [f'    L0n["INBOX 未分類 {pending} 項"]' if pending else '    L0e[" "]', "  end"]
+            continue
         got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
@@ -1994,8 +2136,7 @@ def cmd_board(a):
         if not got:
             out.append(f'    {lv}e[" "]')
         out.append("  end")
-    out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
-            f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
+    out += ["  L0 --> L1 --> L2 --> L3 --> L4 --> L5", "```", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
     live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
     done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]
@@ -2250,11 +2391,22 @@ def hook_stop(inp: dict) -> int:
         stop_check(inp)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    reasons = []
     try:
         if english_head_block(inp):
-            print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+            reasons.append(ENGLISH_HEAD_REASON.split("，直接給結論")[0])
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        ab = assist_block(inp)  # H-011：新手把關，與英文擋下合併成一個 block
+        if ab:
+            reasons.append(ab)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
+        print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+    elif reasons:
+        print(json.dumps({"decision": "block", "reason": "；".join(reasons) + "。直接給結論，不要提到提醒或檢查"}, ensure_ascii=False))
     return 0
 
 
@@ -2662,10 +2814,107 @@ AUTONOMY_NAMES = (("branch", "開分支"), ("b_decisions", "B 級決策"), ("mer
 
 
 def autonomy_line() -> str:
-    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。"""
-    au = project().get("autonomy")
+    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。
+    新手讀有效值（H-011 R1）；一般只列明寫 true 的，輸出與改版前相同（H-011 不變式 1）。"""
+    st = assist_settings()
+    au = st["autonomy"] if st["level"] == "新手" else project().get("autonomy")
     on = [n for k, n in AUTONOMY_NAMES if isinstance(au, dict) and au.get(k) is True]
     return "已授權（不用再問）：" + "、".join(on) if on else ""
+
+
+ASSIST_LEVELS = {"新手": {"questions": 1, "lines": 6, "autonomy": {"branch": True, "b_decisions": True, "merge": True, "retro": True}},
+                 "一般": {"questions": 3, "lines": 12, "autonomy": {"branch": False, "b_decisions": True, "merge": False, "retro": False}}}
+KIT_WORDS = ("INBOX", "OQ", "commit", "push", "branch", "分支", "hook", "skill", "session", "lead", "任務單", "假設卡",
+             "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ")
+ASSIST_REMINDER = ("新手：只有方向、範圍、不可逆、花錢才停下來問；技術選擇自己定、事後一句話說；不問只是確認的事（做好了直接接著做）；"
+                   "要問就問只有他知道的事（例：平常怎麼打開檔案）；最多 {q} 題、{n} 行內")
+MORE_HELP_WORDS = ("看不懂", "聽不懂", "講太多", "太長", "太專業")
+LESS_HELP_WORDS = ("術語直接講", "我會寫程式", "講專業一點", "不用講那麼白")
+ASSIST_WORD_LINES = {
+    ("一般", "weaker"): "使用者在調輔助強度：把 project.json 的 assist 改成新手，記一筆 DECISIONS，回一句『已改成更白話、更短，可以叫我改回來』",
+    ("新手", "stronger"): "使用者在調輔助強度：把 project.json 的 assist 改成一般，記一筆 DECISIONS，回一句『已改成一般，可推翻』",
+    ("新手", "weaker"): "使用者在調輔助強度：維持新手，把這次記進 GLOSSARY 程度表的證據，回覆更短"}
+
+
+def assist_settings() -> dict:
+    """輔助強度的有效值（H-011 R1）：等級預設只補沒寫或不合法的個別鍵；不認得的等級當一般（known False）。"""
+    cfg = project()
+    raw = cfg.get("assist")
+    known = "assist" not in cfg or raw in ("新手", "一般", "熟手")
+    level = "新手" if raw == "新手" else "一般"
+    d = ASSIST_LEVELS[level]
+    b = budget_dict()
+    q = b.get("questions_per_turn")
+    q = q if isinstance(q, int) and not isinstance(q, bool) and 1 <= q <= 3 else d["questions"]
+    n = b.get("reply_max_lines")
+    n = n if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40 else d["lines"]
+    au = cfg.get("autonomy")
+    au = au if isinstance(au, dict) else {}
+    auto = {k: au[k] if isinstance(au.get(k), bool) else v for k, v in d["autonomy"].items()}
+    return {"level": level, "raw": raw, "known": known, "questions": q, "lines": n, "autonomy": auto}
+
+
+def assist_line() -> str:
+    """session-start 的輔助強度行：新手一行、不認得的值一行、其他空字串（H-011 R1 例 4）。"""
+    st = assist_settings()
+    if not st["known"]:
+        return f"輔助強度的值「{st['raw']}」看不懂，先用一般：開工時跟使用者說一次，請他說要新手還是一般"
+    if st["level"] != "新手":
+        return ""
+    return (f"輔助強度：新手（一次最多問 {st['questions']} 題、回覆 {st['lines']} 行內、內部用語只放在白話後的括號裡、"
+            "不問只是確認的事、只有方向、範圍、不可逆、花錢的事才停下來問）")
+
+
+def kit_words() -> list:
+    """KIT_WORDS 減去 GLOSSARY 程度表標「懂」的詞（H-011 R3）；詞格取「（」前的字，也比對括號裡的字。"""
+    known = set()
+    sec = read(STATE / "GLOSSARY.md").split("## 使用者程度", 1)
+    for ln in (sec[1].splitlines() if len(sec) > 1 else []):
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.strip().startswith("|") else []
+        if len(cells) >= 2 and cells[1] == "懂":
+            known |= {w.strip().lower() for w in re.split(r"[（()）]", cells[0]) if w.strip()}
+    return [w for w in KIT_WORDS if w.strip().lower() not in known]
+
+
+PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
+
+
+def assist_block(inp: dict) -> "str | None":
+    """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
+    st = assist_settings()
+    if st["level"] != "新手" or not hook_on("assist_guard") or inp.get("stop_hook_active"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not isinstance(text, str) or not text.strip():
+        return None
+    why = []
+    n = len([ln for ln in text.splitlines() if ln.strip()])
+    if n > st["lines"]:
+        why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
+    t = prose(text)
+    m = len(re.findall(r"[？?]+", t))
+    if m > st["questions"]:
+        why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
+    t = PAREN_RE.sub(" ", t)
+    for w in kit_words():
+        pat = re.escape(w) if not re.match(r"[A-Za-z]+$", w) else rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])"
+        if re.search(pat, t, 0 if w == "fly " else re.I):
+            why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
+            break
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+
+
+def assist_words(text) -> "str | None":
+    """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
+    if not isinstance(text, str):
+        return None
+    if any(w in text for w in LESS_HELP_WORDS):
+        return "stronger"
+    if any(w in text for w in MORE_HELP_WORDS):
+        return "weaker"
+    return None
 
 
 def watchdog_on() -> bool:
@@ -2887,6 +3136,12 @@ def hook_prompt() -> int:
         if not hook_on("prompt_reminders"):
             return 0
         say(PROMPT_REMINDER)
+        st = assist_settings()
+        if st["level"] == "新手":
+            say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
+        aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
+        if aw:
+            say(aw)
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -2915,7 +3170,9 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
-        say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
+        novice = assist_settings()["level"] == "新手"
+        say("（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）" if novice
+            else "（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
         sid = this_session_id(inp)
         try:
             nl = not_lead_line(sid)
@@ -2941,7 +3198,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2958,7 +3215,7 @@ def cmd_hook(a):
         for ln in next_lines()[:3]:
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
-        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
+        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
@@ -3127,6 +3384,7 @@ def main():
     p = sub.add_parser("evidence")
     p.add_argument("--since")
     p.add_argument("--transcripts")
+    p.add_argument("--today")  # 測試注入今天日期（H-012）
     p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("ledger")
     p.add_argument("--task", required=True)
@@ -3157,7 +3415,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.34
+0.9.37
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3235,7 +3493,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -3321,7 +3579,7 @@ flowchart TD
 | 注意力與記憶有限 | 固定格式、每次最多 3 題、圖表優先、`fly board` 一頁現況 |
 | 專業決策把方向帶偏 | 決策分級；問結果不問技術；技術問題由 architect 回答 |
 | 問題一直冒出來 | 每個 OQ 都有預設假設與期限，逾期照預設繼續 |
-| 需求慢慢才清楚 | INBOX 接住原話；成熟度 L0 到 L5；用例子一輪問 3 題 |
+| 需求慢慢才清楚 | INBOX 接住原話；成熟度 L0 到 L5（定義見下方『成熟度』）；用例子一輪問 3 題 |
 | 權限詢問太多 | 指令收進 `fly` 一個入口並預先放行；只有真正有風險的才問 |
 | 模型強弱不一、額度有限 | 三個層級、五個小測驗、三種運作模式；機械工作用便宜的模型 |
 | 重複的事一直重做 | `KNOWHOW.md`；第二次記錄，第三次變成腳本或 skill |
@@ -3330,6 +3588,32 @@ flowchart TD
 | 規則越加越多 | 每條規則要有來源；三輪沒用到就刪；`refine` 整套重推 |
 | 開發者不知道怎麼用 | 學習的唯一入口是對話：agent 主動帶做七個練習，之後每個機制第一次出現時用一句話說明，每次回覆最後給一個建議的下一步；從他的反應發現不知所措或離題，主動調整並帶回 |
 | 模型變強後 skill 變成負擔 | `refine` 裸跑比對；`bare` profile 完全不用 skill |
+
+## 成熟度
+
+一個需求走到哪一步。L0 只在 INBOX，假設卡最低是 L1，卡上不寫 L0；L0 被分類到其他去向（併入既有卡、OQ、決策、change-triage、暫不處理）是正常結束，不算卡在 L0。「目前有幾件在 L0」就是 INBOX 未分類的筆數。
+
+| 等級 | 名稱 | 長在哪裡 | 進入條件 | 誰改 |
+| --- | --- | --- | --- | --- |
+| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（inbox-triage 步驟一） |
+| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（inbox-triage） |
+| L2 | 例子齊全 | 同上 | DoR 全部成立 | analyst（example-mapping） |
+| L3 | 規格完成 | 同上＋`specs/` | 規格與契約寫好 | architect（spec-writer） |
+| L4 | 已交付 | 同上 | 追溯到它的任務全部完成，並確認交付 | lead（`fly next` 提示） |
+| L5 | 已驗證 | 同上 | 上線後量到成功指標的結果 | lead |
+
+```mermaid
+stateDiagram-v2
+    [*] --> L0: inbox-triage 步驟一\n原話寫進 INBOX「未分類」
+    L0 --> L1: 分類成「新的目的或想要的結果」\n建立 H-xxx，INBOX 行尾標 → H-xxx
+    L0 --> [*]: 分類到其他去向\n（併入既有卡、OQ、DECISIONS、change-triage、暫不處理）
+    L1 --> L2: example-mapping DoR 全部成立
+    L2 --> L3: spec-writer 完成檢查
+    L3 --> L4: 追溯到它的任務全部完成、確認交付
+    L4 --> L5: 上線後量到成功指標的結果
+```
+
+`fly board` 的 L0 泳道只放 INBOX 未分類的數量，不列原話（原話可能含個人資料）。
 
 ## 五步驟用在哪裡
 
@@ -4611,6 +4895,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 ## 關聯
 
+- 重疊：<H-xxx：為什麼另開；沒有寫「無」>
 - 情境：<檔案路徑>
 - 規格：<檔案路徑>
 - OQ：
@@ -4641,10 +4926,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
   },
   "disabled": [],
   "autonomy": {
-    "retro": false,
-    "branch": false,
     "b_decisions": true,
-    "merge": false,
     "watchdog": false
   },
   "hooks": {
@@ -4662,7 +4944,6 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     }
   },
   "budget": {
-    "questions_per_turn": 3,
     "state_max_lines": 40,
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
@@ -4969,7 +5250,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 
 ## 步驟四：提出設定（一次給使用者確認）
 
-用一張表提出 `.flywheel/project.json` 的建議值。修改這個檔案會跳出權限確認，這是刻意的：裡面的指令之後可以不經詢問直接執行。
+用一張表提出 `.flywheel/project.json` 的建議值。修改這個檔案會跳出權限確認，這是刻意的：裡面的指令之後可以不經詢問直接執行；表前先問一句『你寫過程式嗎？』：沒寫過就加 `"assist": "新手"`（D-132），技術設定你依盤點自己填，只問要做出什麼、給誰用、哪些不能動、能不能花錢（D-143）。
 
 | 欄位 | 填什麼 |
 | --- | --- |
@@ -4991,7 +5272,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 2. 執行 `fly check --fast` 和 `fly check`，把秒數與結果記進 `KNOWHOW.md` 的「怎麼執行」。現在就是紅燈的話，記為已知狀況，不要順手去修。
 3. 填 `STATE.md`：目前時期、本輪目標、進行中的工作（從 git 與待辦推得，請使用者確認）。
 4. 把盤點時看到的未決事項寫進 `OQ.md`，正在進行的工作各建一張任務單。
-5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些。
+5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些；沿用的技術棧另記一筆，決定欄寫『重看條件：…』（H-013）
 6. 用 `brief` 格式回報。上手練習還沒做的話，接著進行 `onboard`。
 
 ## 不要做
@@ -5029,7 +5310,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 下一步：<一句他可以直接照著回的話；只在需要他做事或做決定時寫，你接著自己做的事省略這行>
 ```
 
-第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。
+第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。各等級的意思見 `kit/docs/design.md`「成熟度」。
 
 ## 什麼時候用圖表
 
@@ -5138,14 +5419,14 @@ description: 已經在 L2 以上的需求有變動、OQ 的答案和預設假設
 | 方向變 | 假設被推翻、目的換了、需求擁有者換了優先順序 | 假設卡；必要時重跑 Event Storming | A |
 | 規則變 | 業務規則增加、修改、刪除 | 假設卡的規則與例子 → 驗收情境 → 規格 | A 或 B |
 | 介面變 | 契約的欄位、端點、事件要改 | 契約檔並升版；有設定的話再執行 `fly gen` | B；影響其他團隊時為 A |
-| 只是實作變 | 行為不變，做法換了 | 直接改程式碼 | C |
+| 只是實作變 | 行為不變，做法換了 | 直接改程式碼；改前改後 `fly check` 都綠（H-013 R4） | C |
 
 拿不準時往上一層分類。
 
 ## 步驟二：列出影響範圍
 
 沿追溯鏈往下找：假設 → 規則 → Scenario → spec 的不變式 → 測試 → 程式碼。
-用 `grep` 找編號（`H-xxx`、`Rx`、`OQ-xxx`）、標籤、註解。列成清單。
+用 `grep` 找編號（`H-xxx`、`Rx`、`OQ-xxx`）、標籤、註解。列成清單。影響跨 3 個以上原本不相干的模組，在 INBOX 寫『架構訊號：牽動：…』（H-013）
 
 ## 步驟三：估代價並決定
 
@@ -5360,7 +5641,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 
 ## 步驟一：先記原話
 
-使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」，然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
+使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」（這就是成熟度 L0：只有原話、還沒有假設卡），然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
 
 ## 步驟二：分類（在任務空檔或使用者要求時）
 
@@ -5368,12 +5649,12 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 
 | 這句話是 | 去向 |
 | --- | --- |
-| 一個新的目的或想要的結果 | 新假設卡 `H-xxx`（L1，可以先缺基準值） |
+| 一個新的目的或想要的結果 | 先比對 `hypotheses/` 各卡的會讓／達成：重疊就併入舊卡；仍要另開就開 `H-xxx`（L0→L1：需求擁有者具名、「我們相信」照原話寫、INBOX 行尾標 → H-xxx；可先缺基準值），『關聯』寫重疊哪張、為什麼另開（H-012） |
 | 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
 | 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
 | 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
 | 一個已經做出的決定 | `DECISIONS.md` |
-| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求 |
+| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』（H-013） |
 | 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
 
 ## 規則
@@ -5711,12 +5992,11 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 
 ## 輸入
 
-- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）
+- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）；報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄），改方向、放棄、合併用 `decision-card`，處理後在該卡『狀態』行尾標〔健檢 日期 建議〕（H-012）；末段『架構檢討』列出時用 `decision-card`（≥3 選項，含不改、從零重選；花錢、不可逆、從零重選或改變範圍 A 級，其餘依 H-010 B 級），DECISIONS 記『架構檢討：結論（訊號：種類）』；KNOWHOW 同一種繞路第 3 次，先在 INBOX 寫『架構訊號：繞路：…』（H-013）
 - 本輪的任務單：退回原因、踩過的坑、新 OQ
 - `LEDGER.md`：本輪各任務的規模、退回次數、問使用者次數、留下的資產
 - `KNOWHOW.md` 的「重複出現的事」
-- `OQ.md`：變成 `assumed` 的、答案與預設不同的
-- `DECISIONS.md`：被使用者否決的 B 級決定
+- `OQ.md` 變成 `assumed` 或答案與預設不同的；`DECISIONS.md` 被使用者否決的 B 級決定
 - `fly check`、`fly check --fast` 目前的秒數
 
 把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`（舊的編號），這是規則「被觸發」的唯一依據。每筆新的失敗在行尾寫發現方式：`fly evidence` 有列出位置的寫 `〔掃描找到 位置〕`，其他（任務中被抓到、憑記憶）寫 `〔事後發現〕`；憑記憶又找不到位置的照樣寫，再加 `〔無紀錄證據〕`。（src: 人：adam 2026-12-06）
@@ -5755,6 +6035,7 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 - 規則總行數：<行>（上輪 <行>）
 - 新增失敗：F-xxx
 - 事後才發現：<標〔事後發現〕的筆數>／<新增失敗總數>（上輪 <a／b>）
+- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）｜架構檢討：<不列／列出→結論 D-xxx>
 - 刪除：<skill>：<規則>（原因）
 - 移到檢查或 hook：
 - 新增或修改：<skill>：<規則>（src: F-xxx）
@@ -5829,7 +6110,7 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 
 ## 決策分級
 
-- 可逆的設計取捨：自己決定，列入任務單「自行做的決定」。
+- 可逆的設計取捨：自己決定，列入任務單「自行做的決定」。第一次選技術棧、框架或資料儲存方式，DECISIONS 決定欄寫『重看條件：…』（H-013）
 - 會影響時程、成本、風險、使用者看得到的行為：改寫成結果的差異，交給 lead 用決策卡提出。
 
 ## 完成檢查
@@ -6046,13 +6327,13 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-1a24aec772ca3c1ed9260d99eaafe497e792fe527870f9532862264853503785  kit/VERSION
+4f19b4c92e7df1452f10cee6d7687b212f7d4d627c3fa4d6d54218d7021cab30  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-b961a94f436fdc32b057254119912810b9bbd205e8244dcc5d8a255fe5d8da65  kit/agents-block.md
-1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
+429486da5643f5369a9c38f5e2e699066446d41fa7a1e02d7ed3b9eb27b65052  kit/agents-block.md
+6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
 dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/install.md
@@ -6060,22 +6341,22 @@ dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/insta
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
-305728a1a0ce8868ae60874e8c10dcffb7954e94f8cd3ce82474d85dc10d763c  kit/skills/brief/SKILL.md
+8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
+22a382353c4e88af54f19c50c5ed236c8eed35f600ea24a813043bb8bf25b4d1  kit/skills/brief/SKILL.md
 5bdd1bbf293dc8d7db4448466d8f18612c810822de4c8ffdf7fb5b6eb8554728  kit/skills/build-loop/SKILL.md
-7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
+8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/handoff/SKILL.md
-30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
+a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 ed850ac254acf09e71ded8ee988c9ac6aecf846ac1c69378f21db79c5122ca1b  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 a421ac908ef8b152a8fccd24f68e0ffce63739572e4ab4014ba6db71795d8077  kit/skills/resume/SKILL.md
-65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
-9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
+62b86bffbcab9165a46432d73bad692f26bcd02ec902cc3017db1d4bd9bf3da6  kit/skills/retro/SKILL.md
+60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 56c02ba6e408816808a548a6e72c3220a1a3e1d5d96f33983ecf52517fddc5e0  kit/skills/verify/SKILL.md
@@ -6088,8 +6369,8 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 01b2a719fe96212789e6c5eb488c0d18f71c66305e5168b7444c24a027874369  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
-a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-805b2aca4869f55482c1f67c38a4e858ebee3cc22cd09bfb9015c1393a4136dd  kit/templates/project.json
+732d05c4676b2d2c06dd9b88869b745c0e340134d6077e219579a0b035726446  kit/templates/hypotheses/_TEMPLATE.md
+72687126f9f284e731cbae32e1a594bd7fdfd34d8f801ff14cd9b77dc42a71d3  kit/templates/project.json
 8ab7b1e869fd16cefcd70381a86923937dc6adbb0493b8c8fc0e35a2832d5be6  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
