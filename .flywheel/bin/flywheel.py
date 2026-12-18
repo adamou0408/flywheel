@@ -3061,19 +3061,29 @@ _YOU_NOT_IMP = re.compile(r"^(你|您|妳)(剛剛|剛才|之前|上次|也)?(說
 _AI_RE = re.compile(r"^(我|Claude|claude|AI|助理|助手|這個程式|工具|系統|它)")
 SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
 _DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行過|(?<!就)完了|(?<!就)完成了|[修改弄裝設]好了")
-_OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它)")
+_OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它|會計|出納|工程師|廠商|設計師|老師|家人|小(?!心|時|於|一|點|朋友|孩|型|費|計|字|數|標|視窗)[\u4e00-\u9fff])")
+# T-082 第五次退回：整句否定（你不用做任何事）、AI 接手（由我、我來）、動詞後接了／過＝已做完
+_NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
+_AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
+_CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
-def _setup_clause_asks(clause: str, sent: str) -> bool:
-    """有操作動詞的子句是不是對使用者下的動手指令（T-082 D-211）。"""
+def _setup_clause_asks(clause: str, sent: str, carry: str = "") -> bool:
+    """有操作動詞的子句是不是對使用者下的動手指令（T-082 D-211）。carry：前一個子句的主詞（other／ai），延續到沒寫主詞的子句。"""
     if SETUP_NEG_RE.search(clause) or _DONE_RE.search(clause):
         return False  # 否定、已做完
+    if all(re.match(r"(了|過)(?!來|去|濾)", clause[m.end():]) for m in _OP_RE.finditer(clause)):
+        return False  # 按了、跑過：已做完
+    if _AI_TAKE_RE.search(clause) and not re.search(r"(後|完|好)\s*(由我|我來|我會)", clause) and not re.search(r"請|麻煩|記得", clause):
+        return False  # 由我處理、我來裝：AI 動手
     head = _LEAD_RE.sub("", clause.strip())
     if _COND_RE.search(head) or _COND_RE.search(clause.strip()):
         # 條件子句（如果跳出…）通常只是情境，指令在後面的子句；「等你按完允許後」這種預設他會動手的才算
         return bool(re.search(r"(你|您|妳)先?(" + _OP_RE.pattern + ")", clause, re.I) and _STRONG_RE.search(sent))
     mark = _MARK_RE.search(clause)
+    if carry and not mark and not re.match(r"(你|您|妳)", head) and (carry == "other" or _CARRY_RE.match(clause.strip())):
+        return False  # 主詞延續：小美…，也按了確認
     if _OTHER_RE.match(head):
         return False  # 第三人：店長按下核准後…
     if _AI_RE.match(head) and not re.search(r"(請|要|需要|讓|希望)(你|您|妳)|請|麻煩", clause):
@@ -3103,10 +3113,20 @@ def asks_user_setup(text: str) -> bool:
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
     for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
+        if _NEG_SENT_RE.search(sent):
+            continue  # 同一句裡說了你不用做：整句放行
         sent = _CONSUME_RE.sub(" ", sent)
-        for clause in re.split(r"[，,]", sent):
-            if _OP_RE.search(clause) and _setup_clause_asks(clause, sent):
+        carry = ""
+        for clause in re.split(r"[，,、]", sent):
+            if _OP_RE.search(clause) and _setup_clause_asks(clause, sent, carry):
                 return True
+            h = _LEAD_RE.sub("", clause.strip())
+            if re.match(r"(你|您|妳|請)", h):
+                carry = ""
+            elif _OTHER_RE.match(h):
+                carry = "other"
+            elif _AI_RE.match(h):
+                carry = "ai"
     return False
 
 
