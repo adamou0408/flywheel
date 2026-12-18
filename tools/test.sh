@@ -3121,6 +3121,18 @@ check "T-087 R1：brief 收尾指回同一句型" "grep -qF '收尾的最後一�
 check "T-087 R2：brief 替身先講現在已經能用，再講只差你一步、我帶你，不先帶去申請" "grep '「完成」' '$T87/brief.md' | grep -qF '先講「現在已經能用（假的 X）」，再講「接上真的只差你一步：…，我帶你」，不先帶他去申請或設定'"
 check "T-087 R3：resume 判斷分支狀態用 fetch 後的遠端，本機找不到不說「這台電腦找不到」" "grep -qF '判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態' '$T87/resume.md' && grep -q '^1\. 先 .git fetch' '$T87/resume.md'"
 check "T-087 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T87/ab.md') -le 60 ] && [ \$(wc -l < '$T87/brief.md') -le 48 ] && [ \$(wc -l < '$T87/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+cat > "$T87/ex.py" <<'P87'
+import re, sys
+src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
+rows = [l for l in open(src + "/../specs/H-016.md", encoding="utf-8") if l.startswith("| S20 |")]
+rows += [l for l in open(src + "/../specs/H-017.md", encoding="utf-8") if l.startswith("| S21 |")]
+rows += [l for l in open(src + "/state/tasks/T-087.md", encoding="utf-8") if re.match(r"- 例[12]（", l)]
+qs = [q for l in rows for q in re.findall(r"「([^「」]*)」", l)]
+bad = [q for q in qs if f.asks_user_setup(q)]
+print(*bad, sep="\n"); sys.exit(len(rows) != 4 or len(qs) < 6 or bool(bad))
+P87
+check "T-087 退回 1：H-016 S20、H-017 S21、任務單例 1、例 2 的例句逐句給 asks_user_setup() 都是 False（T-082 把關與例句不衝突）" "python3 '$T87/ex.py' '$SRC'"
+check "T-087 退回 1：會被擋的舊例句「現在按下送出會記在 sent.log」確實會被擋（測試有牙齒）" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not f.asks_user_setup('現在按下送出會記在 sent.log（假的 LINE）'))\""
 rm -rf "$T87"
 
 echo
