@@ -93,3 +93,4 @@
 - tools/test.sh 寫死 /tmp/ 共 843 處，多份同時跑互相覆寫（偶發紅的原因）。修法：`python3 tools/isolate_tmp.py tools/test.sh` 改成每次執行專用的 $FWTMP/（不用 TT，已有段落拿 TT 當變數）；12-19 在暫存區兩份同時跑都 709/0。要等並行分支全合併後再套，否則聯集合併會留下新舊兩行。（src: lead 12-19）
 - 讀 LEDGER 的「退回次數」「問使用者次數」一律用 `flywheel.count(r, 欄名)`：它會套用行尾〔更正 …：退回 N、問使用者 M〕（多個取最後寫到該欄數字的，「待查」照原值）；不要另寫 `r.get("退回次數")` 正則，test.sh T-069 第 8 項會擋。（src: T-069 12-19）
 - 〔lead 12-19〕isolate_tmp 已套用（0.9.42）；正則只換前面不是字母或 `}` 的 /tmp/，避免改到 `$D53/tmp/` 這類假 TMPDIR 子路徑（T-053 測試踩到）。
+- 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
