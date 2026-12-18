@@ -68,6 +68,7 @@
 | 2026-12-18 | T-055 | architect | full | strong | 雲端執行者 | S | 2 | 0 | 0 | specs/H-013.md；H-013.feature | 平行第二批 |
 | 2026-12-18 | T-056 | architect | full | strong | 雲端執行者 | S | 1 | 0 | 0 | H-016 卡；specs/H-016.md；H-016.feature | 平行第二批 |
 | 2026-12-18 | T-057 | lead | full | strong | cloud | M | 0 | 0 | 0 | specs/H-017.md; H-017.feature | 替身規格，驗收一次通過 |
+| 2026-12-18 | T-063 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | standin_scan/secret_scan/fly standin；test.sh T-063 段 |  |
 | 2026-12-18 | T-052 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 1 | hypothesis_health／evidence --today；test.sh T-052 段 | H-012 實作 |
 | 2026-12-18 | T-052 | lead | full | strong | cloud | M | 0 | 0 | 0 | fly evidence 假設健檢段; test.sh T-052 段 | H-012 實作，驗收一次通過 |
 | 2026-12-18 | T-059 | implementer | full | standard | 雲端 | S | 0 | 0 | 0 | test.sh T4zh 8 項、design.md 成熟度定義表、KNOWHOW 並行 test.sh 一條 |  |
@@ -80,3 +81,4 @@
 | 2026-12-18 | T-064 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T064.md | 回歸評測約 US$25.3；退步 6 格待 T-067 重跑 |
 | 2026-12-18 | T-053 | lead | full | strong | cloud | L | 1 | 0 | 0 | fly gc --apply 安全刪分支; test.sh T-053 段 | H-015 實作，退回 1 次（3 保護無測試）；整合 0.9.38 |
 | 2026-12-18 | T-065 | lead | full | strong | cloud | S | 1 | 0 | 0 | 7 張卡基準數字 | 健檢缺數字 7→0；退回 1 次（F-022 更正） |
+| 2026-12-18 | T-063 | lead | full | strong | cloud | L | 1 | 0 | 0 | 替身標記與金鑰掃描; test.sh T-063 段 | H-017 實作，退回 1 次（兩條安全規則無測試）；整合 0.9.39 |

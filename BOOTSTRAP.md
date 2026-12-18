@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.38
+version: 0.9.39
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.38 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.39 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `796a39ab9bfe3120ec06b0588de24a8cfa4ba044afb07bae00f29d73d4192d18`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `64d2c110c929df5a2ead36a308453bae03dd72d31fef05c48df40a1f41fc5af7`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -182,7 +182,8 @@ fly uninstall           移除（保留 .flywheel/）
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
-  check [--fast]  執行 project.json 設定的檢查指令
+  check [--fast]  先掃金鑰樣式與替身標記，再執行 project.json 設定的檢查指令
+  standin         列出替身中的環境類 OQ、標記位置與換真條件（H-017）
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
   hook session-start | post-edit | stop | pre-compact | permission   （由 hook 呼叫）
@@ -1266,7 +1267,7 @@ def not_lead_line(sid: str) -> str:
             " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面")  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
 
 
-def status_lines() -> list:
+def status_lines(hook: bool = False) -> list:
     man = load_json(MANIFEST, {})
     cfg = project()
     st = read(STATE / "STATE.md")
@@ -1293,6 +1294,9 @@ def status_lines() -> list:
     par = parallel_line()
     if par:
         lines.append(par)
+    sl = standin_status_line(hook)  # H-017 D3
+    if sl:
+        lines.append(sl)
     use = load_json(RUN / "usage.json", {})
     if isinstance(use.get("percent"), int):
         lines.append(f"對話用量約 {use['percent']}%（估算，{use.get('at', '?')} 那一輪結束時）")
@@ -1790,6 +1794,150 @@ def git_out(*args) -> "str | None":
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
     return r.stdout.strip() if r.returncode == 0 else None
+
+
+# H-017：缺環境造替身。替身中只由 OQ.md（類型「環境」）、程式標記、情境標籤三處算出（不另開狀態檔，D-151）
+STANDIN_MARK = re.compile(r"STANDIN:\s*(OQ-\d+)")  # 只看檔案前 5 行
+STANDIN_TAG = re.compile(r"@standin-(OQ-\d+)\b")  # 只看 .feature 裡 @ 開頭的標籤行
+SCAN_MAX_BYTES = 1024 * 1024
+SECRET_PATTERNS = [("sk- 金鑰", r"sk-[A-Za-z0-9]{20,}"), ("AWS 金鑰", r"AKIA[0-9A-Z]{16}"),
+                   ("私鑰", r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), ("GitHub 權杖", r"ghp_[A-Za-z0-9]{36}"),
+                   ("Slack 權杖", r"xox[bp]-[A-Za-z0-9-]{10,}")]
+SECRET_ANY = re.compile("|".join(p for _, p in SECRET_PATTERNS))
+SECRET_EACH = [(n, re.compile(p)) for n, p in SECRET_PATTERNS]
+_TEXT_CACHE = {}
+
+
+def tracked_files() -> list:
+    """git 追蹤或已暫存的檔（相對專案根目錄）；沒有 git 或失敗回空清單（沒進 git 就不會被提交）。"""
+    out = git_out("ls-files", "-z", "--cached")
+    return sorted({f for f in (out or "").split("\0") if f})
+
+
+def scan_text(rel: str) -> "str | None":
+    """掃描用的文字；不存在、>1 MB、二進位（前 8 KB 有 NUL）回 None。同一行程內快取。"""
+    if rel not in _TEXT_CACHE:
+        p, txt = ROOT / rel, None
+        try:
+            if p.is_file() and p.stat().st_size <= SCAN_MAX_BYTES:
+                data = p.read_bytes()
+                if b"\0" not in data[:8192]:
+                    txt = data.decode("utf-8", errors="replace")
+        except OSError:
+            txt = None
+        _TEXT_CACHE[rel] = txt
+    return _TEXT_CACHE[rel]
+
+
+def env_oq_rows() -> dict:
+    return {r["ID"]: r for r in table_rows(read(STATE / "OQ.md")) if r.get("ID", "").startswith("OQ-")}
+
+
+def standin_scan() -> tuple:
+    """回傳（{oq_id: {"oq": 列或 None, "files": [...], "tags": [...]}}, 標記對不上清單）。
+    環境 OQ 一律列入（沒有標記也列）；標記或標籤指向不存在或非環境類的 OQ 列入對不上。"""
+    rows = env_oq_rows()
+    res = {k: {"oq": r, "files": [], "tags": []} for k, r in rows.items() if r.get("類型", "").strip() == "環境"}
+    bad = []
+    for rel in tracked_files():
+        txt = scan_text(rel)
+        if not txt or ("STANDIN" not in txt and "@standin-" not in txt):
+            continue
+        found = [("files", m) for m in STANDIN_MARK.findall("\n".join(txt.splitlines()[:5]))]
+        if rel.endswith(".feature"):
+            found += [("tags", m) for ln in txt.splitlines() if ln.lstrip().startswith("@") for m in STANDIN_TAG.findall(ln)]
+        for kind, oq in found:
+            if oq in res:
+                if rel not in res[oq][kind]:
+                    res[oq][kind].append(rel)
+            else:
+                why = "不存在" if oq not in rows else f"類型是「{rows[oq].get('類型', '').strip() or '空白'}」不是環境"
+                item = f"{rel} → {oq}（{why}）"
+                if item not in bad:
+                    bad.append(item)
+    return res, bad
+
+
+def swap_env(row: dict) -> str:
+    """預設假設裡的換真條件「環境變數 NAME 存在」的 NAME；沒寫回空字串。"""
+    m = re.search(r"換真條件[：:]\s*環境變數\s*`?([A-Za-z_][A-Za-z0-9_]*)`?\s*存在", row.get("預設假設", ""))
+    return m.group(1) if m else ""
+
+
+def oq_short(row: dict) -> str:
+    q = re.split(r"[，。？?、：:（(；\s]", (row.get("問題") or "").strip(), maxsplit=1)[0]
+    return q[:12]
+
+
+def standin_line(scan=None) -> str:
+    """決策表 D3：替身中 N 項、換真條件已成立、已回答但還有標記；什麼都沒有回空字串。"""
+    res, _ = scan if scan is not None else standin_scan()
+    live, left = [], []
+    for k, v in sorted(res.items()):
+        name, env, st = oq_short(v["oq"]), swap_env(v["oq"]), v["oq"].get("狀態", "").strip()
+        if st in ("open", "assumed"):
+            if env and env in os.environ:
+                live.append(f"{k} {name} 換真條件已成立：開任務換真並跑契約測試")
+            else:
+                live.append(f"{k} {name}" + (f"（換真條件：{env}）" if env else ""))
+        elif v["files"] or v["tags"]:
+            left.append(f"{k} 已回答但還有替身標記 {len(v['files']) + len(v['tags'])} 處：換真任務沒收尾")
+    parts = ([f"替身中 {len(live)} 項：" + "；".join(live)] if live else []) + left
+    return "｜".join(parts)
+
+
+def standin_status_line(hook: bool) -> str:
+    """status 與 session-start 的替身行；session-start 掃描超過 1 秒就不印、記 hook-errors.log（H-017 非功能）。"""
+    t0 = time.monotonic()
+    try:
+        scan = standin_scan()
+        budget = float(os.environ.get("FLY_STANDIN_BUDGET_MS", "1000")) / 1000  # 測試用：設 0 模擬逾時
+        if hook and time.monotonic() - t0 >= budget:
+            raise TimeoutError(f"standin_scan 超過 {budget:g} 秒，略過替身行")
+        return standin_line(scan)
+    except Exception as e:  # noqa: BLE001 — 不能擋開場或 status
+        log_hook_error("session-start" if hook else "status", e)
+        return ""
+
+
+def secret_scan(paths) -> list:
+    """命中清單 [(檔, 行號, 樣式名)]；行內有 fly:allow-secret 的略過；不回傳命中的字串本身（H-017 R5）。"""
+    hits = []
+    for rel in paths:
+        txt = scan_text(rel)
+        if not txt or not SECRET_ANY.search(txt):
+            continue
+        for i, ln in enumerate(txt.splitlines(), 1):
+            if "fly:allow-secret" in ln or not SECRET_ANY.search(ln):
+                continue
+            hits += [(rel, i, n) for n, rx in SECRET_EACH if rx.search(ln)][:1]
+    return hits
+
+
+def precheck_lines() -> list:
+    """fly check 前置掃描：金鑰樣式與替身標記對不上；有任一項就紅燈、不跑專案指令。"""
+    out = [f"金鑰樣式：{f}:{i}（{n}）" for f, i, n in secret_scan(tracked_files())]
+    out += [f"替身標記對不上：{b}" for b in standin_scan()[1]]
+    return out
+
+
+def cmd_standin(a):
+    res, bad = standin_scan()
+    if not res:
+        say("沒有環境類 OQ")
+    for k, v in sorted(res.items()):
+        env = swap_env(v["oq"])
+        cond = f"換真條件 {env}：{'已成立' if env in os.environ else '未成立'}" if env else "換真條件：未寫（OQ 得到答案時換）"
+        say(f"{k} {oq_short(v['oq'])}｜{v['oq'].get('狀態', '').strip() or '?'}｜{cond}")
+        say("  標記：" + ("、".join(v["files"]) or "無"))
+        say("  標籤：" + ("、".join(v["tags"]) or "無"))
+    line = standin_line((res, bad))
+    if line:
+        say(line)
+    say("標記對不上：" + ("無" if not bad else ""))
+    for b in bad:
+        say(f"  {b}")
+    return 1 if bad else 0
 
 
 def line_value(text: str, key: str) -> str:
@@ -2352,6 +2500,12 @@ def unverified_done() -> list:
 
 
 def cmd_check(a):
+    pre = precheck_lines()  # H-017 R5、標記對不上：紅燈時不跑專案指令（測試清單 13）
+    if pre:
+        for ln in pre:
+            say(ln)
+        say("前置掃描紅燈：專案檢查指令沒有執行（金鑰移出被追蹤的檔、或修正替身標記後再跑；確定不是金鑰就在該行加 fly:allow-secret）")
+        return 1
     if not a.fast:
         return run_named("check")
     bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
@@ -3317,7 +3471,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -3497,7 +3651,8 @@ def main():
     p.set_defaults(fn=cmd_gc)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board),
                      ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
-                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
+                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check),
+                     ("standin", cmd_standin)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
@@ -3536,7 +3691,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.38
+0.9.39
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4915,7 +5070,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 # 待確認問題（OQ）
 
 > 只增列。只能改「狀態」與「答案」欄。規則見 `AGENTS.md` fly 區塊的「OQ」與 `oq` skill。
-> 類型：業務（問使用者）／技術（architect 回答）
+> 類型：業務（問使用者）／技術（architect 回答）／環境（缺外部東西，預設先用替身，H-017）
 > 狀態：open → answered｜assumed（過期，採預設假設）｜dropped
 
 | ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |
@@ -5490,7 +5645,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 5. 全部通過時才重構；重構後再跑一次。
 6. 回到第 1 步。
 
-由內而外：先做不依賴資料庫、網路、畫面的核心邏輯，再做外圍。核心邏輯的測試應該以毫秒計。
+由內而外：先做不依賴資料庫、網路、畫面的核心邏輯，再做外圍。核心邏輯的測試應該以毫秒計。碰外部東西時本機能跑真的就用真的；不能就照 oq 記環境類 OQ、在接頭後造替身並寫契約測試，正式設定缺環境要明確失敗，不停下等人（H-017）。
 
 ## 修改沒有測試的既有程式碼
 
@@ -5935,7 +6090,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 
 在 `.flywheel/state/OQ.md` 新增一列，每一欄都要填：
 
-- **類型**：業務（只有使用者或需求擁有者答得出來）／技術（architect 可以答）
+- **類型**：業務（只有使用者或需求擁有者答得出來）／技術（architect 可以答）／環境（缺金鑰、帳號、服務、裝置或資料樣本；預設假設寫『先用替身 <路徑>；換真條件：環境變數 <NAME> 存在』，花錢的期限 7 天）
 - **擋住什麼**：哪個假設、規則、任務
 - **預設假設**：如果沒人回答，我們會怎麼做。寫不出預設假設的才算「阻塞」。
 - **負責人**：具名
@@ -5953,7 +6108,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 
 1. 狀態改為 `assumed`。
 2. 依預設假設繼續做。
-3. 受影響的 Scenario 加上 `@assumed-OQ-xxx` 標籤；受影響的程式碼加上 `ASSUMED: OQ-xxx` 註解。
+3. 受影響的 Scenario 加上 `@assumed-OQ-xxx` 標籤；受影響的程式碼加上 `ASSUMED: OQ-xxx` 註解；環境類另在替身檔前 5 行標 `STANDIN: OQ-xxx`、情境標 `@standin-OQ-xxx`。
 4. 在 brief 的「我已自行決定」列出：「OQ-xxx 逾期，先依『<預設假設>』進行」。
 
 使用者說「照預設」：把所有逾期的 `open` 問題依上面的步驟改為 `assumed`，並逐項唸出採用的預設答案（一項一句）。
@@ -5962,7 +6117,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 
 1. 填「答案」欄，狀態改為 `answered`。
 2. 答案與預設假設相同：移除 `@assumed` 標籤與 `ASSUMED` 註解。
-3. 答案與預設假設不同：走 `change-triage`，用標籤和註解找出所有受影響的地方。
+3. 答案與預設假設不同：走 `change-triage`，用標籤和註解找出所有受影響的地方。環境類：開換真任務，契約測試對真的跑，綠燈後拿掉標記（H-017）。
 
 ## 規則
 
@@ -6415,11 +6570,11 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 4. **禁止事項**：檢查差異中是否有
     - 被刪除、略過、弱化的測試或 Scenario（搜尋 `skip`、`@wip`、被移除的斷言）
     - 實作者修改了 `project.json` 的 `paths.protected` 或 `paths.generated` 底下的檔案
-    - 專案自己的架構規則被違反（見 `KNOWHOW.md` 的慣例）
+    - 專案自己的架構規則被違反（見 `KNOWHOW.md` 的慣例）；替身被正式設定預設選用、替身資料對外沒標『示範資料』（H-017）
 5. **追溯**：
     - 新增的行為都能對應到一條規則嗎？對應不到的列為「無追溯來源」。
     - 任務涵蓋的每條規則都有測試嗎？
-    - `@assumed-OQ-xxx` 標籤對應的 OQ 仍是 `assumed` 嗎？已回答的要提醒移除標籤。
+    - `@assumed-OQ-xxx` 標籤對應的 OQ 仍是 `assumed` 嗎？已回答的要提醒移除標籤；有 `@standin-OQ-xxx` 的結論寫『通過（以替身驗證：OQ-xxx）』。
 6. 產出結論。
 
 ## 結論
@@ -6436,7 +6591,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 禁止事項：無／清單
 追溯：完整／無追溯來源清單
 退回原因與建議的最小修正：
-給使用者的一句話（業務語言）：<現在可以做到什麼>
+給使用者的一句話（業務語言）：<現在可以做到什麼>（有替身：『目前用假的 X 測過』）
 ```
 
 通過後由 lead 處理合併：`project.json` 的 `autonomy.merge` 為 true 就合併到預設分支，否則先問使用者。（H-006 R4d）
@@ -6451,7 +6606,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a498f8cd8fda74a006beb76b2b07758345878a55659e74dd251407451e98290e  kit/VERSION
+34f1ca119d8153f89ddcc818d86c4c2b76b138de058e758a7812678cee40df0b  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -6467,7 +6622,7 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
 22a382353c4e88af54f19c50c5ed236c8eed35f600ea24a813043bb8bf25b4d1  kit/skills/brief/SKILL.md
-965ba87ec8aa968f4a5dfff3841b3ccc27f3be59157dd90c0042a5bdf4972412  kit/skills/build-loop/SKILL.md
+5bdd1bbf293dc8d7db4448466d8f18612c810822de4c8ffdf7fb5b6eb8554728  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
@@ -6476,21 +6631,21 @@ c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/exa
 a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
+ed850ac254acf09e71ded8ee988c9ac6aecf846ac1c69378f21db79c5122ca1b  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 3315a483ccd4a960901a1181d995ad15d96e44014ead4cd9838e3e16149c75ec  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
-c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
+56c02ba6e408816808a548a6e72c3220a1a3e1d5d96f33983ecf52517fddc5e0  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
-21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
+01b2a719fe96212789e6c5eb488c0d18f71c66305e5168b7444c24a027874369  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 732d05c4676b2d2c06dd9b88869b745c0e340134d6077e219579a0b035726446  kit/templates/hypotheses/_TEMPLATE.md
