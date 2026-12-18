@@ -1671,9 +1671,13 @@ def cmd_board(a):
     hyps, tasks, oq = items("hypotheses"), items("tasks"), oq_summary()
     out = ["# BOARD", "", f"> 由 `fly board` 產生於 {dt.datetime.now():%Y-%m-%d %H:%M}，請勿手改。", "",
            "## 需求走到哪裡", "", "```mermaid", "flowchart LR"]
-    names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    names = {"L0": "L0 原話", "L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    pending = len(inbox_pending())
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
+        if lv == "L0":  # L0＝INBOX 未分類，只放數量不列原話；卡上誤寫 L0 不歸入（specs/L0-definition.md）
+            out += [f'    L0n["INBOX 未分類 {pending} 項"]' if pending else '    L0e[" "]', "  end"]
+            continue
         got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
@@ -1681,8 +1685,7 @@ def cmd_board(a):
         if not got:
             out.append(f'    {lv}e[" "]')
         out.append("  end")
-    out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
-            f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
+    out += ["  L0 --> L1 --> L2 --> L3 --> L4 --> L5", "```", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
     live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
     done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]

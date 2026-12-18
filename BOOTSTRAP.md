@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `15abc3d1282f64bcc7dee07876ea0261315d75be02e8680a98fd77ff437c8f6a`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0f52fe3a669ab08ccdaf500ad9d2abbaab6f62879c15040d26c43420b807c72e`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1836,9 +1836,13 @@ def cmd_board(a):
     hyps, tasks, oq = items("hypotheses"), items("tasks"), oq_summary()
     out = ["# BOARD", "", f"> 由 `fly board` 產生於 {dt.datetime.now():%Y-%m-%d %H:%M}，請勿手改。", "",
            "## 需求走到哪裡", "", "```mermaid", "flowchart LR"]
-    names = {"L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    names = {"L0": "L0 原話", "L1": "L1 假設草稿", "L2": "L2 例子齊全", "L3": "L3 規格完成", "L4": "L4 已交付", "L5": "L5 已驗證"}
+    pending = len(inbox_pending())
     for lv, label in names.items():
         out.append(f'  subgraph {lv}["{label}"]')
+        if lv == "L0":  # L0＝INBOX 未分類，只放數量不列原話；卡上誤寫 L0 不歸入（specs/L0-definition.md）
+            out += [f'    L0n["INBOX 未分類 {pending} 項"]' if pending else '    L0e[" "]', "  end"]
+            continue
         got = [h for h in hyps if re.match(rf"{lv}(?!\d)", field(h["text"], "成熟度"))]
         for h in got:
             hid = re.sub(r"\W", "", h["path"].stem)
@@ -1846,8 +1850,7 @@ def cmd_board(a):
         if not got:
             out.append(f'    {lv}e[" "]')
         out.append("  end")
-    out += ["  L1 --> L2 --> L3 --> L4 --> L5", "```", "",
-            f"INBOX 未分類：{len(inbox_pending())} 項", "", "## 任務", "",
+    out += ["  L0 --> L1 --> L2 --> L3 --> L4 --> L5", "```", "", "## 任務", "",
             "| 任務 | 狀態 | 角色 | 追溯 |", "| --- | --- | --- | --- |"]
     live = [t for t in tasks if field(t["text"], "狀態") != "完成"]
     done = [t["title"].split("：")[0] for t in tasks if field(t["text"], "狀態") == "完成"]
@@ -3166,7 +3169,7 @@ flowchart TD
 | 注意力與記憶有限 | 固定格式、每次最多 3 題、圖表優先、`fly board` 一頁現況 |
 | 專業決策把方向帶偏 | 決策分級；問結果不問技術；技術問題由 architect 回答 |
 | 問題一直冒出來 | 每個 OQ 都有預設假設與期限，逾期照預設繼續 |
-| 需求慢慢才清楚 | INBOX 接住原話；成熟度 L0 到 L5；用例子一輪問 3 題 |
+| 需求慢慢才清楚 | INBOX 接住原話；成熟度 L0 到 L5（定義見下方『成熟度』）；用例子一輪問 3 題 |
 | 權限詢問太多 | 指令收進 `fly` 一個入口並預先放行；只有真正有風險的才問 |
 | 模型強弱不一、額度有限 | 三個層級、五個小測驗、三種運作模式；機械工作用便宜的模型 |
 | 重複的事一直重做 | `KNOWHOW.md`；第二次記錄，第三次變成腳本或 skill |
@@ -3175,6 +3178,32 @@ flowchart TD
 | 規則越加越多 | 每條規則要有來源；三輪沒用到就刪；`refine` 整套重推 |
 | 開發者不知道怎麼用 | 學習的唯一入口是對話：agent 主動帶做七個練習，之後每個機制第一次出現時用一句話說明，每次回覆最後給一個建議的下一步；從他的反應發現不知所措或離題，主動調整並帶回 |
 | 模型變強後 skill 變成負擔 | `refine` 裸跑比對；`bare` profile 完全不用 skill |
+
+## 成熟度
+
+一個需求走到哪一步。L0 只在 INBOX，假設卡最低是 L1，卡上不寫 L0；L0 被分類到其他去向（併入既有卡、OQ、決策、change-triage、暫不處理）是正常結束，不算卡在 L0。「目前有幾件在 L0」就是 INBOX 未分類的筆數。
+
+| 等級 | 名稱 | 長在哪裡 | 進入條件 | 誰改 |
+| --- | --- | --- | --- | --- |
+| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（inbox-triage 步驟一） |
+| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（inbox-triage） |
+| L2 | 例子齊全 | 同上 | DoR 全部成立 | analyst（example-mapping） |
+| L3 | 規格完成 | 同上＋`specs/` | 規格與契約寫好 | architect（spec-writer） |
+| L4 | 已交付 | 同上 | 追溯到它的任務全部完成，並確認交付 | lead（`fly next` 提示） |
+| L5 | 已驗證 | 同上 | 上線後量到成功指標的結果 | lead |
+
+```mermaid
+stateDiagram-v2
+    [*] --> L0: inbox-triage 步驟一\n原話寫進 INBOX「未分類」
+    L0 --> L1: 分類成「新的目的或想要的結果」\n建立 H-xxx，INBOX 行尾標 → H-xxx
+    L0 --> [*]: 分類到其他去向\n（併入既有卡、OQ、DECISIONS、change-triage、暫不處理）
+    L1 --> L2: example-mapping DoR 全部成立
+    L2 --> L3: spec-writer 完成檢查
+    L3 --> L4: 追溯到它的任務全部完成、確認交付
+    L4 --> L5: 上線後量到成功指標的結果
+```
+
+`fly board` 的 L0 泳道只放 INBOX 未分類的數量，不列原話（原話可能含個人資料）。
 
 ## 五步驟用在哪裡
 
@@ -4874,7 +4903,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 下一步：<一句他可以直接照著回的話；只在需要他做事或做決定時寫，你接著自己做的事省略這行>
 ```
 
-第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。
+第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。各等級的意思見 `kit/docs/design.md`「成熟度」。
 
 ## 什麼時候用圖表
 
@@ -5205,7 +5234,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 
 ## 步驟一：先記原話
 
-使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」，然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
+使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」（這就是成熟度 L0：只有原話、還沒有假設卡），然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
 
 ## 步驟二：分類（在任務空檔或使用者要求時）
 
@@ -5213,7 +5242,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 
 | 這句話是 | 去向 |
 | --- | --- |
-| 一個新的目的或想要的結果 | 新假設卡 `H-xxx`（L1，可以先缺基準值） |
+| 一個新的目的或想要的結果 | 新假設卡 `H-xxx`，L0→L1：需求擁有者具名、「我們相信」照原話寫、INBOX 行尾標 → H-xxx；可以先缺基準值 |
 | 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
 | 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
 | 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
@@ -5897,7 +5926,7 @@ dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
 b961a94f436fdc32b057254119912810b9bbd205e8244dcc5d8a255fe5d8da65  kit/agents-block.md
-1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
+6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
 dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/install.md
@@ -5906,14 +5935,14 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
-305728a1a0ce8868ae60874e8c10dcffb7954e94f8cd3ce82474d85dc10d763c  kit/skills/brief/SKILL.md
+22a382353c4e88af54f19c50c5ed236c8eed35f600ea24a813043bb8bf25b4d1  kit/skills/brief/SKILL.md
 965ba87ec8aa968f4a5dfff3841b3ccc27f3be59157dd90c0042a5bdf4972412  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/handoff/SKILL.md
-30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
+15f420df8bac6d8b9671cb16bca57e88705bdbf8fa152a45b3568ac47689d16b  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md

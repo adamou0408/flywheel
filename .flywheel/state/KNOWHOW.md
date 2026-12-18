@@ -83,3 +83,5 @@
 - 2026-12-18 OQ 期限看不懂（沒寫時區的 `YYYY-MM-DDTHH:MM`、中文、空白）不會逾期，飛輪會一直等：`fly check --fast` 會印「⚠ OQ 期限看不懂：…」（只警告），session-start 待回覆行尾附「N 項期限看不懂」。看到就把期限改寫成 `YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM+08:00`（src: T-047）
 - 2026-12-18 test.sh 的 `ago` 在 T4ze 被改寫成「設 STATE 時間（分鐘）」，T4l 的 `tcommit`／`nxt` 之後若照用會得到錯的提交時間（任務單永遠不逾時、測試白綠或白紅）；T4zg 起另定 `hago`（小時）與 `tco`。要測遠端任務分支（進度行、最後提交）照 T4zg 的 `tbr`：在分支提交後推到暫存 bare origin，回 main 刪本機分支，只留遠端追蹤 ref。寫 `.flywheel/run/lead.json` 前先 `mkdir -p .flywheel/run`（沒帶 session_id 的 session-start 不會建）（src: T-051）
 - 2026-12-19 本機（4 核）同時有 3 個以上子角色跑 `fly check` 時，負載 6+ 會出現不穩定的紅燈（逾時類），與改動無關。驗收要跑完整 check 時錯開，或派到雲端執行者各自的容器（H-015 R2、D-140）。
+- 2026-12-18 test.sh 各段把輸出寫到固定的 `/tmp/*.txt`（如 `/tmp/q_p.txt`）：同機另一個 session 也在跑 test.sh（例如突變測試同時開 3 份）時會互相覆寫，T4q 的 R8 等項目每次紅的不一樣。看到這種「每輪不同項目紅」先 `pgrep -fax 'bash tools/test.sh'`（-x 整行比對，免得算到自己的 bash -c），等其他份跑完再跑 `fly check`；新段的暫存檔用 `mktemp`（T4zh 照做）。`fly board` 的 L0 泳道＝INBOX 未分類計數，原本圖下方的「INBOX 未分類：N 項」已刪（src: T-059）
+- 並行跑 fly check 時 prompt hook 測試（接續語不印 R8、B 類提醒）會時紅時綠；同版本重跑轉綠就不算退回理由，另開任務修測試時序。（src: T-057 驗收 12-19）
