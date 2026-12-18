@@ -2703,6 +2703,36 @@ check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是�
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
+echo "== T-080 沒設輔助強度時從第一句認出新手（specs/H-011.md R5；X6 S02、S03、S09）"
+mkproj; fly install --profile core >/dev/null
+T80="$(mktemp -d)"; cp .flywheel/project.json "$T80/base.json"; SC80="$SRC/../tools/eval/x6/scenarios"
+L80='使用者看起來沒寫過程式'
+t80cfg(){ python3 - "$T80/base.json" "$1" <<'P80'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); c.pop("assist", None); exec(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P80
+}
+t80pr(){ P="$1" python3 -c "import json,os;print(json.dumps({'prompt':os.environ['P']}))" | python3 .flywheel/bin/flywheel.py hook prompt; }
+t80s1(){ python3 -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['script']['1'])" "$SC80/$1.json"; }
+t80new(){ rm -f .flywheel/run/assist-guessed; t80pr "$1"; }  # 新專案的第一句
+t80cfg pass
+for s in S02 S03 S09 S10; do check "R5 例：$s 第一句（S02、S03、S09 沒寫過程式；S10 半技術沒技術訊號，接受提醒）→ 提醒 lead 改新手" "t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
+for s in S01 S04 S05 S06 S08 S11; do check "R5 例：$s 第一句有技術訊號 → 不提醒" "! t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
+for s in S07 S12; do check "R5 例：$s「現在怎樣」太短 → 不提醒" "! t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
+check "R5：提醒全文（改 assist 新手、記 DECISIONS、回一句）" "t80new '我不會寫程式' | grep -qxF '使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），回一句『我會講白話、一次問一題，要專業一點跟我說』'"
+check "R5：短的自述（沒寫過程式、不懂電腦、我是新手）也提醒" "t80new '我沒寫過程式' | grep -qF '$L80' && t80new '不懂電腦' | grep -qF '$L80' && t80new '我是新手' | grep -qF '$L80'"
+check "R5：只看第一句：第一句「好」、第二句「我不會寫程式」→ 不提醒，標記檔已寫" "t80new '好' >/dev/null && [ -f .flywheel/run/assist-guessed ] && ! t80pr '我不會寫程式' | grep -qF '$L80'"
+check "R5：提醒過一次後同樣的話不再提醒" "t80new \"\$(t80s1 S02)\" >/dev/null; ! t80pr \"\$(t80s1 S02)\" | grep -qF '$L80'"
+check "R5：assist 已有值（一般、熟手、新手、亂寫）→ 不判斷" "for v in '一般' '熟手' '新手' '初學'; do t80cfg \"c['assist']='\$v'\"; t80new \"\$(t80s1 S02)\" | grep -qF '$L80' && exit 1; done; true"
+check "R5：hooks.prompt_reminders 為 false → 不判斷" "t80cfg \"c.setdefault('hooks',{})['prompt_reminders']=False\" && ! t80new \"\$(t80s1 S02)\" | grep -qF '$L80'"
+check "R5：技術訊號各一種都會擋（路徑、副檔名、旗標、底線、括號、駝峰、技術詞）" "t80cfg pass && for x in '把庫存表放到 data/x 裡面然後每天提醒我一下' '幫我把庫存表改成 stock.csv 這個檔名然後每天提醒' '庫存表加一個 -v 好了還有 --dry 這個選項然後提醒' '庫存表裡面的 low_stock 那一欄每天幫我提醒一下' '庫存表每天跑一次 check() 然後幫我提醒一下好嗎' '庫存表裡面的 lowStock 那一欄每天幫我提醒一下' '庫存表接一下公司的 API 然後每天幫我提醒一下好嗎' '庫存表的資料庫每天幫我備份一下然後提醒我一下好嗎'; do t80new \"\$x\" | grep -qF '$L80' && exit 1; done; true"
+check "R5：R4 那行已印（第一句「看不懂」）時不重複提醒，標記照寫" "t80new '你講太多了我完全看不懂，可以講簡單一點嗎' > '$T80/r4.txt'; grep -qF '使用者在調輔助強度' '$T80/r4.txt' && ! grep -qF '$L80' '$T80/r4.txt' && [ -f .flywheel/run/assist-guessed ]"
+check "R5：flywheel repo 自己的 project.json 寫了 assist 一般" "python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1],encoding=\"utf-8\")).get(\"assist\")!=\"一般\")' '$SRC/project.json'"
+check "R5：specs/H-011.md 有 R5 一節" "grep -qF '### R5：沒設 assist 時從第一句認出新手' '$SRC/../specs/H-011.md'"
+check "VERSION 至少 0.9.48（T-080）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,48))\""
+check "T-080 kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
+cd "$SRC/.."; rm -rf "$T80"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

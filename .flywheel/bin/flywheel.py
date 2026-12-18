@@ -3081,6 +3081,41 @@ def assist_words(text) -> "str | None":
     return None
 
 
+NOVICE_SELF_WORDS = ("不會寫程式", "沒寫過程式", "不懂程式", "不會程式", "不懂電腦", "我是新手", "電腦不太會")
+TECH_WORDS = ("api", "json", "git", "repo", "commit", "push", "deploy", "bug", "exit code", "readme", "npm", "pip",
+              "python", "sql", "cli", "merge", "branch", "debug", "server", "token", "schema", "函式", "資料庫",
+              "前端", "後端", "程式碼", "伺服器", "推上去")
+TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Za-z0-9]{0,4}\b|(?<![\w-])--?[A-Za-z]|[A-Za-z0-9]_[A-Za-z0-9]"
+                     r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
+CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
+                     "回一句『我會講白話、一次問一題，要專業一點跟我說』")
+
+
+def looks_novice(text) -> bool:
+    """第一句像沒寫過程式的人（H-011 R5）：有自述，或中日韓字 ≥12 且沒有技術訊號（路徑、旗標、識別字、技術詞）。"""
+    if not isinstance(text, str):
+        return False
+    if any(w in text for w in NOVICE_SELF_WORDS):
+        return True
+    low = text.lower()
+    if TECH_RE.search(text) or any(
+            (re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low) if w.isascii() else w in text) for w in TECH_WORDS):
+        return False
+    return len(CJK_RE.findall(text)) >= 12
+
+
+def novice_guess(text, said_assist: bool) -> "str | None":
+    """沒有 assist 鍵時只判斷專案的第一句，判斷後寫標記檔不再判斷；R4 那行已印就不重複（H-011 R5）。"""
+    if "assist" in project():
+        return None
+    mark = run_file("assist-guessed")
+    if mark.exists():
+        return None
+    mark.write_text("1\n", encoding="utf-8")
+    return NOVICE_GUESS_LINE if not said_assist and looks_novice(text) else None
+
+
 def watchdog_on() -> bool:
     au = project().get("autonomy")
     return isinstance(au, dict) and au.get("watchdog") is True
@@ -3306,6 +3341,9 @@ def hook_prompt() -> int:
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
+        ng = novice_guess(text, bool(aw))
+        if ng:
+            say(ng)
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):

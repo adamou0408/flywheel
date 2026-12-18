@@ -3,6 +3,7 @@
   "profile": "full",
   "stage": "mid",
   "mode": "full",
+  "assist": "一般",
   "commands": {
     "check_fast": "python3 -m py_compile .flywheel/bin/flywheel.py tools/build.py",
     "check": "bash tools/test.sh",
