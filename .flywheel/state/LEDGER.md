@@ -97,3 +97,4 @@
 | 2026-12-18 | T-079 | implementer | full | strong | cloud | S | 0 | 0 | 0 | eval-x6-selftest 指令、T-079 測試 | 一次通過 |
 | 2026-12-18 | T-073 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 題數把關擴到所有等級、question_count 路徑處理、T-073 測試 | 退回 1 次（路徑問號回歸）；合併 0.9.47 |
 | 2026-12-18 | T-078 | implementer | full | strong | cloud | L | 0 | 0 | 0 | results-X6-round3、raw 兩包 | eval USD 45.08（主輪 30.10＋加跑 14.98）；5/12 |
+| 2026-12-18 | T-080 | implementer | full | strong | cloud | M | 2 | 0 | 0 | R5 新手判斷、T-080 測試 | 退回 2 次（第 2 次是 lead 建議錯，D-202 撤回） |

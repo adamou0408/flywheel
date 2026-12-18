@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 04:37 雲端（main＝kit 0.9.47；X6 第三輪 5/12 未達標（無退步，S03、S09 機械進步）；T-078 已合併；T-080 修正中；T-081～T-084 修第三輪沒過的項目）
+- 最後更新：2026-12-19 04:37 雲端（main＝kit 0.9.47；X6 第三輪 5/12 未達標（無退步，S03、S09 機械進步）；T-078 已合併；T-080 已合併（0.9.48）；T-081～T-084 修第三輪沒過的項目）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -34,8 +34,6 @@
 | flywheel T-083 驗收 | session_01W8bP5H5KU1Frw5dnFUpYzU | A | 驗收者 | T-083 | （唯讀） | 12-19 04:47 | 進行中 |
 | flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 待收 |
 | flywheel T-084 驗收 | session_01W8bP5JHs3j2fdGZzu7xLZz | A | 驗收者 | T-084 | （唯讀） | 12-19 04:47 | 進行中 |
-| flywheel T-080 認出新手 | session_01W8bP5JxhefWzhUAGYih7zh | A | 執行者 | T-080 | claude/T-080-novice | 12-19 03:55 | 待收 |
-| flywheel T-080 驗收 | session_01W8bP5K1UajoaLeXhFoiFMu | A | 驗收者 | T-080 | （唯讀） | 12-19 04:05 | 重驗中 |
 
 ## 下一步（依序）
 
