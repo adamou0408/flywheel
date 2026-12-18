@@ -1,4 +1,4 @@
-# 追溯：H-014 R1～R4、D-130、D-131、OQ-015、OQ-018；規格 specs/H-014.md（S1～S21）
+# 追溯：H-014 R1～R4、D-130、D-131、OQ-015、OQ-018；規格 specs/H-014.md（S1～S24）
 # 用詞：進度行＝任務單「- 進度：第 N 步完成（一句話）」；活著的 lead＝最後動靜 ≤ budget.lead_lock_minutes；看門狗＝每 budget.watchdog_hours 小時開新對話的排程
 
 Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接得回來
@@ -128,7 +128,29 @@ Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接�
     When session-start hook 執行
     Then 輸出一行請 lead 用 create_trigger 建立看門狗（每 3 小時、開新對話、prompt 用 fly watchdog-prompt）
 
-  Scenario: R4-例5e 環境不能排程
-    Given 環境沒有 create_trigger
-    When 跑 fly doctor
-    Then 有一行「看門狗沒有設定：能排程就用 create_trigger 建立；不能排程的環境，待收靠下次開對話收」
+  Scenario: R4-例5e 環境不能自動開對話時由執行者通知
+    Given 環境沒有 create_trigger（不是雲端對話）
+    And 執行者把 T-053 標「待收」並推送時，lead 已斷或不確定
+    When 執行者收尾
+    Then 用推播通知 adam 一則「T-053 待收，main 不在；開一段對話說『接手』就好」
+    And 沒有推播工具時，這句寫成回覆的最後一行
+    And fly doctor 有一行「看門狗沒有設定：這個環境不能自動開對話，待收改由執行者通知你」
+
+  Scenario: R4-例5f 每次最多收 watchdog_max_tasks 件
+    Given budget.watchdog_max_tasks 為 3，lead 已斷
+    And 有 5 件「待收」，標待收的時間各不相同
+    When 看門狗觸發
+    Then 只收最舊的 3 件，另 2 件仍是「待收」
+    And 通知是「看門狗收了 3 件：…；還有 2 件留到下次：T-…、T-…」
+
+  Scenario: R4-例5g 兩段同時接 lead，推送被拒的那段不做事
+    Given 兩段看門狗從同一個 origin/main 出發，都看到 lead 已斷、T-053 待收
+    When 兩段都把 STATE 的 lead 列改成自己並 git push origin HEAD:main（不加 --force）
+    Then 先推上的那段接手收件
+    And 後推的那段推送被拒，立即結束，不驗收、不寫檔、不通知
+
+  Scenario: R4-例5h 看門狗收完放掉 lead
+    Given 看門狗收完 2 件
+    When 看門狗結束前
+    Then 把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main
+    And 30 分鐘後 adam 開新對話，直接當 lead，不提醒「另一段對話還在用」
