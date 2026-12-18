@@ -11,7 +11,8 @@
     "eval-x": "tools/eval/noenv.sh bash tools/eval/x/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\" ${EVAL_EXPS:-}",
     "eval-x5": "tools/eval/noenv.sh bash tools/eval/x5/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\"",
     "eval-e1": "tools/eval/noenv.sh bash tools/eval/e1/run.sh",
-    "eval-x6": "tools/eval/noenv.sh bash tools/eval/x6/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\""
+    "eval-x6": "tools/eval/noenv.sh bash tools/eval/x6/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\"",
+    "eval-x6-selftest": "D=\"$(mktemp -d)\"; bash tools/eval/x6/make_fixture.sh \"$(git rev-parse HEAD)\" \"$D/fixtures\" >/dev/null && python3 tools/eval/x6/score6.py selftest \"$D/fixtures\"; r=$?; rm -rf \"$D\"; exit $r"
   },
   "paths": {
     "source": [

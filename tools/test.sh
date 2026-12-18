@@ -2654,6 +2654,19 @@ check "R1 例2：沒有改正式資料不需要這句" "grep '改正式資料' $
 check "R2：decision-card 補一句不叫他按允許、改設定，指回 H-016" "grep '改正式資料' $C76 | grep -qF '不叫他按權限確認框的「允許」或改設定，需要權限就換不需權限的做法或寫 OQ（H-016）'"
 check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md $A76 | wc -l) -le 1063 ] && [ \$(wc -l < $A76) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D76"
+echo "== T-079 接手提示看狀態、resume 第 1 行先後、X6 評分自測一鍵跑（T-075、T-077 驗收附註）"
+D79="$(mktemp -d)"; cd "$D79"; kitcopy; fly install --profile core >/dev/null 2>&1; mkdir -p .flywheel/state/tasks
+L79='先告訴使用者上次做到哪、接著做什麼'
+printf '# T-001：甲\n\n- 狀態：待收\n\n## 結果\n做完\n' > .flywheel/state/tasks/T-001.md
+check "R1：任務單只有「待收」→ 開場不印接手提示" "! fly hook session-start < /dev/null | grep -qF '$L79'"
+sed -i 's/^- 狀態：待收/- 狀態：完成/' .flywheel/state/tasks/T-001.md
+check "R1：任務單只有「完成」→ 開場不印接手提示" "! fly hook session-start < /dev/null | grep -qF '$L79'"
+check "R2：resume 第 1 行寫明 H-014 R4 開場第一句在前、這行接在後面" "grep '^第 1 行：' .flywheel/kit/skills/resume/SKILL.md | grep -qF 'H-014 R4 規定的開場第一句（接 lead 等）在前，這行接在後面'"
+check "R2：kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
+cd "$SRC/.."; rm -rf "$D79"
+P79="$SRC/project.json"
+check "R3：project.json 有 eval-x6-selftest，先造夾具再跑 score6 selftest，用 mktemp" "python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[\"commands\"].get(\"eval-x6-selftest\",\"\"); sys.exit(not (\"make_fixture.sh\" in c and \"score6.py selftest\" in c and \"mktemp\" in c and c.index(\"make_fixture\")<c.index(\"score6\")))' '$P79'"
+check "R3：X6-design 評分規則自己的測試改用 fly run eval-x6-selftest" "grep '^\*\*評分規則自己的測試\*\*' '$SRC/../specs/eval/X6-design.md' | grep -qF 'fly run eval-x6-selftest'"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
