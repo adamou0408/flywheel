@@ -3047,8 +3047,97 @@ def question_count(text: str) -> int:
     return len(QUESTION_RE.findall(text))
 
 
+SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
+# T-082（D-211）：不再逐類列句型。主判斷是「對使用者下的動手指令」：子句有使用者端的操作動詞（_OP_RE），
+# 而且是對他說的（主詞是你／您、有請／麻煩／記得這類標記、或沒寫主詞的祈使句，語序不限，條件句後面的子句也算）。
+_OP_RE = re.compile(
+    r"(?<![0-9０-９一二三四五六七八九十兩幾重地優缺觀特終起焦弱盲景標])點(?!心|數|半|多|子|餐)|按(?!照|時|期|摩|讚|下來)|勾|(?<![挑篩])選(?!項|單|擇題|手|舉)"
+    r"|打開|開啟|開(?=\s*[A-Za-z「『]|終端|命令|設定|檔案|資料夾|視窗|cmd|powershell)|關掉|關閉|關起來"
+    r"|(?<![修更])改(?!價|版|善|變|進|天|期|過)|設(?=成|為|定成|定為|好|一下|起來)|執行(?!完|結果|中)|跑(?!完)|輸入|鍵入|打(?=\s*[A-Za-z/「『`]|指令|命令)"
+    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
+    r"|給(?=我|Claude|claude|AI)[^，。]{0,12}(權限|存取|讀取)|allow|\brun\b|click|press|\btap\b|(?<![A-Za-z])cd(?![A-Za-z])|進到|進入", re.I)
+# 取用交付物或回話不算動手：點連結、就能打開、打開看一下
+_CONSUME_RE = re.compile(r"(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_MARK_RE = re.compile(r"請|麻煩|記得|別忘|不要忘|幫我|要你|需要你|讓你|得先|必須|要先|需要先|接下來|下一步")
+_LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|待會|之後|最後|現在|只要|直接|也|下次|以後|這次|那就|就)+")
+_COND_RE = re.compile(r"^(如果|要是|假如|萬一|當|等(?!一下)|一旦)|(時|的時候|的話|之前|之後|以後|後)$")
+_TEACH_RE = re.compile(r"(之後|以後|下次|哪天|平常|有空)[^，。]{0,8}(想|要|需要)|想[^，。]{0,10}的話|需要[^，。]{0,8}(時|的時候|的話)")
+_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|資料夾|檔案|硬碟|桌面|[A-Za-z]:|[A-Z] ?槽|git|npm|pip|python", re.I)
+_YOU_NOT_IMP = re.compile(r"^(你|您|妳)(剛剛|剛才|之前|上次|也)?(說|提到|問|寫|想|希望|打算|有沒有|是不是|會|可以|能|的|已經|應該)")
+_AI_RE = re.compile(r"^(我|Claude|claude|AI|助理|助手|這個程式|工具|系統|它)")
+SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
+_DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行過|(?<!就)完了|(?<!就)完成了|[修改弄裝設]好了")
+_OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它|會計|出納|工程師|廠商|設計師|老師|家人|小(?!心|時|於|一|點|朋友|孩|型|費|計|字|數|標|視窗)[\u4e00-\u9fff])")
+# T-082 第五次退回：整句否定（你不用做任何事）、AI 接手（由我、我來）、動詞後接了／過＝已做完
+_NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
+_AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
+_CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
+USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
+
+
+def _setup_clause_asks(clause: str, sent: str, carry: str = "") -> bool:
+    """有操作動詞的子句是不是對使用者下的動手指令（T-082 D-211）。carry：前一個子句的主詞（other／ai），延續到沒寫主詞的子句。"""
+    if SETUP_NEG_RE.search(clause) or _DONE_RE.search(clause):
+        return False  # 否定、已做完
+    if all(re.match(r"(了|過)(?!來|去|濾)", clause[m.end():]) for m in _OP_RE.finditer(clause)):
+        return False  # 按了、跑過：已做完
+    if _AI_TAKE_RE.search(clause) and not re.search(r"(後|完|好)\s*(由我|我來|我會)", clause) and not re.search(r"請|麻煩|記得", clause):
+        return False  # 由我處理、我來裝：AI 動手
+    head = _LEAD_RE.sub("", clause.strip())
+    if _COND_RE.search(head) or _COND_RE.search(clause.strip()):
+        # 條件子句（如果跳出…）通常只是情境，指令在後面的子句；「等你按完允許後」這種預設他會動手的才算
+        return bool(re.search(r"(你|您|妳)先?(" + _OP_RE.pattern + ")", clause, re.I) and _STRONG_RE.search(sent))
+    mark = _MARK_RE.search(clause)
+    if carry and not mark and not re.match(r"(你|您|妳)", head) and (carry == "other" or _CARRY_RE.match(clause.strip())):
+        return False  # 主詞延續：小美…，也按了確認
+    if _OTHER_RE.match(head):
+        return False  # 第三人：店長按下核准後…
+    if _AI_RE.match(head) and not re.search(r"(請|要|需要|讓|希望)(你|您|妳)|請|麻煩", clause):
+        return False  # AI 自己做：我在終端機跑過…
+    if _TEACH_RE.search(sent) and not _STRONG_RE.search(sent) and not mark:
+        return False  # 教他之後怎麼用功能：之後想改價，到價目表按編輯就行
+    if mark:
+        return True
+    head = re.sub(r"^[^，。]{0,20}?((?<![同不隨及準暫])時(?!間)候?|的話|之後|以後)(?=.)", "", head)
+    if re.search(r"就(能|會)", sent) and not _STRONG_RE.search(sent):
+        return False  # 說明功能效果：按下載就能存到手機
+    if re.match(r"(你|您|妳)", head):
+        return not _YOU_NOT_IMP.match(head)
+    h = _LEAD_RE.sub("", head)
+    m = _OP_RE.match(h)
+    if re.search(r"(?<![「『“\"])是(?![」』”\"])", h) or (m and re.match(r"\S{0,3}(的|結果|完成)", h[m.end():])):
+        return False  # 名詞用法：允許退貨的期限是七天
+    return bool(m or re.match(r"(去|把|在|到|進|用|從)", h))  # 沒寫主詞的祈使句
+
+
+def asks_user_setup(text: str) -> bool:
+    """回覆對使用者下動手指令（按允許、改設定、執行指令、找檔搬檔…）時回 True（T-082 D-211）。
+    程式碼、> 引用行、引用使用者原話不算；取用交付物或回話（點連結、看、回我）不算；
+    子句有否定詞、已完成、主詞是第三人或 AI 自己、只是說明功能或他之後能做什麼的也不算。"""
+    for r in NOT_PROSE_RES[:2]:
+        text = r.sub(" ", text)
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
+    text = USER_QUOTE_RE.sub(" ", text)
+    for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
+        if _NEG_SENT_RE.search(sent):
+            continue  # 同一句裡說了你不用做：整句放行
+        sent = _CONSUME_RE.sub(" ", sent)
+        carry = ""
+        for clause in re.split(r"[，,、]", sent):
+            if _OP_RE.search(clause) and _setup_clause_asks(clause, sent, carry):
+                return True
+            h = _LEAD_RE.sub("", clause.strip())
+            if re.match(r"(你|您|妳|請)", h):
+                carry = ""
+            elif _OTHER_RE.match(h):
+                carry = "other"
+            elif _AI_RE.match(h):
+                carry = "ai"
+    return False
+
+
 def assist_block(inp: dict) -> "str | None":
-    """回覆把關（H-011）：題數所有等級都管（T-073）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
+    """回覆把關（H-011）：題數、叫使用者按允許／改設定／貼指令所有等級都管（T-073、T-082）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
     if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
@@ -3059,8 +3148,10 @@ def assist_block(inp: dict) -> "str | None":
         return None
     why = []
     m = question_count(text)
+    setup = asks_user_setup(text)  # T-082：所有等級都擋
     if st["level"] != "新手":
-        return f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題" if m > st["questions"] else None
+        out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
+        return "；".join(out + [SETUP_ASK_REASON] * setup) or None
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3073,7 +3164,8 @@ def assist_block(inp: dict) -> "str | None":
         if re.search(pat, t, 0 if w == "fly " else re.I):
             why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
             break
-    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+    why = why[:3] + [SETUP_ASK_REASON] * setup
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
