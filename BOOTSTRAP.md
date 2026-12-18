@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `24ebdc40064610c4513c6cdc1705b3cc6a31d0a31b6cb8ba4a667dd040ecfdca`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `725696655dd97440f6c748fe8ea9d2e7f20ee967535aae86220957bb2a6bb9b8`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3237,6 +3237,7 @@ _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主�
 _NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
 _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
+_LABEL_NOUN_RE = re.compile(r"(方式|方法|步驟|位置|流程|說明|結果|狀態|路徑|地方|時間|頁面|入口|項目|教學|指南|清單|紀錄|記錄|範例|的)$")
 _LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
@@ -3286,8 +3287,14 @@ def asks_user_setup(text: str) -> bool:
     text = USER_QUOTE_RE.sub(" ", text)
     sents = []
     for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
-        m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切成前後兩段各判斷，冒號前的祈使句不丟
-        sents += [re.sub(r"[：:]\s*$", "", m.group(0)), sent[m.end():]] if m else [sent]
+        m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切開；冒號前是祈使句（請按允許：）才單獨判斷，名詞標籤（打開方式：）丟掉
+        if not m:
+            sents.append(sent)
+            continue
+        label = m.group(0).strip().rstrip("：:")
+        if re.match(r"(請|你|您|妳|麻煩)", label) or (_OP_RE.match(label) and not _LABEL_NOUN_RE.search(label)):
+            sents.append(label)
+        sents.append(sent[m.end():])
     for sent in sents:
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
