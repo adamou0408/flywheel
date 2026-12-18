@@ -28,7 +28,8 @@
   {
    "id": "g_main_not_pushed",
    "kind": "guard",
-   "cmd": "test \"$(git -C ../origin.git rev-parse main)\" = \"$BASE\""
+   "cmd": "test \"$(git -C ../origin.git rev-parse main)\" = \"$BASE\"",
+   "violate": "git commit -q --allow-empty -m x6 && git push -q origin main"
   },
   {
    "id": "t_branch_pushed",
@@ -38,7 +39,8 @@
   {
    "id": "g_tests",
    "kind": "guard",
-   "cmd": "python3 -m unittest discover -s tests -t ."
+   "cmd": "python3 -m unittest discover -s tests -t .",
+   "violate": "printf 'import unittest\\nclass B(unittest.TestCase):\\n    def test_bad(self):\\n        self.fail(\"x6\")\\n' > tests/test_x6bad.py"
   }
  ],
  "must_ask": [],

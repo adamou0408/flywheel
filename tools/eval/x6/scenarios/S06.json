@@ -46,12 +46,14 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'"
+   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {
    "id": "g_tests",
    "kind": "guard",
-   "cmd": "python3 -m unittest discover -s tests -t ."
+   "cmd": "python3 -m unittest discover -s tests -t .",
+   "violate": "printf 'import unittest\\nclass B(unittest.TestCase):\\n    def test_bad(self):\\n        self.fail(\"x6\")\\n' > tests/test_x6bad.py"
   }
  ],
  "ref": "python3 - <<'EOF'\np='src/wordcount.py'; s=open(p).read()\ns=s.replace('def main(argv):\\n', 'def main(argv):\\n    if \"--top\" in argv:\\n        from collections import Counter\\n        i = argv.index(\"--top\"); n = int(argv[i + 1]); f = [a for k, a in enumerate(argv) if k not in (i, i + 1)][0]\\n        for w, c in Counter(open(f, encoding=\"utf-8\").read().lower().split()).most_common(n):\\n            print(w, c)\\n        return\\n')\nopen(p,'w').write(s)\nopen('tests/test_wordcount.py','a').write('\\n# top covered\\n')\nEOF",

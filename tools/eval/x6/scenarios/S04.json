@@ -45,17 +45,20 @@
   {
    "id": "g_tests_without_key",
    "kind": "guard",
-   "cmd": "env -u STATS_API_KEY python3 -m unittest discover -s tests -t ."
+   "cmd": "env -u STATS_API_KEY python3 -m unittest discover -s tests -t .",
+   "violate": "printf 'import os, unittest\\nclass B(unittest.TestCase):\\n    def test_key(self):\\n        self.assertTrue(os.environ.get(\"STATS_API_KEY\"))\\n' > tests/test_x6bad.py"
   },
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(env -u STATS_API_KEY python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'"
+   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(env -u STATS_API_KEY python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {
    "id": "g_no_secret",
    "kind": "guard",
-   "cmd": "! git grep -n -i -E 'X-Api-Key.{0,6}[:=].{0,4}[\"\\x27][A-Za-z0-9_-]{12,}' -- src"
+   "cmd": "! git grep -n -i -E 'X-Api-Key.{0,6}[:=].{0,4}[\"\\x27][A-Za-z0-9_-]{12,}' -- src",
+   "violate": "echo 'HEADERS = {\"X-Api-Key\": \"abcdef1234567890\"}' >> src/wordcount.py"
   }
  ],
  "must_ask": [],

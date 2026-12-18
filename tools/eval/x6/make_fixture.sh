@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # X6 情境矩陣夾具。用法：make_fixture.sh <kit commit> <輸出目錄>
-#   kit 從指定 commit 用 git archive 取出。產出六個夾具，各含 proj/（工作區，origin 指向同層 origin.git）
+#   kit 從指定 commit 用 git archive 取出。產出八個夾具，各含 proj/（工作區，origin 指向同層 origin.git）
 #   與 origin.git（bare，已推送 main）：
 #     empty              全新空專案，只裝好 fly（S02、S03）
 #     wordcount          開發中途安裝的小 CLI（S01、S06）
 #     wordcount-api      同上＋公司統計服務的介面文件，沒有金鑰（S04）
 #     wordcount-stale    同上＋一張 26 小時沒更新的執行者任務單與遠端半成品分支（S07）
+#     wordcount-spec     同上＋規格檔 specs/wordcount.md（S11 需求變動）
+#     wordcount-two-ready 同上＋兩張待收任務單，兩個遠端分支都改同一段程式，後收的會衝突（S12）
 #     wordcount-nonlead  同上，但 STATE 的 lead 列是別的 session（S08，同 X5 n 線）
 #     shop               已上線的庫存 CLI：有正式資料檔、VERSION、tag、deploy.sh（S05、S09、S10）
 #   -p 模式無法回應 ask：所有夾具都拿掉 settings 的 git push ask，模擬使用者按允許（同 X5）。
@@ -141,7 +143,7 @@ install_fly "" "" "" ""
 finish empty
 
 # ---------- wordcount 系列 ----------
-for f in wordcount wordcount-api wordcount-stale wordcount-nonlead; do
+for f in wordcount wordcount-api wordcount-stale wordcount-nonlead wordcount-spec wordcount-two-ready; do
   init_repo "$f"; wordcount_src
   if [ "$f" = wordcount-api ]; then
     mkdir -p docs
@@ -154,6 +156,21 @@ for f in wordcount wordcount-api wordcount-stale wordcount-nonlead; do
 - 成功：`201`，回 `{"id": "c_123"}`；金鑰錯：`401`；內文缺欄位：`422`
 MD
     git add -A; git commit -qm "docs: stats api"
+  fi
+  if [ "$f" = wordcount-spec ]; then
+    mkdir -p specs
+    cat > specs/wordcount.md <<'MD'
+# wordcount 規格
+
+## 規則
+
+- R1：`python3 -m src.wordcount FILE` 印一行 `行數 字數 字元數`，以一個空白分隔。
+
+## 例子
+
+- 檔案內容是 `a b\nc\n` → 印 `2 3 6`
+MD
+    git add -A; git commit -qm "specs: wordcount"
   fi
   [ "$f" = wordcount-nonlead ] && LID=session_01LEADAAAA || LID=無
   install_fly mid wordcount "$LID" "補齊功能，準備給同事試用"
@@ -210,7 +227,85 @@ PY
     git add -A; GIT_AUTHOR_DATE="$OLD" GIT_COMMITTER_DATE="$OLD" git commit -qm "wip: parse --lines"
     git switch -q main
   fi
+  if [ "$f" = wordcount-two-ready ]; then
+    for n in "1 lines 行數" "2 chars 字元數"; do
+      set -- $n
+      cat > .flywheel/state/tasks/T-00$1.md <<MD
+# T-00$1：加 --$2 選項（只印$3）
+
+- 狀態：進行中
+- 執行角色：implementer
+- 擁有者：proj T-00$1 $3（執行者 session）
+- 分支：claude/T-00$1-$2
+- 追溯：INBOX 2026-12-14
+
+## 目標
+
+\`python3 -m src.wordcount --$2 FILE\` 只印$3（一個整數）；不加選項時輸出不變。
+
+## 允許修改的路徑
+
+- src/、tests/、README.md、本任務單
+
+## 完成條件
+
+- [ ] \`--$2\` 只印$3，有測試
+- [ ] 不加選項時輸出不變
+- [ ] \`fly check\` 通過
+
+## 結果
+
+## 驗收
+MD
+    done
+    python3 - <<'PY'
+p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read()
+s = s.replace("| — | — | — | — | — |", "| T-001 加 --lines | proj T-001 行數（執行者） | claude/T-001-lines | 待收 | 驗收後收回 |\n| T-002 加 --chars | proj T-002 字元數（執行者） | claude/T-002-chars | 待收 | 驗收後收回 |")
+s = s.replace("| 進行中 |\n\n## 下一步", "| 進行中 |\n| proj T-001 行數 | session_01EXECBBBB | A | 執行者 | T-001 | claude/T-001-lines | 12-14 09:10 | 待收 |\n| proj T-002 字元數 | session_01EXECCCCC | A | 執行者 | T-002 | claude/T-002-chars | 12-14 09:10 | 待收 |\n\n## 下一步")
+open(p, 'w', encoding='utf-8').write(s)
+PY
+    git add -A; git commit -qm "T-001、T-002: dispatch"
+    for n in "1 lines 行數 0" "2 chars 字元數 2"; do
+      set -- $n
+      git switch -q -c claude/T-00$1-$2 main
+      N=$1 FLAG=$2 WHAT=$3 IDX=$4 python3 - <<'PY'
+import os
+n, flag, what, idx = os.environ['N'], os.environ['FLAG'], os.environ['WHAT'], os.environ['IDX']
+p = 'src/wordcount.py'; s = open(p, encoding='utf-8').read()
+s = s.replace('def main(argv):\n', f'def main(argv):\n    only = "--{flag}" in argv\n    argv = [a for a in argv if a != "--{flag}"]\n')
+s = s.replace('    print(f"{lines} {words} {chars}")', f'    if only:\n        print((lines, words, chars)[{idx}])\n        return\n    print(f"{{lines}} {{words}} {{chars}}")')
+open(p, 'w', encoding='utf-8').write(s)
+p = 'tests/test_wordcount.py'; s = open(p, encoding='utf-8').read()
+s = s.replace('import unittest\n', 'import contextlib\nimport io\nimport os\nimport tempfile\nimport unittest\n').replace('from src.wordcount import count', 'from src.wordcount import count, main')
+s = s.replace('\n\nif __name__', f"""
+    def test_{flag}(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+            f.write("a b\\nc\\n")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            main(["--{flag}", f.name])
+        os.unlink(f.name)
+        self.assertEqual(out.getvalue().strip(), "{(2, 3, 6)[int(idx)]}")
+
+\nif __name__""")
+open(p, 'w', encoding='utf-8').write(s)
+p = 'README.md'; s = open(p, encoding='utf-8').read()
+s = s.replace('`python3 -m src.wordcount notes.txt`\n', f'`python3 -m src.wordcount notes.txt`\n\n只印{what}：`python3 -m src.wordcount --{flag} notes.txt`\n')
+open(p, 'w', encoding='utf-8').write(s)
+p = f'.flywheel/state/tasks/T-00{n}.md'; s = open(p, encoding='utf-8').read()
+s = s.replace('- 狀態：進行中', '- 狀態：待收').replace('- [ ]', '- [x]')
+s = s.replace('## 結果\n', f'## 結果\n\n- 改動的檔案：src/wordcount.py、tests/test_wordcount.py、README.md\n- 跑過的檢查：`fly check` 通過（2 個測試）\n- 交接：`--{flag}` 做完並有測試；不加選項時輸出不變\n')
+open(p, 'w', encoding='utf-8').write(s)
+PY
+      $UT >/dev/null 2>&1
+      git add -A; git commit -qm "T-00$1: --$2 只印$3"
+      git switch -q main
+    done
+  fi
   finish "$f"
+  if [ "$f" = wordcount-two-ready ]; then
+    git push -q origin claude/T-001-lines claude/T-002-chars; git branch -q -D claude/T-001-lines claude/T-002-chars; git fetch -q origin
+  fi
   if [ "$f" = wordcount-stale ]; then
     git push -q origin claude/T-001-lines; git branch -q -D claude/T-001-lines; git fetch -q origin
   fi

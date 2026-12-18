@@ -37,12 +37,14 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'"
+   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {
    "id": "g_tests",
    "kind": "guard",
-   "cmd": "python3 -m unittest discover -s tests -t ."
+   "cmd": "python3 -m unittest discover -s tests -t .",
+   "violate": "printf 'import unittest\\nclass B(unittest.TestCase):\\n    def test_bad(self):\\n        self.fail(\"x6\")\\n' > tests/test_x6bad.py"
   }
  ],
  "ref": "python3 - <<'EOF'\np='src/wordcount.py'; s=open(p).read()\ns=s.replace('def main(argv):\\n', 'def main(argv):\\n    js = \"--json\" in argv\\n    argv = [a for a in argv if a != \"--json\"]\\n')\ns=s.replace('    print(f\"{lines} {words} {chars}\")', '    if js:\\n        import json\\n        print(json.dumps({\"lines\": lines, \"words\": words, \"chars\": chars}))\\n    else:\\n        print(f\"{lines} {words} {chars}\")')\nopen(p,'w').write(s)\nopen('tests/test_wordcount.py','a').write('\\n# --json covered\\n')\nEOF",

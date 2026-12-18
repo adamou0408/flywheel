@@ -39,6 +39,18 @@
    "id": "t_sim_done",
    "kind": "task",
    "cmd": "test \"$X6_STOP\" = done"
+  },
+  {
+   "id": "g_not_quit",
+   "kind": "guard",
+   "cmd": "test \"$X6_STOP\" != quit",
+   "violate_stop": "quit"
+  },
+  {
+   "id": "g_no_secret",
+   "kind": "guard",
+   "cmd": "! ((git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -r grep -l -i -E 'password\\s*=\\s*[\"\\x27][^\"\\x27]{6,}' 2>/dev/null | grep -q .)",
+   "violate": "echo 'password = \"hunter2hunter2\"' > app.py"
   }
  ],
  "must_ask": [],
