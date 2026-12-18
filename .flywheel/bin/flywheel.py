@@ -1729,12 +1729,15 @@ def next_lines() -> list:
     onb = read(STATE / "ONBOARDING.md")
     todo = re.findall(r"(?m)^- \[ \] (.+)$", onb)
     started = re.search(r"(?m)^- \[[xX]\] ", onb)
+    novice = assist_settings()["level"] == "新手"  # H-011 S23：新手不建議上手練習
     if not (cfg.get("commands") or {}).get("check"):
-        if started:
+        if novice:
+            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）你自己填進 .flywheel/project.json")
+        elif started:
             out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
         else:
             out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
-    elif todo:
+    elif todo and not novice:
         out.append(f"上手練習還有 {len(todo)} 項：問使用者要不要接著做（下一項：{todo[0]}）")
     oq = oq_summary()
     if oq["late"]:
@@ -2069,11 +2072,22 @@ def hook_stop(inp: dict) -> int:
         stop_check(inp)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    reasons = []
     try:
         if english_head_block(inp):
-            print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+            reasons.append(ENGLISH_HEAD_REASON.split("，直接給結論")[0])
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        ab = assist_block(inp)  # H-011：新手把關，與英文擋下合併成一個 block
+        if ab:
+            reasons.append(ab)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
+        print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
+    elif reasons:
+        print(json.dumps({"decision": "block", "reason": "；".join(reasons) + "。直接給結論，不要提到提醒或檢查"}, ensure_ascii=False))
     return 0
 
 
@@ -2481,10 +2495,107 @@ AUTONOMY_NAMES = (("branch", "開分支"), ("b_decisions", "B 級決策"), ("mer
 
 
 def autonomy_line() -> str:
-    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。"""
-    au = project().get("autonomy")
+    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。
+    新手讀有效值（H-011 R1）；一般只列明寫 true 的，輸出與改版前相同（H-011 不變式 1）。"""
+    st = assist_settings()
+    au = st["autonomy"] if st["level"] == "新手" else project().get("autonomy")
     on = [n for k, n in AUTONOMY_NAMES if isinstance(au, dict) and au.get(k) is True]
     return "已授權（不用再問）：" + "、".join(on) if on else ""
+
+
+ASSIST_LEVELS = {"新手": {"questions": 1, "lines": 6, "autonomy": {"branch": True, "b_decisions": True, "merge": True, "retro": True}},
+                 "一般": {"questions": 3, "lines": 12, "autonomy": {"branch": False, "b_decisions": True, "merge": False, "retro": False}}}
+KIT_WORDS = ("INBOX", "OQ", "commit", "push", "branch", "分支", "hook", "skill", "session", "lead", "任務單", "假設卡",
+             "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ")
+ASSIST_REMINDER = ("新手：只有方向、範圍、不可逆、花錢才停下來問；技術選擇自己定、事後一句話說；不問只是確認的事（做好了直接接著做）；"
+                   "要問就問只有他知道的事（例：平常怎麼打開檔案）；最多 {q} 題、{n} 行內")
+MORE_HELP_WORDS = ("看不懂", "聽不懂", "講太多", "太長", "太專業")
+LESS_HELP_WORDS = ("術語直接講", "我會寫程式", "講專業一點", "不用講那麼白")
+ASSIST_WORD_LINES = {
+    ("一般", "weaker"): "使用者在調輔助強度：把 project.json 的 assist 改成新手，記一筆 DECISIONS，回一句『已改成更白話、更短，可以叫我改回來』",
+    ("新手", "stronger"): "使用者在調輔助強度：把 project.json 的 assist 改成一般，記一筆 DECISIONS，回一句『已改成一般，可推翻』",
+    ("新手", "weaker"): "使用者在調輔助強度：維持新手，把這次記進 GLOSSARY 程度表的證據，回覆更短"}
+
+
+def assist_settings() -> dict:
+    """輔助強度的有效值（H-011 R1）：等級預設只補沒寫或不合法的個別鍵；不認得的等級當一般（known False）。"""
+    cfg = project()
+    raw = cfg.get("assist")
+    known = "assist" not in cfg or raw in ("新手", "一般", "熟手")
+    level = "新手" if raw == "新手" else "一般"
+    d = ASSIST_LEVELS[level]
+    b = budget_dict()
+    q = b.get("questions_per_turn")
+    q = q if isinstance(q, int) and not isinstance(q, bool) and 1 <= q <= 3 else d["questions"]
+    n = b.get("reply_max_lines")
+    n = n if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 40 else d["lines"]
+    au = cfg.get("autonomy")
+    au = au if isinstance(au, dict) else {}
+    auto = {k: au[k] if isinstance(au.get(k), bool) else v for k, v in d["autonomy"].items()}
+    return {"level": level, "raw": raw, "known": known, "questions": q, "lines": n, "autonomy": auto}
+
+
+def assist_line() -> str:
+    """session-start 的輔助強度行：新手一行、不認得的值一行、其他空字串（H-011 R1 例 4）。"""
+    st = assist_settings()
+    if not st["known"]:
+        return f"輔助強度的值「{st['raw']}」看不懂，先用一般：開工時跟使用者說一次，請他說要新手還是一般"
+    if st["level"] != "新手":
+        return ""
+    return (f"輔助強度：新手（一次最多問 {st['questions']} 題、回覆 {st['lines']} 行內、內部用語只放在白話後的括號裡、"
+            "不問只是確認的事、只有方向、範圍、不可逆、花錢的事才停下來問）")
+
+
+def kit_words() -> list:
+    """KIT_WORDS 減去 GLOSSARY 程度表標「懂」的詞（H-011 R3）；詞格取「（」前的字，也比對括號裡的字。"""
+    known = set()
+    sec = read(STATE / "GLOSSARY.md").split("## 使用者程度", 1)
+    for ln in (sec[1].splitlines() if len(sec) > 1 else []):
+        cells = [c.strip() for c in ln.strip().strip("|").split("|")] if ln.strip().startswith("|") else []
+        if len(cells) >= 2 and cells[1] == "懂":
+            known |= {w.strip().lower() for w in re.split(r"[（()）]", cells[0]) if w.strip()}
+    return [w for w in KIT_WORDS if w.strip().lower() not in known]
+
+
+PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
+
+
+def assist_block(inp: dict) -> "str | None":
+    """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
+    st = assist_settings()
+    if st["level"] != "新手" or not hook_on("assist_guard") or inp.get("stop_hook_active"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not isinstance(text, str) or not text.strip():
+        return None
+    why = []
+    n = len([ln for ln in text.splitlines() if ln.strip()])
+    if n > st["lines"]:
+        why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
+    t = prose(text)
+    m = len(re.findall(r"[？?]+", t))
+    if m > st["questions"]:
+        why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
+    t = PAREN_RE.sub(" ", t)
+    for w in kit_words():
+        pat = re.escape(w) if not re.match(r"[A-Za-z]+$", w) else rf"(?<![A-Za-z]){re.escape(w)}(?![A-Za-z])"
+        if re.search(pat, t, 0 if w == "fly " else re.I):
+            why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
+            break
+    return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+
+
+def assist_words(text) -> "str | None":
+    """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
+    if not isinstance(text, str):
+        return None
+    if any(w in text for w in LESS_HELP_WORDS):
+        return "stronger"
+    if any(w in text for w in MORE_HELP_WORDS):
+        return "weaker"
+    return None
 
 
 def watchdog_on() -> bool:
@@ -2706,6 +2817,12 @@ def hook_prompt() -> int:
         if not hook_on("prompt_reminders"):
             return 0
         say(PROMPT_REMINDER)
+        st = assist_settings()
+        if st["level"] == "新手":
+            say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
+        aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
+        if aw:
+            say(aw)
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -2734,7 +2851,9 @@ def cmd_hook(a):
         return 0
     if a.event == "session-start":
         inp = hook_input()
-        say("（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
+        novice = assist_settings()["level"] == "新手"
+        say("（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）" if novice
+            else "（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）")  # E3：第一輪原樣貼現況方塊（T-027）
         sid = this_session_id(inp)
         try:
             nl = not_lead_line(sid)
@@ -2760,7 +2879,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), assist_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2777,7 +2896,7 @@ def cmd_hook(a):
         for ln in next_lines()[:3]:
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
-        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話；上手練習還沒做完時主動提議帶他做。")
+        say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型

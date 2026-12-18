@@ -74,3 +74,5 @@
 | 2026-12-18 | T-059 | lead | full | strong | local | M | 0 | 0 | 0 | design.md 成熟度表; test.sh T4zh; KNOWHOW 聯集合併法 | L0 定義實作，驗收一次通過 |
 | 2026-12-18 | T-052 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 1 | hypothesis_health／evidence --today；test.sh T-052 段 | H-012 實作 |
 | 2026-12-18 | T-061 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 0 | architecture_signal／say_arch；test.sh T-061 段 | H-013 實作 |
+| 2026-12-18 | T-061 | lead | full | strong | cloud | M | 0 | 0 | 0 | fly evidence 架構檢討段; test.sh T-061 段 | H-013 實作，驗收一次通過 |
+| 2026-12-18 | T-060 | lead | full | strong | cloud | L | 0 | 0 | 0 | 輔助強度（新手/一般/熟手）; test.sh T-060 段 | H-011 實作，驗收一次通過；整合 0.9.37 |
