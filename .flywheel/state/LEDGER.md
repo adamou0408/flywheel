@@ -85,3 +85,4 @@
 | 2026-12-18 | T-062 | lead | full | strong | cloud | L | 1 | 0 | 0 | 交付斷層規則; run_line.files_note 可重用於其他評測; test.sh T-062 段 | H-016 實作，退回 1 次（預設與 assumed 路徑無測試）；整合 0.9.40 |
 | 2026-12-18 | T-066 | lead | full | strong | cloud | S | 0 | 0 | 0 | question_count 共用; verify 照開場授權行 | T-060 驗收附註修正；整合 0.9.41 |
 | 2026-12-18 | T-069 | lead | full | strong | cloud | S | 0 | 0 | 0 | LEDGER 更正標記共用解析 count() | T-065 驗收附註修正；整合 0.9.42 |
+| 2026-12-18 | T-068 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T068.md; D-186 重跑判定法 | 約 US$21.49；真退步 0 格 |
