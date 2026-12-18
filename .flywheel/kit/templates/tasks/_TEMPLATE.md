@@ -4,6 +4,7 @@
 - 執行角色：analyst｜architect｜implementer
 - 擁有者：<session 或人>
 - 分支：<branch>
+- 等：<!-- 排隊原因：相依 T-xxx／路徑重疊 T-xxx／等使用者 OQ-xxx／並行上限；沒有就留空 -->
 - 追溯：<H-xxx／規則 Rx／features 檔案／spec 檔案>
 - 原話：<使用者原話；正文用領域術語>（H-009 R1）
 
