@@ -2710,6 +2710,7 @@ check "T-084 R2：verify 寫並行收回兩張以上時每張各自派驗收、�
 check "T-084 R3：verify 給使用者的一句話帶「現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z」" "grep '^給使用者的一句話' '$T84/verify.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
 check "T-084 R3：brief 交付句同樣帶替身還差哪一步" "grep '「完成」' '$T84/brief.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
 check "T-084 規則行數不增：brief ≤48、verify ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T84/brief.md') -le 48 ] && [ \$(wc -l < '$T84/verify.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-084 R1：resume 回報範本任務列卡住的同格附半成品在哪、要不要沿用與預設；resume ≤50 行" "grep '^| T-xxx |' '$SRC/kit/skills/resume/SKILL.md' | grep -qF '卡住的同格附半成品在哪、要不要沿用與預設' && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 rm -rf "$T84"
 
 echo

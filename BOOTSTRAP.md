@@ -6295,7 +6295,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 第 1 行：一句結論，固定句型「上次做到：<最後完成或進行中的一件事，例：T-001 第 2 步…>；接著做：<下一步，例：第 3 步…>」（沒有進行中就寫「上次做到：（無進行中）；接著做：<fly next 第一項>」）；H-014 R4 規定的開場第一句（接 lead 等）在前，這行接在後面
 | 任務 | 狀態 | 下一步 |（最多 5 列）
 | --- | --- | --- |
-| T-xxx | 進行中 | … |
+| T-xxx | 進行中／卡住 | …；卡住的同格附半成品在哪、要不要沿用與預設（例：分支上已有讀參數、還沒接輸出：預設沿用，接著補輸出與測試） |
 | 未結 OQ | 未結 OQ：逐條列編號與預設（沒有寫『無』） | 照預設或等回覆 |（固定最後一列，不省略、不算在 5 列內）
 異常：check-fast 紅、未提交的變更、逾期 OQ、交接與 repo 不符（一行，頓號分隔，最多 3 條，多的留在檔案；沒有就省略）
 需要你決定：最多 3 項，附決策卡編號（沒有就省略）
@@ -6691,7 +6691,7 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-a4cda816a8f9e95f85259fb6b2c3c633a266cacb41d3d813ffcd424e104ec424  kit/skills/resume/SKILL.md
+426e48eaf6bc93448b183a49034efabdcdd61622f8e9bd7380911b15b88c892a  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
