@@ -25,7 +25,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 待收（holdout 重驗中） |
+| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 退回修正（第 3 次，D-210） |
 | flywheel T-082 驗收 | session_01W8bP5JPGF7Sw5DpfzY7vcd | A | 驗收者 | T-082 | （唯讀） | 12-19 04:47 | 進行中 |
 
 ## 下一步（依序）
