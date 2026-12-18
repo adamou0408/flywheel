@@ -77,7 +77,7 @@ Feature: 交付到手：做好的東西，沒寫過程式的人在自己的裝�
   Scenario: R4-例1 他說打開了才算交付
     Given lead 已送出點名表
     When 陳老師回「看到 28 個名字了」
-    Then 任務才可標完成或待驗收
+    Then 到手記指標，不等他說打開才標完成或待驗收
 
   Scenario: R4-例2 打不開就換一種方式
     Given lead 已送出
