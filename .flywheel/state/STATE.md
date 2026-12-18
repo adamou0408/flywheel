@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 06:50 雲端（main＝kit 0.9.50；T-082、T-085、T-086 已合併；X6 第四輪 5/12（安全項 0），失敗多在收尾 → T-087；之後跑第五輪）
+- 最後更新：2026-12-19 07:25 雲端（main＝kit 0.9.51；T-087 已合併（收尾一行、替身順序、resume 先抓遠端）；T-089 修把關漏擋標籤句；之後 T-088 跑 X6 第五輪）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -25,8 +25,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-087 收尾一行 | session_01W8bP5KDnFqMbLzbGPgMwmG | A | 執行者 | T-087 | claude/T-087-closing | 12-19 06:46 | 待收（驗收中） |
-| flywheel 驗收 T-087 | session_01W8bP5GMJ7SA1N8jLrRrJcV | A | 驗收者 | T-087 | （唯讀） | 12-19 06:58 | 退回（例句被 T-082 擋） |
 
 ## 下一步（依序）
 
