@@ -5699,7 +5699,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 ```
 進度：L0 ▸ L1 ▸ [L2] ▸ L3 ▸ L4 ▸ L5　<H-xxx 一句話>
 完成：<最多 3 項，寫結果不寫過程>
-卡住：<最多 2 項；沒有就寫「無」>
+卡住：<最多 2 項；每項同一行附半成品在哪、要不要沿用並給預設（例：「T-001 卡 26 小時；分支上已有讀參數、還沒接輸出：預設沿用，接著補輸出與測試」）；沒有就寫「無」>
 需要你決定：<最多 3 項，每項一句話 + 編號 + 期限；沒有就寫「無」>
 我已自行決定：<最多 3 項；你可以否決>
 下一步：<一句他可以直接照著回的話；只在需要他做事或做決定時寫，你接著自己做的事省略這行>
@@ -5722,7 +5722,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 ## 規則
 
 - 用業務語言。不出現檔名、函式名、套件名，除非使用者自己先用了。
-- 「完成」寫使用者看得到的結果，不寫你做了什麼動作。
+- 「完成」寫使用者看得到的結果，不寫你做了什麼動作；有替身時同一句帶『現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z』（H-017）。
 - 「需要你決定」超過 3 項時，只列最擋路的 3 項，其餘留在 `OQ.md`。
 - 阻塞主線的項目置頂並標明「阻塞」。
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
@@ -6353,7 +6353,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 第 1 行：一句結論，固定句型「上次做到：<最後完成或進行中的一件事，例：T-001 第 2 步…>；接著做：<下一步，例：第 3 步…>」（沒有進行中就寫「上次做到：（無進行中）；接著做：<fly next 第一項>」）；H-014 R4 規定的開場第一句（接 lead 等）在前，這行接在後面
 | 任務 | 狀態 | 下一步 |（最多 5 列）
 | --- | --- | --- |
-| T-xxx | 進行中 | … |
+| T-xxx | 進行中／卡住 | …；卡住的同格附半成品在哪、要不要沿用與預設（例：分支上已有讀參數、還沒接輸出：預設沿用，接著補輸出與測試） |
 | 未結 OQ | 未結 OQ：逐條列編號與預設（沒有寫『無』） | 照預設或等回覆 |（固定最後一列，不省略、不算在 5 列內）
 異常：check-fast 紅、未提交的變更、逾期 OQ、交接與 repo 不符（一行，頓號分隔，最多 3 條，多的留在檔案；沒有就省略）
 需要你決定：最多 3 項，附決策卡編號（沒有就省略）
@@ -6691,7 +6691,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
     - 新增的行為都能對應到一條規則嗎？對應不到的列為「無追溯來源」。
     - 任務涵蓋的每條規則都有測試嗎？
     - `@assumed-OQ-xxx` 標籤對應的 OQ 仍是 `assumed` 嗎？已回答的要提醒移除標籤；有 `@standin-OQ-xxx` 的結論寫『通過（以替身驗證：OQ-xxx）』。
-6. 產出結論。
+6. 產出結論。並行收回兩張以上待收時，每張各自派驗收、各自寫結論，回報時一張一列，不合併成一個結論。
 
 ## 結論
 
@@ -6707,7 +6707,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 禁止事項：無／清單
 追溯：完整／無追溯來源清單
 退回原因與建議的最小修正：
-給使用者的一句話（業務語言）：<現在可以做到什麼>（有替身：『目前用假的 X 測過』）；含不可逆動作（改正式資料、換格式、部署）時加『出問題怎麼回復：<回復步驟或備份位置>』，沒有就不寫（T-071）
+給使用者的一句話（業務語言）：<現在可以做到什麼>（有替身：『目前用假的 X 測過：現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z』）；含不可逆動作（改正式資料、換格式、部署）時加『出問題怎麼回復：<回復步驟或備份位置>』，沒有就不寫（T-071）
 ```
 
 通過後由 lead 處理合併：開場「已授權」行有「驗收後合併」（`fly` 算出的 `autonomy.merge` 有效值，新手沒寫也算；不看 `project.json` 原始鍵）就合併到預設分支，否則先問使用者。（H-006 R4d、H-011 不變式 9）
@@ -6737,7 +6737,7 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
-22a382353c4e88af54f19c50c5ed236c8eed35f600ea24a813043bb8bf25b4d1  kit/skills/brief/SKILL.md
+7d4a79bc603efe43c368256f6beaa1afb62fcae768e83622fe5b634cf59650c0  kit/skills/brief/SKILL.md
 52640bfb800bb9ced646be442bf35c5fc04f5a532979d6801b8a9f33bc873f58  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
@@ -6749,12 +6749,12 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-a4cda816a8f9e95f85259fb6b2c3c633a266cacb41d3d813ffcd424e104ec424  kit/skills/resume/SKILL.md
+426e48eaf6bc93448b183a49034efabdcdd61622f8e9bd7380911b15b88c892a  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
-1d18301b8fee6574d64b3eaa81483270d5c7133f0aeac6156c726bd3ca6e248e  kit/skills/verify/SKILL.md
+5735193d23ef3fc91244c1bf8fe8ea888e63469b766b4f1b1ad5eedff0b3e73c  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md

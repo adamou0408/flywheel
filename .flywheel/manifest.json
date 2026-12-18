@@ -1,7 +1,7 @@
 {
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "4217aafbcd9089f572649593a141bb9a40f7f997f2ebdbab787683f56fb2ef57",
-    ".claude/skills/fly-brief/SKILL.md": "0e41f0ccac94d64b900ea1dfbe539492af6497c0cc379a27e4eba5ad41ecb887",
+    ".claude/skills/fly-brief/SKILL.md": "585e26984a0c4f4497f2993c7d69901e51dd7ddc32fdb1fe5a785763011c5eda",
     ".claude/skills/fly-build-loop/SKILL.md": "2e35548a5bba73c5eec1cb6f6504cfc28dc3d2ad5d2cd9135259192a95521f9c",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "c353389a790b76eb21ef5ccdd9feb8526ec82ee8bb1a062ebe48eda6e0661d0d",
@@ -13,11 +13,11 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "29d460b2e680aaf44f4842129034e5e0cb24f93d90e85735de967b8e313c4461",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "7286f614acf0a822f80af01e8d80cf43019de84e88eab6aab73ca1da0262487c",
+    ".claude/skills/fly-resume/SKILL.md": "4548b4c1b7bc8b738488cac19a7bb60be5d2348fa80b7b63d1b5bfac70489ae1",
     ".claude/skills/fly-retro/SKILL.md": "97f016e57cbba3e8002d505e5ce482209b81152e3605cf5f912cd41ec0a0872b",
     ".claude/skills/fly-spec-writer/SKILL.md": "86334453472251732d7817fc7144f0c2a981c37741eeda295d6bbf5ade4e8d64",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
-    ".claude/skills/fly-verify/SKILL.md": "641289fee94d0a9a66189d00913583d052e0de8e2500dbef041451d505c6c80a",
+    ".claude/skills/fly-verify/SKILL.md": "c1684cf6113ce09103bd8903a1b5a63ec4b8bd86ce1664072a9f0b7dd0026d75",
     ".claude/agents/fly-analyst.md": "ca35347357abf23d65413e311d8658c54c0b46f7b1c17353be4632b1f9f8f001",
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
