@@ -2517,6 +2517,12 @@ def hook_stop(inp: dict) -> int:
             reasons.append(ab)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
+        if rb:
+            reasons.append(rb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
         print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
     elif reasons:
@@ -3068,6 +3074,58 @@ def assist_block(inp: dict) -> "str | None":
             why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
             break
     return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
+
+
+NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
+RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
+
+
+def first_turn(path) -> "tuple[bool, str | None]":
+    """(是否仍在第一回合, 第一則使用者文字)：主對話裡助手文字之後又出現使用者文字就不是第一回合；讀不到回 (False, None)（T-083）。"""
+    first_user, seen_asst = None, False
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                u = entry_text(d, "user")
+                if u is not None:
+                    if seen_asst:
+                        return False, first_user
+                    first_user = first_user if first_user is not None else u
+                elif entry_text(d, "assistant") is not None:
+                    seen_asst = True
+    except (OSError, TypeError, ValueError):
+        return False, None
+    return True, first_user
+
+
+def resume_block(inp: dict) -> "str | None":
+    """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單時要含「上次做到」，否則回 block 理由。
+    非 lead 對話（第一則使用者訊息含 NOT_LEAD_WORDS 任一）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"resume-{sid}.done") if sid else None
+    if mark is not None and mark.exists():
+        return None
+    first, user = first_turn(inp.get("transcript_path"))
+    if not first or not isinstance(user, str):
+        return None
+    if mark is not None:
+        mark.write_text("1\n", encoding="utf-8")
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
+        return None
+    if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")):
+        return None
+    return RESUME_REASON
 
 
 def assist_words(text) -> "str | None":
