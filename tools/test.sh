@@ -508,7 +508,7 @@ check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 
 check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' /tmp/ev_red.txt"
 check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' /tmp/ev_quiet.txt && grep -q 'hook 沒載入：0 段' /tmp/ev_quiet.txt && grep -q '改壞重改 0 次' /tmp/ev_quiet.txt && grep -q 'verifier 退回 0 次' /tmp/ev_quiet.txt && grep -q '紅燈後說完成 0 次' /tmp/ev_quiet.txt"
 check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' /tmp/ev_junk.txt && grep -q '問使用者 0 次' /tmp/ev_junk.txt && ev tr_junk"
-check "R1-例7：找不到紀錄時只印一行說明，結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(wc -l < /tmp/ev_none.txt) -eq 1 ]"
+check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段），結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-' /tmp/ev_none.txt) -eq 1 ]"
 check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' /tmp/ev_meta.txt"
 check "--since 格式看不懂時提示並改用預設起點" "python3 .flywheel/bin/flywheel.py evidence --since garbage --transcripts tr_ask | grep -q 'since 看不懂'"
 check "輸出不含對話原文" "! grep -q '王小明' /tmp/ev_ask.txt && ! grep -q '測試沒驗到' /tmp/ev_reject.txt"
@@ -1989,7 +1989,7 @@ check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送
 check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
 check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
 check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3、watchdog_max_tasks 3；本 repo watchdog true" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert c['autonomy']['watchdog'] is False and c['budget']['watchdog_hours']==3 and c['budget']['watchdog_max_tasks']==3;assert json.load(open('$SRC/project.json'))['autonomy']['watchdog'] is True\""
-# VERSION 改由 T-053 檢查
+check "VERSION 至少 0.9.34（之後的任務會再遞增）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,34))\""
 
 
 
@@ -1997,6 +1997,80 @@ check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3�
 
 
 rm -rf "$ZT"
+echo "== T-052 假設健檢（specs/H-012.md 測試清單 1～12）"
+HD="$(mktemp -d)"; mkdir -p "$HD/p/.flywheel/bin" "$HD/p/.flywheel/state/hypotheses" "$HD/p/.flywheel/state/tasks/archive" "$HD/empty"
+cp "$SRC/bin/flywheel.py" "$HD/p/.flywheel/bin/"; cp "$SRC/state/hypotheses/_TEMPLATE.md" "$HD/p/.flywheel/state/hypotheses/"
+HO="$(mktemp)"
+hc(){ printf '# %s：測試卡\n\n- 成熟度：%s\n- 會讓：x\n- 達成：y\n- 成功指標：z\n    - 基準值：%s\n    - 目標：%s\n- 狀態：%s\n' "$1" "$2" "$3" "$4" "$5" > "$HD/p/.flywheel/state/hypotheses/$1.md"; }
+hreset(){ rm -f "$HD"/p/.flywheel/state/hypotheses/H-*.md "$HD"/p/.flywheel/state/tasks/T-*.md "$HD"/p/.flywheel/state/tasks/archive/T-*.md
+  printf '| 日期 | 任務 | 角色 | 退回次數 | 備註 |\n| --- | --- | --- | --- | --- |\n' > "$HD/p/.flywheel/state/LEDGER.md"; }
+hled(){ printf '| %s | %s | implementer | %s | — |\n' "$1" "$2" "$3" >> "$HD/p/.flywheel/state/LEDGER.md"; }
+htask(){ printf '# %s：測試\n\n- 狀態：完成\n- 追溯：%s R1／specs/x.md\n' "$2" "$3" > "$HD/p/.flywheel/state/tasks/$1$2.md"; }
+hev(){ (cd "$HD/p" && python3 .flywheel/bin/flywheel.py evidence --transcripts "$HD/empty" --today "$1") > "$HO" 2>&1; }
+hhas(){ grep -qxF -- "$1" "$HO"; }
+hno(){ ! grep -q -- "^- $1：" "$HO"; }
+hreset; hc H-001 'L4（2026-12-12 已交付；先前 L3：2026-12-06）' '3 次' '0 次' 待驗證
+hev 2027-01-10; check "1：L4 起算 2026-12-12、today 2027-01-10（29 天）不列（C5）" "hno H-001"
+hev 2027-01-11; check "1：today 2027-01-11 列「交付 30 天仍待驗證」（C4）" "hhas '- H-001：交付 30 天仍待驗證'"
+hc H-001 'L4（2026-12-12 已交付）' '3 次' '0 次' 成立; hev 2027-03-01
+check "2：狀態「成立」不列（C10）" "hno H-001 && hhas '假設健檢 0 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）'"
+hc H-001 'L4（2026-12-12 已交付）' '3 次' '0 次' '待驗證〔健檢 2026-12-20 繼續〕〔健檢 2027-01-11 繼續〕'
+hev 2027-01-20; check "3：〔健檢 2027-01-11 繼續〕、today 2027-01-20 不列（C11）" "hno H-001"
+hev 2027-02-10; check "3：today 2027-02-10 從 01-11 起算列「交付 30 天」" "hhas '- H-001：交付 30 天仍待驗證'"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask archive/ T-102 'H-003、H-004'; htask '' T-103 H-0031
+hled 2026-12-10 T-101 2; hled 2026-12-11 T-102 1; hled 2026-12-11 T-103 5; hled 2026-12-11 T-104 4
+hev 2027-01-01; check "4：兩張任務單追溯 H-003、退回 2＋1：列「任務退回 3 次（T-101×2、T-102×1）」（C7）" "hhas '- H-003：任務退回 3 次（T-101×2、T-102×1）'"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask archive/ T-102 H-003; hled 2026-12-10 T-101 1; hled 2026-12-11 T-102 1
+hev 2027-01-01; check "4：合計 2 不列" "hno H-003"
+hc H-003 'L3（2026-12-06）' '3 次' '0 次' '待驗證〔健檢 2026-12-10 繼續〕'; hled 2026-12-09 T-101 5; hled 2026-12-12 T-102 1
+hev 2027-01-01; check "4：健檢標記日期之前的 LEDGER 列不算" "hno H-003"
+hreset; hc H-003 'L3（2026-12-06）' '3 次' '0 次' 待驗證; htask '' T-101 H-003; htask '' T-102 H-003
+hled 2026-12-10 T-101 '1（說明）'; hled 2026-12-10 T-101 ''; hled 2026-12-10 T-102 '—'; hled 2026-12-10 T-102 2; printf '| 壞掉的列\n' >> "$HD/p/.flywheel/state/LEDGER.md"
+hev 2027-01-01; check "5：退回欄「1（說明）」算 1、空白與「—」算 0、壞列不出錯（合計 3）" "hhas '- H-003：任務退回 3 次（T-101×1、T-102×2）'"
+hreset; hc H-006 'L2（2026-12-09）' '7／7' 待定 待驗證; hc H-005 'L1（2026-12-09）' '' 待定 待驗證
+hc H-009 'L2（2026-12-10）' '退回 7 次／30 天；『看不懂』次數待量' '減半' 待驗證; hc H-001 'L4（2026-12-12）' '目前沒有換線機制，尚無數據（2026-12-06）' '5 次' 待驗證
+hc H-002 'L2（2026-12-12）' '3 次' '比之前少一半' 待驗證; hc H-007 'L3（2026-12-12）' '<現在的數字與量測期間>' '5' 待驗證
+hev 2026-12-20; sed 's/^/    /' "$HO"
+check "6：L2、目標「待定」列「L2 以上缺數字（目標：待定）」（C8）" "hhas '- H-006：L2 以上缺數字（目標：待定）'"
+check "6：L1、基準值空白不列（C9）" "hno H-005"
+check "6：基準值有數字、其中一項待量不列（C17）" "hno H-009"
+check "6：L4、基準值數字只在括號裡（尚無數據）列，原文取前 20 字" "hhas '- H-001：L2 以上缺數字（基準值：目前沒有換線機制，尚無數據（2026-1）'"
+check "6：目標「比之前少一半」無數字無關鍵字不列" "hno H-002"
+check "6：還是範本的 <…> 算缺數字" "hhas '- H-007：L2 以上缺數字（基準值：<現在的數字與量測期間>）'"
+check "6：健檢項數 3" "grep -q '^假設健檢 3 項' '$HO'"
+hreset; hc H-006 'L4（2026-11-01）' '7／7' 待定 待驗證; htask '' T-013 H-006; hled 2026-12-10 T-013 3
+hev 2026-12-20; check "7：同一卡多個訊號合成一列，以「；」分隔" "hhas '- H-006：交付 49 天仍待驗證；任務退回 3 次（T-013×3）；L2 以上缺數字（目標：待定）' && [ \$(grep -c '^- H-006' '$HO') -eq 1 ]"
+hreset; hc H-010 'L4（2026-12-12）' '2 次' '0 次' 待驗證; hev 2026-12-20
+check "8：沒有訊號印「假設健檢 0 項（…）」且沒有項目行（C12）" "hhas '假設健檢 0 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）' && ! grep -q '^- H-' '$HO'"
+check "9：找不到對話紀錄時先印說明再印健檢段，結束碼 0（C16）" "(cd '$HD/p' && python3 .flywheel/bin/flywheel.py evidence --transcripts '$HD/empty' --today 2026-12-20) > '$HO.9' && head -1 '$HO.9' | grep -q '找不到這一輪的對話紀錄' && sed -n 2p '$HO.9' | grep -q '^假設健檢 0 項'"
+hreset; hc H-020 '待補' '' '' 待驗證; hc H-021 'L4（某天）' '' '' 待驗證; hc H-022 'L4（2026-13-45）' '3' '4' 待驗證
+printf 'garbage\n' > "$HD/p/.flywheel/state/hypotheses/H-023.md"
+check "10：成熟度沒有 L、日期看不懂：不列、不出錯" "hev 2027-06-01 && hno H-020 && hno H-022 && hno H-023 && ! grep -q Traceback '$HO'"
+check "10：日期看不懂的 L4 卡仍檢查缺數字，一張卡只列第一個缺的欄位" "hhas '- H-021：L2 以上缺數字（基準值：）'"
+check "11：_TEMPLATE.md 不被當成卡" "! grep -q '_TEMPLATE\|H-xxx' '$HO'"
+check "12：kit 規則行數維持 1063 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 1063 行'"
+check "R3：retro 輸入讀健檢段並給建議、產出範本有「假設健檢」行" "grep -qF '報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄）' '$SRC/kit/skills/retro/SKILL.md' && grep -qF -- '- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）' '$SRC/kit/skills/retro/SKILL.md'"
+check "R1：inbox-triage 新目的先比對各卡的會讓／達成" "grep -qF '先比對 \`hypotheses/\` 各卡的會讓／達成' '$SRC/kit/skills/inbox-triage/SKILL.md'"
+check "R1：兩份假設卡範本「關聯」有重疊行" "grep -qF -- '- 重疊：<H-xxx：為什麼另開；沒有寫「無」>' '$SRC/kit/templates/hypotheses/_TEMPLATE.md' && cmp -s '$SRC/kit/templates/hypotheses/_TEMPLATE.md' '$SRC/state/hypotheses/_TEMPLATE.md'"
+python3 - "$HD/perf" "$SRC/bin/flywheel.py" <<'P'
+import os, sys, shutil
+r = sys.argv[1]; os.makedirs(r + "/.flywheel/bin"); shutil.copy(sys.argv[2], r + "/.flywheel/bin/")
+for d in ("hypotheses", "tasks"): os.makedirs(f"{r}/.flywheel/state/{d}")
+for i in range(50):
+    open(f"{r}/.flywheel/state/hypotheses/H-{i:03}.md", "w", encoding="utf-8").write(f"# H-{i:03}\n\n- 成熟度：L4（2026-01-01）\n    - 基準值：待量\n    - 目標：待定\n- 狀態：待驗證\n")
+for i in range(200):
+    open(f"{r}/.flywheel/state/tasks/T-{i:03}.md", "w", encoding="utf-8").write(f"# T\n\n- 追溯：H-{i % 50:03}\n")
+open(f"{r}/.flywheel/state/LEDGER.md", "w", encoding="utf-8").write("| 日期 | 任務 | 退回次數 |\n| --- | --- | --- |\n" + "".join(f"| 2026-02-01 | T-{i % 200:03} | 1 |\n" for i in range(500)))
+P
+check "非功能：50 卡、500 列 LEDGER、200 任務單 ≤ 200 ms" "python3 -c \"
+import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$HD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+import datetime as d;t=time.perf_counter();r=m.hypothesis_health(d.date(2026,12,20));e=time.perf_counter()-t;assert len(r)==50 and e<0.2,e\""
+check "VERSION 0.9.35" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.35 ]"
+rm -rf "$HD" "$HO" "$HO.9"
+
+
+
+
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; echo keep > mine.txt
 python3 "$SRC/bin/flywheel.py" bootstrap . > /tmp/bs.txt
@@ -2058,6 +2132,15 @@ check "2：claude/b（沒合併）、claude/c（目前）、claude/d（並行列
 check "4：--apply 移除乾淨的 worktree（連同分支）；有未提交變更的不動" "[ ! -d '$D53/wt-g' ] && ! g rev-parse -q --verify refs/heads/claude/g && [ -f '$D53/wt-h/dirty.txt' ]"
 check "5：--apply 刪 fw-eval-e3、不動 fw-eval-e1" "[ ! -e '$D53/tmp/fw-eval-e3' ] && [ -d '$D53/tmp/fw-eval-e1' ]"
 check "15：剛從 main 開出、沒有自己的提交、沒登記在 STATE 的 claude/new → 不列、不刪" "! grep -qF 'claude/new' '$O53/a1.txt' && g rev-parse -q --verify refs/heads/claude/new"
+# 退回補測（a）任務單要「完成」、（b）fetch --prune、（c）新分支判定配完成任務單
+br53 claude/i 1 1; t53 T-910 進行中 claude/i
+br53 claude/p 1 1; t53 T-915 完成 claude/p; g branch -q -D claude/p
+g clone -q "$D53/o.git" "$D53/pr" 2>/dev/null && (cd "$D53/pr" && g push -q origin --delete claude/p 2>/dev/null)
+t53 T-916 完成 claude/new
+gc53 > "$O53/r1.txt" 2>&1; gc53 --apply > "$O53/r2.txt" 2>&1
+check "退回 a：已合併、有自己提交、任務單「進行中」的 claude/i → 不列；--apply 後本機與遠端都還在" "! grep -qF 'claude/i' '$O53/r1.txt' && ! grep -qF 'claude/i' '$O53/r2.txt' && g rev-parse -q --verify refs/heads/claude/i && g ls-remote --heads origin claude/i | grep -q ."
+check "退回 b：別的 clone 已刪遠端 claude/p → fetch --prune 後不再列為「遠端」" "! grep -qF 'claude/p' '$O53/r1.txt' && ! g rev-parse -q --verify refs/remotes/origin/claude/p"
+check "退回 c：claude/new 配「完成」任務單，仍是剛開出的新分支 → 不列、不刪" "! grep -qF 'claude/new' '$O53/r1.txt' && ! grep -qF 'claude/new' '$O53/r2.txt' && g rev-parse -q --verify refs/heads/claude/new"
 # 3：遠端刪除失敗（push 位址指到不存在的 repo）
 br53 claude/x 1 1; t53 T-908 完成 claude/x; g remote set-url --push origin "$D53/nope.git"
 gc53 --apply > "$O53/a3.txt" 2>&1; RA3=$?; g remote set-url --push origin "$D53/o.git"

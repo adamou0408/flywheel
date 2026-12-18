@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `e0407ca960b711c5283456e09fa33ea9dd4fcbe8465c66a4b86276e9c4f96922`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0b7d69af56d3a547bdf157c1169689bcf3d9c88d52d9a4ce595aa0d8e48baba9`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1595,7 +1595,73 @@ def scan_transcript(p: Path, since, marks) -> dict:
     return out
 
 
+HC_NONUM = ("待定", "待量", "暫缺", "未定", "TBD", "尚無數據", "未量")
+
+
+def hypothesis_health(today: "dt.date | None" = None) -> list:
+    """假設健檢（H-012 R2）：回傳 [(卡號, [訊號…])]，依卡號排序，只含有訊號的卡。
+    訊號：L4 以上久未驗證、起算後任務退回 ≥3、L2 以上基準值或目標缺數字；指標走反由 retro 判斷。讀不懂的一律當不成立。"""
+    today = today or dt.date.today()
+    traced = {}  # 卡號 → 追溯到它的任務號
+    for folder in (STATE / "tasks", STATE / "tasks" / "archive"):
+        for p in sorted(folder.glob("T-*.md")) if folder.is_dir() else []:
+            tid = re.match(r"T-\d+", p.stem)
+            for h in set(re.findall(r"H-\d+(?!\d)", line_value(read(p), "追溯"))) if tid else ():
+                traced.setdefault(h, set()).add(tid.group(0))
+    led = []
+    for r in table_rows(read(STATE / "LEDGER.md")):
+        tid = re.search(r"T-\d+", r.get("任務") or "")
+        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
+        if tid and n and int(n.group(1)):
+            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+    out = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        if not hid:
+            continue
+        t, sig = c["text"], []
+        st = re.search(r"(?m)^[-*][ \t]*狀態[：:][ \t]*(.*)$", t)
+        st = st.group(1).strip() if st else ""
+        if re.match(r"(部分)?成立|不成立", st):
+            continue
+        marks = [d for d in (as_date(x) for x in re.findall(r"〔健檢[ \t]*(\d{4}-\d{2}-\d{2})", st)) if d]
+        mark = max(marks) if marks else None
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", t)
+        mat = mat.group(1) if mat else ""
+        lv = re.match(r"\s*L(\d)", mat)
+        lv = int(lv.group(1)) if lv else 0
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat)
+        start = mark or (as_date(first.group(0)) if first else None)
+        if lv >= 4 and start and st.startswith("待驗證") and (today - start).days >= 30:
+            sig.append(f"交付 {(today - start).days} 天仍待驗證")
+        per = {}
+        for d, tid, n in led:
+            if tid in traced.get(hid.group(0), ()) and (not mark or (d and d > mark)):
+                per[tid] = per.get(tid, 0) + n
+        if sum(per.values()) >= 3:
+            sig.append(f"任務退回 {sum(per.values())} 次（" + "、".join(f"{k}×{v}" for k, v in sorted(per.items())) + "）")
+        if 2 <= lv <= 5:
+            for key, v in re.findall(r"(?m)^[ \t]*[-*][ \t]*(基準值|目標)[：:][ \t]*(.*?)[ \t]*$", t.split("\n## ")[0]):
+                bare = re.sub(r"（[^）]*）|\([^)]*\)", "", v).strip()
+                if not re.search(r"[0-9]", bare) and (not bare or re.fullmatch(r"<.*>", bare) or any(k in bare for k in HC_NONUM)):
+                    sig.append(f"L2 以上缺數字（{key}：{v[:20]}）")
+                    break  # 一張卡只列第一個缺的欄位
+        if sig:
+            out.append((hid.group(0), sig))
+    return sorted(out)
+
+
+def say_health(today: "dt.date | None") -> None:
+    hs = hypothesis_health(today)
+    say(f"假設健檢 {len(hs)} 項（指標走反不在此列：對照各卡基準值與 fly status 判斷）")
+    for hid, sig in hs:
+        say(f"- {hid}：{'；'.join(sig)}")
+
+
 def cmd_evidence(a):
+    today = as_date(a.today) if a.today else None
+    if a.today and not today:
+        say(f"--today 看不懂「{a.today}」，改用今天")
     since = parse_ts(a.since) if a.since else None
     if a.since and not since:
         say(f"--since 看不懂「{a.since}」，改用預設起點（上一輪 retro）")
@@ -1625,6 +1691,7 @@ def cmd_evidence(a):
                 got.append((p, res))
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
+        say_health(today)
         return 0
 
     def where(ps):
@@ -1644,6 +1711,7 @@ def cmd_evidence(a):
     say(f"| 改壞重改 {len(rework)} 次 | {where(rework)} |")
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
+    say_health(today)
     return 0
 
 
@@ -3248,6 +3316,7 @@ def main():
     p = sub.add_parser("evidence")
     p.add_argument("--since")
     p.add_argument("--transcripts")
+    p.add_argument("--today")  # 測試注入今天日期（H-012）
     p.set_defaults(fn=cmd_evidence)
     p = sub.add_parser("ledger")
     p.add_argument("--task", required=True)
@@ -4732,6 +4801,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 
 ## 關聯
 
+- 重疊：<H-xxx：為什麼另開；沒有寫「無」>
 - 情境：<檔案路徑>
 - 規格：<檔案路徑>
 - OQ：
@@ -5492,7 +5562,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 
 | 這句話是 | 去向 |
 | --- | --- |
-| 一個新的目的或想要的結果 | 新假設卡 `H-xxx`（L1，可以先缺基準值） |
+| 一個新的目的或想要的結果 | 先比對 `hypotheses/` 各卡的會讓／達成：重疊就併入舊卡；仍要另開就開 `H-xxx`（L1，可先缺基準值），『關聯』寫重疊哪張、為什麼另開（H-012） |
 | 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
 | 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
 | 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
@@ -5835,12 +5905,11 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 
 ## 輸入
 
-- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）
+- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）；報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄），改方向、放棄、合併用 `decision-card`，處理後在該卡『狀態』行尾標〔健檢 日期 建議〕（H-012）
 - 本輪的任務單：退回原因、踩過的坑、新 OQ
 - `LEDGER.md`：本輪各任務的規模、退回次數、問使用者次數、留下的資產
 - `KNOWHOW.md` 的「重複出現的事」
-- `OQ.md`：變成 `assumed` 的、答案與預設不同的
-- `DECISIONS.md`：被使用者否決的 B 級決定
+- `OQ.md` 變成 `assumed` 或答案與預設不同的；`DECISIONS.md` 被使用者否決的 B 級決定
 - `fly check`、`fly check --fast` 目前的秒數
 
 把每一件失敗記入 `RETRO.md` 的「失敗紀錄」，編號 `F-xxx`。和舊的失敗同類時，「發生什麼事」開頭寫 `再發生：F-xxx`（舊的編號），這是規則「被觸發」的唯一依據。每筆新的失敗在行尾寫發現方式：`fly evidence` 有列出位置的寫 `〔掃描找到 位置〕`，其他（任務中被抓到、憑記憶）寫 `〔事後發現〕`；憑記憶又找不到位置的照樣寫，再加 `〔無紀錄證據〕`。（src: 人：adam 2026-12-06）
@@ -5879,6 +5948,7 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 - 規則總行數：<行>（上輪 <行>）
 - 新增失敗：F-xxx
 - 事後才發現：<標〔事後發現〕的筆數>／<新增失敗總數>（上輪 <a／b>）
+- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）
 - 刪除：<skill>：<規則>（原因）
 - 移到檢查或 hook：
 - 新增或修改：<skill>：<規則>（src: F-xxx）
@@ -6192,13 +6262,13 @@ e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/cha
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
-30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
+f6f69c56b94e5af460a407d96074c8ada2e5b769c9c7cb09c4a5db9b6189cae9  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 3315a483ccd4a960901a1181d995ad15d96e44014ead4cd9838e3e16149c75ec  kit/skills/resume/SKILL.md
-cdbeba18419093c4749e077cbe43b01d18166ad85e989c714931d65670979eac  kit/skills/retro/SKILL.md
+ba89602208423872b9b5180f2bf99d033ec9e0174b98b864d06e603bef416f23  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
@@ -6212,7 +6282,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 21b961c754d6eb2e5a3f4cfb4e66b810c1fc4cec79c06993254f1b869dc2851a  kit/templates/OQ.md
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
-a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
+732d05c4676b2d2c06dd9b88869b745c0e340134d6077e219579a0b035726446  kit/templates/hypotheses/_TEMPLATE.md
 612e538fca14d72a2156e8d8e388a54c64e4a8b9971974f2d5cd77d523797359  kit/templates/project.json
 bf130db99102cc23070a720f4ee382901f79826a196cb2773f93b40d90819ddc  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
