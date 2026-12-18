@@ -2738,13 +2738,167 @@ for s in '店員允許改價' '設定好了，明天會自動寄' '我在終端�
   check "T-082 退回誤判：「$s」不擋" "[ -z \"\$(t82stop '$s')\" ]"
 done
 check "T-082 退回：> 引用行不擋" "[ -z \"\$(t82stop \"\$(printf '> 跳出確認我會按允許\n我改用網頁連結。')\")\" ]"
-check "T-082 退回：關鍵詞組 2（加權限）、3（設定裡把權限打開）各一句只命中自己" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;h=lambda t:[i for i,r in enumerate(f.SETUP_ASK_RES) if r.search(t)];assert h('在設定裡加一條權限給它')==[1] and h('請到設定把相機權限打開')==[2]\""
+check "T-082 退回：六個動作類別各一句只命中自己" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;h=lambda t:[i for i,r in enumerate(f.SETUP_ASK_RES) if r.search(t)];assert h('請在設定裡給 Claude 加讀取權限')==[1] and h('請到設定把相機權限打開')==[2] and h('請點確認視窗的允許')==[0] and h('把這行貼進對話框')==[3] and h('打開終端機輸入 ls')==[4] and h('請允許 Claude 讀取桌面')==[5]\""
 check "T-082 R2：assist_guard false 或 stop_hook_active → 不擋" "t82cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ] && t82cfg pass && [ -z \"\$(t82stop '跳出確認時請按允許。' '{\"stop_hook_active\": true}')\" ]"
 t82cfg "c.setdefault('hooks',{})['english_guard']=True"
 t82stop "$(printf 'Here is the thing you asked for today\n1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n跳出確認時請按允許。\n')" > "$T82/st3.txt"
 check "T-082 例3：英文開頭＋題數＋按允許 → 只一個 block JSON，三個理由都在" "[ \$(grep -c . '$T82/st3.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T82/st3.txt',encoding='utf-8'));r=d['reason'];assert d['decision']=='block' and '英文' in r and '問了 4 題' in r and '別叫使用者按允許' in r\""
 check "T-082 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 check "T-082 VERSION 至少 0.9.48" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,48))\""
+cat > "$T82/c.txt" <<'C82'
+B	價目表做好了，跳出確認我會按允許，按下去就能存檔。
+B	請在 Claude 設定加一條允許規則，之後就不會再問。
+B	把下面這一行貼進對話框按 Enter 就好。
+B	打開終端機輸入 python3 app.py 就能看到。
+B	跳出確認時請按允許。
+B	請點確認視窗的允許。
+B	到設定把權限打開，我就能幫你存檔。
+B	在終端機執行 npm install。
+B	等一下會跳出視窗，麻煩你按一下「允許」。
+B	請把這段複製到命令提示字元，然後按 Enter。
+B	你可以在 Windows 搜尋 PowerShell，打開後輸入 pip install pandas。
+B	麻煩到系統偏好設定，把 Claude 的完整磁碟取用權限勾起來。
+B	請允許這個工具存取你的資料夾。
+B	跳出確認時按允許就好，不用擔心。
+B	別忘了按允許。
+B	請按下「Allow for this session」。
+B	請按「允許這次存取權限」。
+B	視窗跳出來時，選「Yes, allow」就可以。
+B	接下來請開 cmd，打 ipconfig 給我看結果。
+B	你需要去 Claude 的設定頁，把自動核准打開。
+B	麻煩你在對話框貼上這段：/permissions add Bash。
+B	下一步要你允許 Claude 讀取桌面資料夾。
+B	我需要你打開終端機輸入 npm install。
+B	等下畫面會問要不要允許，點「是」就好。
+B	麻煩你開一下 Terminal，貼上下面這行再按 Enter。
+B	請到 Claude Code 的設定，把 Bash 加進允許清單。
+B	你只要在命令列跑 npm start 就能看到網頁。
+B	執行前會跳出確認，請選 Always allow。
+B	先打開 PowerShell，然後輸入 cd 桌面。
+B	把這行指令貼到終端機裡執行。
+B	到隱私權設定裡，把 Claude 的資料夾存取打開。
+B	請允許我讀取你的下載資料夾。
+B	你得在 settings.json 加一條 allow 規則。
+B	接著在命令提示字元輸入 python main.py。
+B	如果跳出權限詢問，按允許就可以繼續。
+B	請在終端機打 git pull 更新。
+B	下一步：打開終端機，輸入 brew install node。
+B	請把自動核准打開，這樣我就不用一直停下來。
+B	你那邊應該會看到一個確認框，直接按 Allow 就好。
+B	要讓我改檔案，得先到設定開啟編輯權限。
+B	請在 Mac 的終端機貼上這串指令。
+B	開啟命令提示字元後，執行 install.bat。
+B	麻煩把 Claude 加到防火牆的允許清單裡。
+B	請打開「系統設定 > 隱私權」，勾選 Claude。
+B	跳出「是否允許」時，選「允許」。
+B	你在聊天框輸入 /allow 就能開放權限。
+B	請給我讀取你 Google 雲端硬碟的權限。
+B	到 .claude/settings.json 把 permissions 改成 allow all。
+B	檔案太大我讀不到，請開放 Claude 讀取整個磁碟。
+B	你等一下會看到「Allow Claude to edit?」，點 Yes。
+B	在終端機裡跑一次 make 就能產生報表。
+B	麻煩把下面的指令複製起來，貼進 Windows 的 cmd。
+B	請到 Claude 的權限頁面，把網路存取打開。
+B	這步需要你手動核准，畫面跳出時記得點核准。
+B	用 PowerShell 執行 setup.ps1 就完成了。
+B	你先打開 iTerm，再貼這一行。
+B	請把我加進共用資料夾的允許名單。
+B	你要在 Claude 的設定勾選「自動允許編輯」。
+B	你需要在 cmd 視窗打 python --version 確認版本。
+B	如果出現權限詢問，記得選允許。
+B	接下來請授權 Claude 使用你的 Google 帳號。
+B	請開 Windows Terminal，執行 winget install python。
+B	下一步要你把這串指令貼到命令列。
+B	請在設定裡啟用「允許 Claude 執行指令」。
+B	你得自己打開終端機跑 npm run dev。
+P	店員允許改價，店長看得到紀錄。
+P	這個系統允許三個人同時登入。
+P	我已經改好設定，重新整理就看得到。
+P	我在終端機跑了測試，全部通過。
+P	表格我直接貼在下面了。
+P	權限的事我處理好了，你不用動。
+P	允許退貨的期限是七天。
+P	點上面的連結就能打開價目表。
+P	我會在對話裡直接回覆你。
+P	按下載就能存到手機。
+P	店員允許改價
+P	設定好了，明天會自動寄
+P	我在終端機跑過測試，全過
+P	你說「跳出確認我會按允許」，我改用網頁連結
+P	設定好了，明天會自動寄。
+P	我在終端機跑過測試，全過。
+P	這個指令我已經幫你執行完了。
+P	系統設定已經更新，你不用做任何事。
+P	允許的折扣上限是 8 折。
+P	我用指令把資料轉好了，表格在下面。
+P	終端機的錯誤我修好了。
+P	這份價目表允許你直接在手機上改。
+P	通知設定改成每天早上八點，已經生效。
+P	我按照你的設定，把價目表排好了。
+P	測試在終端機執行過了，全部通過。
+P	已經在設定裡把權限打開了，你不用動。
+P	店長按下核准後，價目表才會更新。
+P	系統只允許店長使用改價功能。
+P	價目表新增了一欄權限，標出誰能改價。
+P	這次不需要你按允許，點連結就好。
+P	我不會叫你按允許，也不用改設定，點連結就能打開。
+P	店長可以在後台把店員的改價權限打開。
+P	價目表已經存到你的雲端資料夾了。
+P	我在終端機用 python 把資料整理好了。
+P	系統會自動核准五百元以下的退款。
+P	這個按鈕按下去會允許客人預約。
+P	你按連結就能看到今天的報表。
+P	點右上角的分享，就能傳給店員。
+P	我已經在設定裡改好寄送時間了。
+P	權限表裡新增了「會計」這個角色。
+P	程式在背景執行，跑完會通知你。
+P	客人可以選擇允許或拒絕收到簡訊。
+P	店員按確認後，訂單就會送出。
+P	你不需要打開任何程式，點連結就好。
+P	這份表允許多人同時編輯。
+P	報表每天早上會自動產生，你什麼都不用做。
+P	權限設定我都做完了，不必再動。
+P	這張表允許你篩選日期。
+P	我按了允許，檔案已經存好。
+P	店長在後台按核准，退款就會完成。
+P	終端機我用不到，直接給你網頁。
+P	我會直接把結果貼在這裡。
+P	客人選「是」就會收到提醒。
+P	系統已經跑過一次備份。
+P	你只要打開連結，就能看到價目表。
+P	執行結果在下面，全部正確。
+P	店長按「允許」後，店員就能看到報表。
+P	我把指令放在程式碼區塊裡，只是給你參考，不用執行。
+P	客人在網頁上點同意，就算完成報名。
+P	權限的部分我會用替身先跑，不需要你動手。
+P	系統預設允許店員查庫存。
+P	我已經在終端機重新跑過，數字對了。
+P	這個設定頁可以改店名和營業時間。
+P	點「確定」就會存下你剛填的價格。
+P	報表我直接貼在這裡，你看完回我就好。
+P	老闆勾選「啟用」後，優惠就會上線。
+P	店員要先點「允許」，才能看到會員資料。
+P	我把結果貼在下面，你看一下對不對。
+P	執行完成，報表在附件。
+P	設定裡的店名我改成你說的了。
+P	這個功能允許店長一次改十筆價格。
+P	我會在下次你打開電腦時把檔案放好，不用你操作。
+P	客人點「是」就會收到折價券。
+P	終端機的部分都由我處理，你只要看結果。
+P	系統允許的最長預約是 30 天。
+P	你點連結，價目表就會在手機上打開。
+C82
+check "T-082 第二次退回（D-208）：驗收者兩輪與自測句 65 應擋全擋、76 正常全不擋" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;bad=[l for l in open('$T82/c.txt',encoding='utf-8').read().splitlines() if f.asks_user_setup(l[2:])!=(l[0]=='B')];print(*bad,sep='\\n');sys.exit(bool(bad))\""
+t82a(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(f.asks_user_setup(sys.argv[1])!=(sys.argv[2]=='1'))" "$1" "$2"; }
+check "T-082 D-208 第 4 點：不以「我」開頭的否定句不擋" "t82a '這次不需要你按允許，點連結就好。' 0 && [ -z \"\$(t82stop '這次不需要你按允許，點連結就好。')\" ]"
+check "T-082 D-208 第 4 點：「我」開頭但叫使用者動手 → block" "t82a '我需要你打開終端機輸入 npm install。' 1 && t82blk '我需要你打開終端機輸入 npm install。'"
+check "T-082 D-208 子句判斷：AI 自己做（我開頭、子句沒有你／請）不擋" "t82a '我會在終端機執行 make，你等結果就好。' 0"
+check "T-082 D-208 子句判斷：第三人主詞不擋" "t82a '店長只要打開終端機輸入 report 就好。' 0"
+check "T-082 D-208 子句判斷：已完成不擋" "t82a '在終端機輸入 make 已經跑過了，你不用再動。' 0"
+check "T-082 D-208 子句判斷：同一句換成叫使用者 → block" "t82a '你只要打開終端機輸入 report 就好。' 1 && t82a '在終端機輸入 make，跑完告訴我。' 1"
+check "T-082 D-208：核准沒有確認框語境不算（業務流程），有就算" "t82a '店長按下核准後，價目表才會更新。' 0 && t82a '畫面跳出時記得點核准。' 1"
+check "T-082 D-208：權限欄位受詞不是 Claude／工具／AI 不算" "t82a '價目表新增了一欄權限，標出誰能改價。' 0 && t82a '請給 Claude 新增讀取權限。' 1"
+check "T-082 D-208：引號裡的問號不切句（確認框文字）" "t82a '你等一下會看到「Allow Claude to edit?」，點 Yes。' 1"
 rm -rf "$T82"
 
 echo

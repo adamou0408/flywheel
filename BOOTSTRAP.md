@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `4c9575fff9408fe49326737c2dbb203a71bd70e040a11e08353457ece7f54e25`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8969c7d4f47ca154f38f0fc35c6d84f133646bf58014f1894f5a5ac61e977045`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3207,32 +3207,68 @@ def question_count(text: str) -> int:
 
 
 SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
+# T-082（D-208）：認句型，不認單句。先找「動作類別」，再看命中處所在子句是不是在叫使用者動手。
+_AI = r"(Claude|claude|AI|ai|工具|這個程式|助理|助手|我)"
+_TERM = r"(終端機|終端|terminal|iterm|命令提示字元|powershell|cmd|命令列|shell|bash|zsh)"
 SETUP_ASK_RES = [re.compile(p, re.I) for p in (
-    r"(按|點|選|勾|click|press|tap|select)[^。！？!?\n]{0,10}(允許|allow|核准)",
-    r"允許規則|(加|新增)[^。！？!?\n，]{0,8}(權限|permission)",
-    r"(請|麻煩|你|到|去|在)[^。！？!?\n]{0,10}設定[^。！？!?\n]{0,20}權限[^。！？!?\n]{0,6}(打開|開啟|開起來|勾起來|勾選)",
-    r"貼(進|到|在|上)[^。！？!?\n]{0,8}(對話框|終端機|terminal|命令列|視窗)|(複製|貼上)[^。！？!?\n]{0,20}按 ?enter",
-    r"(終端機|terminal|命令提示字元|powershell|cmd|命令列)[^。！？!?\n]{0,15}(輸入|打入|執行|貼上)",
-    r"(請|麻煩|需要你|你要)[^。！？!?\n，]{0,4}允許[^。！？!?\n]{0,15}(存取|讀取|使用|權限|access)",
+    # 0 按允許：按／點／選＋允許／Allow；「核准」另看有沒有跳出視窗語境
+    r"(按|點|選|click|press|tap|select|hit)[^。，]{0,12}((?<!會)允許(?!(店長|店員|老闆|客人|顧客|員工|使用者|他|她))|allow|approve|核准|[「『“\"](是|yes|確定|ok|同意|好)[」』”\"]|\s(yes|ok)\b)",
+    # 1 加允許規則、給 Claude／工具加權限
+    rf"允許(規則|清單|名單)|白名單|allow ?(規則|清單|rules?|list)|allowlist|/permissions|settings\.json[^。]{{0,30}}(allow|permission|允許|權限)|(加|新增|給|開)[^。，]{{0,8}}{_AI}[^。，]{{0,16}}(權限|permission)|{_AI}[^。，]{{0,4}}(加|新增|開)[^。，]{{0,4}}(權限|permission)",
+    # 2 改設定：權限／核准／允許＋打開／勾／開啟／加（句中要有「設定」或對象是 Claude／工具）
+    rf"(權限|核准|允許|取用|存取|permission)[^。，]{{0,8}}(打開|開啟|開起來|勾|啟用|加上|turn on|enable)|(打開|開啟|啟用|勾選|enable|turn on)[^。，]{{0,8}}(權限|自動核准|核准|permission)|(勾選|勾起|啟用)[^。，]{{0,4}}{_AI}",
+    # 3 貼指令：貼進／貼到對話框、在對話框貼上、複製後按 Enter
+    rf"貼(進|到|在|入)[^。，]{{0,12}}(對話框|聊天框|輸入框|視窗|{_TERM})|在[^。，]{{0,8}}(對話框|聊天框|輸入框|視窗|{_TERM})[^。，]{{0,4}}(貼|輸入|打(?!開))|(貼|輸入|打)\s*/[a-z]|貼(上|進|入)?(這|下面|以下)[^。，]{{0,4}}(行|段|串|指令|命令)|(複製|貼上|貼)[^。]{{0,24}}按 ?enter",
+    # 4 開終端機打指令（工具詞與動詞可分在相鄰子句）
+    rf"{_TERM}[^。]{{0,24}}?(輸入|打入|鍵入|打(?!開|算|折)|執行|跑|type|run)",
+    # 5 允許 Claude／工具讀取、存取
+    rf"(允許|開放|授權)[^。，]{{0,6}}{_AI}[^。，]{{0,10}}(讀取|存取|使用|取用|修改|開啟|access)|允許[^。，]{{0,3}}(存取|讀取|access)",
 )]
+_POPUP_RE = re.compile(r"跳出|彈出|視窗|確認|畫面|詢問|問你|會問|看到|出現|popup|dialog", re.I)
+_SETTING_RE = re.compile(rf"設定|偏好|settings?|{_AI}", re.I)
 SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
+_DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行過|(?<!就)完了|(?<!就)完成了|[修改弄裝設]好了")
+_OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它)")
+_ASK_RE = re.compile(r"請|麻煩|你|妳|需要你|要你|得先|必須|要先|需要先|接下來|下一步|就好|就可以|就行|記得|別忘|不要忘")
+_LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|之後|最後|現在|只要|直接|也)+")
+_IMP_RE = re.compile(r"(按|點|選|勾|打開|開|到|去|在|把|複製|貼|輸入|執行|跑|搜尋|允許|加|新增|進|用|click|press|open|run|type|paste)", re.I)
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
+def _setup_clause_asks(sent: str, clause: str, kind: int) -> bool:
+    """命中處所在子句是不是在叫使用者動手（T-082 D-208）。"""
+    if SETUP_NEG_RE.search(clause) or _DONE_RE.search(clause):
+        return False
+    head = _LEAD_RE.sub("", clause)
+    if _OTHER_RE.match(head):
+        return False  # 主詞是第三人：店長按下核准後…
+    if head.startswith("我") and not re.search(r"你|妳|請|麻煩", clause):
+        return False  # AI 自己做的事：我在終端機跑過…
+    if kind == 0:
+        return True  # 確認框只有使用者看得到，按允許一定是叫他按
+    return bool(_ASK_RE.search(sent) or _IMP_RE.match(head))
+
+
 def asks_user_setup(text: str) -> bool:
-    """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）；
-    程式碼、引用使用者原話（「你說「…」」、> 開頭的行）不算；命中處所在子句（逗號隔開）有否定詞或以「我」開頭也不算。"""
+    """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）。
+    程式碼、引用使用者原話（「你說「…」」、> 開頭的行）不算；命中處所在子句（全形逗號隔開）
+    有否定詞、已完成、主詞是第三人或 AI 自己、或不是對使用者說的也不算。"""
     for r in NOT_PROSE_RES[:2]:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
-    for sent in re.split(r"[。！？!?；;\n]", text):
-        for r in SETUP_ASK_RES:
+    for sent in re.split(r"[。！!；;\n]|[？?](?![」』”\"])", text):
+        for kind, r in enumerate(SETUP_ASK_RES):
             for m in r.finditer(sent):
-                a = max(sent.rfind(c, 0, m.start()) for c in "，,") + 1
-                b = min([k for k in (sent.find(c, m.start()) for c in "，,") if k >= 0] or [len(sent)])
-                clause = sent[a:b].strip()
-                if not SETUP_NEG_RE.search(clause) and not clause.startswith("我"):
+                if kind == 0 and ("核准" in m.group(0) or re.search(r"[」』”\"]$|yes$|ok$", m.group(0), re.I)) and not (
+                        _POPUP_RE.search(sent) and re.search(r"允許|權限|allow|存取|核准|問", sent, re.I)):
+                    continue  # 「店長按下核准」是業務流程；按「是」要有確認框語境
+                if kind == 2 and not _SETTING_RE.search(sent):
+                    continue
+                e = m.end() - 1
+                a = sent.rfind("，", 0, e) + 1
+                b = sent.find("，", e)
+                if _setup_clause_asks(sent, sent[a:b if b >= 0 else len(sent)].strip(), kind):
                     return True
     return False
 
