@@ -7,7 +7,10 @@
     "check_fast": "python3 -m py_compile .flywheel/bin/flywheel.py tools/build.py",
     "check": "bash tools/test.sh",
     "test": "",
-    "gen": "python3 tools/build.py . BOOTSTRAP.md dist/flywheel.zip"
+    "gen": "python3 tools/build.py . BOOTSTRAP.md dist/flywheel.zip",
+    "eval-x": "tools/eval/noenv.sh bash tools/eval/x/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\" ${EVAL_EXPS:-}",
+    "eval-x5": "tools/eval/noenv.sh bash tools/eval/x5/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\"",
+    "eval-e1": "tools/eval/noenv.sh bash tools/eval/e1/run.sh"
   },
   "paths": {
     "source": [

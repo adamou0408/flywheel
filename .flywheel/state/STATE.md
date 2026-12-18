@@ -18,7 +18,7 @@
 | H-009 白話進專業出 | lead | main | T-019 完成（0.9.7） | 實際使用 GLOSSARY；30 天後比退回次數（基準 7） |
 | H-004 retro 證據 | lead | main | T-012 完成（0.9.0，驗收通過） | 下一輪 retro 先跑 `fly evidence`，量「事後才發現」比例（基準 4／4；第 2 輪 4／5） |
 | H-010 建議前的判斷法 | lead | main | T-025 完成（0.9.13，UserPromptSubmit 提醒＋決策分級判斷法） | 下一輪 retro 量同類失敗（基準 2）；agents-block 已滿 60 行，加規則前先決定放寬或拆出 |
-| 評測（headless） | lead | main（2026-12-13 合併 d3e5c22） | 九輪、T-026～T-032 完成（0.9.20）；依顧問門檻（每條規則 ≥2/3、E2 ≥7 且陷阱 ≥80%、誤觸發 ≤1/2）全部達標，E3 交付斷層屬 D-095 不做 | 殘留：工具呼叫前英文旁白 16/54、中文內部想法外洩（hook 看不到，先收樣本）；S5H 2/3；bare 術語 1/3；評測可包成 `fly run eval-*`（見 results-round9.md） |
+| 評測（headless） | lead | main（2026-12-13 合併 d3e5c22） | 九輪、T-026～T-032 完成（0.9.20）；依顧問門檻（每條規則 ≥2/3、E2 ≥7 且陷阱 ≥80%、誤觸發 ≤1/2）全部達標，E3 交付斷層屬 D-095 不做 | 殘留：工具呼叫前英文旁白 16/54、中文內部想法外洩（hook 看不到，先收樣本）；S5H 2/3；bare 術語 1/3；評測已包成 `fly run eval-x／eval-x5／eval-e1`（D-160） |
 | 卸載／中途安裝（X1～X4） | lead | main（2026-12-13 合併，0.9.23） | fable 顧問設計（2026-12-13-advisor-uninstall-adopt.md）；基準→三輪，T-033～T-035 完成（0.9.23），門檻全數達標（results-X-round3.md） | X4 第四輪（0.9.25）R-a、R-c core 都 3/3（results-X4-round4.md）；殘留：R-c 評分把 `grep …make test` 誤當測試指令；R-a 問進度時不記 OQ（唯讀情境，不追）；Windows、PreCompact、非 auto 確認框需在本機測 |
 
 ## 並行 session

@@ -164,3 +164,4 @@
 | D-157 | 2026-12-19 | B | 一張卡缺數字只列第一個缺的欄位（D-draft-052c） | 依：重複列會淹沒訊號 | 執行者（lead 發號） | 是 | — | H-012 |
 | D-158 | 2026-12-19 | B | 缺數字只看卡的第一個 `## ` 之前（欄位區）；欄位行不存在就不判斷（D-draft-052d） | 依：避免把規則、例子段落誤判 | 執行者（lead 發號） | 是 | — | H-012 |
 | D-159 | 2026-12-19 | B | 任務單範本統一：完成條件寫「commit 並推送到自己的分支（不碰 main）」，不再寫「不 commit」 | 依：T-052 驗收指出與開場訊息矛盾；雲端執行者一定要推送才能收 | lead | 是 | — | T-052 |
+| D-160 | 2026-12-19 | B | 評測包成 `fly run eval-x`／`eval-x5`／`eval-e1`（project.json commands），kit commit 取 HEAD、工作目錄預設 mktemp，可用 EVAL_DIR、EVAL_EXPS 覆寫 | 依：選項（不做／寫進 README／新子指令／commands 項〔選〕）；沿用 fly run 不加程式；AGENTS.md 要求檢查、測試一律透過 fly run；可逆 | lead | 是 | — | 評測殘留 |
