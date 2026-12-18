@@ -26,7 +26,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-089 把關去標籤 | session_01W8bP5HeuoMpmVXP3bU3gUw | A | 執行者 | T-089 | claude/T-089-label | 12-19 07:25 | 待收（驗收中） |
-| flywheel 驗收 T-089 | session_01W8bP5KCi2ZEzECTbJAdRA4 | A | 驗收者 | T-089 | （唯讀） | 12-19 07:33 | 進行中 |
+| flywheel 驗收 T-089 | session_01W8bP5KCi2ZEzECTbJAdRA4 | A | 驗收者 | T-089 | （唯讀） | 12-19 07:33 | 退回（冒號前段漏擋） |
 
 ## 下一步（依序）
 
