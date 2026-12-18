@@ -26,9 +26,10 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-073 題數把關 | session_01W8bP5HAYFPfkVuDXaFwTbR | A | 執行者 | T-073 | claude/T-073-qguard | 12-19 02:51 | 退回修正 |
-| flywheel T-073 驗收 | session_01W8bP5KBVMYJDisqZAnB7Af | A | 驗收者 | T-073 | （唯讀） | 12-19 03:03 | 等重驗 |
-| flywheel T-079 小缺口 | session_01W8bP5L5zUTSuJ5zXmAmQkd | A | 執行者 | T-079 | claude/T-079-gaps | 12-19 03:28 | 進行中 |
+| flywheel T-073 題數把關 | session_01W8bP5HAYFPfkVuDXaFwTbR | A | 執行者 | T-073 | claude/T-073-qguard | 12-19 02:51 | 待收 |
+| flywheel T-073 驗收 | session_01W8bP5KBVMYJDisqZAnB7Af | A | 驗收者 | T-073 | （唯讀） | 12-19 03:03 | 重驗中 |
+| flywheel T-079 小缺口 | session_01W8bP5L5zUTSuJ5zXmAmQkd | A | 執行者 | T-079 | claude/T-079-gaps | 12-19 03:28 | 待收 |
+| flywheel T-079 驗收 | session_01W8bP5GPovRjhtqacEhoUYN | A | 驗收者 | T-079 | （唯讀） | 12-19 03:42 | 進行中 |
 
 ## 下一步（依序）
 
