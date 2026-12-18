@@ -98,3 +98,6 @@
 | 2026-12-18 | T-073 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 題數把關擴到所有等級、question_count 路徑處理、T-073 測試 | 退回 1 次（路徑問號回歸）；合併 0.9.47 |
 | 2026-12-18 | T-078 | implementer | full | strong | cloud | L | 0 | 0 | 0 | results-X6-round3、raw 兩包 | eval USD 45.08（主輪 30.10＋加跑 14.98）；5/12 |
 | 2026-12-18 | T-080 | implementer | full | strong | cloud | M | 2 | 0 | 0 | R5 新手判斷、T-080 測試 | 退回 2 次（第 2 次是 lead 建議錯，D-202 撤回） |
+| 2026-12-18 | T-081 | implementer | full | strong | cloud | M | 1 | 0 | 0 | X6 評分 A～E 修正、rescore 工具與單元例 | 第三輪重算 6/12 |
+| 2026-12-18 | T-083 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 續接第一則回覆守門＋測試例1～7、4b～4g | 兩次退回補豁免 |
+| 2026-12-18 | T-084 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brief/verify/resume 卡住半成品、分開驗收、替身句 | 一次退回補 resume |
