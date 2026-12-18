@@ -1659,7 +1659,16 @@ mkproj; fly install --profile core >/dev/null; rm .flywheel/manifest.json; fly u
 check "8：沒有 manifest 也依標記移除（只剩 fly 的就刪檔）" "[ ! -e .gitattributes ]"
 check "8：本 repo 的 .gitattributes 已加 union 行" "grep -qxF \"\$GA\" '$SRC/../.gitattributes'"
 unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
-check "VERSION 0.9.28" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.28 ]"
+# VERSION 改由 T4zb 檢查（T-042）
+
+echo "== T4zb 派工用使用者語言、最後一行建議有事才給（T-042，D-128、D-129）"
+AB="$SRC/kit/agents-block.md"; BR="$SRC/kit/skills/brief/SKILL.md"; RS="$SRC/kit/skills/resume/SKILL.md"; HO="$SRC/kit/skills/handoff/SKILL.md"
+check "1：agents-block 派工句含「派工文字」與「用使用者的語言」" "grep -F '**派工**' '$AB' | grep -F '派工文字' | grep -qF '用使用者的語言'"
+check "2：agents-block 不再含「每次回覆最後一行給一個建議」，改為有事才給、「你接著自己做的事不寫成建議」" "! grep -qF '每次回覆最後一行給一個建議' '$AB' && grep -F '唯一入口是對話' '$AB' | grep -F '需要他做事或做決定時' | grep -qF '你接著自己做的事不寫成建議'"
+check "2：agents-block 第 30 行仍是不知所措、取代最後一行的建議" "sed -n 30p '$AB' | grep -F '不知所措' | grep -qF '取代最後一行的建議'"
+check "3：brief 的下一步、resume 的最後一行、handoff 的下一步改成需要他做事或做決定時才給" "grep '^下一步：' '$BR' | grep -qF '需要他做事或做決定時' && grep -F '最後一行：建議的下一步' '$RS' | grep -qF '需要他做事或做決定時' && grep -F '用 \`brief\` 格式' '$HO' | grep -qF '需要他做事或做決定時' && ! grep -qF '下一步仍是最後一行' '$BR'"
+check "5：agents-block ≤60 行、resume ≤50 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+check "VERSION 0.9.29" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.29 ]"
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"

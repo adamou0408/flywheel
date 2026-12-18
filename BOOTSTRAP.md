@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.28
-updated: 2026-12-14
+version: 0.9.29
+updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.28 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.29 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -2646,7 +2646,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.28
+0.9.29
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2710,7 +2710,7 @@ if __name__ == "__main__":
 
 **狀態檔**（都在 `.flywheel/state/`）：`STATE.md` 現況｜`INBOX.md` 原話｜`OQ.md` 待確認問題｜`DECISIONS.md` 決策｜`KNOWHOW.md` 學到的事｜`LEDGER.md` 資源帳本｜`GLOSSARY.md` 用詞與使用者程度｜`hypotheses/` 假設卡｜`tasks/` 任務單。除 `STATE.md` 外只增不改（可在行尾加 `〔…〕` 標記）。
 
-**學這套做法的唯一入口是對話。** 上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。每次回覆最後一行給一個建議的下一步，寫成他可以直接照著回的一句話。
+**學這套做法的唯一入口是對話。** 上手練習還沒做完就主動提議帶他做（onboard）；第一次用到某個機制時，用一句話說明它是什麼、為什麼這樣做；他問為什麼，從 `CHARTER.md` 與 `kit/docs/design.md` 取兩三句直接回答。需要他做事或做決定時，最後一行給一個建議，寫成他可以直接照著回的一句話；你接著自己做的事不寫成建議。
 
 使用者可以自己執行 `fly` 指令，也可以用說的由你代為執行並轉述：
 
@@ -2728,13 +2728,13 @@ if __name__ == "__main__":
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
-- 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的單一建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
+- 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
 **OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。（H-009 R1、R2）
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -4511,7 +4511,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 卡住：<最多 2 項；沒有就寫「無」>
 需要你決定：<最多 3 項，每項一句話 + 編號 + 期限；沒有就寫「無」>
 我已自行決定：<最多 3 項；你可以否決>
-下一步：<一句他可以直接照著回的話>
+下一步：<一句他可以直接照著回的話；只在需要他做事或做決定時寫，你接著自己做的事省略這行>
 ```
 
 第一行用方括號標出目前所在的成熟度。同時進行多個假設時，改用表格，一列一個。
@@ -4537,7 +4537,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
 - 需要細節時指向檔案，或問他要不要直接顯示。
 - 不重複上一次回報已經講過、而且沒有變化的事。
-- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（下一步仍是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）
+- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（有下一步時它是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）
 ````
 
 ## `.flywheel/kit/skills/build-loop/SKILL.md`
@@ -4822,7 +4822,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
 5. **提交**：能提交的就提交。不能提交的（紅燈、做到一半）在「還沒提交的東西」寫明原因。
     - 推送失敗：間隔 2、4、8、16 秒重試，最多 4 次；仍失敗就在 STATE.md「換線待接」寫「未推送：分支、N 個提交、錯誤一句話」並回報使用者。（H-008 R5）
     - 遠端有自己沒有的提交：先合併再推，不強制推送；合併衝突寫成 OQ，不自己挑一邊。
-6. 用 `brief` 格式告訴使用者：現況、下一步、等他決定的事。
+6. 用 `brief` 格式告訴使用者：現況、等他決定的事；下一步只在需要他做事或做決定時給。
 
 ## 自我檢查
 
@@ -5166,7 +5166,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
 | 未結 OQ | 未結 OQ：逐條列編號與預設（沒有寫『無』） | 照預設或等回覆 |（固定最後一列，不省略、不算在 5 列內）
 異常：check-fast 紅、未提交的變更、逾期 OQ、交接與 repo 不符（一行，頓號分隔，最多 3 條，多的留在檔案；沒有就省略）
 需要你決定：最多 3 項，附決策卡編號（沒有就省略）
-最後一行：建議的下一步，寫成他可以直接照著回的一句話
+最後一行：建議的下一步，寫成他可以直接照著回的一句話（只在需要他做事或做決定時給；你接著自己做的事不寫成建議）
 ```
 
 回報後，如果下一步不需要使用者決定，直接開始做。
@@ -5531,12 +5531,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-7149c16b95520610c5eba3f3c4fe191b3a2cfd31e296eaa3a7387b10de4baddd  kit/VERSION
+f40d74d2c9345bd0339a64eeea73fb234eef1297e07b6a5f9a01e287b515cd6a  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-f96b5492a4f589e2f97cd1041edfa7702db868013cc47d68d10dcd6e4c11f227  kit/agents-block.md
+22590cec45923df675d38cb04a385bd23996b66690b900f6952418ca152dfcb5  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5546,19 +5546,19 @@ b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
-7e13abc948587097425d30ef94483ead95f32f48552cc2d6619c782be4c57033  kit/skills/brief/SKILL.md
+305728a1a0ce8868ae60874e8c10dcffb7954e94f8cd3ce82474d85dc10d763c  kit/skills/brief/SKILL.md
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 2e51462862398f18e37b0ad15b364cce24368589b66e60a98885b1640c2f78d1  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
-3077efbe62ee85f24d7ad4706a5ae69ef140bee9bfeead7517cccc1f2d21b366  kit/skills/handoff/SKILL.md
+4c7df70fcd73996aa376e6868f19c8c74c73d2f51decd8e78ff3a51286b56c94  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-443ffa1187cb10e51f7dd022a756e2a0bbf719ed092289819c5da7efdfac4553  kit/skills/resume/SKILL.md
+736ea562c8952372340bc082a1a11cd69175210344424247d68d72cb89daf79a  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 e693ea537c3ff47b69680518f66141b40c1e91c76d1f3b06f0ce05ff4d4ab102  kit/skills/switch/SKILL.md

@@ -77,3 +77,4 @@
 - `tools/test.sh` 的 check 條件是 eval，裡面不要裸寫 `exit`（會結束整個腳本、無聲停在半途）；迴圈用 `( … || exit 1; done)` 包子 shell。（src: T-039 執行者 session）
 - hook 提醒要多行時，讓函式回傳含 `\n` 的單一字串（alerts 用 `"\n".join` 串接，空字串會被濾掉）；test.sh 用 `grep -A1 -xF "$第1行" | tail -1 | grep -qxF "$第2行"` 驗證緊接的下一行，含反引號的期望文字放單引號變數，check 內用 `\"\$VAR\"` 引用。（src: T-040）
 - test.sh 的 check 條件要找字面 `?`（例如 `T-?`）時用 `grep -qE '(T|D|OQ)-\\?'`（雙引號 eval 後變 `\?`，ERE 當字面）；草稿編號統一寫字面 `T-draft`／`D-draft`／`OQ-draft`，不用 `?`（模型會換成數字、Windows 檔名不合法）。（src: T-041）
+- 2026-12-18 掃 `flywheel.py` 會印出的英文句子：用 `ast` 走訪所有字串常數，篩「≥2 個連續英文單字且不含中日韓字」，再人工排除指令（`git status`、`bundle exec`）、權限樣式 `Bash(...)`、英文回覆規則偵測字（`REPLY_WORDS`、`ASK_FIRST_WORDS`）；比 grep 引號字串準，不會被 f-string 與註解干擾。（src: T-042）
