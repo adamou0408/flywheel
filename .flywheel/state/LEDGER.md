@@ -76,3 +76,5 @@
 | 2026-12-18 | T-061 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 0 | architecture_signal／say_arch；test.sh T-061 段 | H-013 實作 |
 | 2026-12-18 | T-061 | lead | full | strong | cloud | M | 0 | 0 | 0 | fly evidence 架構檢討段; test.sh T-061 段 | H-013 實作，驗收一次通過 |
 | 2026-12-18 | T-060 | lead | full | strong | cloud | L | 0 | 0 | 0 | 輔助強度（新手/一般/熟手）; test.sh T-060 段 | H-011 實作，驗收一次通過；整合 0.9.37 |
+| 2026-12-18 | T-058 | lead | full | strong | cloud | L | 1 | 0 | 0 | tools/eval/x6; X6-design.md | X6 情境矩陣設計，退回 1 次 |
+| 2026-12-18 | T-064 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T064.md | 回歸評測約 US$25.3；退步 6 格待 T-067 重跑 |

@@ -10,7 +10,8 @@
     "gen": "python3 tools/build.py . BOOTSTRAP.md dist/flywheel.zip",
     "eval-x": "tools/eval/noenv.sh bash tools/eval/x/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\" ${EVAL_EXPS:-}",
     "eval-x5": "tools/eval/noenv.sh bash tools/eval/x5/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\"",
-    "eval-e1": "tools/eval/noenv.sh bash tools/eval/e1/run.sh"
+    "eval-e1": "tools/eval/noenv.sh bash tools/eval/e1/run.sh",
+    "eval-x6": "tools/eval/noenv.sh bash tools/eval/x6/run.sh \"$(git rev-parse HEAD)\" \"${EVAL_DIR:-$(mktemp -d)}\""
   },
   "paths": {
     "source": [
