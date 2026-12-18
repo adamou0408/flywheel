@@ -2588,6 +2588,40 @@ check "R2 例2：沒有不可逆動作時不要求" "grep '（H-016）' .flywhee
 check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D71"
 
+echo "== T-072 paths.source 沒填時用退回清單找原始碼（T-071 OQ-draft-1、X6 S02）"
+D72="$(mktemp -d)"; cd "$D72"; kitcopy; fly install --profile core >/dev/null 2>&1
+s72(){ python3 - "$1" "$2" <<'P72'
+import json, sys
+c = json.load(open(".flywheel/project.json", encoding="utf-8"))
+c.setdefault("commands", {})["check"] = sys.argv[1]
+ps = c.setdefault("paths", {})
+if sys.argv[2] == "-": ps.pop("source", None)
+else: ps["source"] = json.loads(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P72
+}
+h72(){ fly hook session-start < /dev/null | grep -qF '還沒有檢查指令'; }
+echo 'print(1)' > app.py; s72 '' '[]'
+check "R1 例1：source 是 []、根目錄有 app.py → 印提示" "h72"
+rm app.py; mkdir -p src; echo 'export {}' > src/index.ts; s72 '' '-'
+check "R1 例2：沒有 source 鍵、src/index.ts（第二層）→ 印提示" "h72"
+rm -rf src; echo '# x' > README.md; mkdir -p node_modules; echo 'x' > node_modules/x.js; s72 '' '[]'
+check "R1 例3：只有 README.md、.flywheel/、node_modules/x.js → 不印" "! h72"
+mkdir -p lib; echo 'x' > lib/a.py; s72 '' '["src/*.py"]'
+check "R1 例4：source 有值時只看它（lib/a.py 不算）→ 不印" "! h72"
+echo 'print(1)' > app.py; s72 'true' '[]'
+check "R1 例5：check 有值 → 一律不印" "! h72"
+rm -rf app.py lib; s72 '' '[]'
+for d72 in .venv .hidden venv dist; do
+  mkdir -p "$d72"; echo 'x' > "$d72/x.py"
+  check "R1 例3：只有 $d72/x.py → 不印" "! h72"
+  rm -rf "$d72"
+done
+mkdir -p a/b; echo 'x' > a/b/c.py
+check "R1：只有 a/b/c.py（第三層）→ 不印" "! h72"
+rm -rf a
+cd "$SRC/.."; rm -rf "$D72"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
