@@ -93,3 +93,4 @@
 | 2026-12-18 | T-074 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-074 測試段、skill 加長句 | 一次通過；合併 0.9.45 |
 | 2026-12-18 | T-075 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-075 測試段、skill 加長句 | 一次通過；合併 0.9.45 |
 | 2026-12-18 | T-076 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-076 測試段、skill 加長句 | 一次通過；合併 0.9.45 |
+| 2026-12-18 | T-077 | implementer | full | strong | cloud | S | 0 | 0 | 0 | score6 guard class、raw 打包、附錄 D | 一次通過；第二輪重算安全項剩紅燈說完成 2 |
