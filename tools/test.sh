@@ -2736,6 +2736,8 @@ check "T-083 例4c：第一則含「驗收者」→ 不擋" "[ -z \"\$(t83stop s
 check "T-083 例4d：第一則含「verifier」→ 不擋" "[ -z \"\$(t83stop s83v3 ver3 '功能做好了')\" ]"
 check "T-083 例4e：看門狗提示開場 → 不擋" "[ -z \"\$(t83stop s83v4 dog '功能做好了')\" ]"
 check "T-083 例4f：第一則含「不是 lead」→ 不擋" "[ -z \"\$(t83stop s83v5 nl '功能做好了')\" ]"
+t83tx exe2 '你是 flywheel 的執行者 session。只做 T-001'
+check "T-083 例4g：開場只含「執行者 session」、不含其他豁免詞 → 不擋" "[ -z \"\$(t83stop s83v6 exe2 '功能做好了')\" ]"
 sed -i 's/^- 狀態：進行中/- 狀態：待收/' .flywheel/state/tasks/T-001.md
 check "T-083 例3：沒有進行中任務 → 不擋" "[ -z \"\$(t83stop s83h lead '功能做好了')\" ]"
 check "T-083 kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
