@@ -78,3 +78,5 @@
 | 2026-12-18 | T-060 | lead | full | strong | cloud | L | 0 | 0 | 0 | 輔助強度（新手/一般/熟手）; test.sh T-060 段 | H-011 實作，驗收一次通過；整合 0.9.37 |
 | 2026-12-18 | T-058 | lead | full | strong | cloud | L | 1 | 0 | 0 | tools/eval/x6; X6-design.md | X6 情境矩陣設計，退回 1 次 |
 | 2026-12-18 | T-064 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T064.md | 回歸評測約 US$25.3；退步 6 格待 T-067 重跑 |
+| 2026-12-18 | T-053 | lead | full | strong | cloud | L | 1 | 0 | 0 | fly gc --apply 安全刪分支; test.sh T-053 段 | H-015 實作，退回 1 次（3 保護無測試）；整合 0.9.38 |
+| 2026-12-18 | T-065 | lead | full | strong | cloud | S | 1 | 0 | 0 | 7 張卡基準數字 | 健檢缺數字 7→0；退回 1 次（F-022 更正） |

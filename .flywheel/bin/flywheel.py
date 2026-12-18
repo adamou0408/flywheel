@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -1842,7 +1843,278 @@ def cmd_board(a):
     say("已產生 .flywheel/state/BOARD.md")
 
 
+MEMINFO = Path("/proc/meminfo")
+H015_ERRORS = ("No space left on device", "MemoryError", "Cannot allocate memory", "Killed")
+
+
+def git_run(*args, timeout=30):
+    """跑 git，回傳 (成功, stdout, stderr)；gc 的 fetch、刪除可能比 git_out 的 5 秒久。"""
+    try:
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                           errors="replace", timeout=timeout)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return False, "", str(e) or "git 無法執行"
+    return r.returncode == 0, r.stdout, r.stderr
+
+
+def first_line(text: str) -> str:
+    return next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
+
+
+def h015_budget() -> tuple:
+    """(max_parallel, disk_max_percent)；不合法就用預設 3、90（H-015 不變式 7）。"""
+    b = budget_dict()
+    mp, dm = b.get("max_parallel"), b.get("disk_max_percent")
+    ok = lambda v, hi: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi
+    return (mp if ok(mp, 10 ** 6) else 3), (dm if ok(dm, 99) else 90)
+
+
+def busy_rows() -> list:
+    """並行數：「並行 session」狀態進行中、角色不是 lead 或看門狗的列。"""
+    return [r for r in parallel_rows() if "進行中" in r.get("狀態", "")
+            and r.get("角色", "") not in ("lead", "看門狗")]
+
+
+def resource_line() -> str:
+    mp, dm = h015_budget()
+    try:
+        u = shutil.disk_usage(ROOT)
+        pct = round(u.used * 100 / u.total)
+        disk = f"磁碟 {pct}%" + (f"（≥{dm}，先回收）" if pct >= dm else "")
+    except (OSError, ZeroDivisionError, AttributeError):
+        disk = "磁碟 —"
+    mem = "—"
+    try:
+        m = re.search(r"(?m)^MemAvailable:\s*(\d+)\s*kB", MEMINFO.read_text(encoding="utf-8"))
+        if m:
+            mem = f"{int(m.group(1)) / 1024 / 1024:.1f} GB"
+    except OSError:
+        pass
+    n = len(busy_rows())
+    return f"資源：{disk}｜記憶體可用 {mem}｜並行 {n}/{mp}" + ("（已滿，排隊）" if n >= mp else "")
+
+
+def all_tasks() -> list:
+    return items("tasks") + items("tasks/archive")
+
+
+def task_done(t: dict) -> bool:
+    return line_value(t["text"], "狀態").startswith("完成")
+
+
+def gc_base() -> str:
+    return "origin/main" if git_out("rev-parse", "--verify", "-q", "refs/remotes/origin/main") is not None else ""
+
+
+def gc_refs(base: str, merged: bool) -> dict:
+    """claude/*、task/* 分支名 → {"local": sha 或 "", "remote": sha 或 "", "time": 最後提交 unix}。"""
+    out = git_out("for-each-ref", "--merged" if merged else "--no-merged", base,
+                  "--format=%(refname) %(objectname) %(committerdate:unix)",
+                  "refs/heads/claude", "refs/heads/task", "refs/remotes/origin/claude", "refs/remotes/origin/task") or ""
+    refs = {}
+    for ln in out.splitlines():
+        ref, sha, t = (ln.split() + ["", "", "0"])[:3]
+        local = ref.startswith("refs/heads/")
+        name = ref[len("refs/heads/"):] if local else ref[len("refs/remotes/origin/"):]
+        e = refs.setdefault(name, {"local": "", "remote": "", "time": 0})
+        e["local" if local else "remote"] = sha
+        e["time"] = max(e["time"], int(t) if t.isdigit() else 0)
+    return refs
+
+
+def worktrees() -> list:
+    """非主 worktree：[{"path", "branch", "dirty"}]。"""
+    out, cur = [], None
+    for ln in (git_out("worktree", "list", "--porcelain") or "").splitlines() + [""]:
+        if ln.startswith("worktree "):
+            cur = {"path": ln[9:], "branch": ""}
+        elif ln.startswith("branch refs/heads/") and cur:
+            cur["branch"] = ln[len("branch refs/heads/"):]
+        elif not ln.strip() and cur:
+            out.append(cur)
+            cur = None
+    for w in out[1:]:
+        w["dirty"] = git_run("-C", w["path"], "status", "--porcelain", timeout=10)[1].strip() != ""
+    return out[1:]
+
+
+def rel(p: str) -> str:
+    try:
+        return os.path.relpath(p, ROOT)
+    except ValueError:
+        return p
+
+
+def recyclables() -> dict:
+    """可回收、堆積、請 lead 處理的並行 session 列（H-015 C1～C5、C11、C17；不變式 2、3）。"""
+    res = {"items": [], "hoard": [], "rows": []}
+    if "origin" in (git_out("remote") or "").split():
+        git_run("fetch", "--prune", "origin", timeout=60)  # 失敗（離線）就用本機已有的遠端追蹤分支
+    tasks = all_tasks()
+    done = {task_branch(t["text"]) for t in tasks if task_done(t)} - {""}
+    rows = [r for r in parallel_rows() if not archived(r)]
+    keep = {r.get("分支", "").strip("` ") for r in rows} | {"main"}
+    keep.add(git_out("symbolic-ref", "--short", "-q", "HEAD") or "")
+    wts = worktrees()
+    keep |= {w["branch"] for w in wts if w["dirty"]}
+    base = gc_base()
+    merged = gc_refs(base, True) if base else {}
+    trunk = set((git_out("rev-list", "--first-parent", base) or "").split()) if base else set()
+    staged = {r.get("分支", "").strip("` ") for r in parallel_rows()}
+
+    def fresh(name, e):  # C17：剛從 main 開出、沒有自己的提交、沒登記在 STATE
+        return (e["local"] or e["remote"]) in trunk and name not in staged
+
+    for w in wts:
+        if w["dirty"]:
+            res["hoard"].append({"text": f"worktree {rel(w['path'])}（有未提交變更）"})
+        elif w["branch"] in merged and w["branch"] not in keep and not fresh(w["branch"], merged[w["branch"]]):
+            res["items"].append({"kind": "worktree", "path": w["path"], "text": f"worktree {rel(w['path'])}（分支已合併）"})
+    for name, e in sorted(merged.items()):
+        if name in keep or name not in done or fresh(name, e):
+            continue
+        where = "、".join(x for x, k in (("本機", "local"), ("遠端", "remote")) if e[k])
+        res["items"].append({"kind": "branch", "name": name, "local": e["local"], "remote": e["remote"],
+                             "text": f"分支 {name}（{where}；已合併）"})
+    now = time.time()
+    for name, e in sorted((gc_refs(base, False) if base else {}).items()):
+        days = int((now - e["time"]) // 86400)
+        if days > 14 and name not in keep:
+            res["hoard"].append({"text": f"分支 {name}（{days} 天沒動、沒合併）"})
+    tmp = Path(tempfile.gettempdir())
+    for d in sorted(tmp.glob("fw-eval-*")) if tmp.is_dir() else []:
+        if not d.is_dir():
+            continue
+        newest, size = d.stat().st_mtime, 0
+        for sub, _, files in os.walk(d):
+            newest = max(newest, os.stat(sub).st_mtime)
+            for f in files:
+                try:
+                    st = os.stat(os.path.join(sub, f))
+                except OSError:
+                    continue
+                newest, size = max(newest, st.st_mtime), size + st.st_size
+        days = int((now - newest) // 86400)
+        if days >= 1:
+            res["items"].append({"kind": "tmp", "path": str(d),
+                                 "text": f"評測暫存 {d}（{days} 天前，{round(size / 1048576)} MB）"})
+    by_id = {t["path"].stem: t for t in tasks}
+    for r in rows:
+        if r.get("角色", "") in ("lead", "看門狗"):
+            continue
+        t, b = by_id.get(r.get("任務", "").strip()), r.get("分支", "").strip("` ")
+        if (t and task_done(t)) or (b in merged and not fresh(b, merged[b])):
+            res["rows"].append(f"並行 session「{r.get('名稱', '')}」任務已完成，請 archive_session 並把該列改已封存")
+    return res
+
+
+def gc_apply(item: dict) -> list:
+    """刪一項；回傳 [(成功, 文字)]。遠端用 lease，判定後有新提交就不刪（不變式 2、C6、C16）。"""
+    if item["kind"] == "tmp":
+        try:
+            shutil.rmtree(item["path"])
+            return [(True, item["text"])]
+        except OSError as e:
+            return [(False, f"未刪：{item['path']}（{e.strerror or e}）")]
+    if item["kind"] == "worktree":
+        ok, _, err = git_run("worktree", "remove", item["path"])
+        return [(ok, item["text"] if ok else f"未刪：worktree {rel(item['path'])}（{first_line(err) or 'git worktree remove 失敗'}）")]
+    out, name, gone = [], item["name"], []
+    if item["local"]:
+        ok, _, err = git_run("branch", "-D", name)
+        (gone.append("本機") if ok else out.append((False, f"未刪：{name}（{first_line(err) or 'git branch -D 失敗'}）")))
+    if item["remote"]:
+        ok, _, err = git_run("push", f"--force-with-lease={name}:{item['remote']}", "origin", "--delete", name, timeout=60)
+        if ok:
+            gone.append("遠端")
+        else:
+            why = "遠端有新提交" if "stale info" in err else (first_line(err) or "git push 失敗")
+            out.append((False, f"未刪：origin/{name}（{why}）"))
+    if gone:
+        out.insert(0, (True, f"分支 {name}（{'、'.join(gone)}；已合併）"))
+    return out
+
+
+def transcript_hits(days: int = 30) -> int:
+    """近 N 天對話紀錄裡，工具結果含資源不足字樣的則數（H-015 指標 2）。"""
+    d = Path.home() / ".claude" / "projects" / claude_dir_name(ROOT)
+    since, n = time.time() - days * 86400, 0
+    for p in sorted(d.glob("*.jsonl")) if d.is_dir() else []:
+        try:
+            if p.stat().st_mtime < since:
+                continue
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            if "tool_result" not in ln:
+                continue
+            try:
+                content = (json.loads(ln).get("message") or {}).get("content")
+            except (ValueError, AttributeError):
+                continue
+            for b in content if isinstance(content, list) else []:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and any(e in text_of(b.get("content")) for e in H015_ERRORS):
+                    n += 1
+    return n
+
+
+def queue_hours() -> str:
+    """任務單第一次提交 → 並行 session「開始」的小時數總和；有「等：」的不計（H-015 指標 3）。"""
+    by_id = {t["path"].stem: t for t in all_tasks()}
+    now = dt.datetime.now().astimezone()
+    cand, total, got = 0, 0.0, 0
+    for r in parallel_rows():
+        if r.get("角色", "") in ("lead", "看門狗"):
+            continue
+        t = by_id.get(r.get("任務", "").strip())
+        if not t or re.sub(r"<!--.*?-->", "", line_value(t["text"], "等")).strip():
+            continue
+        m = re.match(r"^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$", r.get("開始", "").strip())
+        add = (git_out("log", "--follow", "--diff-filter=A", "--format=%cI", "--", str(t["path"])) or "").splitlines()
+        first = None
+        try:
+            first = dt.datetime.fromisoformat(add[-1]) if add else None
+        except ValueError:
+            pass
+        year = (first or now).year
+        try:
+            day = dt.datetime(year, int(m.group(1)), int(m.group(2))).astimezone() if m else None
+        except ValueError:
+            day = None
+        if task_done(t) and (not day or (now - day).days > 30):
+            continue
+        cand += 1
+        if not (m and m.group(3) and first and day):
+            continue
+        start = day.replace(hour=int(m.group(3)), minute=int(m.group(4)))
+        total += max(0.0, (start - first).total_seconds() / 3600)
+        got += 1
+    return "0" if not cand else ("—" if not got else f"{total:.1f}")
+
+
 def cmd_gc(a):
+    say(resource_line())
+    res = recyclables()
+    left = 0
+    if res["items"]:
+        say("已回收：" if a.apply else "可回收（fly gc --apply 會刪）：")
+        for it in res["items"]:
+            if not a.apply:
+                say(f"  {it['text']}")
+                left += 1
+                continue
+            for ok, text in gc_apply(it):
+                say(f"  {text}")
+                left += 0 if ok else 1
+    if res["hoard"]:
+        say("堆積（不會自動刪，請 lead 決定）：")
+        for h in res["hoard"]:
+            say(f"  {h['text']}")
+    say("請 lead 用工具處理：")
+    for r in res["rows"]:
+        say(f"  {r}")
+    say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
     arch = STATE / "tasks/archive"
     n = 0
     for t in items("tasks"):
@@ -1855,6 +2127,7 @@ def cmd_gc(a):
     limit = project().get("budget", {}).get("state_max_lines", 40)
     if lines > limit:
         say(f"STATE.md 有 {lines} 行，超過 {limit} 行：請刪掉過時的內容。")
+    say(f"指標（H-015）：該回收卻還在 {left + len(res['rows'])} 項｜資源不足中斷 {transcript_hits()} 次／30 天｜無故排隊 {queue_hours()} 小時")
 
 
 # ------------------------------------------------------------------- run
@@ -3054,7 +3327,10 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
-    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
+    p = sub.add_parser("gc")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(fn=cmd_gc)
+    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board),
                      ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
                      ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
         sub.add_parser(name).set_defaults(fn=fn)

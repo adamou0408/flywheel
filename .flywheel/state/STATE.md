@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 01:32 雲端（main＝kit 0.9.37，另含 T-058 X6 設計、T-064 回歸評測；T-053、T-062、T-063、T-065 修正重驗；T-066～T-068 進行中；全收後套 isolate_tmp）
+- 最後更新：2026-12-19 01:35 雲端（main＝kit 0.9.38，PASS 821｜FAIL 0，含 T-052、T-053、T-057～T-061、T-064、T-065；T-062、T-063 修正重驗；T-066～T-068 進行中；全收後套 isolate_tmp）
 - 目前時期：mid（kit 已發行 0.5.x，持續修正與精簡）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
@@ -31,8 +31,8 @@
 | flywheel T-055 架構重選 | session_01W8bP5Ho2TkdNwcaVV95v5r | A | 執行者 | T-055 | claude/T-055-spec | 12-19 00:50 | 已封存 |
 | flywheel T-056 交付斷層 | session_01W8bP5LH21PZGsK19Rc3MFe | A | 執行者 | T-056 | claude/T-056-spec | 12-19 00:50 | 已封存 |
 | flywheel T-052 假設健檢實作 | session_01W8bP5Jw3ShnAiZfKgzqU5R | A | 執行者 | T-052 | claude/T-052-impl | 12-19 00:51 | 已封存 |
-| flywheel T-053 資源把關實作 | session_01W8bP5LdpeSggk5RpBeLGty | A | 執行者 | T-053 | claude/T-053-impl | 12-19 00:51 | 進行中 |
-| flywheel T-053 驗收 | session_01W8bP5HKCPj6z5wTGAWSBd3 | A | 驗收者 | T-053 | （唯讀） | 12-19 01:05 | 進行中（重驗） |
+| flywheel T-053 資源把關實作 | session_01W8bP5LdpeSggk5RpBeLGty | A | 執行者 | T-053 | claude/T-053-impl | 12-19 00:51 | 已封存 |
+| flywheel T-053 驗收 | session_01W8bP5HKCPj6z5wTGAWSBd3 | A | 驗收者 | T-053 | （唯讀） | 12-19 01:05 | 已封存 |
 | flywheel T-057 替身 | session_01W8bP5Krhn9oi5aiYRMTyUM | A | 執行者 | T-057 | claude/T-057-spec | 12-19 00:53 | 已封存 |
 | flywheel T-058 情境矩陣 | session_01W8bP5LsnYCLq44eNBCSUPK | A | 執行者 | T-058 | claude/T-058-eval | 12-19 00:53 | 已封存 |
 | flywheel T-058 驗收 | session_01W8bP5J4kmELSkNus1nW8sK | A | 驗收者 | T-058 | （唯讀） | 12-19 01:08 | 已封存 |
@@ -43,11 +43,11 @@
 | flywheel T-063 替身實作 | session_01W8bP5J86B3QP6FXZV6Dyqg | A | 執行者 | T-063 | claude/T-063-impl | 12-19 01:08 | 進行中 |
 | flywheel T-064 回歸評測 | session_01W8bP5GpyFhe65uXh7dKv4K | A | 執行者 | T-064 | claude/T-064-eval | 12-19 01:11 | 已封存 |
 | flywheel T-061 驗收 | session_01W8bP5KFC6bP5VkiABG4qT8 | A | 驗收者 | T-061 | （唯讀） | 12-19 01:12 | 已封存 |
-| flywheel T-065 補基準數字 | session_01W8bP5J85Brn7UXE4QDn9y6 | A | 執行者 | T-065 | claude/T-065-baseline | 12-19 01:15 | 進行中 |
+| flywheel T-065 補基準數字 | session_01W8bP5J85Brn7UXE4QDn9y6 | A | 執行者 | T-065 | claude/T-065-baseline | 12-19 01:15 | 已封存 |
 | flywheel T-060 驗收 | session_01W8bP5J24HVGJhKgMWtrdD8 | A | 驗收者 | T-060 | （唯讀） | 12-19 01:16 | 已封存 |
 | flywheel T-062 驗收 | session_01W8bP5JAjB7Xyu9cWRXnVWw | A | 驗收者 | T-062 | （唯讀） | 12-19 01:16 | 待重驗 |
 | flywheel T-063 驗收 | session_01W8bP5KbCMtH6wSXyHXR7bB | A | 驗收者 | T-063 | （唯讀） | 12-19 01:25 | 進行中 |
-| flywheel T-064、T-065 驗收 | session_01W8bP5KZLFFjnZp7FRmPsnM | A | 驗收者 | T-064、T-065 | （唯讀） | 12-19 01:25 | 進行中 |
+| flywheel T-064、T-065 驗收 | session_01W8bP5KZLFFjnZp7FRmPsnM | A | 驗收者 | T-064、T-065 | （唯讀） | 12-19 01:25 | 已封存 |
 | flywheel T-066 授權讀法 | session_01W8bP5JpT4nvLpGELFiNJbp | A | 執行者 | T-066 | claude/T-066-fix | 12-19 01:29 | 進行中 |
 | flywheel T-067 X6 實跑 | session_01W8bP5K6n5SyKj98MWJWrtG | A | 執行者 | T-067 | claude/T-067-x6run | 12-19 01:31 | 進行中 |
 | flywheel T-068 退步格重跑 | session_01W8bP5JqekSp5kmHDR9xqGc | A | 執行者 | T-068 | claude/T-068-recheck | 12-19 01:31 | 進行中 |

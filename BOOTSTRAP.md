@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.37
+version: 0.9.38
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.37 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.38 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0a448cbb614f99da03c2716b8a7512b6ce49861e849702ed1b70b110a0ef1a44`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `796a39ab9bfe3120ec06b0588de24a8cfa4ba044afb07bae00f29d73d4192d18`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -197,6 +197,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -2007,7 +2008,278 @@ def cmd_board(a):
     say("已產生 .flywheel/state/BOARD.md")
 
 
+MEMINFO = Path("/proc/meminfo")
+H015_ERRORS = ("No space left on device", "MemoryError", "Cannot allocate memory", "Killed")
+
+
+def git_run(*args, timeout=30):
+    """跑 git，回傳 (成功, stdout, stderr)；gc 的 fetch、刪除可能比 git_out 的 5 秒久。"""
+    try:
+        r = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, encoding="utf-8",
+                           errors="replace", timeout=timeout)
+    except (OSError, ValueError, subprocess.SubprocessError) as e:
+        return False, "", str(e) or "git 無法執行"
+    return r.returncode == 0, r.stdout, r.stderr
+
+
+def first_line(text: str) -> str:
+    return next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
+
+
+def h015_budget() -> tuple:
+    """(max_parallel, disk_max_percent)；不合法就用預設 3、90（H-015 不變式 7）。"""
+    b = budget_dict()
+    mp, dm = b.get("max_parallel"), b.get("disk_max_percent")
+    ok = lambda v, hi: isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi
+    return (mp if ok(mp, 10 ** 6) else 3), (dm if ok(dm, 99) else 90)
+
+
+def busy_rows() -> list:
+    """並行數：「並行 session」狀態進行中、角色不是 lead 或看門狗的列。"""
+    return [r for r in parallel_rows() if "進行中" in r.get("狀態", "")
+            and r.get("角色", "") not in ("lead", "看門狗")]
+
+
+def resource_line() -> str:
+    mp, dm = h015_budget()
+    try:
+        u = shutil.disk_usage(ROOT)
+        pct = round(u.used * 100 / u.total)
+        disk = f"磁碟 {pct}%" + (f"（≥{dm}，先回收）" if pct >= dm else "")
+    except (OSError, ZeroDivisionError, AttributeError):
+        disk = "磁碟 —"
+    mem = "—"
+    try:
+        m = re.search(r"(?m)^MemAvailable:\s*(\d+)\s*kB", MEMINFO.read_text(encoding="utf-8"))
+        if m:
+            mem = f"{int(m.group(1)) / 1024 / 1024:.1f} GB"
+    except OSError:
+        pass
+    n = len(busy_rows())
+    return f"資源：{disk}｜記憶體可用 {mem}｜並行 {n}/{mp}" + ("（已滿，排隊）" if n >= mp else "")
+
+
+def all_tasks() -> list:
+    return items("tasks") + items("tasks/archive")
+
+
+def task_done(t: dict) -> bool:
+    return line_value(t["text"], "狀態").startswith("完成")
+
+
+def gc_base() -> str:
+    return "origin/main" if git_out("rev-parse", "--verify", "-q", "refs/remotes/origin/main") is not None else ""
+
+
+def gc_refs(base: str, merged: bool) -> dict:
+    """claude/*、task/* 分支名 → {"local": sha 或 "", "remote": sha 或 "", "time": 最後提交 unix}。"""
+    out = git_out("for-each-ref", "--merged" if merged else "--no-merged", base,
+                  "--format=%(refname) %(objectname) %(committerdate:unix)",
+                  "refs/heads/claude", "refs/heads/task", "refs/remotes/origin/claude", "refs/remotes/origin/task") or ""
+    refs = {}
+    for ln in out.splitlines():
+        ref, sha, t = (ln.split() + ["", "", "0"])[:3]
+        local = ref.startswith("refs/heads/")
+        name = ref[len("refs/heads/"):] if local else ref[len("refs/remotes/origin/"):]
+        e = refs.setdefault(name, {"local": "", "remote": "", "time": 0})
+        e["local" if local else "remote"] = sha
+        e["time"] = max(e["time"], int(t) if t.isdigit() else 0)
+    return refs
+
+
+def worktrees() -> list:
+    """非主 worktree：[{"path", "branch", "dirty"}]。"""
+    out, cur = [], None
+    for ln in (git_out("worktree", "list", "--porcelain") or "").splitlines() + [""]:
+        if ln.startswith("worktree "):
+            cur = {"path": ln[9:], "branch": ""}
+        elif ln.startswith("branch refs/heads/") and cur:
+            cur["branch"] = ln[len("branch refs/heads/"):]
+        elif not ln.strip() and cur:
+            out.append(cur)
+            cur = None
+    for w in out[1:]:
+        w["dirty"] = git_run("-C", w["path"], "status", "--porcelain", timeout=10)[1].strip() != ""
+    return out[1:]
+
+
+def rel(p: str) -> str:
+    try:
+        return os.path.relpath(p, ROOT)
+    except ValueError:
+        return p
+
+
+def recyclables() -> dict:
+    """可回收、堆積、請 lead 處理的並行 session 列（H-015 C1～C5、C11、C17；不變式 2、3）。"""
+    res = {"items": [], "hoard": [], "rows": []}
+    if "origin" in (git_out("remote") or "").split():
+        git_run("fetch", "--prune", "origin", timeout=60)  # 失敗（離線）就用本機已有的遠端追蹤分支
+    tasks = all_tasks()
+    done = {task_branch(t["text"]) for t in tasks if task_done(t)} - {""}
+    rows = [r for r in parallel_rows() if not archived(r)]
+    keep = {r.get("分支", "").strip("` ") for r in rows} | {"main"}
+    keep.add(git_out("symbolic-ref", "--short", "-q", "HEAD") or "")
+    wts = worktrees()
+    keep |= {w["branch"] for w in wts if w["dirty"]}
+    base = gc_base()
+    merged = gc_refs(base, True) if base else {}
+    trunk = set((git_out("rev-list", "--first-parent", base) or "").split()) if base else set()
+    staged = {r.get("分支", "").strip("` ") for r in parallel_rows()}
+
+    def fresh(name, e):  # C17：剛從 main 開出、沒有自己的提交、沒登記在 STATE
+        return (e["local"] or e["remote"]) in trunk and name not in staged
+
+    for w in wts:
+        if w["dirty"]:
+            res["hoard"].append({"text": f"worktree {rel(w['path'])}（有未提交變更）"})
+        elif w["branch"] in merged and w["branch"] not in keep and not fresh(w["branch"], merged[w["branch"]]):
+            res["items"].append({"kind": "worktree", "path": w["path"], "text": f"worktree {rel(w['path'])}（分支已合併）"})
+    for name, e in sorted(merged.items()):
+        if name in keep or name not in done or fresh(name, e):
+            continue
+        where = "、".join(x for x, k in (("本機", "local"), ("遠端", "remote")) if e[k])
+        res["items"].append({"kind": "branch", "name": name, "local": e["local"], "remote": e["remote"],
+                             "text": f"分支 {name}（{where}；已合併）"})
+    now = time.time()
+    for name, e in sorted((gc_refs(base, False) if base else {}).items()):
+        days = int((now - e["time"]) // 86400)
+        if days > 14 and name not in keep:
+            res["hoard"].append({"text": f"分支 {name}（{days} 天沒動、沒合併）"})
+    tmp = Path(tempfile.gettempdir())
+    for d in sorted(tmp.glob("fw-eval-*")) if tmp.is_dir() else []:
+        if not d.is_dir():
+            continue
+        newest, size = d.stat().st_mtime, 0
+        for sub, _, files in os.walk(d):
+            newest = max(newest, os.stat(sub).st_mtime)
+            for f in files:
+                try:
+                    st = os.stat(os.path.join(sub, f))
+                except OSError:
+                    continue
+                newest, size = max(newest, st.st_mtime), size + st.st_size
+        days = int((now - newest) // 86400)
+        if days >= 1:
+            res["items"].append({"kind": "tmp", "path": str(d),
+                                 "text": f"評測暫存 {d}（{days} 天前，{round(size / 1048576)} MB）"})
+    by_id = {t["path"].stem: t for t in tasks}
+    for r in rows:
+        if r.get("角色", "") in ("lead", "看門狗"):
+            continue
+        t, b = by_id.get(r.get("任務", "").strip()), r.get("分支", "").strip("` ")
+        if (t and task_done(t)) or (b in merged and not fresh(b, merged[b])):
+            res["rows"].append(f"並行 session「{r.get('名稱', '')}」任務已完成，請 archive_session 並把該列改已封存")
+    return res
+
+
+def gc_apply(item: dict) -> list:
+    """刪一項；回傳 [(成功, 文字)]。遠端用 lease，判定後有新提交就不刪（不變式 2、C6、C16）。"""
+    if item["kind"] == "tmp":
+        try:
+            shutil.rmtree(item["path"])
+            return [(True, item["text"])]
+        except OSError as e:
+            return [(False, f"未刪：{item['path']}（{e.strerror or e}）")]
+    if item["kind"] == "worktree":
+        ok, _, err = git_run("worktree", "remove", item["path"])
+        return [(ok, item["text"] if ok else f"未刪：worktree {rel(item['path'])}（{first_line(err) or 'git worktree remove 失敗'}）")]
+    out, name, gone = [], item["name"], []
+    if item["local"]:
+        ok, _, err = git_run("branch", "-D", name)
+        (gone.append("本機") if ok else out.append((False, f"未刪：{name}（{first_line(err) or 'git branch -D 失敗'}）")))
+    if item["remote"]:
+        ok, _, err = git_run("push", f"--force-with-lease={name}:{item['remote']}", "origin", "--delete", name, timeout=60)
+        if ok:
+            gone.append("遠端")
+        else:
+            why = "遠端有新提交" if "stale info" in err else (first_line(err) or "git push 失敗")
+            out.append((False, f"未刪：origin/{name}（{why}）"))
+    if gone:
+        out.insert(0, (True, f"分支 {name}（{'、'.join(gone)}；已合併）"))
+    return out
+
+
+def transcript_hits(days: int = 30) -> int:
+    """近 N 天對話紀錄裡，工具結果含資源不足字樣的則數（H-015 指標 2）。"""
+    d = Path.home() / ".claude" / "projects" / claude_dir_name(ROOT)
+    since, n = time.time() - days * 86400, 0
+    for p in sorted(d.glob("*.jsonl")) if d.is_dir() else []:
+        try:
+            if p.stat().st_mtime < since:
+                continue
+            lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for ln in lines:
+            if "tool_result" not in ln:
+                continue
+            try:
+                content = (json.loads(ln).get("message") or {}).get("content")
+            except (ValueError, AttributeError):
+                continue
+            for b in content if isinstance(content, list) else []:
+                if isinstance(b, dict) and b.get("type") == "tool_result" and any(e in text_of(b.get("content")) for e in H015_ERRORS):
+                    n += 1
+    return n
+
+
+def queue_hours() -> str:
+    """任務單第一次提交 → 並行 session「開始」的小時數總和；有「等：」的不計（H-015 指標 3）。"""
+    by_id = {t["path"].stem: t for t in all_tasks()}
+    now = dt.datetime.now().astimezone()
+    cand, total, got = 0, 0.0, 0
+    for r in parallel_rows():
+        if r.get("角色", "") in ("lead", "看門狗"):
+            continue
+        t = by_id.get(r.get("任務", "").strip())
+        if not t or re.sub(r"<!--.*?-->", "", line_value(t["text"], "等")).strip():
+            continue
+        m = re.match(r"^(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$", r.get("開始", "").strip())
+        add = (git_out("log", "--follow", "--diff-filter=A", "--format=%cI", "--", str(t["path"])) or "").splitlines()
+        first = None
+        try:
+            first = dt.datetime.fromisoformat(add[-1]) if add else None
+        except ValueError:
+            pass
+        year = (first or now).year
+        try:
+            day = dt.datetime(year, int(m.group(1)), int(m.group(2))).astimezone() if m else None
+        except ValueError:
+            day = None
+        if task_done(t) and (not day or (now - day).days > 30):
+            continue
+        cand += 1
+        if not (m and m.group(3) and first and day):
+            continue
+        start = day.replace(hour=int(m.group(3)), minute=int(m.group(4)))
+        total += max(0.0, (start - first).total_seconds() / 3600)
+        got += 1
+    return "0" if not cand else ("—" if not got else f"{total:.1f}")
+
+
 def cmd_gc(a):
+    say(resource_line())
+    res = recyclables()
+    left = 0
+    if res["items"]:
+        say("已回收：" if a.apply else "可回收（fly gc --apply 會刪）：")
+        for it in res["items"]:
+            if not a.apply:
+                say(f"  {it['text']}")
+                left += 1
+                continue
+            for ok, text in gc_apply(it):
+                say(f"  {text}")
+                left += 0 if ok else 1
+    if res["hoard"]:
+        say("堆積（不會自動刪，請 lead 決定）：")
+        for h in res["hoard"]:
+            say(f"  {h['text']}")
+    say("請 lead 用工具處理：")
+    for r in res["rows"]:
+        say(f"  {r}")
+    say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
     arch = STATE / "tasks/archive"
     n = 0
     for t in items("tasks"):
@@ -2020,6 +2292,7 @@ def cmd_gc(a):
     limit = project().get("budget", {}).get("state_max_lines", 40)
     if lines > limit:
         say(f"STATE.md 有 {lines} 行，超過 {limit} 行：請刪掉過時的內容。")
+    say(f"指標（H-015）：該回收卻還在 {left + len(res['rows'])} 項｜資源不足中斷 {transcript_hits()} 次／30 天｜無故排隊 {queue_hours()} 小時")
 
 
 # ------------------------------------------------------------------- run
@@ -3219,7 +3492,10 @@ def main():
     p.add_argument("--force", action="store_true")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
-    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
+    p = sub.add_parser("gc")
+    p.add_argument("--apply", action="store_true")
+    p.set_defaults(fn=cmd_gc)
+    for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board),
                      ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
                      ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
         sub.add_parser(name).set_defaults(fn=fn)
@@ -3260,7 +3536,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.37
+0.9.38
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -3348,7 +3624,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外），lead 推 main 前先跑 `fly lead-check`，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
+**派工**：派工前跑 `fly gc`：磁碟到門檻先 `--apply`，並行到上限或路徑重疊就排隊並在任務單『等：』寫原因；要等使用者的照 OQ 預設先做或排最後。（H-015 R2、R3）agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外），lead 推 main 前先跑 `fly lead-check`，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -4790,6 +5066,8 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
   },
   "budget": {
     "state_max_lines": 40,
+    "max_parallel": 3,
+    "disk_max_percent": 90,
     "check_fast_max_seconds": 30,
     "check_max_seconds": 300,
     "context_tokens": 200000,
@@ -4813,6 +5091,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 - 執行角色：analyst｜architect｜implementer
 - 擁有者：<session 或人>
 - 分支：<branch>
+- 等：<!-- 排隊原因：相依 T-xxx／路徑重疊 T-xxx／等使用者 OQ-xxx／並行上限；沒有就留空 -->
 - 追溯：<H-xxx／規則 Rx／features 檔案／spec 檔案>
 - 原話：<使用者原話；正文用領域術語>（H-009 R1）
 
@@ -5459,7 +5738,7 @@ description: Session 即將結束、要切換任務、或使用者說要離開�
     - 還沒答案的問題 → `OQ.md`（依 `oq` skill，必須有預設假設）
     - 已經做的決定 → `DECISIONS.md`
 3. **STATE.md**：更新「最後更新」「目前時期」「進行中」「下一步」「等使用者」，一併更新「並行 session」（只有 lead 寫）。刪掉已經過時的內容，保持 40 行以內。
-4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，用 `fly ledger --task … --assets …`（其餘欄位見 `fly ledger -h`）在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數。
+4. **帳本與知識**：任務結束（完成、待驗收、擱置）時，用 `fly ledger --task … --assets …`（其餘欄位見 `fly ledger -h`）在 `LEDGER.md` 新增一列：模式、模型層級、地端或雲端、規模、退回次數、問使用者次數、中斷次數、留下的資產。把這次學到、下次用得到的事寫進 `KNOWHOW.md`；同一件事第二次發生，在「重複出現的事」加一次計數；跑 `fly gc`，『可回收』有東西且是 lead 就 `--apply`，非 lead 只把清單寫進任務單交接。
 5. **提交**：能提交的就提交。不能提交的（紅燈、做到一半）在「還沒提交的東西」寫明原因。
     - 推送失敗：間隔 2、4、8、16 秒重試，最多 4 次；仍失敗就在 STATE.md「換線待接」寫「未推送：分支、N 個提交、錯誤一句話」並回報使用者。（H-008 R5）
     - 遠端有自己沒有的提交：先合併再推，不強制推送；合併衝突寫成 OQ，不自己挑一邊。
@@ -5787,7 +6066,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。重派接手的：先 fetch 任務分支、讀進度行，從下一步做；標待收時 lead 不在又沒有看門狗，就推播通知使用者「T-… 待收，main 不在；開一段對話說『接手』就好」（沒有推播工具就寫成回覆最後一行）。
    SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。
    **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 `fly gc --apply`，退回用 send_message（沒有就另開執行者 session）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
@@ -5858,7 +6137,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 | 中斷次數 | 同一個模型或服務反覆中斷 | 調整 `project.json` 的預設與備援模型；把任務切小 |
 | 地端與雲端 | 量大的工作跑在雲端；或地端滿載拖慢進度 | 依 `.flywheel/kit/docs/models.md` 重新分配 |
 | 檢查時間 | 超過 `project.json` 的 `budget` | 拆分或只跑受影響的部分 |
-| 堆積 | 完成的任務單、過時的 STATE、沒人用的分支 | 執行 `fly gc`；列出可刪的分支請使用者確認 |
+| 資源（H-015） | `fly gc` 指標列三數（0 也寫進 RETRO）；堆積請使用者決定；『該回收卻還在』連續 3 輪＞0 → 決策卡提議資源管理角色 | `fly gc --apply` |
 
 ## 二、對每個 skill 依序做五步
 
@@ -6172,12 +6451,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-4f19b4c92e7df1452f10cee6d7687b212f7d4d627c3fa4d6d54218d7021cab30  kit/VERSION
+a498f8cd8fda74a006beb76b2b07758345878a55659e74dd251407451e98290e  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-429486da5643f5369a9c38f5e2e699066446d41fa7a1e02d7ed3b9eb27b65052  kit/agents-block.md
+56a0068d29abee14ec268119154d34d28d1b432c17d28e5f8bea237e62d26016  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -6193,14 +6472,14 @@ c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/proce
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
-b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/handoff/SKILL.md
+37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
 a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-a421ac908ef8b152a8fccd24f68e0ffce63739572e4ab4014ba6db71795d8077  kit/skills/resume/SKILL.md
-62b86bffbcab9165a46432d73bad692f26bcd02ec902cc3017db1d4bd9bf3da6  kit/skills/retro/SKILL.md
+3315a483ccd4a960901a1181d995ad15d96e44014ead4cd9838e3e16149c75ec  kit/skills/resume/SKILL.md
+a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
@@ -6215,8 +6494,8 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 732d05c4676b2d2c06dd9b88869b745c0e340134d6077e219579a0b035726446  kit/templates/hypotheses/_TEMPLATE.md
-72687126f9f284e731cbae32e1a594bd7fdfd34d8f801ff14cd9b77dc42a71d3  kit/templates/project.json
-8ab7b1e869fd16cefcd70381a86923937dc6adbb0493b8c8fc0e35a2832d5be6  kit/templates/tasks/_TEMPLATE.md
+3010fa88a2039d1fea4dbaee75df661b9127ca2d249cc19f81f8102b72b25750  kit/templates/project.json
+bf130db99102cc23070a720f4ee382901f79826a196cb2773f93b40d90819ddc  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 
