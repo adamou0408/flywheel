@@ -7,11 +7,11 @@
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
     ".claude/skills/fly-decision-card/SKILL.md": "eb5b614d1c6a62148a2598c996963af2e24081ecf59d5f286c34e838dbb90ebf",
     ".claude/skills/fly-example-mapping/SKILL.md": "e0a2d7ec108673f0cab5cb74a581629db29b2a63316d3bc54c7dc28d839cb4c0",
-    ".claude/skills/fly-handoff/SKILL.md": "ac8e119c628e346ba911dbf5749b5020aa566ef6c78646061b813899b411ad37",
+    ".claude/skills/fly-handoff/SKILL.md": "192ea5ff158f081876484fdff0c926d6906e24cfb90f4808712e7b765cccb1ae",
     ".claude/skills/fly-inbox-triage/SKILL.md": "c382bac9635d11ede94d45ea290262c82fbf124771df2ace4af5fdab8a97555c",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
-    ".claude/skills/fly-oq/SKILL.md": "a46b31c9af7f38167cabd5269aeafa732b68862f2950fd177bc8d0bcafecb6e7",
+    ".claude/skills/fly-oq/SKILL.md": "1e00b9f0dea071d87bcf5ed0c7535a4d534ca02d32bef24f0218da2d8b6d748e",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
     ".claude/skills/fly-resume/SKILL.md": "7980a9abc69aa12dc6fce32f5652fc09b85a760a7a964e4be4d956c7fc973cad",
     ".claude/skills/fly-retro/SKILL.md": "fececabbff73114f19f9887256009a767c58f832d979819d73e994e89d01ee15",
@@ -22,13 +22,13 @@
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
     ".claude/agents/fly-verifier.md": "8aa95bc41907495f31c04b14a6ac0c11e6e15c7e0a4b175bc4d358d34f3024d9",
-    ".claude/skills/fly-switch/SKILL.md": "1f05f04baa542d059e9e123fd8013ad82bac0ebe27a8ae0c25bd613294bd52fc"
+    ".claude/skills/fly-switch/SKILL.md": "5da01b97884e3a8392733f7dd29b884a64158ad17d8f78d7a2f75649c5dc326d"
   },
   "shared": {
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "081151a2e0a6b8c4ca781c57f78f4a27d34c4daea5f727a08b98bc1ed5867a23"
+      "sha": "d5f697dac9fd31ac05b98e3f3cbd51e9f1bc8724def44720cf5353140af2285a"
     },
     "CLAUDE.md": {
       "created": true,
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.31",
+  "version": "0.9.33",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

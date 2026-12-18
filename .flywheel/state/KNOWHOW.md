@@ -79,3 +79,5 @@
 - test.sh 的 check 條件要找字面 `?`（例如 `T-?`）時用 `grep -qE '(T|D|OQ)-\\?'`（雙引號 eval 後變 `\?`，ERE 當字面）；草稿編號統一寫字面 `T-draft`／`D-draft`／`OQ-draft`，不用 `?`（模型會換成數字、Windows 檔名不合法）。（src: T-041）
 - 2026-12-18 掃 `flywheel.py` 會印出的英文句子：用 `ast` 走訪所有字串常數，篩「≥2 個連續英文單字且不含中日韓字」，再人工排除指令（`git status`、`bundle exec`）、權限樣式 `Bash(...)`、英文回覆規則偵測字（`REPLY_WORDS`、`ASK_FIRST_WORDS`）；比 grep 引號字串準，不會被 f-string 與註解干擾。（src: T-042）
 - 2026-12-18 OQ 期限可寫 `YYYY-MM-DDTHH:MM+08:00`（T-044）：逾期判斷一律走 flywheel.py `oq_deadline()`（日期算到當天結束），不要再用字串比日期；test.sh 要測「幾分鐘前／後到期」照 T4zd 的 `TS <分鐘>` 產生期限。每張任務的 VERSION 檢查只留最新一節，舊的改成 `# VERSION 改由 T4zX 檢查` 註解（src: T-043、T-044）
+- 2026-12-18 壓縮／換線的提醒一律經 flywheel.py `context_advice(inp, event)`（specs/compact-switch.md 決策表），不要在 hook 各自加判斷。test.sh 測「這個壓縮週期有沒有寫檔」照 T4ze：`tx 檔 u:180 c:1` 產帶 timestamp 的紀錄檔、`old` 用 os.utime 把 STATE／任務單推回 5 小時（不用 `touch -d`，macOS 不支援）、`use N` 寫 usage.json 並清 advice.json（src: T-046）
+- 2026-12-18 OQ 期限看不懂（沒寫時區的 `YYYY-MM-DDTHH:MM`、中文、空白）不會逾期，飛輪會一直等：`fly check --fast` 會印「⚠ OQ 期限看不懂：…」（只警告），session-start 待回覆行尾附「N 項期限看不懂」。看到就把期限改寫成 `YYYY-MM-DD` 或 `YYYY-MM-DDTHH:MM+08:00`（src: T-047）

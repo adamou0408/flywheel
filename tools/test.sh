@@ -1714,11 +1714,139 @@ check "1：逾期的標出、排在前面" "row OQ-101 | grep -qF '已逾期' &&
 check "2：日期期限當天結束才逾期；帶時區的時間過了就逾期、還沒到不逾期" "! row OQ-102 | grep -qF '已逾期' && row OQ-102 | grep -qF '剩 ' && row OQ-103 | grep -qF '已逾期' && ! row OQ-104 | grep -qF '已逾期'"
 check "2：status 的逾期數也算進帶時間的期限（OQ-101、103、105）" "grep -qF 'OQ：open 5（逾期 3）' /tmp/zd1t.txt"
 check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep -qxF '待你回覆 4 項（逾期 2）：說『待回覆』或打 \`fly pending\` 看全部' /tmp/zd1s.txt && ! grep -q '待你回覆' /tmp/zd0s.txt"
-check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
-check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
+# T-047：「1 小時」改成「建立後 1 小時」，下兩項字面值同步更新
+check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
+check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
 check "5：agents-block 對照表有「待回覆」→ fly pending" "grep -E '^\| .*待回覆.* \|.*fly pending' '$AB' >/dev/null"
 check "6：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
-check "VERSION 0.9.31" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.31 ]"
+# VERSION 改由 T4ze 檢查（T-046）
+
+
+echo "== T4ze 壓縮與換線協調（T-046，specs/compact-switch.md）"
+AB="$SRC/kit/agents-block.md"; SW="$SRC/kit/skills/switch/SKILL.md"; HO="$SRC/kit/skills/handoff/SKILL.md"
+mkproj; fly install --profile core >/dev/null
+bud(){ python3 - "$@" <<'P'  # 設 budget：鍵=JSON 值；鍵=- 代表刪掉
+import json, sys
+p = '.flywheel/project.json'; c = json.load(open(p, encoding='utf-8')); b = c['budget']
+for a in sys.argv[1:]:
+    k, v = a.split('=', 1)
+    b.pop(k, None) if v == '-' else b.__setitem__(k, json.loads(v))
+json.dump(c, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
+P
+}
+tx(){ python3 - "$@" <<'P'  # 帶時間的紀錄檔：u:分鐘前＝一則使用者訊息、c:分鐘前＝壓縮分界
+import datetime as d, json, sys
+now = d.datetime.now(d.timezone.utc)
+with open(sys.argv[1], 'w', encoding='utf-8') as f:
+    for a in sys.argv[2:]:
+        k, m = a.split(':')
+        ts = (now - d.timedelta(minutes=int(m))).isoformat().replace('+00:00', 'Z')
+        e = {'type': 'system', 'subtype': 'compact_boundary'} if k == 'c' else {'type': 'user', 'message': {'role': 'user', 'content': 'hi'}}
+        e['timestamp'] = ts
+        print(json.dumps(e), file=f)
+P
+}
+use(){ mkdir -p .flywheel/run; printf '{"tokens":%s,"percent":0,"session":"cs"}' "$1" > .flywheel/run/usage.json; rm -f .flywheel/run/advice.json; }
+old(){ python3 -c "import os,time,glob;[os.utime(p,(time.time()-18000,)*2) for p in ['.flywheel/state/STATE.md']+glob.glob('.flywheel/state/tasks/*.md')]"; }
+pr(){ printf '{"prompt":"好","session_id":"cs","transcript_path":"%s/%s"}' "$(wp)" "$1" | fly hook prompt 2>&1; }
+M1='換線進行中，你是舊對話：照 fly-switch 做完第 5～7 步，不要接手、不要把換線待接改回（無）。'
+M5='快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接區與 STATE，再繼續。'
+M6='上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。'
+tx e0.jsonl u:30; tx e1.jsonl u:180 c:120 u:60; tx e3.jsonl u:300 c:240 c:180 c:120 u:5; tx e5.jsonl u:400 c:300 c:240 c:180 c:120 c:60 u:5
+bud switch_after_compacts=- switch_at_tokens=- context_tokens=200000; old
+(for f in e0 e1 e3 e5; do for u in 0 100000 170000 199999; do use $u; pr $f.jsonl; cs compact $f.jsonl; done; done) > /tmp/ze1.txt
+check "1：預設設定（k、t 未設），壓縮 0～5 次、用量 0～99% 都不輸出換線" "grep -q 'fly 現況' /tmp/ze1.txt && ! grep -qE '交接並換線|換線門檻|你是舊對話' /tmp/ze1.txt"
+bud switch_after_compacts=3; use 1000; tx e2.jsonl u:300 c:240 c:180 u:5
+check "2：k=3：壓縮 2 次不提醒、3 次照現行提醒（回歸）" "! cs compact e2.jsonl | grep -qF '交接並換線' && cs compact e3.jsonl | sed -n 2p | grep -qxF '這段對話已壓縮 3 次。做完手上這一步後依 fly-switch 交接並換線。'"
+bud switch_after_compacts=- switch_at_tokens=150000; touch .flywheel/state/STATE.md
+use 149999; pr e1.jsonl > /tmp/ze3a.txt; use 150000; pr e1.jsonl > /tmp/ze3b.txt; use 155000; pr e1.jsonl > /tmp/ze3c.txt
+check "3：t=15 萬、w=20 萬：用量 149999 不提醒；150000 起提醒用量門檻" "! grep -qF '換線門檻' /tmp/ze3a.txt && grep -qxF '用量約 15 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' /tmp/ze3b.txt && grep -qxF '用量約 15.5 萬，已到本 repo 的換線門檻 15 萬。做完手上這一步後依 fly-switch 交接並換線。' /tmp/ze3c.txt"
+bud switch_at_tokens=600000; use 199999; pr e1.jsonl > /tmp/ze3d.txt; fly doctor > /tmp/ze3e.txt 2>&1
+check "3：t=60 萬 ≥ w=20 萬：永不提醒，doctor 警告一行" "! grep -qF '換線門檻' /tmp/ze3d.txt && grep -qF '換線門檻 600K 大於壓縮窗 200K，永遠不會觸發' /tmp/ze3e.txt"
+bud switch_at_tokens=150000; fly doctor > /tmp/ze3f.txt 2>&1
+check "3：t<w 時 doctor 不警告" "! grep -qF '永遠不會觸發' /tmp/ze3f.txt"
+use 190000; bud switch_at_tokens=-1; pr e1.jsonl > /tmp/ze4a.txt; bud 'switch_at_tokens="x"'; pr e1.jsonl > /tmp/ze4b.txt
+check "4：t 為負數、字串時當 0，不提醒" "! grep -qF '換線門檻' /tmp/ze4a.txt /tmp/ze4b.txt"
+bud switch_at_tokens=-
+hand(){ python3 - "$1" <<'P'
+import re, sys
+p = '.flywheel/state/STATE.md'; s = open(p, encoding='utf-8').read()
+s = re.sub(r'(?ms)^## 換線待接[ \t]*\n.*?(?=^## |\Z)', lambda m: '## 換線待接\n\n' + sys.argv[1] + '\n\n', s)
+open(p, 'w', encoding='utf-8', newline='\n').write(s)
+P
+}
+hand '- 第一句：已換線，接著做：T-9
+- 舊對話 ID：session_cs'
+cs compact e1.jsonl > /tmp/ze5a.txt; RC=$?; printf '{"prompt":"好","session_id":"cs"}' | fly hook prompt > /tmp/ze5p.txt 2>&1
+hand '- 第一句：已換線，接著做：T-9
+- 舊對話 ID：session_other'
+cs compact e1.jsonl > /tmp/ze5b.txt
+check "5：舊對話 ID＝本段（compact）→ 印「你是舊對話」，不印「先處理這一節」" "[ $RC -eq 0 ] && grep -qxF \"\$M1\" /tmp/ze5a.txt && ! grep -qF '先處理這一節' /tmp/ze5a.txt && ! grep -qF '你是舊對話' /tmp/ze5p.txt"
+check "5：舊對話 ID 不同 → 維持現行接手輸出" "grep -qF '先處理這一節' /tmp/ze5b.txt && grep -qF '第一句：已換線' /tmp/ze5b.txt && ! grep -qF '你是舊對話' /tmp/ze5b.txt"
+hand '（無）'
+old; use 170000; pr e1.jsonl > /tmp/ze6a.txt; pr e1.jsonl > /tmp/ze6b.txt
+use 169999; pr e1.jsonl > /tmp/ze6c.txt
+use 170000; touch .flywheel/state/STATE.md; pr e1.jsonl > /tmp/ze6d.txt
+check "6：用量 ≥85%、這週期沒寫檔 → prompt 說一次 save" "[ \$(grep -cxF \"\$M5\" /tmp/ze6a.txt) -eq 1 ]"
+check "6：同一週期第二則訊息不再說；未到 85% 不說" "! grep -qF '快要自動壓縮' /tmp/ze6b.txt /tmp/ze6c.txt"
+check "6：改過 STATE 後不說" "! grep -qF '快要自動壓縮' /tmp/ze6d.txt"
+old; T9=.flywheel/state/tasks/T-9.md; printf '# T-9\n\n- 狀態：進行中\n' > $T9; use 170000; pr e1.jsonl > /tmp/ze6e.txt
+check "6：改過進行中的任務單也算寫檔" "! grep -qF '快要自動壓縮' /tmp/ze6e.txt"
+rm -f $T9
+ago(){ old; python3 -c "import os,sys,time;t=time.time()-60*int(sys.argv[1]);os.utime('.flywheel/state/STATE.md',(t,t))" "$1"; }  # STATE 設成 N 分鐘前
+ago 150; use 170000; pr e1.jsonl > /tmp/ze6f.txt
+check "6：只在壓縮前的週期寫過檔（150 分鐘前，週期起點 120 分鐘前）→ 這週期仍算沒寫，要說 save" "grep -qxF \"\$M5\" /tmp/ze6f.txt"
+old; tx e7.jsonl u:180 c:1; use 1000; cs compact e7.jsonl > /tmp/ze7a.txt; cs resume e7.jsonl > /tmp/ze7c.txt
+touch .flywheel/state/STATE.md; cs compact e7.jsonl > /tmp/ze7b.txt
+check "7：source=compact 且上一週期沒寫檔 → session-start 有 save 那一行；不是 compact 不印" "grep -qxF \"\$M6\" /tmp/ze7a.txt && ! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7c.txt"
+check "7：上一週期有寫檔 → 沒有" "! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7b.txt"
+ago 60; cs compact e7.jsonl > /tmp/ze7d.txt
+check "7：上一週期中段寫過檔（60 分鐘前，週期 180～1 分鐘前）→ 沒有" "grep -q 'fly 現況' /tmp/ze7d.txt && ! grep -qF '上一段壓縮前沒有寫檔' /tmp/ze7d.txt"
+check "8：pre-compact 摘要指示含「做到第幾步」" "echo '{}' | fly hook pre-compact | grep -F 'fly-switch' | grep -qF '做到第幾步'"
+old; bud switch_at_tokens=150000 switch_after_compacts=1
+(echo garbage > .flywheel/run/usage.json; pr e1.jsonl; pr nofile.jsonl; cs compact nofile.jsonl
+ printf '{"tokens":"x"}' > .flywheel/run/usage.json; pr e1.jsonl; echo '[1]' > .flywheel/run/usage.json; pr e1.jsonl
+ use 190000; echo bad > .flywheel/run/advice.json; pr nofile.jsonl; printf 'x\ny\n' > eg.jsonl; pr eg.jsonl; cs compact eg.jsonl
+ rm -f .flywheel/run/usage.json; pr e1.jsonl; cs compact e1.jsonl) > /tmp/ze9.txt 2>&1; RC=$?
+check "9：usage.json、紀錄檔、advice.json 讀不到或格式壞 → exit 0、不報錯、不輸出 save" "[ $RC -eq 0 ] && ! grep -q Traceback /tmp/ze9.txt && ! grep -qE '快要自動壓縮|上一段壓縮前沒有寫檔' /tmp/ze9.txt"
+bud switch_at_tokens=- switch_after_compacts=-
+fly status > /tmp/ze10.txt 2>&1
+check "10：kit 規則行數不變（fly status 1063 行）、agents-block ≤60 行" "grep -qxF 'kit 規則 1063 行' /tmp/ze10.txt && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ] && [ \$(wc -l < '$AB') -le 60 ]"
+check "範本 budget.switch_at_tokens 預設 0" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['budget']['switch_at_tokens']==0\""
+check "agents-block 索引改成「要換線（你說或 hook 提醒）」，不再有「對話快滿要換線」" "grep -qF '要換線（你說或 hook 提醒）' '$AB' && ! grep -qF '對話快滿要換線' '$AB' && grep -qF '要換線（你說或 hook 提醒）' '$SRC/../AGENTS.md'"
+check "handoff：description 不再有「對話已經很長」；何時執行寫 hook 提醒先寫檔（save）時" "! grep -qF '對話已經很長' '$HO' && sed -n '/^## 何時執行/,/^## /p' '$HO' | grep -qF 'hook 提醒先寫檔（save）時'"
+check "switch：description 與原則寫 budget.switch_at_tokens；不要做寫「你是舊對話」只做完第 5～7 步" "sed -n 3p '$SW' | grep -qF 'budget.switch_at_tokens' && grep '^原則：' '$SW' | grep -qF 'budget.switch_at_tokens' && sed -n '/^## 不要做/,/^## /p' '$SW' | grep -F '你是舊對話' | grep -qF '第 5～7 步'"
+check "情境檔 compact-switch.feature 有 C1～C12 各一個 Scenario" "(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do [ \$(grep -c \"^  Scenario: C\$i \" '$SRC/../specs/features/compact-switch.feature') -eq 1 ] || exit 1; done)"
+# VERSION 改由 T4zf 檢查（T-047）
+
+
+echo "== T4zf 待回覆期限補強（T-047，T-044 驗收附註）"
+AB="$SRC/kit/agents-block.md"; OQS="$SRC/kit/skills/oq/SKILL.md"
+mkproj; fly install --profile core >/dev/null
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p));c['commands']['check_fast']='true';json.dump(c,open(p,'w'))"
+fly check --fast > /tmp/zf0.txt 2>&1; RC0=$?
+cat >> .flywheel/state/OQ.md <<O
+| OQ-201 | 沒寫時區 | 業務 | H-1 | 預設甲 | 王 | 2026-12-18T15:00 | open | |
+| OQ-202 | 寫成中文 | 業務 | H-1 | 預設乙 | 王 | 下週 | open | |
+| OQ-203 | 半小時後 | 業務 | H-1 | 預設丙 | 王 | $(TS 30) | open | |
+| OQ-204 | 十小時後 | 業務 | H-1 | 預設丁 | 王 | $(TS 600) | open | |
+| OQ-205 | 兩小時後 | 業務 | H-1 | 預設戊 | 王 | $(TS 120) | open | |
+| OQ-206 | 已逾期 | 業務 | H-1 | 預設己 | 王 | 2020-01-01 | open | |
+| OQ-207 | 技術看不懂 | 技術 | H-1 | 預設庚 | 王 | 明天 | open | |
+O
+fly hook session-start < /dev/null > /tmp/zf1.txt 2>&1; fly pending > /tmp/zf2.txt 2>&1
+fly check --fast > /tmp/zf3.txt 2>&1; RC3=$?
+check "1：session-start 待回覆行附「N 項期限看不懂」" "grep -qxF '待你回覆 6 項（逾期 1）：說『待回覆』或打 \`fly pending\` 看全部；2 項期限看不懂，改寫成日期或帶時區的時間' /tmp/zf1.txt"
+check "1：check --fast 警告期限看不懂的 open OQ（含技術類），不變紅" "[ $RC3 -eq 0 ] && grep -qxF '⚠ OQ 期限看不懂：OQ-201、OQ-202、OQ-207（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）' /tmp/zf3.txt"
+check "1：期限都看得懂時 check --fast 不警告" "[ $RC0 -eq 0 ] && ! grep -qF '期限看不懂' /tmp/zf0.txt"
+check "2：沒寫時區的時間當看不懂（不逾期、不算剩餘時間）" "grep -F -- '- OQ-201｜' /tmp/zf2.txt | grep -qF '期限格式看不懂'"
+check "3：agents-block OQ 行寫「建立後 1 小時」「照舊寫日期（建立後 7 天）」" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -qF '不可逆或花錢超出授權的照舊寫日期（建立後 7 天）'"
+check "3：oq skill 同步建立後 1 小時、建立後 7 天" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '建立後 7 天'"
+check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' /tmp/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
+check "5：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+check "VERSION 0.9.33" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.33 ]"
+
+
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"

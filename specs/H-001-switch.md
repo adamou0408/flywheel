@@ -42,7 +42,7 @@ flowchart LR
 
 1. 用量估算照舊（D-010），Stop hook 只把用量寫進 `.flywheel/run/usage.json` 給 `fly status` 顯示，**不再擋下**這一輪結束；`budget.switch_at` 不再使用（讀到也忽略）。（R5，D-033） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 2. 壓縮次數 = 對話紀錄檔中 `type=system`、`subtype=compact_boundary` 的筆數。讀不到紀錄檔時當 0。（R6）
-3. `budget.switch_after_compacts` 預設 0＝不提醒換線；0 或不合法值（負數、字串等）一律當 0。設 N≥1 時，SessionStart 的 `source` 是 `compact` 且壓縮次數 ≥ N 時，輸出最前面加一行：「這段對話已壓縮 N 次。做完手上這一步後依 fly-switch 交接並換線。」；次數不足時不提醒，也不再提醒「換線沒有及時觸發」。使用者說「換線」時，不論設定照 R2 走 `fly-switch`。（R6、R7、R5-例2） 〔依 D-074／D-075：預設由 3 改 0、不合法值當 0〕 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
+3. `budget.switch_after_compacts` 預設 0＝不提醒換線；0 或不合法值（負數、字串等）一律當 0。設 N≥1 時，SessionStart 的 `source` 是 `compact` 且壓縮次數 ≥ N 時，輸出最前面加一行：「這段對話已壓縮 N 次。做完手上這一步後依 fly-switch 交接並換線。」；次數不足時不提醒，也不再提醒「換線沒有及時觸發」。使用者說「換線」時，不論設定照 R2 走 `fly-switch`。（R6、R7、R5-例2） 〔依 D-074／D-075：預設由 3 改 0、不合法值當 0〕 〔依 compact-switch：另有 `budget.switch_at_tokens` 用量門檻與「先寫檔」提醒，判斷收斂到 `context_advice()`〕 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 4. 換線時機到了（不變式 3，或使用者說要換），手上的一步做完再換；`fly-switch` 開頭仍要先確認檢查是綠燈。（R2-例1）
 5. 有沒答完的問題時，寫進 `OQ.md`，並在 `STATE.md` 的「換線待接」寫下第一句；新對話的 SessionStart 輸出把第一句放在最前面。（R2-例2） 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 6. PreCompact hook 輸出摘要指示：保留 `STATE.md` 的位置與「換線待接」。（R5-例2）
@@ -56,7 +56,7 @@ flowchart LR
 | --- | --- | --- |
 | `fly hook stop` | stdin：hook JSON（`transcript_path`） | 一律 exit 0、無輸出；只更新 `usage.json`（不變式 1） | 〔依 D-056／D-057（H-008）：Stop 另寫 run/lead.json；session-start 的 ⚠ 未提交／未推送／另一段對話提醒排在最前〕
 | `fly hook pre-compact` | stdin：hook JSON | stdout：摘要指示（不變式 6） |
-| `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；兩者都有時，換線提醒第一行、「換線待接」緊接其後（D-034）；門檻 N≥1、`source=compact` 且壓縮次數 ≥ N 時才加換線提醒；門檻 0 或不合法不提醒（不變式 3） |
+| `fly hook session-start` | stdin：hook JSON（`source`、`transcript_path`） | 既有輸出；兩者都有時，換線提醒第一行、「換線待接」緊接其後（D-034）；門檻 N≥1、`source=compact` 且壓縮次數 ≥ N 時才加換線提醒；門檻 0 或不合法不提醒（不變式 3） | 〔依 compact-switch：換線待接的舊對話 ID＝本段時改印「你是舊對話」；上一週期沒寫檔時加「先寫檔」一行〕
 | `fly status` | 無 | 多一行「對話用量約 N%（估算）」，讀不到紀錄檔時不顯示 |
 | `hook_entries()` | — | 多加 `Stop` 與 `PreCompact` 兩項；`--no-hooks` 一樣全部不裝 |
 | `STATE.md` 範本 | — | 多一節「換線待接」（第一句、換線時間、舊對話名稱） | 〔依 D-077／D-078：換線待接另有「舊對話 ID」，由 fly-switch 寫入；範本本身仍是（無）〕

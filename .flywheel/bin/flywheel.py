@@ -906,7 +906,15 @@ def pending_rows() -> tuple:
     oq = oq_summary()
     biz = [r for r in oq["open"] if r.get("類型") == "業務"]
     late = [r for r in biz if r in oq["late"]]
-    return late + [r for r in biz if r not in late], len(late)
+    rest = [r for r in biz if r not in late]
+    far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    rest.sort(key=lambda r: oq_deadline(r.get("期限", "")) or far)  # 剩餘時間少的在前，看不懂的最後（T-047）
+    return late + rest, len(late)
+
+
+def unreadable_oqs(rows: list) -> list:
+    """期限看不懂的 OQ（含沒寫時區的時間、空白）：不會逾期，飛輪會一直等，要提醒改寫（T-047）。"""
+    return [r for r in rows if oq_deadline(r.get("期限", "")) is None]
 
 
 def left_text(r: dict) -> str:
@@ -922,7 +930,9 @@ def left_text(r: dict) -> str:
 def pending_line() -> str:
     """session-start 的待回覆提示；沒有時回空字串（T-044、D-135）。"""
     rows, late = pending_rows()
-    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部" if rows else ""
+    bad = len(unreadable_oqs(rows))
+    tail = f"；{bad} 項期限看不懂，改寫成日期或帶時區的時間" if bad else ""
+    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部{tail}" if rows else ""
 
 
 def cmd_pending(a):
@@ -1691,6 +1701,9 @@ def cmd_check(a):
     bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
     for ln in bad:
         say(ln)
+    odd = unreadable_oqs(oq_summary()["open"])
+    if odd:  # 只警告，不變紅（T-047）
+        say(f"⚠ OQ 期限看不懂：{'、'.join(r.get('ID', '?') for r in odd)}（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）")
     rc = run_named("check_fast")
     return rc or (1 if bad else 0)
 
@@ -1977,6 +1990,94 @@ def switch_reminder(inp: dict) -> str:
     if n < k:
         return ""
     return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
+
+
+OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-switch 做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
+SAVE_BEFORE_LINE = "快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接區與 STATE，再繼續。"
+SAVE_AFTER_LINE = "上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。"
+SAVE_AT = 0.85  # 用量到壓縮窗的 85% 提醒先寫檔（compact-switch B-1）
+
+
+def switching_self(sid: str) -> bool:
+    """「換線待接」的舊對話 ID 等於本段 ID：本段是換線中的舊對話（compact-switch 不變式 7）。"""
+    m = re.search(r"舊對話 ID[：:][ \t]*(\S+)", pending_handoff())
+    return bool(sid and m and norm_sid(m.group(1)) == norm_sid(sid))
+
+
+def cycle_starts(path) -> list:
+    """每個壓縮週期的起點時間：紀錄檔第一筆有時間的紀錄，加上每個 compact_boundary 的時間。讀不到回空清單。"""
+    out = []
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                if out and b"compact_boundary" not in raw:
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                t = parse_ts(d.get("timestamp")) if d.get("timestamp") else None
+                if t is None:
+                    continue
+                if not out or (d.get("type") == "system" and d.get("subtype") == "compact_boundary"):
+                    out.append(t)
+    except (OSError, TypeError, ValueError):
+        return []
+    return out
+
+
+def cycle_saved(start: dt.datetime) -> bool:
+    """這個週期有沒有寫檔：STATE.md 或任一張「進行中」任務單的修改時間 ≥ 週期起點。讀不到檔案時間當有寫（不擋）。"""
+    files = [STATE / "STATE.md"] + [t["path"] for t in items("tasks") if field(t["text"], "狀態") == "進行中"]
+    try:
+        return any(p.exists() and p.stat().st_mtime >= start.timestamp() for p in files)
+    except (OSError, ValueError, OverflowError):
+        return True
+
+
+def wan(n) -> str:
+    return f"{round(n / 10000, 1):g}"
+
+
+def context_advice(inp: dict, event: str) -> tuple:
+    """壓縮與換線的協調（specs/compact-switch.md 決策表）：回傳（continue／save／switch, 一行文字）。
+    event 是 prompt 或 session-start；本事件不負責說的優先序回傳空文字。任何意外都當 continue（不變式 9）。"""
+    try:
+        if switching_self(this_session_id(inp)):  # 優先 1
+            return "switch", OLD_SELF_LINE if event == "session-start" else ""
+        if event == "session-start":
+            rem = switch_reminder(inp)  # 優先 3
+            if rem:
+                return "switch", rem
+        b = budget_dict()
+        w = budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+        t = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8)
+        use = load_json(RUN / "usage.json", {})
+        used = use.get("tokens") if isinstance(use, dict) else None
+        used = used if is_int(used) else None
+        if t and t < w and used is not None and used >= t:  # 優先 4
+            return "switch", (f"用量約 {wan(used)} 萬，已到本 repo 的換線門檻 {wan(t)} 萬。"
+                              "做完手上這一步後依 fly-switch 交接並換線。") if event == "prompt" else ""
+        path = inp.get("transcript_path")
+        if event == "prompt" and used is not None and used >= SAVE_AT * w:  # 優先 5
+            starts = cycle_starts(path)
+            if not starts or cycle_saved(starts[-1]):
+                return "continue", ""
+            mark = {"session": str(inp.get("session_id") or ""), "compacts": len(starts) - 1}
+            said = load_json(RUN / "advice.json", {})
+            if isinstance(said, dict) and said.get("said") and all(said.get(k) == v for k, v in mark.items()):
+                return "continue", ""
+            run_file("advice.json").write_text(json.dumps(dict(mark, said=True)), encoding="utf-8")
+            return "save", SAVE_BEFORE_LINE
+        if event == "session-start" and inp.get("source") == "compact":  # 優先 6
+            starts = cycle_starts(path)
+            if len(starts) >= 2 and not cycle_saved(starts[-2]):
+                return "save", SAVE_AFTER_LINE
+    except Exception as e:  # noqa: BLE001 — 協調失敗一律繼續，不擋
+        log_hook_error(event, e)
+    return "continue", ""
 
 
 def hook_permission() -> int:
@@ -2290,6 +2391,9 @@ def hook_prompt() -> int:
             say(B_REMINDER)
         if isinstance(text, str) and any(w in text for w in ASK_WORDS):
             say(ASK_REMINDER)
+        adv = context_advice(inp, "prompt")[1]  # 優先 4、5（compact-switch）
+        if adv:
+            say(adv)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("prompt", e)
     return 0
@@ -2305,7 +2409,7 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在做 fly-switch，做到第幾步。")
         return 0
     if a.event == "session-start":
         inp = hook_input()
@@ -2322,11 +2426,11 @@ def cmd_hook(a):
         record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
-        rem = switch_reminder(inp)
+        rem = context_advice(inp, "session-start")[1]  # 優先 1、3、6（compact-switch）
         if rem:
             say(rem + "\n")
         pend = pending_handoff()
-        if pend:
+        if pend and rem != OLD_SELF_LINE:  # 舊對話被壓縮時不把自己當新對話接手（C10）
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
@@ -2436,6 +2540,10 @@ def cmd_doctor(a):
          else f"project.json 的 disabled 有不存在的名稱：{', '.join(unknown)}（寫 kit 原名，不含 fly-）", warn=True)
     n = len(read(STATE / "STATE.md").splitlines())
     line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
+    b = budget_dict()
+    t, w = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8), budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+    if t and t >= w:
+        line(False, f"換線門檻 {int(t) // 1000}K 大於壓縮窗 {int(w) // 1000}K，永遠不會觸發", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
     if isinstance(man, dict) and man.get("target") == "claude":

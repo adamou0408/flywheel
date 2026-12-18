@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.31
+version: 0.9.33
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.31 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.33 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `92a5b8919d56f8fb455bb9ad36cd7b05a51cbf7c1babaa8dc72bb2978fe11f0f`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7f05181f37eae2c824354fca295eeb9f48d6ba12b21d3dea6dc4e23cd1f80bed`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1071,7 +1071,15 @@ def pending_rows() -> tuple:
     oq = oq_summary()
     biz = [r for r in oq["open"] if r.get("類型") == "業務"]
     late = [r for r in biz if r in oq["late"]]
-    return late + [r for r in biz if r not in late], len(late)
+    rest = [r for r in biz if r not in late]
+    far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    rest.sort(key=lambda r: oq_deadline(r.get("期限", "")) or far)  # 剩餘時間少的在前，看不懂的最後（T-047）
+    return late + rest, len(late)
+
+
+def unreadable_oqs(rows: list) -> list:
+    """期限看不懂的 OQ（含沒寫時區的時間、空白）：不會逾期，飛輪會一直等，要提醒改寫（T-047）。"""
+    return [r for r in rows if oq_deadline(r.get("期限", "")) is None]
 
 
 def left_text(r: dict) -> str:
@@ -1087,7 +1095,9 @@ def left_text(r: dict) -> str:
 def pending_line() -> str:
     """session-start 的待回覆提示；沒有時回空字串（T-044、D-135）。"""
     rows, late = pending_rows()
-    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部" if rows else ""
+    bad = len(unreadable_oqs(rows))
+    tail = f"；{bad} 項期限看不懂，改寫成日期或帶時區的時間" if bad else ""
+    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部{tail}" if rows else ""
 
 
 def cmd_pending(a):
@@ -1856,6 +1866,9 @@ def cmd_check(a):
     bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
     for ln in bad:
         say(ln)
+    odd = unreadable_oqs(oq_summary()["open"])
+    if odd:  # 只警告，不變紅（T-047）
+        say(f"⚠ OQ 期限看不懂：{'、'.join(r.get('ID', '?') for r in odd)}（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）")
     rc = run_named("check_fast")
     return rc or (1 if bad else 0)
 
@@ -2142,6 +2155,94 @@ def switch_reminder(inp: dict) -> str:
     if n < k:
         return ""
     return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
+
+
+OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-switch 做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
+SAVE_BEFORE_LINE = "快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接區與 STATE，再繼續。"
+SAVE_AFTER_LINE = "上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。"
+SAVE_AT = 0.85  # 用量到壓縮窗的 85% 提醒先寫檔（compact-switch B-1）
+
+
+def switching_self(sid: str) -> bool:
+    """「換線待接」的舊對話 ID 等於本段 ID：本段是換線中的舊對話（compact-switch 不變式 7）。"""
+    m = re.search(r"舊對話 ID[：:][ \t]*(\S+)", pending_handoff())
+    return bool(sid and m and norm_sid(m.group(1)) == norm_sid(sid))
+
+
+def cycle_starts(path) -> list:
+    """每個壓縮週期的起點時間：紀錄檔第一筆有時間的紀錄，加上每個 compact_boundary 的時間。讀不到回空清單。"""
+    out = []
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                if out and b"compact_boundary" not in raw:
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                t = parse_ts(d.get("timestamp")) if d.get("timestamp") else None
+                if t is None:
+                    continue
+                if not out or (d.get("type") == "system" and d.get("subtype") == "compact_boundary"):
+                    out.append(t)
+    except (OSError, TypeError, ValueError):
+        return []
+    return out
+
+
+def cycle_saved(start: dt.datetime) -> bool:
+    """這個週期有沒有寫檔：STATE.md 或任一張「進行中」任務單的修改時間 ≥ 週期起點。讀不到檔案時間當有寫（不擋）。"""
+    files = [STATE / "STATE.md"] + [t["path"] for t in items("tasks") if field(t["text"], "狀態") == "進行中"]
+    try:
+        return any(p.exists() and p.stat().st_mtime >= start.timestamp() for p in files)
+    except (OSError, ValueError, OverflowError):
+        return True
+
+
+def wan(n) -> str:
+    return f"{round(n / 10000, 1):g}"
+
+
+def context_advice(inp: dict, event: str) -> tuple:
+    """壓縮與換線的協調（specs/compact-switch.md 決策表）：回傳（continue／save／switch, 一行文字）。
+    event 是 prompt 或 session-start；本事件不負責說的優先序回傳空文字。任何意外都當 continue（不變式 9）。"""
+    try:
+        if switching_self(this_session_id(inp)):  # 優先 1
+            return "switch", OLD_SELF_LINE if event == "session-start" else ""
+        if event == "session-start":
+            rem = switch_reminder(inp)  # 優先 3
+            if rem:
+                return "switch", rem
+        b = budget_dict()
+        w = budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+        t = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8)
+        use = load_json(RUN / "usage.json", {})
+        used = use.get("tokens") if isinstance(use, dict) else None
+        used = used if is_int(used) else None
+        if t and t < w and used is not None and used >= t:  # 優先 4
+            return "switch", (f"用量約 {wan(used)} 萬，已到本 repo 的換線門檻 {wan(t)} 萬。"
+                              "做完手上這一步後依 fly-switch 交接並換線。") if event == "prompt" else ""
+        path = inp.get("transcript_path")
+        if event == "prompt" and used is not None and used >= SAVE_AT * w:  # 優先 5
+            starts = cycle_starts(path)
+            if not starts or cycle_saved(starts[-1]):
+                return "continue", ""
+            mark = {"session": str(inp.get("session_id") or ""), "compacts": len(starts) - 1}
+            said = load_json(RUN / "advice.json", {})
+            if isinstance(said, dict) and said.get("said") and all(said.get(k) == v for k, v in mark.items()):
+                return "continue", ""
+            run_file("advice.json").write_text(json.dumps(dict(mark, said=True)), encoding="utf-8")
+            return "save", SAVE_BEFORE_LINE
+        if event == "session-start" and inp.get("source") == "compact":  # 優先 6
+            starts = cycle_starts(path)
+            if len(starts) >= 2 and not cycle_saved(starts[-2]):
+                return "save", SAVE_AFTER_LINE
+    except Exception as e:  # noqa: BLE001 — 協調失敗一律繼續，不擋
+        log_hook_error(event, e)
+    return "continue", ""
 
 
 def hook_permission() -> int:
@@ -2455,6 +2556,9 @@ def hook_prompt() -> int:
             say(B_REMINDER)
         if isinstance(text, str) and any(w in text for w in ASK_WORDS):
             say(ASK_REMINDER)
+        adv = context_advice(inp, "prompt")[1]  # 優先 4、5（compact-switch）
+        if adv:
+            say(adv)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("prompt", e)
     return 0
@@ -2470,7 +2574,7 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在做 fly-switch，做到第幾步。")
         return 0
     if a.event == "session-start":
         inp = hook_input()
@@ -2487,11 +2591,11 @@ def cmd_hook(a):
         record_session(inp)
         if inp.get("source") in ("startup", "clear"):  # 新對話：上一段對話的用量不能沿用（F-018）
             (RUN / "usage.json").unlink(missing_ok=True)
-        rem = switch_reminder(inp)
+        rem = context_advice(inp, "session-start")[1]  # 優先 1、3、6（compact-switch）
         if rem:
             say(rem + "\n")
         pend = pending_handoff()
-        if pend:
+        if pend and rem != OLD_SELF_LINE:  # 舊對話被壓縮時不把自己當新對話接手（C10）
             say("=== 換線待接（先處理這一節）===")
             say(pend)
             say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
@@ -2601,6 +2705,10 @@ def cmd_doctor(a):
          else f"project.json 的 disabled 有不存在的名稱：{', '.join(unknown)}（寫 kit 原名，不含 fly-）", warn=True)
     n = len(read(STATE / "STATE.md").splitlines())
     line(n <= cfg.get("budget", {}).get("state_max_lines", 40), f"STATE.md {n} 行", warn=True)
+    b = budget_dict()
+    t, w = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8), budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
+    if t and t >= w:
+        line(False, f"換線門檻 {int(t) // 1000}K 大於壓縮窗 {int(w) // 1000}K，永遠不會觸發", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
     if isinstance(man, dict) and man.get("target") == "claude":
@@ -2705,7 +2813,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.31
+0.9.33
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2789,7 +2897,7 @@ if __name__ == "__main__":
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
-**OQ**：每個問題都要有預設假設與期限：可逆的期限 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。需要他回覆時，提醒待回覆總數與 `fly pending`。
+**OQ**：每個問題都要有預設假設與期限：可逆的期限建立後 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期（建立後 7 天）。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。需要他回覆時，提醒待回覆總數與 `fly pending`。
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
@@ -2805,7 +2913,7 @@ if __name__ == "__main__":
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
 | 開發者第一次使用（上手練習還沒做完） | onboard |
-| session 開始／結束；對話快滿要換線 | resume／handoff；switch |
+| session 開始／結束；要換線（你說或 hook 提醒） | resume／handoff；switch |
 | 回報進度 | brief |
 | 新想法、新需求 | inbox-triage |
 | 待確認問題 | oq |
@@ -4215,6 +4323,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "check_max_seconds": 300,
     "context_tokens": 200000,
     "switch_after_compacts": 0,
+    "switch_at_tokens": 0,
     "rules_max": 1100,
     "task_stale_hours": 24,
     "lead_lock_minutes": 30
@@ -4847,7 +4956,7 @@ description: 要把 L1 的假設卡磨成規則與具體例子、準備通過 Do
 ````markdown
 ---
 name: handoff
-description: Session 即將結束、要切換任務、對話已經很長、或使用者說要離開時使用。把現況寫進檔案，讓下一個 session 能直接接手。
+description: Session 即將結束、要切換任務、或使用者說要離開時使用。把現況寫進檔案，讓下一個 session 能直接接手。
 ---
 
 # handoff：把現況寫進檔案
@@ -4860,7 +4969,7 @@ description: Session 即將結束、要切換任務、對話已經很長、或�
 
 - 一個任務告一段落（完成、待驗收、擱置）。
 - 要切換到另一個任務之前。
-- 對話已經很長，開始需要回頭找前面說過的事。到換線時機（同一段對話壓縮多次，或使用者說要換線）改用 `switch`，它會呼叫本 skill。
+- hook 提醒先寫檔（save）時；換線時由 `switch` 呼叫本 skill。
 - 使用者表示要離開或換裝置。
 
 不要等到最後一刻。寧可多做幾次，每次只花一分鐘。
@@ -5078,7 +5187,7 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 - **擋住什麼**：哪個假設、規則、任務
 - **預設假設**：如果沒人回答，我們會怎麼做。寫不出預設假設的才算「阻塞」。
 - **負責人**：具名
-- **期限**：可逆的 1 小時，寫到時間（`YYYY-MM-DDTHH:MM+08:00`）；不可逆或花錢超出授權的寫日期（`YYYY-MM-DD`，當天結束才算逾期）
+- **期限**：可逆的建立後 1 小時，寫到時間（`YYYY-MM-DDTHH:MM+08:00`，沒寫時區算看不懂）；不可逆或花錢超出授權的寫日期（建立後 7 天，`YYYY-MM-DD`，當天結束才算逾期）
 
 預設假設的選法：依 agents-block 的判斷法（第一性原理、五步驟、三年後、可逆性），授權後飛輪驗收最快的優先；一樣快時選最保守、最容易之後放寬的那一個（例如權限從嚴、範圍從小）。
 
@@ -5390,14 +5499,14 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 ````markdown
 ---
 name: switch
-description: 要換線時使用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」（預設 0，不提醒）。寫好交接，讓新的「<repo> main」從檔案接著做。
+description: 要換線時使用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」，或用量到 `budget.switch_at_tokens`（預設都是 0，不提醒）。寫好交接，讓新的「<repo> main」從檔案接著做。
 ---
 
 # switch：交接並換線
 
 > 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
 
-原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
+原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線，或用量到 `budget.switch_at_tokens`（預設 0）時提醒；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
 
 ## 步驟
 
@@ -5436,13 +5545,13 @@ session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 
 
 - 不要在檔案改到一半、測試跑到一半時換線，也不要為了換線再問使用者要不要換。
 - 舊對話不要封存自己：封存會收掉它的機器，交接可能還沒推送完；由新對話封存。
+- 壓縮後看到「你是舊對話」：只做完第 5～7 步，不接手、不把換線待接改回（無）。
 
 ## 規則來源
 
 - H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
 - D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
-- F-016：repo 放在子資料夾時名稱變成「repo main」。
-- F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
+- F-016：repo 放在子資料夾時名稱變成「repo main」；F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
 - H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。D-117～D-120（T-039）：換線待接記舊帳號，跨帳號由使用者封存。
 ````
 
@@ -5590,12 +5699,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-32b840fad4a326741cc06844fd7b49534d617bf47689b205c1c297166df934d1  kit/VERSION
+39b63d514745f697f9e447994828675a42b60c180266ea06a47e8ed3c29a88cf  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-f7fa8653340f61f39737bff0042cbf6f56beb00021ffc30c71ec92873e42e521  kit/agents-block.md
+532c8d8c29608d094fc68dd1f6da35300e0f63089b26122365968e9b3dc5dcf8  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5611,16 +5720,16 @@ ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/bui
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
-4c7df70fcd73996aa376e6868f19c8c74c73d2f51decd8e78ff3a51286b56c94  kit/skills/handoff/SKILL.md
+b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-6f1f2d8c8e4faa19271eb9dfacdf856d20182c7cf0a86336ef6646458ff3f760  kit/skills/oq/SKILL.md
+5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 736ea562c8952372340bc082a1a11cd69175210344424247d68d72cb89daf79a  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
-e693ea537c3ff47b69680518f66141b40c1e91c76d1f3b06f0ce05ff4d4ab102  kit/skills/switch/SKILL.md
+7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
@@ -5633,7 +5742,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-8e4ce3af00f7643ecc3e4b042985f1f591d3fa30bca7bc7689c981e7b44b3e86  kit/templates/project.json
+f098af06b77d478db777214bcc183eb4a6eafd8071242fb099419975b88a909f  kit/templates/project.json
 8ab7b1e869fd16cefcd70381a86923937dc6adbb0493b8c8fc0e35a2832d5be6  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

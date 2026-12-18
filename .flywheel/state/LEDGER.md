@@ -58,3 +58,5 @@
 | 2026-12-18 | T-042 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zb 測試；派工語言與條件式結尾規則 | adam 12-18 回饋 1、2 |
 | 2026-12-18 | T-043 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zc 測試；autonomy_line | 授權一次就記住 |
 | 2026-12-18 | T-044 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | fly pending；T4zd 測試 | 待回覆清單、可逆 1 小時 |
+| 2026-12-18 | T-046 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | context_advice；T4ze；compact-switch.feature | 壓縮與換線協調；退回 1 次補週期測試 |
+| 2026-12-18 | T-047 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zf | 期限看不懂提醒、建立後 1 小時 |
