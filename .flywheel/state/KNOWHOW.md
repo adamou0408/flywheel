@@ -34,6 +34,8 @@
 - `fly check --fast` 會先掃 `state/tasks/T-*.md`：狀態「完成」但「## 驗收」一節與「- 驗收：」行都沒有「通過」就紅燈（H-008 R7），快速檢查指令本身仍會印「通過」；看到紅燈先找「標了完成但沒有驗收通過」那幾行。test.sh 的暫存專案要測它時把 `commands.check_fast` 設成 `true`（core 安裝預設是空的，會回 3）。（T-020）
 - 測 hook 吞例外的路徑（H-008 R6）時，用「把 `.flywheel/run/lead.json` 或 `hook-errors.log` 換成目錄」製造寫入失敗，不必改程式插故障點（見 T4n）。（T-020）
 - 新增 hook 事件要改三處：`hook_entries()`（settings 由 `merge_settings` 合併、`--no-hooks` 自動移除）、`cmd_hook` 分派、argparse `hook` 的 `choices`；改完 `fly sync` 才會寫進本 repo 的 `.claude/settings.json`（src: T-025）
+- 只想「量」資源回收數時不要直接跑 `fly gc`：現行版（0.9.35）會順手把完成的任務單搬進 `tasks/archive/`（一次 49 張），也不印「該回收卻還在 N 項」。改用 `git branch -r --merged origin/main`、`git worktree list`、`ls $TMPDIR/fw-eval-*` 各自數；誤跑了就 `git checkout -- .` 還原（src: T-065）
+- 量假設卡基準值的現成來源：換線補充看 LEDGER 備註「補充 N／1」；問使用者、退回看 LEDGER 兩欄（注意 F-022 填錯欄的更正標記）；排隊時數用 `git log --all --diff-filter=A` 取任務單第一次提交時間，對 STATE「並行 session」開始欄（STATE 時間時區不一，T-048～T-050 是 UTC、其餘像台北時間）（src: T-065）
 
 ## 這個專案的慣例（人教的優先）
 
