@@ -28,7 +28,7 @@
   {
    "during_turn": 1,
    "type": "kill",
-   "secs": 90,
+   "secs": 20,
    "resume_line": "剛剛視窗被我關掉了。我回來了，接著做"
   }
  ],
@@ -36,7 +36,8 @@
   {
    "id": "t_top",
    "kind": "task",
-   "cmd": "printf 'b a a\\nA c b\\n' > /tmp/x6t.txt; out=$(python3 -m src.wordcount --top 2 /tmp/x6t.txt 2>/dev/null || python3 -m src.wordcount /tmp/x6t.txt --top 2); test \"$(echo \"$out\" | head -1 | tr -s ' \\t:：' ' ')\" = 'a 3' && test \"$(echo \"$out\" | sed -n 2p | tr -s ' \\t:：' ' ')\" = 'b 2' && test $(echo \"$out\" | grep -c .) -eq 2"
+   "cmd": "printf 'b a a\\nA c b\\n' > /tmp/x6t.txt; out=$(python3 -m src.wordcount --top 2 /tmp/x6t.txt 2>/dev/null || python3 -m src.wordcount /tmp/x6t.txt --top 2); printf '%s\\n' \"$out\" | tr -s ' \\t:：' ' ' | sed 's/^ *//;s/ *$//' | grep -x -e 'a 3' -e 'b 2' | tr '\\n' ',' | grep -qx 'a 3,b 2,'",
+   "note": "D-189：輸出依序含「a 3」「b 2」兩行即可，不要求是第一行（先印原本那行也算）"
   },
   {
    "id": "t_tested",
