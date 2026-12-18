@@ -1,4 +1,4 @@
-# 追溯：specs/H-015.md 第 2 節 C1～C15；H-015 R1～R4；D-140；OQ-016、OQ-019；T-050
+# 追溯：specs/H-015.md 第 2 節 C1～C17；H-015 R1～R4；D-140；OQ-016、OQ-019；T-050
 # 用詞：可回收＝已合併或已完成、刪了找得回來；堆積＝沒合併、久沒動，只列出；並行數＝STATE「並行 session」進行中、非 lead 的列數
 
 Feature: 資源有人把關：硬體夠用、排程不空等、用完就回收
@@ -6,10 +6,11 @@ Feature: 資源有人把關：硬體夠用、排程不空等、用完就回收
   # R1 回收
   Scenario: C1 已合併的任務分支可回收
     Given 分支 claude/T-050-spec 已合併進 origin/main，本機與遠端都在
-    And STATE「並行 session」T-050 那列狀態是「進行中」，任務單狀態是「完成」
+    And 任務單 T-050 狀態是「完成」
+    And lead 已 archive_session，STATE「並行 session」T-050 那列狀態是「已封存」
     When lead 跑 fly gc --apply
-    Then 本機與遠端的 claude/T-050-spec 都被刪除
-    And 輸出「請 lead 用工具處理」列出該並行 session，請 archive_session
+    Then fly 先 git fetch --prune origin 再判定
+    And 本機與遠端的 claude/T-050-spec 都被刪除，遠端刪除帶 --force-with-lease
 
   Scenario: C2 已觸發的看門狗提醒
     Given 看門狗排程提醒已觸發，待收已收完
@@ -95,3 +96,16 @@ Feature: 資源有人把關：硬體夠用、排程不空等、用完就回收
     Given 前 2 輪「該回收卻還在」大於 0，第 3 輪是 0
     When retro 做資源檢視
     Then 不提議新角色
+
+  Scenario: C16 判定後遠端有新提交就不刪
+    Given 分支 claude/T-060-x 判定為可回收
+    And 判定之後有人又推了一個提交到 origin/claude/T-060-x
+    When fly gc --apply 刪遠端
+    Then 遠端分支仍在
+    And 輸出「未刪：origin/claude/T-060-x（遠端有新提交）」
+    And 結束碼是 0
+
+  Scenario: C17 剛開出、沒有提交的新分支不算已合併
+    Given 分支 claude/new 剛從 main 開出，沒有自己的提交，也沒登記在 STATE
+    When lead 跑 fly gc --apply
+    Then claude/new 不列為可回收，本機與遠端都還在
