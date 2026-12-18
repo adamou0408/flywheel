@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.33
+version: 0.9.34
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.33 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.34 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7f05181f37eae2c824354fca295eeb9f48d6ba12b21d3dea6dc4e23cd1f80bed`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `15abc3d1282f64bcc7dee07876ea0261315d75be02e8680a98fd77ff437c8f6a`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1155,15 +1155,23 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
-def parallel_rows() -> list:
-    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+def parallel_rows(text: "str | None" = None) -> list:
+    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md") if text is None else text)
     return table_rows(sec.group(1)) if sec else []
+
+
+def archived(r: dict) -> bool:
+    """狀態含「封存」：已封存、封存（看門狗收完放掉）都算（H-014）。"""
+    return "封存" in r.get("狀態", "")
+
+
+NO_ID = ("", "無", "—", "-")
 
 
 def parallel_line() -> str:
     """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算），加上遠端分支上待收的任務單；都沒有時回傳空字串（T-036、D-114、T-039）。"""
     rows = [r for r in parallel_rows()
-            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
+            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() not in ("lead", "看門狗") and r.get("名稱")]
     out = ["並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"] if rows else []
     return "\n".join(out + remote_pending_lines())
 
@@ -1171,6 +1179,11 @@ def parallel_line() -> str:
 def remote_pending_lines(limit: int = 5) -> list:
     """本機已有的遠端追蹤分支上狀態「待收」、HEAD 上還沒「完成」的任務單（別的帳號開的 session 交回來的，T-039）。
     不 fetch；整體 2 秒，失敗或逾時就不印。"""
+    return [f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}" for ref, path in remote_pending()][:limit]
+
+
+def remote_pending() -> list:
+    """（遠端追蹤 ref, 任務單路徑）清單，見 remote_pending_lines。"""
     deadline = time.monotonic() + 2
 
     def run(*args) -> "str | None":
@@ -1199,8 +1212,8 @@ def remote_pending_lines(limit: int = 5) -> list:
     for ln in sorted(set(hits.splitlines())):
         ref, _, path = ln.partition(":")
         if path and path not in done and not path.endswith("_TEMPLATE.md"):
-            out.append(f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}")
-    return out[:limit]
+            out.append((ref, path))
+    return out
 
 
 def norm_sid(sid) -> str:
@@ -1218,12 +1231,31 @@ def this_session_id(inp: dict) -> str:
     return ""
 
 
+def other_lead(sid: str) -> "dict | None":
+    """未封存的 lead 列，且 ID 和這段不同；lead ID 是「無」或空、沒有本段 ID 時回 None。"""
+    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
+                 and not archived(r) and r.get("名稱")), None)
+    lid = (lead or {}).get("session ID", "").strip()
+    if not sid or not lead or lid in NO_ID or norm_sid(lid) == norm_sid(sid):
+        return None
+    return lead
+
+
+def lead_fact_line(lead: dict, sid: str, inp: dict) -> str:
+    """不是 lead 時給 R4 判斷的事實：lead 列名稱、ID 前 8 字、本機鎖幾分鐘前（H-014 R4；鎖要在 lead_lock_line 改寫前讀）。"""
+    lock = load_json(RUN / "lead.json", {})
+    other = norm_sid(lock.get("session")) if isinstance(lock, dict) else ""
+    at = parse_ts(lock.get("at")) if other else None
+    part = "沒有本機鎖"
+    if at and other not in (norm_sid(sid), norm_sid(inp.get("session_id"))):
+        part = f"本機鎖 {max(0, int((dt.datetime.now().astimezone() - at).total_seconds() // 60))} 分鐘前"
+    return f"lead 列：{lead['名稱']}（{norm_sid(lead.get('session ID'))[:8]}），{part}"
+
+
 def not_lead_line(sid: str) -> str:
     """有 lead 列、沒封存、ID 和這段不同 → 兩行提醒，第 2 行自帶直接對話的執行者做法（D-118、T-040）；lead ID 是「無」或空就不印。"""
-    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
-                 and r.get("狀態") != "已封存" and r.get("名稱")), None)
-    lid = (lead or {}).get("session ID", "").strip()
-    if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
+    lead = other_lead(sid)
+    if not lead:
         return ""
     acct = lead.get("帳號", "").strip()
     acct = f"帳號 {acct} 的" if acct not in ("", "—", "-") else ""
@@ -1624,19 +1656,61 @@ def git_out(*args) -> "str | None":
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def task_updated(p: Path) -> "dt.datetime | None":
-    """任務單最後更新時間：最後一次提交的時間，沒有提交紀錄時用檔案修改時間（D-054）。"""
+def line_value(text: str, key: str) -> str:
+    """`- key：值` 的值（只看同一行，值是空的回空字串）。"""
+    m = re.search(rf"(?m)^[-*]?[ \t]*{re.escape(key)}[：:][ \t]*(\S.*?)[ \t]*$", text or "")
+    return m.group(1) if m else ""
+
+
+def task_branch(text: str) -> str:
+    """任務單「- 分支：」的第一個詞（去掉反引號）；沒寫、—、無回空字串（H-014）。"""
+    v = (line_value(text, "分支").replace("`", "").split() or [""])[0]
+    return "" if v in NO_ID else v
+
+
+def remote_ref(branch: str) -> str:
+    """本機已有的遠端追蹤分支 refs/remotes/<遠端>/<分支>；沒有、不是 git 或 git 失敗回空字串（不 fetch）。"""
+    for r in (git_out("remote") or "").split() if branch else []:
+        ref = f"refs/remotes/{r}/{branch}"
+        if git_out("rev-parse", "--verify", "-q", ref) is not None:
+            return ref
+    return ""
+
+
+def rel_path(p: Path) -> str:
     try:
-        rel = p.relative_to(ROOT).as_posix()
+        return p.relative_to(ROOT).as_posix()
     except ValueError:
-        rel = str(p)
+        return str(p)
+
+
+def task_updated(p: Path, branch: "str | None" = None) -> "dt.datetime | None":
+    """任務單最後更新時間：下列取最晚，讀不到的略過（D-054、H-014 R3）：
+    HEAD 上最後一次提交的時間（沒有提交紀錄時用檔案修改時間）、遠端任務分支最後一個提交的時間、`- 確認仍在做：<ISO 時間>`。"""
+    rel = rel_path(p)
     t = parse_ts(git_out("log", "-1", "--format=%cI", "--", rel) or "")
-    if t:
-        return t
-    try:
-        return dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone()
-    except OSError:
-        return None
+    if not t:
+        try:
+            t = dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone()
+        except OSError:
+            t = None
+    ref = remote_ref(branch or "")
+    times = [t, parse_ts(git_out("log", "-1", "--format=%cI", ref) or "") if ref else None,
+             parse_ts(line_value(read(p), "確認仍在做"))]
+    times = [x for x in times if x]
+    return max(times) if times else None
+
+
+def pushed_step(p: Path, branch: str) -> str:
+    """遠端任務分支上那張任務單的進度行；沒有就用「提交『<最後提交標題>』」；沒有遠端分支或 git 失敗回空字串（H-014 R3）。"""
+    ref = remote_ref(branch)
+    if not ref:
+        return ""
+    step = line_value(git_out("show", f"{ref}:./{rel_path(p)}") or "", "進度")
+    if step:
+        return step
+    subj = git_out("log", "-1", "--format=%s", ref)
+    return f"提交『{subj}』" if subj else ""
 
 
 def stale_tasks(tasks) -> list:
@@ -1647,13 +1721,16 @@ def stale_tasks(tasks) -> list:
     for tid, st, t in tasks:
         if st not in ("進行中", "待驗收"):
             continue
-        u = task_updated(t["path"])
+        br = task_branch(t["text"])
+        u = task_updated(t["path"], br)
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
                        f"不論這輪是否做完，回報第一行都要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：做完才回報時跳過轉述（T-027、T-028）
         elif hours > lim:
-            out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
+            step = pushed_step(t["path"], br) if br else ""
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新，最後推上去：{step}（{br}）；確認執行者還在，或重派從下一步接著做"
+                       if step else f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")  # H-014 R3 決策表
     return out
 
 
@@ -2437,6 +2514,112 @@ def autonomy_line() -> str:
     return "已授權（不用再問）：" + "、".join(on) if on else ""
 
 
+def watchdog_on() -> bool:
+    au = project().get("autonomy")
+    return isinstance(au, dict) and au.get("watchdog") is True
+
+
+def watchdog_rows() -> list:
+    return [r for r in parallel_rows() if r.get("角色", "").strip() == "看門狗" and not archived(r)]
+
+
+def pos_int(key: str, hi: int) -> int:
+    """budget 的正整數鍵（1～hi）；0、負數、字串、小數都當 3（H-014 不變式 11、12）。"""
+    v = budget_dict().get(key)
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi else 3
+
+
+def watchdog_hours() -> int:
+    return pos_int("watchdog_hours", 24)  # cron 的小時欄 */N 最多到 24
+
+
+def watchdog_max() -> int:
+    return pos_int("watchdog_max_tasks", 10 ** 6)
+
+
+def no_remote_line() -> str:
+    """git repo 卻沒有任何 remote → 一行警告（H-014 R2）；不是 git repo 或 git 失敗不印。"""
+    return "⚠ 這個專案沒有遠端備份：主機被回收就會遺失沒備份的工作" if git_out("remote") == "" else ""
+
+
+def watchdog_setup_line() -> str:
+    """autonomy.watchdog 為 true 但「並行 session」沒有看門狗列 → 請 lead 建排程（H-014 R4 例 5、S21）。
+    只在雲端（CLAUDE_CODE_REMOTE，能建排程）印；本機只由 doctor 說明（D-141）。"""
+    if not os.environ.get("CLAUDE_CODE_REMOTE") or not watchdog_on() or watchdog_rows():
+        return ""
+    h = watchdog_hours()
+    return (f"⚠ 看門狗還沒建立：請 lead 用 create_trigger 建一個每 {h} 小時開新對話的排程（cron `0 */{h} * * *`，"
+            "prompt 貼 `fly watchdog-prompt` 的輸出），建好後在「並行 session」登記一列（角色「看門狗」，session ID 填排程 ID）")
+
+
+def safe_line(fn, *args) -> str:
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
+def watchdog_queue() -> list:
+    """待收任務單（遠端追蹤分支與 HEAD 上的），同名只算一次、取較早的；依標待收時間（任務單最後提交時間）由舊到新。
+    回傳（時間, 任務, 位置）清單。"""
+    found = {}
+    for ref, path in remote_pending():
+        t = parse_ts(git_out("log", "-1", "--format=%cI", ref, "--", path) or "")
+        found.setdefault(Path(path).stem, []).append((t, ref[len("refs/remotes/"):]))
+    for t in items("tasks"):
+        if field(t["text"], "狀態") == "待收":
+            found.setdefault(t["path"].stem, []).append((task_updated(t["path"]), "本機"))
+    far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    rows = [(min(v, key=lambda x: x[0] or far), k) for k, v in found.items()]
+    return sorted(((t, k, where) for (t, where), k in rows), key=lambda x: (x[0] or far, x[1]))
+
+
+def cmd_watchdog_queue(a):
+    q, n = watchdog_queue(), watchdog_max()
+    if not q:
+        say("沒有待收")
+        return 0
+    say(f"待收 {len(q)} 件（每次最多 {n} 件，由舊到新）")
+    for i, (t, k, where) in enumerate(q):
+        when = t.isoformat(timespec="minutes") if t else "時間不明"
+        say(f"- {'這次收' if i < n else '留到下次'}：{k}（{where}，{when}）")
+    return 0
+
+
+def cmd_watchdog_prompt(a):
+    n = watchdog_max()
+    say(f"""你是看門狗（H-014）：排程開的新對話，只收件。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提）、不改授權。由上往下，第一條命中就照做：
+1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py watchdog-queue`。沒有待收 → 立即結束：不寫檔、不推送、不通知。
+2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送「看門狗：有 N 件待收：T-…、T-…；請收件」。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 件待收，main 叫不醒」後結束。
+3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
+4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；`autonomy.merge` 為 false 時只驗收不合併；推送 main。
+5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
+6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件）。""")
+    return 0
+
+
+def cmd_lead_check(a):
+    """推 main 前核對：origin/main 的 STATE 上未封存的 lead 列是不是本段（H-014 不變式 17）。
+    是本段、讀不到 origin/main、沒有本段 ID、或沒有人佔著 lead → exit 0；已被別段接手或本段被封存 → exit 1。"""
+    sid = this_session_id({})
+    text = git_out("show", "origin/main:./.flywheel/state/STATE.md")
+    if text is None or not sid:
+        return 0
+    leads = [r for r in parallel_rows(text) if r.get("角色", "").lower() == "lead"]
+    live = [r for r in leads if not archived(r) and r.get("session ID", "").strip() not in NO_ID]
+    me = norm_sid(sid)
+    if any(norm_sid(r["session ID"]) == me for r in live):
+        return 0
+    mine = [r for r in leads if norm_sid(r.get("session ID")) == me]
+    if not live and not mine:
+        return 0
+    others = live or [r for r in leads if norm_sid(r.get("session ID")) != me and r.get("session ID", "").strip() not in NO_ID]
+    who = others[0]["session ID"].strip() if others else "另一段對話"
+    say(f"這段 main 已被 {who} 接手：不要推 main")
+    return 1
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -2582,10 +2765,12 @@ def cmd_hook(a):
         sid = this_session_id(inp)
         try:
             nl = not_lead_line(sid)
+            nl = lead_fact_line(other_lead(sid), sid, inp) + "\n" + nl if nl else ""  # H-014 R4：事實行在提醒前
         except Exception as e:  # noqa: BLE001
             log_hook_error("session-start", e)
             nl = ""
-        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
+        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line(),
+                                                  safe_line(no_remote_line), safe_line(watchdog_setup_line)] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
         record_session(inp)
@@ -2709,6 +2894,9 @@ def cmd_doctor(a):
     t, w = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8), budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
     if t and t >= w:
         line(False, f"換線門檻 {int(t) // 1000}K 大於壓縮窗 {int(w) // 1000}K，永遠不會觸發", warn=True)
+    if watchdog_on() and not watchdog_rows():  # H-014 S20、S21
+        line(False, "看門狗沒有設定：請 lead 用 create_trigger 建立（prompt 用 `fly watchdog-prompt`），建好後登記到「並行 session」"
+             if os.environ.get("CLAUDE_CODE_REMOTE") else "看門狗沒有設定：這個環境不能自動開對話，待收改由執行者通知你", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
     if isinstance(man, dict) and man.get("target") == "claude":
@@ -2775,7 +2963,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
-                     ("decisions", cmd_decisions), ("pending", cmd_pending)]:
+                     ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
+                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
@@ -2813,7 +3002,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.33
+0.9.34
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2897,11 +3086,11 @@ if __name__ == "__main__":
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
-**OQ**：每個問題都要有預設假設與期限：可逆的期限建立後 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期（建立後 7 天）。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。需要他回覆時，提醒待回覆總數與 `fly pending`。
+**OQ**：每個問題都要有預設假設與期限：可逆的期限建立後 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期（建立後 7 天）。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者；問使用者只有他知道的事時，同一回合寫進 OQ。需要他回覆時，提醒待回覆總數與 `fly pending`。
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
+**派工**：agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外），lead 推 main 前先跑 `fly lead-check`，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -4300,7 +4489,8 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "retro": false,
     "branch": false,
     "b_decisions": true,
-    "merge": false
+    "merge": false,
+    "watchdog": false
   },
   "hooks": {
     "english_guard": "auto",
@@ -4326,7 +4516,9 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
     "switch_at_tokens": 0,
     "rules_max": 1100,
     "task_stale_hours": 24,
-    "lead_lock_minutes": 30
+    "lead_lock_minutes": 30,
+    "watchdog_hours": 3,
+    "watchdog_max_tasks": 3
   }
 }
 ````
@@ -4734,7 +4926,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 1. 挑一條規則、不變式或情境。
 2. 寫一個會失敗的測試。執行，確認它因為正確的原因失敗。
 3. 寫最少的程式碼讓它通過。
-4. 執行 `fly check --fast`。
+4. 執行 `fly check --fast`；綠燈就提交，執行者同一回合推送任務分支並更新任務單進度行（H-014 R2）。
 5. 全部通過時才重構；重構後再跑一次。
 6. 回到第 1 步。
 
@@ -5311,8 +5503,8 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
-   開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。
-   SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。
+   開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。重派接手的：先 fetch 任務分支、讀進度行，從下一步做；標待收時 lead 不在又沒有看門狗，就推播通知使用者「T-… 待收，main 不在；開一段對話說『接手』就好」（沒有推播工具就寫成回覆最後一行）。
+   SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。
    **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session、該列改已封存，退回用 send_message（沒有就另開執行者 session）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
@@ -5699,12 +5891,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-39b63d514745f697f9e447994828675a42b60c180266ea06a47e8ed3c29a88cf  kit/VERSION
+1a24aec772ca3c1ed9260d99eaafe497e792fe527870f9532862264853503785  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-532c8d8c29608d094fc68dd1f6da35300e0f63089b26122365968e9b3dc5dcf8  kit/agents-block.md
+b961a94f436fdc32b057254119912810b9bbd205e8244dcc5d8a255fe5d8da65  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -5715,7 +5907,7 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
 305728a1a0ce8868ae60874e8c10dcffb7954e94f8cd3ce82474d85dc10d763c  kit/skills/brief/SKILL.md
-ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
+965ba87ec8aa968f4a5dfff3841b3ccc27f3be59157dd90c0042a5bdf4972412  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
@@ -5726,7 +5918,7 @@ b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/han
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-736ea562c8952372340bc082a1a11cd69175210344424247d68d72cb89daf79a  kit/skills/resume/SKILL.md
+a421ac908ef8b152a8fccd24f68e0ffce63739572e4ab4014ba6db71795d8077  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md
 9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
@@ -5742,7 +5934,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 a69343d97e1ae062b55611b8c26790858c5382bfb5e02a19c768cad95c68f590  kit/templates/hypotheses/_TEMPLATE.md
-f098af06b77d478db777214bcc183eb4a6eafd8071242fb099419975b88a909f  kit/templates/project.json
+805b2aca4869f55482c1f67c38a4e858ebee3cc22cd09bfb9015c1393a4136dd  kit/templates/project.json
 8ab7b1e869fd16cefcd70381a86923937dc6adbb0493b8c8fc0e35a2832d5be6  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

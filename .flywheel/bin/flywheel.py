@@ -990,15 +990,23 @@ def inbox_pending() -> list:
     return [ln[2:].strip() for ln in (m.group(1).splitlines() if m else []) if re.match(r"^- \S", ln)]
 
 
-def parallel_rows() -> list:
-    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+def parallel_rows(text: "str | None" = None) -> list:
+    sec = re.search(r"(?ms)^## 並行 session[ \t]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md") if text is None else text)
     return table_rows(sec.group(1)) if sec else []
+
+
+def archived(r: dict) -> bool:
+    """狀態含「封存」：已封存、封存（看門狗收完放掉）都算（H-014）。"""
+    return "封存" in r.get("狀態", "")
+
+
+NO_ID = ("", "無", "—", "-")
 
 
 def parallel_line() -> str:
     """STATE.md「並行 session」中進行中、待收的執行者列（lead 列不算），加上遠端分支上待收的任務單；都沒有時回傳空字串（T-036、D-114、T-039）。"""
     rows = [r for r in parallel_rows()
-            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() != "lead" and r.get("名稱")]
+            if r.get("狀態") in ("進行中", "待收") and r.get("角色", "").lower() not in ("lead", "看門狗") and r.get("名稱")]
     out = ["並行 session：" + "、".join(f"{r['名稱']}（{r['狀態']}）" for r in rows) + "；待收的先驗收"] if rows else []
     return "\n".join(out + remote_pending_lines())
 
@@ -1006,6 +1014,11 @@ def parallel_line() -> str:
 def remote_pending_lines(limit: int = 5) -> list:
     """本機已有的遠端追蹤分支上狀態「待收」、HEAD 上還沒「完成」的任務單（別的帳號開的 session 交回來的，T-039）。
     不 fetch；整體 2 秒，失敗或逾時就不印。"""
+    return [f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}" for ref, path in remote_pending()][:limit]
+
+
+def remote_pending() -> list:
+    """（遠端追蹤 ref, 任務單路徑）清單，見 remote_pending_lines。"""
     deadline = time.monotonic() + 2
 
     def run(*args) -> "str | None":
@@ -1034,8 +1047,8 @@ def remote_pending_lines(limit: int = 5) -> list:
     for ln in sorted(set(hits.splitlines())):
         ref, _, path = ln.partition(":")
         if path and path not in done and not path.endswith("_TEMPLATE.md"):
-            out.append(f"待收分支：{ref[len('refs/remotes/'):]} {path.rsplit('/', 1)[-1]}")
-    return out[:limit]
+            out.append((ref, path))
+    return out
 
 
 def norm_sid(sid) -> str:
@@ -1053,12 +1066,31 @@ def this_session_id(inp: dict) -> str:
     return ""
 
 
+def other_lead(sid: str) -> "dict | None":
+    """未封存的 lead 列，且 ID 和這段不同；lead ID 是「無」或空、沒有本段 ID 時回 None。"""
+    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
+                 and not archived(r) and r.get("名稱")), None)
+    lid = (lead or {}).get("session ID", "").strip()
+    if not sid or not lead or lid in NO_ID or norm_sid(lid) == norm_sid(sid):
+        return None
+    return lead
+
+
+def lead_fact_line(lead: dict, sid: str, inp: dict) -> str:
+    """不是 lead 時給 R4 判斷的事實：lead 列名稱、ID 前 8 字、本機鎖幾分鐘前（H-014 R4；鎖要在 lead_lock_line 改寫前讀）。"""
+    lock = load_json(RUN / "lead.json", {})
+    other = norm_sid(lock.get("session")) if isinstance(lock, dict) else ""
+    at = parse_ts(lock.get("at")) if other else None
+    part = "沒有本機鎖"
+    if at and other not in (norm_sid(sid), norm_sid(inp.get("session_id"))):
+        part = f"本機鎖 {max(0, int((dt.datetime.now().astimezone() - at).total_seconds() // 60))} 分鐘前"
+    return f"lead 列：{lead['名稱']}（{norm_sid(lead.get('session ID'))[:8]}），{part}"
+
+
 def not_lead_line(sid: str) -> str:
     """有 lead 列、沒封存、ID 和這段不同 → 兩行提醒，第 2 行自帶直接對話的執行者做法（D-118、T-040）；lead ID 是「無」或空就不印。"""
-    lead = next((r for r in parallel_rows() if r.get("角色", "").lower() == "lead"
-                 and r.get("狀態") != "已封存" and r.get("名稱")), None)
-    lid = (lead or {}).get("session ID", "").strip()
-    if not sid or not lead or lid in ("", "無", "—", "-") or norm_sid(lid) == norm_sid(sid):
+    lead = other_lead(sid)
+    if not lead:
         return ""
     acct = lead.get("帳號", "").strip()
     acct = f"帳號 {acct} 的" if acct not in ("", "—", "-") else ""
@@ -1459,19 +1491,61 @@ def git_out(*args) -> "str | None":
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def task_updated(p: Path) -> "dt.datetime | None":
-    """任務單最後更新時間：最後一次提交的時間，沒有提交紀錄時用檔案修改時間（D-054）。"""
+def line_value(text: str, key: str) -> str:
+    """`- key：值` 的值（只看同一行，值是空的回空字串）。"""
+    m = re.search(rf"(?m)^[-*]?[ \t]*{re.escape(key)}[：:][ \t]*(\S.*?)[ \t]*$", text or "")
+    return m.group(1) if m else ""
+
+
+def task_branch(text: str) -> str:
+    """任務單「- 分支：」的第一個詞（去掉反引號）；沒寫、—、無回空字串（H-014）。"""
+    v = (line_value(text, "分支").replace("`", "").split() or [""])[0]
+    return "" if v in NO_ID else v
+
+
+def remote_ref(branch: str) -> str:
+    """本機已有的遠端追蹤分支 refs/remotes/<遠端>/<分支>；沒有、不是 git 或 git 失敗回空字串（不 fetch）。"""
+    for r in (git_out("remote") or "").split() if branch else []:
+        ref = f"refs/remotes/{r}/{branch}"
+        if git_out("rev-parse", "--verify", "-q", ref) is not None:
+            return ref
+    return ""
+
+
+def rel_path(p: Path) -> str:
     try:
-        rel = p.relative_to(ROOT).as_posix()
+        return p.relative_to(ROOT).as_posix()
     except ValueError:
-        rel = str(p)
+        return str(p)
+
+
+def task_updated(p: Path, branch: "str | None" = None) -> "dt.datetime | None":
+    """任務單最後更新時間：下列取最晚，讀不到的略過（D-054、H-014 R3）：
+    HEAD 上最後一次提交的時間（沒有提交紀錄時用檔案修改時間）、遠端任務分支最後一個提交的時間、`- 確認仍在做：<ISO 時間>`。"""
+    rel = rel_path(p)
     t = parse_ts(git_out("log", "-1", "--format=%cI", "--", rel) or "")
-    if t:
-        return t
-    try:
-        return dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone()
-    except OSError:
-        return None
+    if not t:
+        try:
+            t = dt.datetime.fromtimestamp(p.stat().st_mtime).astimezone()
+        except OSError:
+            t = None
+    ref = remote_ref(branch or "")
+    times = [t, parse_ts(git_out("log", "-1", "--format=%cI", ref) or "") if ref else None,
+             parse_ts(line_value(read(p), "確認仍在做"))]
+    times = [x for x in times if x]
+    return max(times) if times else None
+
+
+def pushed_step(p: Path, branch: str) -> str:
+    """遠端任務分支上那張任務單的進度行；沒有就用「提交『<最後提交標題>』」；沒有遠端分支或 git 失敗回空字串（H-014 R3）。"""
+    ref = remote_ref(branch)
+    if not ref:
+        return ""
+    step = line_value(git_out("show", f"{ref}:./{rel_path(p)}") or "", "進度")
+    if step:
+        return step
+    subj = git_out("log", "-1", "--format=%s", ref)
+    return f"提交『{subj}』" if subj else ""
 
 
 def stale_tasks(tasks) -> list:
@@ -1482,13 +1556,16 @@ def stale_tasks(tasks) -> list:
     for tid, st, t in tasks:
         if st not in ("進行中", "待驗收"):
             continue
-        u = task_updated(t["path"])
+        br = task_branch(t["text"])
+        u = task_updated(t["path"], br)
         hours = (now - u).total_seconds() / 3600 if u else 0
         if hours > lim and "lead" in field(t["text"], "擁有者"):  # E2：lead 自己的任務，重派沒有意義
             out.append(f"{tid} 已 {int(hours)} 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區；"
                        f"不論這輪是否做完，回報第一行都要寫出『{tid} 已 {int(hours)} 小時沒更新』")  # E2：做完才回報時跳過轉述（T-027、T-028）
         elif hours > lim:
-            out.append(f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")
+            step = pushed_step(t["path"], br) if br else ""
+            out.append(f"{tid} 已 {int(hours)} 小時沒更新，最後推上去：{step}（{br}）；確認執行者還在，或重派從下一步接著做"
+                       if step else f"{tid} 已 {int(hours)} 小時沒更新：確認執行者結果，或重派")  # H-014 R3 決策表
     return out
 
 
@@ -2272,6 +2349,112 @@ def autonomy_line() -> str:
     return "已授權（不用再問）：" + "、".join(on) if on else ""
 
 
+def watchdog_on() -> bool:
+    au = project().get("autonomy")
+    return isinstance(au, dict) and au.get("watchdog") is True
+
+
+def watchdog_rows() -> list:
+    return [r for r in parallel_rows() if r.get("角色", "").strip() == "看門狗" and not archived(r)]
+
+
+def pos_int(key: str, hi: int) -> int:
+    """budget 的正整數鍵（1～hi）；0、負數、字串、小數都當 3（H-014 不變式 11、12）。"""
+    v = budget_dict().get(key)
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi else 3
+
+
+def watchdog_hours() -> int:
+    return pos_int("watchdog_hours", 24)  # cron 的小時欄 */N 最多到 24
+
+
+def watchdog_max() -> int:
+    return pos_int("watchdog_max_tasks", 10 ** 6)
+
+
+def no_remote_line() -> str:
+    """git repo 卻沒有任何 remote → 一行警告（H-014 R2）；不是 git repo 或 git 失敗不印。"""
+    return "⚠ 這個專案沒有遠端備份：主機被回收就會遺失沒備份的工作" if git_out("remote") == "" else ""
+
+
+def watchdog_setup_line() -> str:
+    """autonomy.watchdog 為 true 但「並行 session」沒有看門狗列 → 請 lead 建排程（H-014 R4 例 5、S21）。
+    只在雲端（CLAUDE_CODE_REMOTE，能建排程）印；本機只由 doctor 說明（D-141）。"""
+    if not os.environ.get("CLAUDE_CODE_REMOTE") or not watchdog_on() or watchdog_rows():
+        return ""
+    h = watchdog_hours()
+    return (f"⚠ 看門狗還沒建立：請 lead 用 create_trigger 建一個每 {h} 小時開新對話的排程（cron `0 */{h} * * *`，"
+            "prompt 貼 `fly watchdog-prompt` 的輸出），建好後在「並行 session」登記一列（角色「看門狗」，session ID 填排程 ID）")
+
+
+def safe_line(fn, *args) -> str:
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
+def watchdog_queue() -> list:
+    """待收任務單（遠端追蹤分支與 HEAD 上的），同名只算一次、取較早的；依標待收時間（任務單最後提交時間）由舊到新。
+    回傳（時間, 任務, 位置）清單。"""
+    found = {}
+    for ref, path in remote_pending():
+        t = parse_ts(git_out("log", "-1", "--format=%cI", ref, "--", path) or "")
+        found.setdefault(Path(path).stem, []).append((t, ref[len("refs/remotes/"):]))
+    for t in items("tasks"):
+        if field(t["text"], "狀態") == "待收":
+            found.setdefault(t["path"].stem, []).append((task_updated(t["path"]), "本機"))
+    far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    rows = [(min(v, key=lambda x: x[0] or far), k) for k, v in found.items()]
+    return sorted(((t, k, where) for (t, where), k in rows), key=lambda x: (x[0] or far, x[1]))
+
+
+def cmd_watchdog_queue(a):
+    q, n = watchdog_queue(), watchdog_max()
+    if not q:
+        say("沒有待收")
+        return 0
+    say(f"待收 {len(q)} 件（每次最多 {n} 件，由舊到新）")
+    for i, (t, k, where) in enumerate(q):
+        when = t.isoformat(timespec="minutes") if t else "時間不明"
+        say(f"- {'這次收' if i < n else '留到下次'}：{k}（{where}，{when}）")
+    return 0
+
+
+def cmd_watchdog_prompt(a):
+    n = watchdog_max()
+    say(f"""你是看門狗（H-014）：排程開的新對話，只收件。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提）、不改授權。由上往下，第一條命中就照做：
+1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py watchdog-queue`。沒有待收 → 立即結束：不寫檔、不推送、不通知。
+2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送「看門狗：有 N 件待收：T-…、T-…；請收件」。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 件待收，main 叫不醒」後結束。
+3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
+4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；`autonomy.merge` 為 false 時只驗收不合併；推送 main。
+5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
+6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件）。""")
+    return 0
+
+
+def cmd_lead_check(a):
+    """推 main 前核對：origin/main 的 STATE 上未封存的 lead 列是不是本段（H-014 不變式 17）。
+    是本段、讀不到 origin/main、沒有本段 ID、或沒有人佔著 lead → exit 0；已被別段接手或本段被封存 → exit 1。"""
+    sid = this_session_id({})
+    text = git_out("show", "origin/main:./.flywheel/state/STATE.md")
+    if text is None or not sid:
+        return 0
+    leads = [r for r in parallel_rows(text) if r.get("角色", "").lower() == "lead"]
+    live = [r for r in leads if not archived(r) and r.get("session ID", "").strip() not in NO_ID]
+    me = norm_sid(sid)
+    if any(norm_sid(r["session ID"]) == me for r in live):
+        return 0
+    mine = [r for r in leads if norm_sid(r.get("session ID")) == me]
+    if not live and not mine:
+        return 0
+    others = live or [r for r in leads if norm_sid(r.get("session ID")) != me and r.get("session ID", "").strip() not in NO_ID]
+    who = others[0]["session ID"].strip() if others else "另一段對話"
+    say(f"這段 main 已被 {who} 接手：不要推 main")
+    return 1
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -2417,10 +2600,12 @@ def cmd_hook(a):
         sid = this_session_id(inp)
         try:
             nl = not_lead_line(sid)
+            nl = lead_fact_line(other_lead(sid), sid, inp) + "\n" + nl if nl else ""  # H-014 R4：事實行在提醒前
         except Exception as e:  # noqa: BLE001
             log_hook_error("session-start", e)
             nl = ""
-        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line()] if ln]  # H-008：放在輸出最前面
+        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line(),
+                                                  safe_line(no_remote_line), safe_line(watchdog_setup_line)] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
         record_session(inp)
@@ -2544,6 +2729,9 @@ def cmd_doctor(a):
     t, w = budget_num(b, "switch_at_tokens", 0, 0, 10 ** 8), budget_num(b, "context_tokens", 200000, 0, 10 ** 8)
     if t and t >= w:
         line(False, f"換線門檻 {int(t) // 1000}K 大於壓縮窗 {int(w) // 1000}K，永遠不會觸發", warn=True)
+    if watchdog_on() and not watchdog_rows():  # H-014 S20、S21
+        line(False, "看門狗沒有設定：請 lead 用 create_trigger 建立（prompt 用 `fly watchdog-prompt`），建好後登記到「並行 session」"
+             if os.environ.get("CLAUDE_CODE_REMOTE") else "看門狗沒有設定：這個環境不能自動開對話，待收改由執行者通知你", warn=True)
     late = oq_summary()["late"]
     line(not late, "沒有逾期的 OQ" if not late else f"{len(late)} 個 OQ 逾期未答", warn=True)
     if isinstance(man, dict) and man.get("target") == "claude":
@@ -2610,7 +2798,8 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
-                     ("decisions", cmd_decisions), ("pending", cmd_pending)]:
+                     ("decisions", cmd_decisions), ("pending", cmd_pending), ("watchdog-prompt", cmd_watchdog_prompt),
+                     ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)

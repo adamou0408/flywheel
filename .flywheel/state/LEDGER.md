@@ -63,3 +63,4 @@
 | 2026-12-18 | T-049 | architect | full | strong | 雲端執行者 | S | 2 | 0 | 0 | specs/H-012.md；H-012.feature | 平行派工第一批 |
 | 2026-12-18 | T-050 | architect | full | strong | 雲端執行者 | S | 1 | 0 | 0 | specs/H-015.md；H-015.feature | 平行派工第一批 |
 | 2026-12-18 | T-048 | architect | full | strong | 雲端執行者 | M | 2 | 0 | 0 | specs/H-014.md；H-014.feature | 平行派工第一批 |
+| 2026-12-18 | T-051 | implementer | full | strong | 雲端 | M | 1 | 0 | 0 | watchdog-prompt／watchdog-queue／lead-check；T4zg | H-014 實作 |

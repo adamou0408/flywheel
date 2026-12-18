@@ -27,6 +27,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-048 運行不中斷 | session_01W8bP5GpdRh2P2sAU5RNxy6 | A | 執行者 | T-048 | claude/T-048-spec | 12-18 16:10 | 已封存 |
+| flywheel T-054 輔助強度 | session_01W8bP5GpDrkaaeN7ctDtaso | A | 執行者 | T-054 | claude/T-054-spec | 12-19 00:50 | 進行中 |
+| flywheel T-055 架構重選 | session_01W8bP5Ho2TkdNwcaVV95v5r | A | 執行者 | T-055 | claude/T-055-spec | 12-19 00:50 | 進行中 |
+| flywheel T-056 交付斷層 | session_01W8bP5LH21PZGsK19Rc3MFe | A | 執行者 | T-056 | claude/T-056-spec | 12-19 00:50 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 

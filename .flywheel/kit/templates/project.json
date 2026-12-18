@@ -22,7 +22,8 @@
     "retro": false,
     "branch": false,
     "b_decisions": true,
-    "merge": false
+    "merge": false,
+    "watchdog": false
   },
   "hooks": {
     "english_guard": "auto",
@@ -48,6 +49,8 @@
     "switch_at_tokens": 0,
     "rules_max": 1100,
     "task_stale_hours": 24,
-    "lead_lock_minutes": 30
+    "lead_lock_minutes": 30,
+    "watchdog_hours": 3,
+    "watchdog_max_tasks": 3
   }
 }

@@ -343,7 +343,7 @@ echo "== T4d 上手時的授權（H-002）"
 mkproj; fly install --profile full >/dev/null
 check "新安裝不預先放行 git 的寫入指令" "! grep -Eq 'Bash\(git (add|commit|switch|worktree) \*\)' .claude/settings.json"
 check "fly 入口、唯讀 git、ask、deny 不變" "python3 -c \"import json;p=json.load(open('.claude/settings.json'))['permissions'];a=p['allow'];assert 'Bash(python3 .flywheel/bin/flywheel.py *)' in a and all('Bash(git %s *)' % c in a for c in ('status','diff','log','branch'));assert 'Bash(git push *)' in p['ask'] and 'Edit(/.flywheel/project.json)' in p['ask'];assert 'Read(./.env)' in p['deny'] and 'Bash(git push --force *)' in p['deny'] and 'Bash(git reset --hard *)' in p['deny']\""
-check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True,'merge':False}\""
+check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True,'merge':False,'watchdog':False}\""
 check "ONBOARDING 範本有練習 7" "grep -q '^- \[ \] 7 決定哪些事不用問，看設定被寫進專案' .flywheel/state/ONBOARDING.md"
 python3 - <<'P'  # 模擬 0.7 以前的安裝：fly 加過 git add／commit
 import json
@@ -1844,7 +1844,153 @@ check "3：agents-block OQ 行寫「建立後 1 小時」「照舊寫日期（�
 check "3：oq skill 同步建立後 1 小時、建立後 7 天" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '建立後 7 天'"
 check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' /tmp/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
 check "5：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
-check "VERSION 0.9.33" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.33 ]"
+# VERSION 改由 T4zg 檢查（T-051）
+
+
+echo "== T4zg 運行不中斷（T-051，specs/H-014.md 測試清單 1～21）"
+AB="$SRC/kit/agents-block.md"; RS="$SRC/kit/skills/resume/SKILL.md"; BL="$SRC/kit/skills/build-loop/SKILL.md"
+GD="$(dirname "$W")/zg"; rm -rf "$GD"; mkdir -p "$GD"
+ZFB="$GD/badgit"; mkdir -p "$ZFB"; ln -sf "$(command -v python3)" "$ZFB/python3"; printf '#!/bin/sh\nexit 1\n' > "$ZFB/git"; chmod +x "$ZFB/git"
+hago(){ python3 -c "import datetime as d,sys;print((d.datetime.now().astimezone()-d.timedelta(hours=float(sys.argv[1]))).isoformat(timespec='seconds'))" "$1"; }  # T4ze 把 ago 改成設 STATE 時間，這裡另取名
+tco(){ g add ".flywheel/state/tasks/$1.md" && GIT_COMMITTER_DATE="$(hago "$2")" GIT_AUTHOR_DATE="$(hago "$2")" g commit -q -m "$1" -- ".flywheel/state/tasks/$1.md"; }
+mkt(){ printf '# %s：測試\n\n- 狀態：%s\n- 擁有者：%s\n' "$1" "$2" "$3" > ".flywheel/state/tasks/$1.md"; [ -z "${4:-}" ] || printf -- '- 分支：%s\n' "$4" >> ".flywheel/state/tasks/$1.md"; }
+tbr(){ # 任務 分支 進度行（空＝不寫） 提交標題 幾小時前：在分支上提交並推到 origin，回 main 後刪掉本機分支
+  g checkout -q -b "$2" && { [ -z "$3" ] || printf -- '- 進度：%s\n' "$3" >> ".flywheel/state/tasks/$1.md"; } && g add -A && GIT_COMMITTER_DATE="$(hago "$5")" GIT_AUTHOR_DATE="$(hago "$5")" g commit -q --allow-empty -m "$4" && g push -q origin "$2" 2>/dev/null && g checkout -q main && g branch -q -D "$2"; }
+mkproj; fly install --profile core >/dev/null; g init -q -b main .; g add -A; g commit -q -m init
+g init -q --bare "$GD/origin.git"; g remote add origin "$GD/origin.git"; g push -q origin main 2>/dev/null
+WAIT='；確認執行者還在，或重派從下一步接著做'
+mkt T-061 進行中 fly-implementer task/T-061; tco T-061 30; tbr T-061 task/T-061 '第 3 步完成（寫測試）' '寫測試' 31
+mkt T-062 進行中 fly-implementer task/T-062; tco T-062 30; tbr T-062 task/T-062 '' '加入解析器測試' 31
+mkt T-063 進行中 fly-implementer; tco T-063 30
+mkt T-064 進行中 fly-implementer task/T-064; tco T-064 30
+mkt T-065 進行中 fly-implementer task/T-065; tco T-065 30; tbr T-065 task/T-065 '第 1 步完成' 'c' 2
+mkt T-066 進行中 fly-implementer; printf -- '- 確認仍在做：%s\n' "$(hago 5)" >> .flywheel/state/tasks/T-066.md; tco T-066 30
+mkt T-067 進行中 fly-implementer; printf -- '- 確認仍在做：昨天\n' >> .flywheel/state/tasks/T-067.md; tco T-067 30
+mkt T-068 進行中 'lead（主 session）' task/T-068; tco T-068 30; tbr T-068 task/T-068 '第 2 步完成' 'c' 31
+nxt > /tmp/zg_n1.txt 2>&1
+check "1：遠端分支有進度行 → 「最後推上去：第 3 步完成（寫測試）（task/T-061）；確認執行者還在…」" "grep -qxF 'T-061 已 30 小時沒更新，最後推上去：第 3 步完成（寫測試）（task/T-061）$WAIT' /tmp/zg_n1.txt"
+check "2：沒有進度行、有遠端分支 → 「提交『加入解析器測試』」" "grep -qxF 'T-062 已 30 小時沒更新，最後推上去：提交『加入解析器測試』（task/T-062）$WAIT' /tmp/zg_n1.txt"
+check "3：沒有分支欄、遠端沒有該分支 → H-008 現行文字" "grep -qxF 'T-063 $STALE' /tmp/zg_n1.txt && grep -qxF 'T-064 $STALE' /tmp/zg_n1.txt"
+python3 -c "import os,time;t=time.time()-30*3600-60;os.utime('.flywheel/state/tasks/T-061.md',(t,t))"
+(PATH="$ZFB"; python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel;print('\n'.join(flywheel.next_lines()))") > /tmp/zg_n2.txt 2>&1
+check "3：git 失敗 → H-008 現行文字（用檔案時間）" "grep -qxF 'T-061 $STALE' /tmp/zg_n2.txt && ! grep -q Traceback /tmp/zg_n2.txt"
+check "4：main 上 30 小時、遠端分支 2 小時前有提交 → 不提醒" "! grep -q '^T-065 已' /tmp/zg_n1.txt"
+check "5：確認仍在做 5 小時前 → 不提醒；格式壞 → 略過該項（照樣提醒）" "! grep -q '^T-066 已' /tmp/zg_n1.txt && grep -qxF 'T-067 $STALE' /tmp/zg_n1.txt"
+check "6：擁有者含 lead → 現行 lead 文字（回歸）" "grep -qF 'T-068 已 30 小時沒更新：交接可能過時，先用 git diff 比對任務單的交接區' /tmp/zg_n1.txt"
+rm -f .flywheel/state/tasks/T-06*.md; g add -A; g commit -q -m clean
+NOREM='⚠ 這個專案沒有遠端備份：主機被回收就會遺失沒備份的工作'
+fly hook session-start < /dev/null > /tmp/zg_r1.txt 2>&1
+g remote remove origin; fly hook session-start < /dev/null > /tmp/zg_r2.txt 2>&1; RC2=$?
+check "7：git remote 為空 → session-start 有「沒有遠端備份」一行（在現況之前）；有遠端 → 沒有" "[ $RC2 -eq 0 ] && grep -qxF '$NOREM' /tmp/zg_r2.txt && [ \$(grep -n '沒有遠端備份' /tmp/zg_r2.txt | cut -d: -f1) -lt \$(grep -n 'fly 現況' /tmp/zg_r2.txt | cut -d: -f1) ] && ! grep -q '沒有遠端備份' /tmp/zg_r1.txt"
+g remote add origin "$GD/origin.git"
+mkproj; fly install --profile core >/dev/null; fly hook session-start < /dev/null > /tmp/zg_r3.txt 2>&1; RC3=$?
+check "7：不是 git repo → 沒有、exit 0" "[ $RC3 -eq 0 ] && ! grep -q '沒有遠端備份' /tmp/zg_r3.txt && grep -q 'fly 現況' /tmp/zg_r3.txt"
+NLZ='⚠ 這段對話不是 lead（lead：帳號 b@x 的「proj main」）：第一句先把這件事告訴使用者'
+par "$H
+| proj main | session_01ABCDEFGH | b@x | lead | — | main | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/zg_l1.txt 2>&1
+mkdir -p .flywheel/run; python3 -c "import json,datetime as d;open('.flywheel/run/lead.json','w').write(json.dumps({'session':'other-sess','at':(d.datetime.now()-d.timedelta(minutes=20)).isoformat(timespec='seconds')}))"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01XYZ fly hook session-start < /dev/null > /tmp/zg_l2.txt 2>&1
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01ABCDEFGH fly hook session-start < /dev/null > /tmp/zg_l3.txt 2>&1
+check "8：lead 列不是本段 → 不是 lead 提醒前一行印事實（名稱、ID 前 8 字、沒有本機鎖）" "[ \"\$(grep -B1 -xF \"\$NLZ\" /tmp/zg_l1.txt | head -1)\" = 'lead 列：proj main（01ABCDEF），沒有本機鎖' ]"
+check "8：有本機鎖 → 「本機鎖 20 分鐘前」" "[ \"\$(grep -B1 -xF \"\$NLZ\" /tmp/zg_l2.txt | head -1)\" = 'lead 列：proj main（01ABCDEF），本機鎖 20 分鐘前' ]"
+check "8：lead 列是本段 → 不印事實行" "! grep -q '^lead 列：' /tmp/zg_l3.txt && grep -q 'fly 現況' /tmp/zg_l3.txt"
+rm -f .flywheel/run/lead.json
+WDS='⚠ 看門狗還沒建立'; WDD='看門狗沒有設定：這個環境不能自動開對話，待收改由執行者通知你'
+aut '{"b_decisions":true,"watchdog":true}'
+par "$H
+| proj T-071 甲 | s-71 |  | 執行者 | T-071 | b71 | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE=true fly hook session-start < /dev/null > /tmp/zg_w1.txt 2>&1
+CLAUDE_CODE_REMOTE=true fly doctor > /tmp/zg_d1.txt 2>&1
+(unset CLAUDE_CODE_REMOTE; fly hook session-start < /dev/null > /tmp/zg_w0.txt 2>&1)
+check "D-141：本機（沒有 CLAUDE_CODE_REMOTE）開場不印看門狗建立提示；雲端印" "! grep -q '看門狗還沒建立' /tmp/zg_w0.txt && grep -q 'fly 現況' /tmp/zg_w0.txt && grep -q '看門狗還沒建立' /tmp/zg_w1.txt"
+env -u CLAUDE_CODE_REMOTE python3 .flywheel/bin/flywheel.py doctor > /tmp/zg_d2.txt 2>&1
+check "9：watchdog true、無看門狗列 → session-start 一行（create_trigger、每 3 小時、0 */3 * * *、fly watchdog-prompt、登記）" "[ \$(grep -c '看門狗還沒建立' /tmp/zg_w1.txt) -eq 1 ] && grep -F '$WDS' /tmp/zg_w1.txt | grep -F 'create_trigger' | grep -F '每 3 小時' | grep -F '0 */3 * * *' | grep -F 'fly watchdog-prompt' | grep -qF '登記'"
+check "9：watchdog true、無看門狗列、雲端 → doctor 一行（看門狗沒有設定、create_trigger）" "[ \$(grep -c '看門狗沒有設定' /tmp/zg_d1.txt) -eq 1 ] && grep -F '看門狗沒有設定' /tmp/zg_d1.txt | grep -qF 'create_trigger'"
+check "18：沒有 CLAUDE_CODE_REMOTE → doctor 印「這個環境不能自動開對話，待收改由執行者通知你」" "[ \$(grep -c '看門狗沒有設定' /tmp/zg_d2.txt) -eq 1 ] && grep -qF '$WDD' /tmp/zg_d2.txt"
+par "$H
+| proj T-071 甲 | s-71 |  | 執行者 | T-071 | b71 | 12-14 | 進行中 |
+| proj 看門狗 | trig_01AB |  | 看門狗 | — | — | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE=true fly hook session-start < /dev/null > /tmp/zg_w2.txt 2>&1; CLAUDE_CODE_REMOTE=true fly doctor > /tmp/zg_d3.txt 2>&1
+env -u CLAUDE_CODE_REMOTE python3 .flywheel/bin/flywheel.py doctor > /tmp/zg_d4.txt 2>&1
+check "9：有看門狗列 → session-start、doctor 都沒有" "! grep -q '看門狗還沒建立' /tmp/zg_w2.txt && ! grep -q '看門狗沒有設定' /tmp/zg_d3.txt /tmp/zg_d4.txt"
+check "10：parallel_line 不把看門狗列算成進行中的執行者" "grep -qxF '並行 session：proj T-071 甲（進行中）；待收的先驗收' /tmp/zg_w2.txt"
+aut '{"b_decisions":true,"watchdog":false}'
+par "$H
+| proj T-071 甲 | s-71 |  | 執行者 | T-071 | b71 | 12-14 | 進行中 |"
+CLAUDE_CODE_REMOTE=true fly hook session-start < /dev/null > /tmp/zg_w3.txt 2>&1; CLAUDE_CODE_REMOTE=true fly doctor > /tmp/zg_d5.txt 2>&1
+env -u CLAUDE_CODE_REMOTE python3 .flywheel/bin/flywheel.py doctor > /tmp/zg_d6.txt 2>&1
+check "9：watchdog false → 都沒有" "! grep -q '看門狗還沒建立' /tmp/zg_w3.txt && ! grep -q '看門狗沒有設定' /tmp/zg_d5.txt /tmp/zg_d6.txt"
+check "13：R1 回歸：autonomy 多了 watchdog 也只列原本四項（B 級決策）" "grep -qxF '已授權（不用再問）：B 級決策' /tmp/zg_w3.txt"
+aut '{"b_decisions":true,"watchdog":true}'
+fly watchdog-prompt > /tmp/zg_p1.txt 2>&1; RCP=$?
+wp1(){ grep -qF "$1" /tmp/zg_p1.txt; }
+check "11：watchdog-prompt 含三種結束條件與「不開新任務、不做 A 級決定」" "[ $RCP -eq 0 ] && wp1 '沒有待收 → 立即結束：不寫檔、不推送、不通知' && wp1 '叫醒後結束' && wp1 '推送被拒就立即結束' && wp1 '不開新任務、不做 A 級決定'"
+WH(){ bud "watchdog_hours=$1"; CLAUDE_CODE_REMOTE=true fly hook session-start < /dev/null 2>&1 | grep -F "$WDS"; }
+check "12：watchdog_hours 2 → 每 2 小時（對照）" "WH 2 | grep -F '每 2 小時' | grep -qF '0 */2 * * *'"
+check "12：watchdog_hours 為 0、負數、字串 → 當 3" "WH 0 | grep -qF '0 */3 * * *' && WH -2 | grep -qF '0 */3 * * *' && WH '\"x\"' | grep -qF '每 3 小時'"
+check "14：kit 規則行數前後相同（1063）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -eq 1063 ] && [ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ]"
+# 15：每次上限（5 件待收，標待收時間不同）
+g init -q -b main .; g add -A; g commit -q -m init; g init -q --bare "$GD/o2.git"; g remote add origin "$GD/o2.git"; g push -q origin main 2>/dev/null
+i=0; for h in 4 10 2 8 6; do i=$((i+1)); mkt T-08$i 待收 fly-implementer; tbr T-08$i w$i '' "T-08$i 待收" $h; rm -f .flywheel/state/tasks/T-08$i.md; done
+fly watchdog-queue > /tmp/zg_q1.txt 2>&1; RCQ=$?
+check "15：watchdog-queue 依標待收時間由舊到新，前 3 件「這次收」、後 2 件「留到下次」" "[ $RCQ -eq 0 ] && [ \"\$(grep -oE '(這次收|留到下次)：T-08[0-9]' /tmp/zg_q1.txt | tr '\n' ' ')\" = '這次收：T-082 這次收：T-084 這次收：T-085 留到下次：T-081 留到下次：T-083 ' ]"
+bud watchdog_max_tasks=2; fly watchdog-queue > /tmp/zg_q2.txt 2>&1
+check "15：watchdog_max_tasks 2 → 2 件這次收（對照）" "[ \$(grep -c '這次收：' /tmp/zg_q2.txt) -eq 2 ]"
+check "15：值為 0、負數、字串 → 當 3" "(for v in 0 -1 '\"x\"'; do bud watchdog_max_tasks=\$v; [ \$(fly watchdog-queue 2>/dev/null | grep -c '這次收：') -eq 3 ] || exit 1; done)"
+bud watchdog_max_tasks=5; fly watchdog-prompt > /tmp/zg_p2.txt 2>&1; bud watchdog_max_tasks=-; fly watchdog-prompt > /tmp/zg_p3.txt 2>&1
+check "15：watchdog-prompt 含上限數字與「還有 M 件留到下次」句型" "grep -qF '每次最多 5 件' /tmp/zg_p2.txt && grep -qF '每次最多 3 件' /tmp/zg_p3.txt && grep -qF '還有 M 件留到下次' /tmp/zg_p3.txt"
+mkproj; fly install --profile core >/dev/null; fly watchdog-queue > /tmp/zg_q3.txt 2>&1; RCQ3=$?
+check "15：沒有待收（不是 git repo）→ 印「沒有待收」、exit 0" "[ $RCQ3 -eq 0 ] && grep -qxF '沒有待收' /tmp/zg_q3.txt"
+# 16：搶 lead（兩個 clone 從同一個 main 出發）
+g init -q --bare "$GD/race.git"; g clone -q "$GD/race.git" "$GD/a" 2>/dev/null
+(cd "$GD/a" && echo '| main | s-a | lead |' > STATE.md && g add -A && g commit -q -m base && g push -q origin HEAD:main 2>/dev/null)
+g clone -q -b main "$GD/race.git" "$GD/b" 2>/dev/null
+(cd "$GD/a" && echo '| main | s-wd1 | lead |' > STATE.md && g commit -qam 'take lead wd1')
+(cd "$GD/b" && echo '| main | s-wd2 | lead |' > STATE.md && g commit -qam 'take lead wd2')
+(cd "$GD/a" && g push -q origin HEAD:main 2>/dev/null); RA=$?; (cd "$GD/b" && g push -q origin HEAD:main 2>/dev/null); RB2=$?
+check "16：同一個 main 出發，先推的成功、後推的被拒（不加 --force）" "[ $RA -eq 0 ] && [ $RB2 -ne 0 ]"
+check "16：watchdog-prompt 含「推送被拒就立即結束」與「不加 --force」" "wp1 '推送被拒就立即結束' && wp1 '不加 --force'"
+par "$H
+| proj main | session_01WD | b@x | lead | — | main | 12-14 | 封存（看門狗收完放掉） |"
+CLAUDE_CODE_REMOTE_SESSION_ID=cse_01NEW fly hook session-start < /dev/null > /tmp/zg_rel.txt 2>&1
+check "17：lead 列「封存（看門狗收完放掉）」→ 不印不是 lead 提醒、不印事實行" "! grep -q '不是 lead' /tmp/zg_rel.txt && ! grep -q '^lead 列：' /tmp/zg_rel.txt && grep -q 'fly 現況' /tmp/zg_rel.txt"
+check "17：watchdog-prompt 含「結束前放 lead（出錯也要放）」" "wp1 '結束前放 lead（出錯也要放）'"
+check "19：叫醒不接手：lead 還在就叫醒、get_session 出錯當作還在；不以閒置分鐘數為接手條件" "wp1 'lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間' && wp1 'get_session 出錯當作還在' && ! grep -qE 'lead_lock_minutes|分鐘沒動靜|閒置超過' /tmp/zg_p1.txt"
+# 20：fly lead-check
+lc(){ CLAUDE_CODE_REMOTE_SESSION_ID="$1" python3 .flywheel/bin/flywheel.py lead-check 2>/dev/null; }
+LCO="$GD/lc_out.txt"
+par "$H
+| proj main | session_01ABC | b@x | lead | — | main | 12-14 | 進行中 |"
+lc cse_01ABC > "$LCO"; R0=$?
+check "20：不是 git repo（沒有 origin/main）→ exit 0" "[ $R0 -eq 0 ]"
+g init -q -b main .; g add -A; g commit -q -m init
+lc cse_01ABC > "$LCO"; R1=$?
+check "20：沒有遠端 → exit 0" "[ $R1 -eq 0 ]"
+g init -q --bare "$GD/o3.git"; g remote add origin "$GD/o3.git"; g push -q origin main 2>/dev/null
+lc cse_01ABC > "$LCO"; R2=$?; O2="$(cat "$LCO")"
+check "20：origin/main 的 lead 列是本段 → exit 0、無輸出" "[ $R2 -eq 0 ] && [ -z \"$O2\" ]"
+par "$H
+| proj main | session_01ABC | b@x | lead | — | main | 12-14 | 已封存 |
+| proj main | session_01NEW | b@x | lead | — | main | 12-18 | 進行中 |"
+g commit -qam take; g push -q origin main 2>/dev/null
+lc cse_01ABC > "$LCO"; R3=$?
+check "20：已改成別的 ID（本段標封存）→ exit 1、印「這段 main 已被 session_01NEW 接手：不要推 main」" "[ $R3 -eq 1 ] && grep -qxF '這段 main 已被 session_01NEW 接手：不要推 main' '$LCO'"
+par "$H
+| proj main | session_01ABC | b@x | lead | — | main | 12-14 | 封存（看門狗收完放掉） |"
+g commit -qam rel; g push -q origin main 2>/dev/null
+lc cse_01ABC > "$LCO"; R4=$?
+check "20：本段標封存 → exit 1、印「已被 … 接手」" "[ $R4 -eq 1 ] && grep -qF '接手：不要推 main' '$LCO'"
+check "21：watchdog-prompt 含「搶 lead 的提交只改 STATE lead 列」" "wp1 '搶 lead 的提交只改 STATE lead 列'"
+check "21：agents-block 派工行含「搶 lead 只改 STATE lead 列除外」與 fly lead-check" "grep -F '**派工**' '$AB' | grep -F '非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外）' | grep -qF '\`fly lead-check\`'"
+check "R4：agents-block OQ 行：問使用者只有他知道的事時，同一回合寫進 OQ" "grep -F '**OQ**' '$AB' | grep -qF '問使用者只有他知道的事時，同一回合寫進 OQ'"
+check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送任務分支並更新進度行" "grep -E '^4\. ' '$BL' | grep -F '綠燈就提交' | grep -qF '同一回合推送任務分支並更新任務單進度行（H-014 R2）'"
+check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
+check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
+check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3、watchdog_max_tasks 3；本 repo watchdog true" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert c['autonomy']['watchdog'] is False and c['budget']['watchdog_hours']==3 and c['budget']['watchdog_max_tasks']==3;assert json.load(open('$SRC/project.json'))['autonomy']['watchdog'] is True\""
+check "VERSION 0.9.34" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.34 ]"
+
+
 
 
 

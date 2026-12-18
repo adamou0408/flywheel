@@ -2,7 +2,7 @@
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "8c04a4639f93b06c54ebb78ecc8599999490b525bae4d74e26b384d215097821",
     ".claude/skills/fly-brief/SKILL.md": "197e48af415035c9ca122c46a53bcf97723880de4fa0a0a861c9c85dca567e1e",
-    ".claude/skills/fly-build-loop/SKILL.md": "303e578c7a1ed0a4abfabc9f2005244566711b7427ceecef5f735a8f7e2e2df9",
+    ".claude/skills/fly-build-loop/SKILL.md": "a002b955956c2cc84c50106fc529face936e6eae198df73b720a80a619fc61e1",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "6bf171f55e8225d254fc8b66d16c472948a2883b822f448829fbdaf1233f25d9",
     ".claude/skills/fly-decision-card/SKILL.md": "eb5b614d1c6a62148a2598c996963af2e24081ecf59d5f286c34e838dbb90ebf",
@@ -13,7 +13,7 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "1e00b9f0dea071d87bcf5ed0c7535a4d534ca02d32bef24f0218da2d8b6d748e",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "7980a9abc69aa12dc6fce32f5652fc09b85a760a7a964e4be4d956c7fc973cad",
+    ".claude/skills/fly-resume/SKILL.md": "e44244b74ce8362eccfa53790e9f3cfbc3df3569c45d9353ae71b27ad53caf94",
     ".claude/skills/fly-retro/SKILL.md": "fececabbff73114f19f9887256009a767c58f832d979819d73e994e89d01ee15",
     ".claude/skills/fly-spec-writer/SKILL.md": "094ea20ad63723cfebcbf511b88d30234d0a4dd8bbb9b1372389f6e988ddc40f",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": true,
-      "sha": "d5f697dac9fd31ac05b98e3f3cbd51e9f1bc8724def44720cf5353140af2285a"
+      "sha": "372f007fbf62ff2abecf52c4157dbf59492aaf4c553a11c63be2ec0cbb795c09"
     },
     "CLAUDE.md": {
       "created": true,
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.33",
+  "version": "0.9.34",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

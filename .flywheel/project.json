@@ -28,7 +28,8 @@
     "retro": false,
     "branch": true,
     "b_decisions": true,
-    "merge": true
+    "merge": true,
+    "watchdog": true
   },
   "hooks": {
     "english_guard": true,
