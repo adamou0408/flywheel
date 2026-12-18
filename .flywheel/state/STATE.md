@@ -26,13 +26,13 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-081 X6 評分修正 | session_01W8bP5LQi79xxK5HwVNb2Dk | A | 執行者 | T-081 | claude/T-081-x6score | 12-19 04:37 | 待收 |
+| flywheel T-081 X6 評分修正 | session_01W8bP5LQi79xxK5HwVNb2Dk | A | 執行者 | T-081 | claude/T-081-x6score | 12-19 04:37 | 退回修正 |
 | flywheel T-081 驗收 | session_01W8bP5LdM8cqX4QTe6ai75x | A | 驗收者 | T-081 | （唯讀） | 12-19 04:51 | 進行中 |
 | flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 退回修正 |
 | flywheel T-082 驗收 | session_01W8bP5JPGF7Sw5DpfzY7vcd | A | 驗收者 | T-082 | （唯讀） | 12-19 04:47 | 進行中 |
-| flywheel T-083 接手第一則把關 | session_01W8bP5KufsZcBpYUPfLQrja | A | 執行者 | T-083 | claude/T-083-resumeguard | 12-19 04:37 | 補豁免條件 |
+| flywheel T-083 接手第一則把關 | session_01W8bP5KufsZcBpYUPfLQrja | A | 執行者 | T-083 | claude/T-083-resumeguard | 12-19 04:37 | 待收（重驗中） |
 | flywheel T-083 驗收 | session_01W8bP5H5KU1Frw5dnFUpYzU | A | 驗收者 | T-083 | （唯讀） | 12-19 04:47 | 進行中 |
-| flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 待收 |
+| flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 退回修正 |
 | flywheel T-084 驗收 | session_01W8bP5JHs3j2fdGZzu7xLZz | A | 驗收者 | T-084 | （唯讀） | 12-19 04:47 | 進行中 |
 
 ## 下一步（依序）
