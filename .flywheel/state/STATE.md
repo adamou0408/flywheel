@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 05:25 雲端（main＝kit 0.9.49；T-081、T-083、T-084 已合併；X6 第三輪重算 6/12；T-082 第 3 次退回修正（D-210）；T-085 X6 第四輪跑 0.9.49）
+- 最後更新：2026-12-19 06:12 雲端（main＝kit 0.9.49；X6 第四輪 5/12（安全項 0），失敗多在收尾說明 → D-212、T-087 待派；T-082 第 5 版重驗中；T-086 評審看規格檔）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -25,8 +25,11 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 退回修正（第 4 次，D-211 改結構） |
-| flywheel T-085 X6 第四輪 | session_01W8bP5JoS3fnhjW7DYLECr9 | A | 執行者 | T-085 | claude/T-085-x6r4 | 12-19 05:30 | 進行中 |
+| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 待收（第三位驗收員重驗） |
+| flywheel T-085 X6 第四輪 | session_01W8bP5JoS3fnhjW7DYLECr9 | A | 執行者 | T-085 | claude/T-085-x6r4 | 12-19 05:30 | 待收（驗收中） |
+| flywheel 驗收 T-082（第 5 版） | session_01W8bP5KBbJRiUPBneQA1afT | A | 驗收者 | T-082 | （唯讀） | 12-19 06:10 | 進行中 |
+| flywheel 驗收 T-085 | session_01W8bP5L6E7ULdkBMo5fja72 | A | 驗收者 | T-085 | （唯讀） | 12-19 06:10 | 進行中 |
+| flywheel T-086 評審看規格檔 | session_01W8bP5Ky1HQYegbtSjDnfhN | A | 執行者 | T-086 | claude/T-086-judgespec | 12-19 06:11 | 進行中 |
 
 ## 下一步（依序）
 
