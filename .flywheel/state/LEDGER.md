@@ -69,3 +69,4 @@
 | 2026-12-18 | T-056 | architect | full | strong | 雲端執行者 | S | 1 | 0 | 0 | H-016 卡；specs/H-016.md；H-016.feature | 平行第二批 |
 | 2026-12-18 | T-057 | lead | full | strong | cloud | M | 0 | 0 | 0 | specs/H-017.md; H-017.feature | 替身規格，驗收一次通過 |
 | 2026-12-18 | T-052 | implementer | full | strong | 雲端執行者 | M | 0 | 0 | 1 | hypothesis_health／evidence --today；test.sh T-052 段 | H-012 實作 |
+| 2026-12-18 | T-052 | lead | full | strong | cloud | M | 0 | 0 | 0 | fly evidence 假設健檢段; test.sh T-052 段 | H-012 實作，驗收一次通過 |
