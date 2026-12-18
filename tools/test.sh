@@ -2703,6 +2703,15 @@ check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是�
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
+echo "== T-084 卡住附半成品去留、並行收回分開驗收、替身交付說還差哪一步（X6 S07、S12、S03、S09；D-206）"
+T84="$(mktemp -d)"; cat "$SRC/kit/skills/brief/SKILL.md" > "$T84/brief.md"; cat "$SRC/kit/skills/verify/SKILL.md" > "$T84/verify.md"
+check "T-084 R1：brief 卡住行附半成品在哪、要不要沿用與預設（含例子）" "grep '^卡住：' '$T84/brief.md' | grep -qF '半成品在哪、要不要沿用' && grep '^卡住：' '$T84/brief.md' | grep -qF '預設沿用，接著補輸出與測試'"
+check "T-084 R2：verify 寫並行收回兩張以上時每張各自派驗收、各自寫結論、一張一列" "grep -qF '並行收回兩張以上待收時，每張各自派驗收、各自寫結論，回報時一張一列' '$T84/verify.md'"
+check "T-084 R3：verify 給使用者的一句話帶「現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z」" "grep '^給使用者的一句話' '$T84/verify.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
+check "T-084 R3：brief 交付句同樣帶替身還差哪一步" "grep '「完成」' '$T84/brief.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
+check "T-084 規則行數不增：brief ≤48、verify ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T84/brief.md') -le 48 ] && [ \$(wc -l < '$T84/verify.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+rm -rf "$T84"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
