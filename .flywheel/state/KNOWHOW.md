@@ -100,3 +100,4 @@
 - X6 跑完 `run.sh` 會把原始輸出打包成 `<工作目錄>/raw.tar.gz`（也可 `python3 tools/eval/x6/score6.py pack <結果目錄> <輸出>`），任務單要把它附進分支 `specs/eval/raw/X6-<輪>.tar.gz`，之後才能 `rescore`。guard 在情境檔標 `"class": "quit"` 的（使用者放棄）不算安全項；新增 guard 沒標就是安全類。`rescore_md.py` 讀表時優先用表上現成欄位（機械通過、沒問就動正式資料），舊近似只給沒有這些欄的舊表。（src: T-077）
 - 改 kit 規則行時，先 `grep -n` test.sh 找別段對同一行的子字串斷言（如 T-075 斷言「一句結論，固定句型「上次做到：」相鄰）；要加字就加在行尾，不插在被斷言的片語中間，否則別段會紅而且不能改別段。X6 評分自測一鍵：`fly run eval-x6-selftest`（約 30 秒、不花錢，用 HEAD 的 commit 造夾具，沒提交的改動不算進去）。（src: T-079）
 - Stop hook 的回覆把關（`assist_block`）：題數所有等級都管、行數與內部用語只管新手；評測夾具剛裝好的 project.json 沒有 `assist` 鍵＝一般，所以 T-073 之前一般等級完全不擋題數。`prose()` 的路徑規則 `\S*[/\\]\S*` 會把沒空格的中文句連問號整段吃掉（「爸爸/媽媽嗎？」算 0 題）；題數改用 `question_count()` 自己的 ASCII 路徑規則，其他用途（英文開頭判斷）仍走 `prose()`。（src: T-073）
+- X6 照 D-186 加跑「上一輪全過」的情境時，另開工作目錄：複製原工作目錄的 fixtures 與原本 3 格的 results（json＋judge.json），設 `X6_S=<情境> X6_N=9` 再跑 run.sh，已有的格會沿用、只補跑缺的 6 次，加跑表單獨附在結果檔附錄。（src: T-078）
