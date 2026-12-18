@@ -102,3 +102,5 @@
 | 2026-12-18 | T-083 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 續接第一則回覆守門＋測試例1～7、4b～4g | 兩次退回補豁免 |
 | 2026-12-18 | T-084 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brief/verify/resume 卡住半成品、分開驗收、替身句 | 一次退回補 resume |
 | 2026-12-18 | T-086 | implementer | full | strong | cloud | S | 0 | 0 | 0 | judge 提示附規格檔清單＋單元例 | 疑點 G；未重評 S11-1 |
+| 2026-12-18 | T-082 | implementer | full | strong | cloud | L | 5 | 0 | 0 | asks_user_setup 結構判斷＋開發集 55 句＋同型句 | 保留組換驗收員才看出照考題修 |
+| 2026-12-18 | T-085 | implementer | full | strong | cloud | M | 1 | 0 | 0 | results-X6-round4＋raw 三包＋舊評審重評做法 | 5/12；約 USD 55 |
