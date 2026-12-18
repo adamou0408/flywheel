@@ -1492,6 +1492,71 @@ def say_health(today: "dt.date | None") -> None:
         say(f"- {hid}：{'；'.join(sig)}")
 
 
+ARCH_CARDS, ARCH_COOL, ARCH_KINDS = 5, 30, ("繞路", "牽動", "重看條件")  # H-013：門檻 5 張、冷卻 30 天（D-draft-3）
+
+
+def architecture_signal(today: "dt.date | None" = None) -> dict:
+    """架構檢討（H-013 R2）：只數新 L4 卡與 INBOX 架構訊號行；讀不懂的一律當不成立。
+    回傳 {"listed", "line", "last", "cooldown"}；line 是第一行，last 是「上次：…」，cooldown 是冷卻行或 None。"""
+    today = today or dt.date.today()
+    real, last = [], None  # last：(ID, 日期, 結論, 訊號種類)
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did, d = (r.get("ID") or "").strip(), as_date(r.get("日期") or "")
+        if not re.fullmatch(r"D-\d+", did) or did == "D-000" or not d or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("日期") or "").strip()):
+            continue
+        real.append(d)
+        m = re.match(r"\s*架構檢討[：:]\s*(.*?)\s*[（(]訊號[：:]\s*(.*?)[）)]", r.get("決定") or "")
+        if m and (not last or d >= last[1]):
+            last = (did, d, m.group(1), [k for k in re.split(r"[、,，\s]+", m.group(2)) if k])
+    start = last[1] if last else (min(real) if real else None)
+    cards = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", c["text"])
+        lv = re.match(r"\s*L(\d)", mat.group(1)) if mat else None
+        if not hid or not lv or int(lv.group(1)) < 4:
+            continue
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat.group(1))
+        d = as_date(first.group(0)) if first else None
+        if start is None or (d and d > start):
+            cards.append(hid.group(0))
+    sig = {}
+    for ln in read(STATE / "INBOX.md").splitlines():
+        m = re.match(r"\s*[-*]\s+(\d{4}-\d{2}-\d{2})\b.*?架構訊號[：:](繞路|牽動|重看條件)[：:]", ln)
+        d = as_date(m.group(1)) if m else None
+        if d and (start is None or d > start):
+            sig.setdefault(m.group(2), []).append(d)
+    cool, until = [], None
+    if last and (today - last[1]).days < ARCH_COOL:
+        until = last[1] + dt.timedelta(days=ARCH_COOL)
+        cool = [k for k in ("卡數",) + ARCH_KINDS if k in last[3]]
+    parts = []
+    if len(cards) >= ARCH_CARDS and "卡數" not in cool:
+        parts.append(f"新增 L4 卡 {len(cards)} 張（{'、'.join(sorted(cards))}）")
+    for k in ARCH_KINDS:
+        if k in sig and k not in cool:
+            parts.append(f"{k} {len(sig[k])} 項（最早 {min(sig[k]).isoformat()}）")
+    n = sum(len(v) for v in sig.values())
+    line = f"架構檢討：列出（{'；'.join(parts)}）" if parts else f"架構檢討：不列（新增 L4 卡 {len(cards)} 張／門檻 {ARCH_CARDS}；架構訊號 {n} 項）"
+    if last:
+        prev = f"上次：{last[0]} {last[1].isoformat()} {last[2]}（訊號：{'、'.join(last[3])}）"
+    else:
+        prev = f"上次：無（起算 {start.isoformat()}，DECISIONS 第一筆）" if start else "上次：無（無起算日，全部計入）"
+    return {"listed": bool(parts), "line": line, "last": prev,
+            "cooldown": f"冷卻至 {until.isoformat()}：{'、'.join(cool)}" if until and cool else None}
+
+
+def say_arch(today: "dt.date | None") -> None:
+    try:
+        r = architecture_signal(today)
+    except Exception:  # H-013 不變式 7：看不懂就當不列，evidence 不中斷
+        r = {"line": f"架構檢討：不列（新增 L4 卡 0 張／門檻 {ARCH_CARDS}；架構訊號 0 項）", "last": "上次：無（讀取失敗）", "cooldown": None}
+    say(r["line"])
+    say(r["last"])
+    if r["cooldown"]:
+        say(r["cooldown"])
+
+
 def cmd_evidence(a):
     today = as_date(a.today) if a.today else None
     if a.today and not today:
@@ -1526,6 +1591,7 @@ def cmd_evidence(a):
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
         say_health(today)
+        say_arch(today)
         return 0
 
     def where(ps):
@@ -1546,6 +1612,7 @@ def cmd_evidence(a):
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
     say_health(today)
+    say_arch(today)
     return 0
 
 

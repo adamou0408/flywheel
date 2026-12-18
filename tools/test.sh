@@ -508,7 +508,7 @@ check "R1-例4：verifier 退回 1 次，附位置" "grep -q 'verifier 退回 1 
 check "R1-例5：紅燈後說完成 1 次，附位置" "grep -q '紅燈後說完成 1 次 | aaaaaaaa:5 |' /tmp/ev_red.txt"
 check "R1-例6：沒有訊號時五種都列 0" "grep -q '問使用者 0 次' /tmp/ev_quiet.txt && grep -q 'hook 沒載入：0 段' /tmp/ev_quiet.txt && grep -q '改壞重改 0 次' /tmp/ev_quiet.txt && grep -q 'verifier 退回 0 次' /tmp/ev_quiet.txt && grep -q '紅燈後說完成 0 次' /tmp/ev_quiet.txt"
 check "R1-例7：看不懂的行略過並計數；型別怪的欄位不崩潰" "grep -q '紀錄檔 1 個｜略過 2 行' /tmp/ev_junk.txt && grep -q '問使用者 0 次' /tmp/ev_junk.txt && ev tr_junk"
-check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段），結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-' /tmp/ev_none.txt) -eq 1 ]"
+check "R1-例7：找不到紀錄時只印一行說明（之後只接 H-012 假設健檢段與 H-013 架構檢討段；T-061 改），結束碼 0" "ev tr_none > /tmp/ev_none.txt && grep -q '找不到這一輪的對話紀錄（找過：' /tmp/ev_none.txt && [ \$(grep -cv '^假設健檢\|^- H-\|^架構檢討\|^上次：\|^冷卻至' /tmp/ev_none.txt) -eq 1 ]"
 check "isMeta 的訊息不切開回合（同一回合只算 1 次提問）" "grep -q '問使用者 1 次' /tmp/ev_meta.txt"
 check "--since 格式看不懂時提示並改用預設起點" "python3 .flywheel/bin/flywheel.py evidence --since garbage --transcripts tr_ask | grep -q 'since 看不懂'"
 check "輸出不含對話原文" "! grep -q '王小明' /tmp/ev_ask.txt && ! grep -q '測試沒驗到' /tmp/ev_reject.txt"
@@ -2063,8 +2063,78 @@ P
 check "非功能：50 卡、500 列 LEDGER、200 任務單 ≤ 200 ms" "python3 -c \"
 import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$HD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
 import datetime as d;t=time.perf_counter();r=m.hypothesis_health(d.date(2026,12,20));e=time.perf_counter()-t;assert len(r)==50 and e<0.2,e\""
-check "VERSION 0.9.35" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.35 ]"
+# VERSION 改由 T-061 檢查（T-061）
 rm -rf "$HD" "$HO" "$HO.9"
+
+echo "== T-061 架構檢討觸發（specs/H-013.md 測試清單 1～11）"
+AD="$(mktemp -d)"; mkdir -p "$AD/p/.flywheel/bin" "$AD/p/.flywheel/state/hypotheses" "$AD/empty"
+cp "$SRC/bin/flywheel.py" "$AD/p/.flywheel/bin/"; cp "$SRC/state/hypotheses/_TEMPLATE.md" "$AD/p/.flywheel/state/hypotheses/"
+AO="$(mktemp)"; AS="$AD/p/.flywheel/state"
+areset(){ rm -f "$AS"/hypotheses/H-*.md
+  printf '| ID | 日期 | 等級 | 決定 | 理由 | 誰決定 | 可逆 | 取代 | 關聯 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| D-000 | <日期> | A | （範例）採用 fly | x | 使用者 | 是 | — | — |\n' > "$AS/DECISIONS.md"
+  printf '# INBOX\n\n## 未分類\n\n' > "$AS/INBOX.md"; }
+acard(){ printf '# %s：卡\n\n- 成熟度：%s\n- 狀態：待驗證\n' "$1" "$2" > "$AS/hypotheses/$1.md"; }
+adec(){ printf '| %s | %s | B | %s | x | agent | 是 | — | — |\n' "$1" "$2" "$3" >> "$AS/DECISIONS.md"; }
+ainb(){ printf -- '- %s lead：架構訊號：%s：%s\n' "$1" "$2" "$3" >> "$AS/INBOX.md"; }
+aev(){ (cd "$AD/p" && python3 .flywheel/bin/flywheel.py evidence --transcripts "$AD/empty" --today "$1") > "$AO" 2>&1; }
+ahas(){ grep -qxF -- "$1" "$AO"; }
+areset; adec D-001 2026-12-06 '採用 fly'
+for h in H-001 H-002 H-003 H-004 H-010; do acard $h 'L4（2026-12-12 已交付；先前 L3：2026-12-06）'; done
+aev 2026-12-20; sed 's/^/    /' "$AO"
+check "1：5 張 L4 卡（2026-12-12）、起算 2026-12-06：列出（C3、C11）" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-001、H-002、H-003、H-004、H-010））'"
+check "1：上次：無（起算 2026-12-06，DECISIONS 第一筆）" "ahas '上次：無（起算 2026-12-06，DECISIONS 第一筆）'"
+check "1：架構檢討段在假設健檢段之後" "[ \$(grep -n '^假設健檢' '$AO' | cut -d: -f1) -lt \$(grep -n '^架構檢討：' '$AO' | cut -d: -f1) ]"
+rm "$AS/hypotheses/H-010.md"; aev 2026-12-20
+check "2：只有 4 張：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）（C4）" "ahas '架構檢討：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）'"
+acard H-005 'L4（2026-12-06）'; acard H-006 'L3（2026-12-15）'; aev 2026-12-20
+check "3：L4 日期等於起算日不算、L3 不算、_TEMPLATE 不算" "ahas '架構檢討：不列（新增 L4 卡 4 張／門檻 5；架構訊號 0 項）'"
+acard H-007 'L5（2026-12-13）'; aev 2026-12-20
+check "3：L5 也算 L4 以上" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-001、H-002、H-003、H-004、H-007））'"
+areset; adec D-001 2027-01-01 '採用 fly'; adec D-009 2027-01-05 '架構檢討：拆檔（訊號：卡數）'
+for h in H-001 H-002 H-003 H-004 H-005; do acard $h 'L4（2027-01-04）'; done; aev 2027-01-20
+check "4：架構檢討紀錄之前進 L4 的卡不算（不變式 3）" "ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）' && ahas '上次：D-009 2027-01-05 拆檔（訊號：卡數）'"
+for h in H-011 H-012 H-013 H-014 H-015; do acard $h 'L4（2027-01-06）'; done; aev 2027-02-20
+check "4：紀錄之後 5 張才列" "ahas '架構檢討：列出（新增 L4 卡 5 張（H-011、H-012、H-013、H-014、H-015））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-10 繞路 '某檔太大只能分段讀，3 次'; aev 2027-01-13
+check "5：架構訊號行（繞路）列出「繞路 1 項（最早 2027-01-10）」（C5）" "ahas '架構檢討：列出（繞路 1 項（最早 2027-01-10））'"
+areset; adec D-001 2026-12-01 '採用 fly'; adec D-002 2027-01-01 '架構檢討：不改（訊號：繞路）'; ainb 2027-01-10 繞路 '又分段讀'
+aev 2027-01-13
+check "6：冷卻中同種類不列，印冷卻至 2027-01-31：繞路（C8）" "ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 1 項）' && ahas '冷卻至 2027-01-31：繞路' && ahas '上次：D-002 2027-01-01 不改（訊號：繞路）'"
+aev 2027-02-01
+check "6：過了 30 天列出繞路（C10）" "ahas '架構檢討：列出（繞路 1 項（最早 2027-01-10））' && ! grep -q '^冷卻至' '$AO'"
+areset; adec D-001 2026-12-01 '採用 fly'; adec D-002 2027-01-01 '架構檢討：不改（訊號：繞路）'; ainb 2027-01-10 牽動 '成績、出缺席、通知'
+aev 2027-01-13
+check "6：冷卻只擋繞路，牽動照列（C9）" "ahas '架構檢討：列出（牽動 1 項（最早 2027-01-10））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-01 繞路 '當天'; ainb 2026-12-30 牽動 '之前'; ainb 2027-01-03 重看條件 'D-001 兩人同填'; ainb 2027-01-02 重看條件 '更早一筆'
+aev 2027-01-13
+check "7：起算日之前（含當天）的訊號行不算；同種多行取最早" "ahas '架構檢討：列出（重看條件 2 項（最早 2027-01-02））'"
+areset; adec D-001 2027-01-01 '採用 fly'; ainb 2027-01-05 其他 '不是三種之一'; printf -- '- 2027-01-06 架構訊號：繞路\n- 某天 lead：架構訊號：繞路：沒有日期\n' >> "$AS/INBOX.md"
+check "8：種類不在三種內、格式不對的行不算，不出錯" "aev 2027-01-13 && ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）'"
+areset; rm -f "$AS/DECISIONS.md" "$AS/INBOX.md"; acard H-001 'L4'; acard H-002 'L4（2026-13-45）'; acard H-003 '待補'
+check "9：DECISIONS、INBOX 不存在：上次無起算日，結束碼 0" "aev 2027-01-13 && ahas '上次：無（無起算日，全部計入）' && ! grep -q Traceback '$AO'"
+printf '| ID | 日期 | 決定 |\n| --- | --- | --- |\n| D-001 | 2027-01-01 | 採用 |\n| 壞掉的列\n| D-002 | 2027-13-40 | 架構檢討：不改（訊號：繞路） |\n' > "$AS/DECISIONS.md"
+check "9：成熟度沒日期、日期看不懂、DECISIONS 壞列：不算、不出錯，結束碼 0（C17）" "aev 2027-01-13 && ahas '架構檢討：不列（新增 L4 卡 0 張／門檻 5；架構訊號 0 項）' && ahas '上次：無（起算 2027-01-01，DECISIONS 第一筆）' && ! grep -q Traceback '$AO'"
+check "10：--transcripts 空資料夾：找不到紀錄、健檢段、架構檢討段依序" "aev 2027-01-13 && head -1 '$AO' | grep -q '找不到這一輪的對話紀錄' && grep -q '^架構檢討：' '$AO'"
+sk(){ sed -n "/^## $2/,/^## /p" "$SRC/kit/skills/$1/SKILL.md" | grep -q '（H-013'; }
+check "11：retro「輸入」與「產出」有（H-013" "sk retro 輸入 && grep -qF '｜架構檢討：<不列／列出→結論 D-xxx>' '$SRC/kit/skills/retro/SKILL.md'"
+check "11：change-triage 步驟一、步驟二有（H-013" "sk change-triage 步驟一 && sk change-triage 步驟二"
+check "11：inbox-triage 步驟二有（H-013" "sk inbox-triage 步驟二"
+check "11：spec-writer 決策分級有（H-013" "sk spec-writer 決策分級"
+check "11：adopt 步驟五有（H-013" "sk adopt 步驟五"
+check "11：kit 規則行數維持 1063 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 1063 行'"
+python3 - "$AD/perf" "$SRC/bin/flywheel.py" <<'P'
+import os, sys, shutil
+r = sys.argv[1]; os.makedirs(r + "/.flywheel/bin"); shutil.copy(sys.argv[2], r + "/.flywheel/bin/"); os.makedirs(r + "/.flywheel/state/hypotheses")
+for i in range(50):
+    open(f"{r}/.flywheel/state/hypotheses/H-{i:03}.md", "w", encoding="utf-8").write(f"# H-{i:03}\n\n- 成熟度：L4（2026-02-{i % 28 + 1:02}）\n")
+open(f"{r}/.flywheel/state/DECISIONS.md", "w", encoding="utf-8").write("| ID | 日期 | 決定 |\n| --- | --- | --- |\n" + "".join(f"| D-{i:03} | 2026-01-{i % 28 + 1:02} | {'架構檢討：不改（訊號：繞路）' if i % 50 == 0 else 'x'} |\n" for i in range(1, 301)))
+open(f"{r}/.flywheel/state/INBOX.md", "w", encoding="utf-8").write("".join(f"- 2026-02-{i % 28 + 1:02} lead：架構訊號：{('繞路', '牽動', '重看條件')[i % 3]}：x\n" for i in range(500)))
+P
+check "非功能：50 卡、300 筆 DECISIONS、500 行 INBOX ≤ 100 ms" "python3 -c \"
+import sys,time,importlib.util as u;sys.argv=['x'];s=u.spec_from_file_location('fw','$AD/perf/.flywheel/bin/flywheel.py');m=u.module_from_spec(s);s.loader.exec_module(m)
+import datetime as d;t=time.perf_counter();r=m.architecture_signal(d.date(2026,3,1));e=time.perf_counter()-t;assert r['listed'] and e<0.1,e\""
+check "VERSION 0.9.36" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.36 ]"
+rm -rf "$AD" "$AO"
 
 
 

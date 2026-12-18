@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.35
+version: 0.9.36
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.35 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.36 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `196a364b09ac1b7a1656f9c16936cd60f782749ad0067ef464f3a5d9f6da213e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2de2002cd9e7cbd1ba7a2a4d264af7fe67d366aa2de8367653d1575ff1e2350b`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1657,6 +1657,71 @@ def say_health(today: "dt.date | None") -> None:
         say(f"- {hid}：{'；'.join(sig)}")
 
 
+ARCH_CARDS, ARCH_COOL, ARCH_KINDS = 5, 30, ("繞路", "牽動", "重看條件")  # H-013：門檻 5 張、冷卻 30 天（D-draft-3）
+
+
+def architecture_signal(today: "dt.date | None" = None) -> dict:
+    """架構檢討（H-013 R2）：只數新 L4 卡與 INBOX 架構訊號行；讀不懂的一律當不成立。
+    回傳 {"listed", "line", "last", "cooldown"}；line 是第一行，last 是「上次：…」，cooldown 是冷卻行或 None。"""
+    today = today or dt.date.today()
+    real, last = [], None  # last：(ID, 日期, 結論, 訊號種類)
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did, d = (r.get("ID") or "").strip(), as_date(r.get("日期") or "")
+        if not re.fullmatch(r"D-\d+", did) or did == "D-000" or not d or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", (r.get("日期") or "").strip()):
+            continue
+        real.append(d)
+        m = re.match(r"\s*架構檢討[：:]\s*(.*?)\s*[（(]訊號[：:]\s*(.*?)[）)]", r.get("決定") or "")
+        if m and (not last or d >= last[1]):
+            last = (did, d, m.group(1), [k for k in re.split(r"[、,，\s]+", m.group(2)) if k])
+    start = last[1] if last else (min(real) if real else None)
+    cards = []
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        mat = re.search(r"(?m)^[-*][ \t]*成熟度[：:][ \t]*(.*)$", c["text"])
+        lv = re.match(r"\s*L(\d)", mat.group(1)) if mat else None
+        if not hid or not lv or int(lv.group(1)) < 4:
+            continue
+        first = re.search(r"\d{4}-\d{2}-\d{2}", mat.group(1))
+        d = as_date(first.group(0)) if first else None
+        if start is None or (d and d > start):
+            cards.append(hid.group(0))
+    sig = {}
+    for ln in read(STATE / "INBOX.md").splitlines():
+        m = re.match(r"\s*[-*]\s+(\d{4}-\d{2}-\d{2})\b.*?架構訊號[：:](繞路|牽動|重看條件)[：:]", ln)
+        d = as_date(m.group(1)) if m else None
+        if d and (start is None or d > start):
+            sig.setdefault(m.group(2), []).append(d)
+    cool, until = [], None
+    if last and (today - last[1]).days < ARCH_COOL:
+        until = last[1] + dt.timedelta(days=ARCH_COOL)
+        cool = [k for k in ("卡數",) + ARCH_KINDS if k in last[3]]
+    parts = []
+    if len(cards) >= ARCH_CARDS and "卡數" not in cool:
+        parts.append(f"新增 L4 卡 {len(cards)} 張（{'、'.join(sorted(cards))}）")
+    for k in ARCH_KINDS:
+        if k in sig and k not in cool:
+            parts.append(f"{k} {len(sig[k])} 項（最早 {min(sig[k]).isoformat()}）")
+    n = sum(len(v) for v in sig.values())
+    line = f"架構檢討：列出（{'；'.join(parts)}）" if parts else f"架構檢討：不列（新增 L4 卡 {len(cards)} 張／門檻 {ARCH_CARDS}；架構訊號 {n} 項）"
+    if last:
+        prev = f"上次：{last[0]} {last[1].isoformat()} {last[2]}（訊號：{'、'.join(last[3])}）"
+    else:
+        prev = f"上次：無（起算 {start.isoformat()}，DECISIONS 第一筆）" if start else "上次：無（無起算日，全部計入）"
+    return {"listed": bool(parts), "line": line, "last": prev,
+            "cooldown": f"冷卻至 {until.isoformat()}：{'、'.join(cool)}" if until and cool else None}
+
+
+def say_arch(today: "dt.date | None") -> None:
+    try:
+        r = architecture_signal(today)
+    except Exception:  # H-013 不變式 7：看不懂就當不列，evidence 不中斷
+        r = {"line": f"架構檢討：不列（新增 L4 卡 0 張／門檻 {ARCH_CARDS}；架構訊號 0 項）", "last": "上次：無（讀取失敗）", "cooldown": None}
+    say(r["line"])
+    say(r["last"])
+    if r["cooldown"]:
+        say(r["cooldown"])
+
+
 def cmd_evidence(a):
     today = as_date(a.today) if a.today else None
     if a.today and not today:
@@ -1691,6 +1756,7 @@ def cmd_evidence(a):
     if not got:
         say(f"找不到這一輪的對話紀錄（找過：{'、'.join(str(d) for d, _ in dirs)}）")
         say_health(today)
+        say_arch(today)
         return 0
 
     def where(ps):
@@ -1711,6 +1777,7 @@ def cmd_evidence(a):
     say(f"| verifier 退回 {len(reject)} 次 | {where(reject)} |")
     say(f"| 紅燈後說完成 {len(red)} 次 | {where(red)} |")
     say_health(today)
+    say_arch(today)
     return 0
 
 
@@ -3071,7 +3138,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.35
+0.9.36
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4906,7 +4973,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 2. 執行 `fly check --fast` 和 `fly check`，把秒數與結果記進 `KNOWHOW.md` 的「怎麼執行」。現在就是紅燈的話，記為已知狀況，不要順手去修。
 3. 填 `STATE.md`：目前時期、本輪目標、進行中的工作（從 git 與待辦推得，請使用者確認）。
 4. 把盤點時看到的未決事項寫進 `OQ.md`，正在進行的工作各建一張任務單。
-5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些。
+5. 在 `DECISIONS.md` 記一筆：採用 fly、profile、階段、停用了哪些；沿用的技術棧另記一筆，決定欄寫『重看條件：…』（H-013）
 6. 用 `brief` 格式回報。上手練習還沒做的話，接著進行 `onboard`。
 
 ## 不要做
@@ -5053,14 +5120,14 @@ description: 已經在 L2 以上的需求有變動、OQ 的答案和預設假設
 | 方向變 | 假設被推翻、目的換了、需求擁有者換了優先順序 | 假設卡；必要時重跑 Event Storming | A |
 | 規則變 | 業務規則增加、修改、刪除 | 假設卡的規則與例子 → 驗收情境 → 規格 | A 或 B |
 | 介面變 | 契約的欄位、端點、事件要改 | 契約檔並升版；有設定的話再執行 `fly gen` | B；影響其他團隊時為 A |
-| 只是實作變 | 行為不變，做法換了 | 直接改程式碼 | C |
+| 只是實作變 | 行為不變，做法換了 | 直接改程式碼；改前改後 `fly check` 都綠（H-013 R4） | C |
 
 拿不準時往上一層分類。
 
 ## 步驟二：列出影響範圍
 
 沿追溯鏈往下找：假設 → 規則 → Scenario → spec 的不變式 → 測試 → 程式碼。
-用 `grep` 找編號（`H-xxx`、`Rx`、`OQ-xxx`）、標籤、註解。列成清單。
+用 `grep` 找編號（`H-xxx`、`Rx`、`OQ-xxx`）、標籤、註解。列成清單。影響跨 3 個以上原本不相干的模組，在 INBOX 寫『架構訊號：牽動：…』（H-013）
 
 ## 步驟三：估代價並決定
 
@@ -5288,7 +5355,7 @@ description: 使用者丟出新想法、新需求、順口提到的事，或 INB
 | 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
 | 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
 | 一個已經做出的決定 | `DECISIONS.md` |
-| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求 |
+| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』（H-013） |
 | 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
 
 ## 規則
@@ -5626,7 +5693,7 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 
 ## 輸入
 
-- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）；報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄），改方向、放棄、合併用 `decision-card`，處理後在該卡『狀態』行尾標〔健檢 日期 建議〕（H-012）
+- 先執行 `fly evidence`：從這一輪的對話紀錄數出問使用者、hook 沒載入、改壞重改、verifier 退回、紅燈後說完成的次數與位置，逐項回去看要不要寫成失敗（src: 人：adam 2026-12-06）；報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄），改方向、放棄、合併用 `decision-card`，處理後在該卡『狀態』行尾標〔健檢 日期 建議〕（H-012）；末段『架構檢討』列出時用 `decision-card`（≥3 選項，含不改、從零重選；花錢、不可逆、從零重選或改變範圍 A 級，其餘依 H-010 B 級），DECISIONS 記『架構檢討：結論（訊號：種類）』；KNOWHOW 同一種繞路第 3 次，先在 INBOX 寫『架構訊號：繞路：…』（H-013）
 - 本輪的任務單：退回原因、踩過的坑、新 OQ
 - `LEDGER.md`：本輪各任務的規模、退回次數、問使用者次數、留下的資產
 - `KNOWHOW.md` 的「重複出現的事」
@@ -5669,7 +5736,7 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 - 規則總行數：<行>（上輪 <行>）
 - 新增失敗：F-xxx
 - 事後才發現：<標〔事後發現〕的筆數>／<新增失敗總數>（上輪 <a／b>）
-- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）
+- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）｜架構檢討：<不列／列出→結論 D-xxx>
 - 刪除：<skill>：<規則>（原因）
 - 移到檢查或 hook：
 - 新增或修改：<skill>：<規則>（src: F-xxx）
@@ -5744,7 +5811,7 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 
 ## 決策分級
 
-- 可逆的設計取捨：自己決定，列入任務單「自行做的決定」。
+- 可逆的設計取捨：自己決定，列入任務單「自行做的決定」。第一次選技術棧、框架或資料儲存方式，DECISIONS 決定欄寫『重看條件：…』（H-013）
 - 會影響時程、成本、風險、使用者看得到的行為：改寫成結果的差異，交給 lead 用決策卡提出。
 
 ## 完成檢查
@@ -5961,7 +6028,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a9107cccf02b70b0575c4f3722f6f49281613e845116db8f84a57c95e80074f7  kit/VERSION
+43265bc2baa1c05b873835dab4c118edcb25766f5ff4881e6fbdfad1a0141c23  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -5975,22 +6042,22 @@ dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/insta
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
+a8ea38005e98a2a9908f859132c0f6ae23e6e35b8f14126f8560bdda058e4ad1  kit/skills/adopt/SKILL.md
 305728a1a0ce8868ae60874e8c10dcffb7954e94f8cd3ce82474d85dc10d763c  kit/skills/brief/SKILL.md
 965ba87ec8aa968f4a5dfff3841b3ccc27f3be59157dd90c0042a5bdf4972412  kit/skills/build-loop/SKILL.md
-7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
+8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 b7d5c0fa1935945281e6c033929a61389e03d9caf997229525c3a00bf437dfa5  kit/skills/handoff/SKILL.md
-f6f69c56b94e5af460a407d96074c8ada2e5b769c9c7cb09c4a5db9b6189cae9  kit/skills/inbox-triage/SKILL.md
+c9389bf5085350e85256dbc31cb241a58467d8498f078ee2b42f0ff1cd29bad4  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 5d7ff9a6d48a7df2b45b8a141865c163cb1acd68ddc3e74bf7d567377ad050a2  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 a421ac908ef8b152a8fccd24f68e0ffce63739572e4ab4014ba6db71795d8077  kit/skills/resume/SKILL.md
-eb804e40bde2e5b32fc61d742aa2dce5ba64e11096155f4ec470b6bc3f856005  kit/skills/retro/SKILL.md
-9b7753a823e2d03aa159807dd4768fe1001c70252532203e2d7944fbd42991ea  kit/skills/spec-writer/SKILL.md
+62b86bffbcab9165a46432d73bad692f26bcd02ec902cc3017db1d4bd9bf3da6  kit/skills/retro/SKILL.md
+60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
 c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
