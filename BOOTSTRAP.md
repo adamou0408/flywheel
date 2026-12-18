@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.41
+version: 0.9.42
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.41 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.42 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `33521b145eff9b54d300150cf9cff7db508c1e74888aeca34d9a0bb1cd61cead`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `68e0da7dd01b51a2a9b204fcc013ebea3fc8df23afa8b3d8a1bcdc56ae9fec1f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1320,8 +1320,14 @@ def as_date(s: str) -> "dt.date | None":
 
 
 def count(r: dict, key: str) -> int:
-    v = (r.get(key) or "0").strip()
-    return int(v) if v.isdigit() else 0
+    """LEDGER 一列的「退回次數」或「問使用者次數」（T-069）：欄位開頭的數字，讀不懂當 0；
+    同列有〔更正 …：退回 N、問使用者 M；…〕時改用標記裡的數字，多個標記以最後一個寫到該欄數字的為準，「待查」等非數字照原值。"""
+    n = re.match(r"\s*(\d+)", r.get(key) or "")
+    n = int(n.group(1)) if n else 0
+    for m in re.findall(r"〔更正[^〕]*〕", " ".join(str(v) for v in r.values())):
+        fix = re.search(re.escape(key.removesuffix("次數")) + r"[ \t]*(\d+)", m)
+        n = int(fix.group(1)) if fix else n
+    return n
 
 
 def cost_line(today: "dt.date | None" = None) -> str:
@@ -1615,9 +1621,9 @@ def hypothesis_health(today: "dt.date | None" = None) -> list:
     led = []
     for r in table_rows(read(STATE / "LEDGER.md")):
         tid = re.search(r"T-\d+", r.get("任務") or "")
-        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
-        if tid and n and int(n.group(1)):
-            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+        n = count(r, "退回次數")
+        if tid and n:
+            led.append((as_date(r.get("日期") or ""), tid.group(0), n))
     out = []
     for c in items("hypotheses"):
         hid = re.match(r"H-\d+", c["path"].stem)
@@ -3699,7 +3705,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.41
+0.9.42
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6614,7 +6620,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-6cc545953ff83eeca6d01cec8256999ae6315be6fb98375dbcea483cd719f6ff  kit/VERSION
+31bf520547a6805406d16633f21e5eec64b57fd877d9a6cae096fc5a2bad40f8  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

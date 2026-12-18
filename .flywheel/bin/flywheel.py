@@ -1155,8 +1155,14 @@ def as_date(s: str) -> "dt.date | None":
 
 
 def count(r: dict, key: str) -> int:
-    v = (r.get(key) or "0").strip()
-    return int(v) if v.isdigit() else 0
+    """LEDGER 一列的「退回次數」或「問使用者次數」（T-069）：欄位開頭的數字，讀不懂當 0；
+    同列有〔更正 …：退回 N、問使用者 M；…〕時改用標記裡的數字，多個標記以最後一個寫到該欄數字的為準，「待查」等非數字照原值。"""
+    n = re.match(r"\s*(\d+)", r.get(key) or "")
+    n = int(n.group(1)) if n else 0
+    for m in re.findall(r"〔更正[^〕]*〕", " ".join(str(v) for v in r.values())):
+        fix = re.search(re.escape(key.removesuffix("次數")) + r"[ \t]*(\d+)", m)
+        n = int(fix.group(1)) if fix else n
+    return n
 
 
 def cost_line(today: "dt.date | None" = None) -> str:
@@ -1450,9 +1456,9 @@ def hypothesis_health(today: "dt.date | None" = None) -> list:
     led = []
     for r in table_rows(read(STATE / "LEDGER.md")):
         tid = re.search(r"T-\d+", r.get("任務") or "")
-        n = re.match(r"\s*(\d+)", r.get("退回次數") or "")
-        if tid and n and int(n.group(1)):
-            led.append((as_date(r.get("日期") or ""), tid.group(0), int(n.group(1))))
+        n = count(r, "退回次數")
+        if tid and n:
+            led.append((as_date(r.get("日期") or ""), tid.group(0), n))
     out = []
     for c in items("hypotheses"):
         hid = re.match(r"H-\d+", c["path"].stem)
