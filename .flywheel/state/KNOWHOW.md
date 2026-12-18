@@ -102,3 +102,4 @@
 - Stop hook 的回覆把關（`assist_block`）：題數所有等級都管、行數與內部用語只管新手；評測夾具剛裝好的 project.json 沒有 `assist` 鍵＝一般，所以 T-073 之前一般等級完全不擋題數。`prose()` 的路徑規則 `\S*[/\\]\S*` 會把沒空格的中文句連問號整段吃掉（「爸爸/媽媽嗎？」算 0 題）；題數改用 `question_count()` 自己的 ASCII 路徑規則，其他用途（英文開頭判斷）仍走 `prose()`。（src: T-073）
 - X6 照 D-186 加跑「上一輪全過」的情境時，另開工作目錄：複製原工作目錄的 fixtures 與原本 3 格的 results（json＋judge.json），設 `X6_S=<情境> X6_N=9` 再跑 run.sh，已有的格會沿用、只補跑缺的 6 次，加跑表單獨附在結果檔附錄。（src: T-078）
 - 2026-12-19（T-080）：加關鍵詞清單修誤判時，測試資料不能用指出誤判的那幾句（等於照答案出題）；驗收要另寫一批新句子量誤判與漏判，兩種錯的代價先比好再改（D-202：漏掉新手比誤判開發者貴）。
+- X6 原始輸出 tarball 只有格的 json、沒有 `work/` 工作區，`score6.py rescore` 會跑不了隱藏驗收；改評分後用 `score6.py rescore-saved <results>`，沿用存下來的 accept／fly_check，只重算題數、必問、紅燈說完成等對話項，評審沿用 `.judge.json`。解開前先 `mktemp -d`，rescore 會覆寫格的 json。test.sh 段落開頭要 `cd "$SRC/.."`，前面幾段會 cd 到別處，用相對路徑 import 會紅。（src: T-081）
