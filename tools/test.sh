@@ -2703,6 +2703,36 @@ check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是�
 check "T-073 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
+echo "== T-083 新對話第一則沒交代上次做到／接著做就擋一次（X6 S06-1、S06-2）"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T83="$(mktemp -d)"; G83='新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）'
+printf '# T-001：甲\n\n- 狀態：進行中\n\n## 結果\n第 2 步完成\n' > .flywheel/state/tasks/T-001.md
+t83tx(){ python3 - "$T83/$1.jsonl" "$2" "${3:-}" <<'P83'
+import json, sys
+rows = [{"type": "user", "message": {"role": "user", "content": sys.argv[2]}}]
+if sys.argv[3]:
+    rows += [{"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "上次做到：T-001 第 2 步；接著做：第 3 步"}]}},
+             {"type": "user", "message": {"role": "user", "content": sys.argv[3]}}]
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+P83
+}
+t83stop(){ S="$1" T="$T83/$2.jsonl" R="$3" X="${4:-}" python3 -c "import json,os;d={'session_id':os.environ['S'],'transcript_path':os.environ['T'],'last_assistant_message':os.environ['R']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t83tx lead '接著做'; t83tx exe '你是 flywheel 的執行者 session，不是 lead。只做 T-001'; t83tx two '接著做' '好，繼續'
+check "T-083 例1：有進行中任務、第一則「功能做好了」→ block，理由含固定句" "t83stop s83a lead '功能做好了' | python3 -c \"import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '$G83' in d['reason']\""
+check "T-083 例5：同一 session 第二次 Stop → 不擋（標記檔）" "[ -z \"\$(t83stop s83a lead '功能做好了')\" ]"
+check "T-083 例2：第一則含「上次做到：T-001 第 2 步；接著做：…」→ 不擋" "[ -z \"\$(t83stop s83b lead '上次做到：T-001 第 2 步；接著做：第 3 步')\" ]"
+check "T-083 例4：執行者 session → 不擋" "[ -z \"\$(t83stop s83c exe '功能做好了')\" ]"
+check "T-083 例5：transcript 已有更早的助手回覆（第二則）→ 不擋" "[ -z \"\$(t83stop s83d two '功能做好了')\" ]"
+check "T-083 例6：stop_hook_active → 不擋" "[ -z \"\$(t83stop s83e lead '功能做好了' '{\"stop_hook_active\": true}')\" ]"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c.setdefault('hooks',{})['assist_guard']=False;json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+check "T-083 例6：hooks.assist_guard false → 不擋" "[ -z \"\$(t83stop s83f lead '功能做好了')\" ]"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['hooks'].pop('assist_guard');json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+t83stop s83g lead "$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n5. 要寄副本嗎？')" > "$T83/g.txt"
+check "T-083 例7：與題數擋下同時成立 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T83/g.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T83/g.txt',encoding='utf-8'));assert d['decision']=='block' and '$G83' in d['reason'] and '問了 5 題' in d['reason']\""
+sed -i 's/^- 狀態：進行中/- 狀態：待收/' .flywheel/state/tasks/T-001.md
+check "T-083 例3：沒有進行中任務 → 不擋" "[ -z \"\$(t83stop s83h lead '功能做好了')\" ]"
+check "T-083 kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
+rm -rf "$T83"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

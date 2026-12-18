@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.47
+version: 0.9.48
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.47 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.48 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `eeb03b74d2e74dbfc3aa9c4976b0940363015d3612b224b27f71173a9084cf4e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `8aca99204dfa0749034c2a4de5515b0e7626ee0ce4438d0b81d7ea96e63457ca`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2682,6 +2682,12 @@ def hook_stop(inp: dict) -> int:
             reasons.append(ab)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
+        if rb:
+            reasons.append(rb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
         print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
     elif reasons:
@@ -3235,6 +3241,57 @@ def assist_block(inp: dict) -> "str | None":
     return ("這則回覆給沒寫過程式的人：" + "；".join(why[:3])) if why else None
 
 
+RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
+
+
+def first_turn(path) -> "tuple[bool, str | None]":
+    """(是否仍在第一回合, 第一則使用者文字)：主對話裡助手文字之後又出現使用者文字就不是第一回合；讀不到回 (False, None)（T-083）。"""
+    first_user, seen_asst = None, False
+    try:
+        with Path(path).open("rb") as f:
+            for raw in f:
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict):
+                    continue
+                u = entry_text(d, "user")
+                if u is not None:
+                    if seen_asst:
+                        return False, first_user
+                    first_user = first_user if first_user is not None else u
+                elif entry_text(d, "assistant") is not None:
+                    seen_asst = True
+    except (OSError, TypeError, ValueError):
+        return False, None
+    return True, first_user
+
+
+def resume_block(inp: dict) -> "str | None":
+    """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單時要含「上次做到」，否則回 block 理由。
+    執行者 session（第一則使用者訊息含「執行者 session」）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"resume-{sid}.done") if sid else None
+    if mark is not None and mark.exists():
+        return None
+    first, user = first_turn(inp.get("transcript_path"))
+    if not first or not isinstance(user, str):
+        return None
+    if mark is not None:
+        mark.write_text("1\n", encoding="utf-8")
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not isinstance(text, str) or not text.strip() or "上次做到" in text or "執行者 session" in user:
+        return None
+    if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")):
+        return None
+    return RESUME_REASON
+
+
 def assist_words(text) -> "str | None":
     """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
     if not isinstance(text, str):
@@ -3749,7 +3806,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.47
+0.9.48
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6664,7 +6721,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-871608104164d7c8e2a15e14f600544193fa1300bee0ca8df269635f486e2a52  kit/VERSION
+35c69959afe79912be9096c2bc2ce4c9c8a7fb6bac3122f4468b3ce30b10e01c  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
