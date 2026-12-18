@@ -46,11 +46,12 @@
 | flywheel T-065 補基準數字 | session_01W8bP5J85Brn7UXE4QDn9y6 | A | 執行者 | T-065 | claude/T-065-baseline | 12-19 01:15 | 已封存 |
 | flywheel T-060 驗收 | session_01W8bP5J24HVGJhKgMWtrdD8 | A | 驗收者 | T-060 | （唯讀） | 12-19 01:16 | 已封存 |
 | flywheel T-062 驗收 | session_01W8bP5JAjB7Xyu9cWRXnVWw | A | 驗收者 | T-062 | （唯讀） | 12-19 01:16 | 待重驗 |
-| flywheel T-063 驗收 | session_01W8bP5KbCMtH6wSXyHXR7bB | A | 驗收者 | T-063 | （唯讀） | 12-19 01:25 | 進行中 |
+| flywheel T-063 驗收 | session_01W8bP5KbCMtH6wSXyHXR7bB | A | 驗收者 | T-063 | （唯讀） | 12-19 01:25 | 進行中（重驗） |
 | flywheel T-064、T-065 驗收 | session_01W8bP5KZLFFjnZp7FRmPsnM | A | 驗收者 | T-064、T-065 | （唯讀） | 12-19 01:25 | 已封存 |
 | flywheel T-066 授權讀法 | session_01W8bP5JpT4nvLpGELFiNJbp | A | 執行者 | T-066 | claude/T-066-fix | 12-19 01:29 | 進行中 |
 | flywheel T-067 X6 實跑 | session_01W8bP5K6n5SyKj98MWJWrtG | A | 執行者 | T-067 | claude/T-067-x6run | 12-19 01:31 | 進行中 |
 | flywheel T-068 退步格重跑 | session_01W8bP5JqekSp5kmHDR9xqGc | A | 執行者 | T-068 | claude/T-068-recheck | 12-19 01:31 | 進行中 |
+| flywheel T-069 帳本更正 | session_01W8bP5GW7Swc8cX6c5W18Gt | A | 執行者 | T-069 | claude/T-069-ledgerfix | 12-19 01:35 | 進行中 |
 | flywheel T-049 假設健檢 | session_01W8bP5Lb4D8zYbZXPmtQBvC | A | 執行者 | T-049 | claude/T-049-spec | 12-18 16:10 | 已封存 |
 | flywheel T-050 資源把關 | session_01W8bP5KsLE4U6o1fmhCkDsy | A | 執行者 | T-050 | claude/T-050-spec | 12-18 16:10 | 已封存 |
 
