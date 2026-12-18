@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.37
+version: 0.9.38
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.37 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.38 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0a448cbb614f99da03c2716b8a7512b6ce49861e849702ed1b70b110a0ef1a44`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9e2d1147458ec088d7e1b10543e9e77f9ebf82ea44130c635de205f7f3ec78e3`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2725,6 +2725,14 @@ def kit_words() -> list:
 PAREN_RE = re.compile(r"（[^（）\n]*）|\([^()\n]*\)")
 
 
+QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
+
+
+def question_count(text: str) -> int:
+    """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算。"""
+    return len(QUESTION_RE.findall(prose(text)))
+
+
 def assist_block(inp: dict) -> "str | None":
     """新手回覆把關（H-011）：超過行數、題數、括號外的內部用語時回 block 理由；其他放行回 None。"""
     st = assist_settings()
@@ -2740,7 +2748,7 @@ def assist_block(inp: dict) -> "str | None":
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
     t = prose(text)
-    m = len(re.findall(r"[？?]+", t))
+    m = question_count(text)
     if m > st["questions"]:
         why.append(f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題")
     t = PAREN_RE.sub(" ", t)
@@ -2842,7 +2850,7 @@ def cmd_watchdog_prompt(a):
 1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py watchdog-queue`。沒有待收 → 立即結束：不寫檔、不推送、不通知。
 2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送「看門狗：有 N 件待收：T-…、T-…；請收件」。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 件待收，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
-4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；`autonomy.merge` 為 false 時只驗收不合併；推送 main。
+4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併；推送 main。
 5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
 6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件）。""")
     return 0
@@ -3260,7 +3268,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.37
+0.9.38
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6160,7 +6168,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 給使用者的一句話（業務語言）：<現在可以做到什麼>
 ```
 
-通過後由 lead 處理合併：`project.json` 的 `autonomy.merge` 為 true 就合併到預設分支，否則先問使用者。（H-006 R4d）
+通過後由 lead 處理合併：開場「已授權」行有「驗收後合併」（`fly` 算出的 `autonomy.merge` 有效值，新手沒寫也算；不看 `project.json` 原始鍵）就合併到預設分支，否則先問使用者。（H-006 R4d、H-011 不變式 9）
 
 ## 交付報告（lead 在一輪結束時彙整）
 
@@ -6172,7 +6180,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-4f19b4c92e7df1452f10cee6d7687b212f7d4d627c3fa4d6d54218d7021cab30  kit/VERSION
+a498f8cd8fda74a006beb76b2b07758345878a55659e74dd251407451e98290e  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -6204,7 +6212,7 @@ a421ac908ef8b152a8fccd24f68e0ffce63739572e4ab4014ba6db71795d8077  kit/skills/res
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 1f53f114a77a9ce3b03a3741b49e9a3cfdeaa1b81ed33686038b7cf28522e36f  kit/skills/teach/SKILL.md
-c9be78dcbcf62f93695f12427d38e6bf701ed952db565c6aff6b7693ed00100a  kit/skills/verify/SKILL.md
+1cf4f513e4dcf0c44d9fe4b316354601ea487cd7ea43bfa4d633b3cbcfc38235  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
 df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md

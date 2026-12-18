@@ -41,7 +41,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 給使用者的一句話（業務語言）：<現在可以做到什麼>
 ```
 
-通過後由 lead 處理合併：`project.json` 的 `autonomy.merge` 為 true 就合併到預設分支，否則先問使用者。（H-006 R4d）
+通過後由 lead 處理合併：開場「已授權」行有「驗收後合併」（`fly` 算出的 `autonomy.merge` 有效值，新手沒寫也算；不看 `project.json` 原始鍵）就合併到預設分支，否則先問使用者。（H-006 R4d、H-011 不變式 9）
 
 ## 交付報告（lead 在一輪結束時彙整）
 
