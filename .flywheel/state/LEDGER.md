@@ -104,3 +104,4 @@
 | 2026-12-18 | T-086 | implementer | full | strong | cloud | S | 0 | 0 | 0 | judge 提示附規格檔清單＋單元例 | 疑點 G；未重評 S11-1 |
 | 2026-12-18 | T-082 | implementer | full | strong | cloud | L | 5 | 0 | 0 | asks_user_setup 結構判斷＋開發集 55 句＋同型句 | 保留組換驗收員才看出照考題修 |
 | 2026-12-18 | T-085 | implementer | full | strong | cloud | M | 1 | 0 | 0 | results-X6-round4＋raw 三包＋舊評審重評做法 | 5/12；約 USD 55 |
+| 2026-12-18 | T-087 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-087 測試段（三條規則各一條 grep＋行數）＋KNOWHOW AGENTS.md 同步 | 只改文字，效果待第五輪量 |
