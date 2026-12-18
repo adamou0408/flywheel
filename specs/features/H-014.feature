@@ -1,4 +1,4 @@
-# 追溯：H-014 R1～R4、D-130、D-131、OQ-015、OQ-018；規格 specs/H-014.md（S1～S24）
+# 追溯：H-014 R1～R4、D-130、D-131、OQ-015、OQ-018；規格 specs/H-014.md（S1～S27）
 # 用詞：進度行＝任務單「- 進度：第 N 步完成（一句話）」；活著的 lead＝最後動靜 ≤ budget.lead_lock_minutes；看門狗＝每 budget.watchdog_hours 小時開新對話的排程
 
 Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接得回來
@@ -76,7 +76,7 @@ Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接�
     When 新執行者推送遇到衝突
     Then 先合併，衝突寫成 OQ 交 lead，不強制推送
 
-  Scenario: R4-例1 舊 lead 已斷，新對話接回 lead
+  Scenario: R4-例1 舊 lead 已斷，adam 開的新對話接回 lead
     Given STATE 並行 session 的 lead 列是舊對話，最後動靜在 2 小時前（14:05）
     And 開場訊息不是執行者 session
     When adam 開新對話
@@ -118,10 +118,22 @@ Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接�
     When 看門狗觸發
     Then 立即結束，不寫檔、不推送、不通知
 
-  Scenario: R4-例5c 看門狗遇到活著的 lead 就結束
-    Given T-053 待收，lead 10 分鐘前還有動靜
+  Scenario: R4-例5c lead 閒置 2 小時但還在，看門狗只叫醒
+    Given T-053 待收，lead session 閒置 2 小時，get_session 狀態是 idle（未封存）
     When 看門狗觸發
-    Then 立即結束，不寫檔
+    Then 用 send_message 對 lead 送「看門狗：有 1 件待收：T-053；請收件」
+    And 不改 lead 列、不封存 lead、不寫檔，然後結束
+
+  Scenario: R4-例5c2 查不到 lead 狀態也只叫醒
+    Given T-053 待收，get_session 本身出錯
+    When 看門狗觸發
+    Then 當作 lead 還在，用 send_message 叫醒
+    And send_message 也失敗時推播 adam「有 1 件待收，main 叫不醒」，不搶 lead
+
+  Scenario: R4-例5c3 lead 已封存才搶
+    Given T-053 待收，get_session 回 lead session 為 archived
+    When 看門狗觸發
+    Then 搶 lead，收 T-053，放 lead，推播一則
 
   Scenario: R4-例5d 該有看門狗但還沒建
     Given autonomy.watchdog 為 true，並行 session 沒有看門狗列
@@ -144,8 +156,8 @@ Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接�
     And 通知是「看門狗收了 3 件：…；還有 2 件留到下次：T-…、T-…」
 
   Scenario: R4-例5g 兩段同時接 lead，推送被拒的那段不做事
-    Given 兩段看門狗從同一個 origin/main 出發，都看到 lead 已斷、T-053 待收
-    When 兩段都把 STATE 的 lead 列改成自己並 git push origin HEAD:main（不加 --force）
+    Given 舊 lead session 已封存，兩段看門狗從同一個 origin/main 出發，都看到 T-053 待收
+    When 兩段都提交一個只改 STATE lead 列的變更並 git push origin HEAD:main（不加 --force）
     Then 先推上的那段接手收件
     And 後推的那段推送被拒，立即結束，不驗收、不寫檔、不通知
 
@@ -154,3 +166,16 @@ Feature: 運行不中斷：不被人的回覆卡住，任何一段斷掉都接�
     When 看門狗結束前
     Then 把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main
     And 30 分鐘後 adam 開新對話，直接當 lead，不提醒「另一段對話還在用」
+
+  Scenario: R4-例6 舊 lead 醒來發現已被接手就不推 main
+    Given 舊 lead 閒置 2 小時後，adam 開的新對話已把 STATE lead 列改成自己並推上 main
+    And 舊 lead 醒來，有一個還沒推的提交
+    When 舊 lead 要推 main，先 git fetch 並跑 fly lead-check
+    Then fly lead-check exit 1，印「這段 main 已被 <新 ID> 接手：不要推 main」
+    And 舊 lead 不推 main，把提交推到 claude/<短題>
+    And 告訴 adam「這段 main 已被 <新 ID> 接手，沒推的內容在分支 claude/<短題>」
+
+  Scenario: R4-例6b 自己仍是 lead 就照常推
+    Given origin/main 的 STATE lead 列是本段且未封存
+    When lead 推 main 前跑 fly lead-check
+    Then exit 0、沒有輸出，照常推 main
