@@ -94,3 +94,4 @@
 - 讀 LEDGER 的「退回次數」「問使用者次數」一律用 `flywheel.count(r, 欄名)`：它會套用行尾〔更正 …：退回 N、問使用者 M〕（多個取最後寫到該欄數字的，「待查」照原值）；不要另寫 `r.get("退回次數")` 正則，test.sh T-069 第 8 項會擋。（src: T-069 12-19）
 - 〔lead 12-19〕isolate_tmp 已套用（0.9.42）；正則只換前面不是字母或 `}` 的 /tmp/，避免改到 `$D53/tmp/` 這類假 TMPDIR 子路徑（T-053 測試踩到）。
 - 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
+- X6 評測的原始結果（lead*.jsonl、工作區）只在跑的那個容器的 mktemp 裡，換 session 就沒了，不能 `score6.py rescore`。評分規則改了要重算舊輪，用結果檔附錄的每格摘要表：`python3 tools/eval/x6/rescore_md.py <results.md> [--table N] [--mech-pass 格,…]`（判讀才能改判的格用 --mech-pass 並在結果檔寫依據）。結果檔一定要附每格表（含評審檢核句、技術題、重問欄），否則之後無法重算。（src: T-070 12-19）
