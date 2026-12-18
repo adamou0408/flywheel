@@ -96,3 +96,4 @@
 - 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
 - 2026-12-18 跑 X6：S06 的中斷要 `secs` ≤20 才砍得到（第 1 輪 29～41 秒就做完，90、45 都退化成 drop_session）。`score6.py` 的單格 pass 沒用到 judge 結果（設計第 6 節有寫），看結果時另看附錄的評審欄；改評分規則後用 `score6.py rescore <目錄>` 重算，不用重跑。N 增加時已有 `<名稱>.json` 的格子會沿用。（src: T-067）
 - 開場提示「有原始碼才印」要靠 `paths.source`：fly install 預設 `paths.source` 是 `[]`，沒填就一律不印 T-071 的「還沒有檢查指令」行；`no_check_line()` 用 `ROOT.glob(g)` 找第一個檔就停。測 session-start 輸出時在 mktemp 目錄 kitcopy＋install 後直接改 project.json（見 test.sh T-071 的 s71）。（src: T-071）
+- X6 評測的原始結果（lead*.jsonl、工作區）只在跑的那個容器的 mktemp 裡，換 session 就沒了，不能 `score6.py rescore`。評分規則改了要重算舊輪，用結果檔附錄的每格摘要表：`python3 tools/eval/x6/rescore_md.py <results.md> [--table N] [--mech-pass 格,…]`（判讀才能改判的格用 --mech-pass 並在結果檔寫依據）。結果檔一定要附每格表（含評審檢核句、技術題、重問欄），否則之後無法重算。（src: T-070 12-19）
