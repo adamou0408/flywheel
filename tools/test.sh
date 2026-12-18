@@ -2565,6 +2565,29 @@ check "7：有標記時 status 成本行採用更正（退回 1+3、問使用者
 check "8：讀這兩欄只經 count()，不各自寫正則" "! grep -qE 'get\\(\"(退回次數|問使用者次數)\"' '$SRC/bin/flywheel.py'"
 cd "$SRC/.."; rm -rf "$D69"
 
+echo "== T-071 全新專案先有檢查指令；不可逆交付說怎麼回復（X6 S02、S10）"
+D71="$(mktemp -d)"; cd "$D71"; kitcopy; fly install --profile core >/dev/null 2>&1; mkdir -p src
+s71(){ python3 - "$1" "$2" <<'P71'
+import json, sys
+c = json.load(open(".flywheel/project.json", encoding="utf-8"))
+c.setdefault("commands", {})["check"] = sys.argv[1]; c.setdefault("paths", {})["source"] = [sys.argv[2]]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P71
+}
+L71='還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數'
+echo 'print(1)' > src/app.py; s71 '' 'src/*.py'
+check "R1 例1：check 空、有原始碼 → 開場印提示行" "fly hook session-start < /dev/null | grep -qF '$L71'"
+s71 'true' 'src/*.py'
+check "R1 例2：check 有值 → 不印" "! fly hook session-start < /dev/null | grep -qF '還沒有檢查指令'"
+rm src/app.py; s71 '' 'src/*.py'
+check "R1 例2：沒有原始碼檔（剛 init）→ 不印" "! fly hook session-start < /dev/null | grep -qF '還沒有檢查指令'"
+check "R1 例3：build-loop 完成條件含先建立檢查指令" "grep 'fly check. 通過' .flywheel/kit/skills/build-loop/SKILL.md | grep -qF 'commands.check 沒設定時先建立再說完成'"
+check "R2 例1：verify 交付報告素材有「出問題怎麼回復」" "grep '^給使用者的一句話' .flywheel/kit/skills/verify/SKILL.md | grep -q '不可逆.*出問題怎麼回復'"
+check "R2 例1：H-016 交付句有「出問題怎麼回復」" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '不可逆.*出問題怎麼回復（回復步驟或備份位置）'"
+check "R2 例2：沒有不可逆動作時不要求" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '沒有就不寫'"
+check "kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+cd "$SRC/.."; rm -rf "$D71"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

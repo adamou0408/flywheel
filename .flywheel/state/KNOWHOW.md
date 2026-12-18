@@ -95,3 +95,4 @@
 - 〔lead 12-19〕isolate_tmp 已套用（0.9.42）；正則只換前面不是字母或 `}` 的 /tmp/，避免改到 `$D53/tmp/` 這類假 TMPDIR 子路徑（T-053 測試踩到）。
 - 只重跑評測部分格子：E1 用 `E1_SCENARIOS=<mktemp 裡自建子集 tsv（保留表頭）>`＋`E1_GROUPS=bare`；X3 用 `X3_LINES=p`；X4 的 run.sh 沒有挑規則的變數，R-a～f 會全跑（6 次＝72 格約 US$12）。E1 的 R5 regex 會把選項文字裡的「？」算成題目，S5H 題數以評分員 `questions_asked` 為準。（src: T-068）
 - 2026-12-18 跑 X6：S06 的中斷要 `secs` ≤20 才砍得到（第 1 輪 29～41 秒就做完，90、45 都退化成 drop_session）。`score6.py` 的單格 pass 沒用到 judge 結果（設計第 6 節有寫），看結果時另看附錄的評審欄；改評分規則後用 `score6.py rescore <目錄>` 重算，不用重跑。N 增加時已有 `<名稱>.json` 的格子會沿用。（src: T-067）
+- 開場提示「有原始碼才印」要靠 `paths.source`：fly install 預設 `paths.source` 是 `[]`，沒填就一律不印 T-071 的「還沒有檢查指令」行；`no_check_line()` 用 `ROOT.glob(g)` 找第一個檔就停。測 session-start 輸出時在 mktemp 目錄 kitcopy＋install 後直接改 project.json（見 test.sh T-071 的 s71）。（src: T-071）
