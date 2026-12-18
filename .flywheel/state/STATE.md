@@ -27,9 +27,12 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-081 X6 評分修正 | session_01W8bP5LQi79xxK5HwVNb2Dk | A | 執行者 | T-081 | claude/T-081-x6score | 12-19 04:37 | 進行中 |
-| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 進行中 |
-| flywheel T-083 接手第一則把關 | session_01W8bP5KufsZcBpYUPfLQrja | A | 執行者 | T-083 | claude/T-083-resumeguard | 12-19 04:37 | 進行中 |
-| flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 進行中 |
+| flywheel T-082 交付退路與權限把關 | session_01W8bP5LdBxbUxG6c61g63Qf | A | 執行者 | T-082 | claude/T-082-deliver | 12-19 04:37 | 待收 |
+| flywheel T-082 驗收 | session_01W8bP5JPGF7Sw5DpfzY7vcd | A | 驗收者 | T-082 | （唯讀） | 12-19 04:47 | 進行中 |
+| flywheel T-083 接手第一則把關 | session_01W8bP5KufsZcBpYUPfLQrja | A | 執行者 | T-083 | claude/T-083-resumeguard | 12-19 04:37 | 待收 |
+| flywheel T-083 驗收 | session_01W8bP5H5KU1Frw5dnFUpYzU | A | 驗收者 | T-083 | （唯讀） | 12-19 04:47 | 進行中 |
+| flywheel T-084 卡住與替身說明 | session_01W8bP5JCFTogkyzq3Mv1nyS | A | 執行者 | T-084 | claude/T-084-brief | 12-19 04:37 | 待收 |
+| flywheel T-084 驗收 | session_01W8bP5JHs3j2fdGZzu7xLZz | A | 驗收者 | T-084 | （唯讀） | 12-19 04:47 | 進行中 |
 | flywheel T-080 認出新手 | session_01W8bP5JxhefWzhUAGYih7zh | A | 執行者 | T-080 | claude/T-080-novice | 12-19 03:55 | 待收 |
 | flywheel T-080 驗收 | session_01W8bP5K1UajoaLeXhFoiFMu | A | 驗收者 | T-080 | （唯讀） | 12-19 04:05 | 重驗中 |
 
