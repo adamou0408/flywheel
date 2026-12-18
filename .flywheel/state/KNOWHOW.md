@@ -87,3 +87,4 @@
 - 2026-12-18 test.sh 各段把輸出寫到固定的 `/tmp/*.txt`（如 `/tmp/q_p.txt`）：同機另一個 session 也在跑 test.sh（例如突變測試同時開 3 份）時會互相覆寫，T4q 的 R8 等項目每次紅的不一樣。看到這種「每輪不同項目紅」先 `pgrep -fax 'bash tools/test.sh'`（-x 整行比對，免得算到自己的 bash -c），等其他份跑完再跑 `fly check`；新段的暫存檔用 `mktemp`（T4zh 照做）。`fly board` 的 L0 泳道＝INBOX 未分類計數，原本圖下方的「INBOX 未分類：N 項」已刪（src: T-059）
 - 並行跑 fly check 時 prompt hook 測試（接續語不印 R8、B 類提醒）會時紅時綠；同版本重跑轉綠就不算退回理由，另開任務修測試時序。（src: T-057 驗收 12-19）
 - 多條實作分支都在 tools/test.sh 尾端加段：先 `git show :1:/:2:/:3:` 取三版，用 `git merge-file --union` 合併，再把寫死的 `VERSION = x` 改成「至少 x」；SHA256SUMS、BOOTSTRAP.md、manifest、.claude 投影取任一邊後重跑 gen、sync。（src: T-059 收件 12-19）
+- tools/test.sh 寫死 /tmp/ 共 843 處，多份同時跑互相覆寫（偶發紅的原因）。修法：`python3 tools/isolate_tmp.py tools/test.sh` 改成每次執行專用的 $FWTMP/（不用 TT，已有段落拿 TT 當變數）；12-19 在暫存區兩份同時跑都 709/0。要等並行分支全合併後再套，否則聯集合併會留下新舊兩行。（src: lead 12-19）
