@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.29
+version: 0.9.31
 updated: 2026-12-18
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.29 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.31 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `d2bd096c15c067f860bdaee601a270b2ee3638840e1d6ef7cee33415dec00895`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `92a5b8919d56f8fb455bb9ad36cd7b05a51cbf7c1babaa8dc72bb2978fe11f0f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -178,6 +178,7 @@ fly uninstall           移除（保留 .flywheel/）
   status          一頁現況
   next            依目前狀態建議下一步
   decisions       只列現行的決定（被取代的不列）
+  pending         列出等你回覆的事（open 的業務 OQ）與剩餘時間
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
@@ -1044,12 +1045,60 @@ def items(folder: str) -> list:
     return out
 
 
+def oq_deadline(s: str) -> "dt.datetime | None":
+    """OQ 期限：`YYYY-MM-DD` 算到當天結束（本機時間）；`YYYY-MM-DDTHH:MM+08:00` 照寫的時間（T-044、D-136）；其他格式回 None（不算逾期）。"""
+    s = (s or "").strip()
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+            return dt.datetime.combine(dt.date.fromisoformat(s) + dt.timedelta(days=1), dt.time()).astimezone()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[+-]\d{2}:\d{2}", s):
+            return dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return None
+
+
 def oq_summary() -> dict:
-    today = dt.date.today().isoformat()
+    now = dt.datetime.now().astimezone()
     rows = [r for r in table_rows(read(STATE / "OQ.md")) if r.get("ID", "").startswith("OQ-")]
     op = [r for r in rows if r.get("狀態") == "open"]
-    late = [r for r in op if re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("期限", "")) and r["期限"] < today]
+    late = [r for r in op if (oq_deadline(r.get("期限", "")) or now) < now]
     return {"open": op, "late": late, "assumed": [r for r in rows if r.get("狀態") == "assumed"]}
+
+
+def pending_rows() -> tuple:
+    """等使用者回覆的：open 且類型「業務」的 OQ，逾期的在前（T-044）。回傳（清單, 逾期數）。"""
+    oq = oq_summary()
+    biz = [r for r in oq["open"] if r.get("類型") == "業務"]
+    late = [r for r in biz if r in oq["late"]]
+    return late + [r for r in biz if r not in late], len(late)
+
+
+def left_text(r: dict) -> str:
+    d = oq_deadline(r.get("期限", ""))
+    if d is None:
+        return "期限格式看不懂"
+    m = int((d - dt.datetime.now().astimezone()).total_seconds() // 60)
+    if m < 0:
+        return "已逾期"
+    return f"剩 {m // 1440} 天" if m >= 1440 else f"剩 {m // 60} 小時" if m >= 60 else f"剩 {m} 分鐘"
+
+
+def pending_line() -> str:
+    """session-start 的待回覆提示；沒有時回空字串（T-044、D-135）。"""
+    rows, late = pending_rows()
+    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部" if rows else ""
+
+
+def cmd_pending(a):
+    rows, late = pending_rows()
+    if not rows:
+        say("沒有待你回覆的事")
+        return 0
+    say(f"待你回覆 {len(rows)} 項（逾期 {late}）")
+    for r in rows:
+        say(f"- {r['ID']}｜{r.get('問題', '')}｜預設：{r.get('預設假設', '') or '-'}｜期限 {r.get('期限') or '-'}｜{left_text(r)}")
+    return 0
 
 
 def open_oq_lines(cap: int = 5) -> list:
@@ -2277,6 +2326,16 @@ def own_rules_lines() -> list:
         return []
 
 
+AUTONOMY_NAMES = (("branch", "開分支"), ("b_decisions", "B 級決策"), ("merge", "驗收後合併"), ("retro", "每輪檢討"))
+
+
+def autonomy_line() -> str:
+    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。"""
+    au = project().get("autonomy")
+    on = [n for k, n in AUTONOMY_NAMES if isinstance(au, dict) and au.get(k) is True]
+    return "已授權（不用再問）：" + "、".join(on) if on else ""
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -2439,7 +2498,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2608,7 +2667,7 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
-                     ("decisions", cmd_decisions)]:
+                     ("decisions", cmd_decisions), ("pending", cmd_pending)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
@@ -2646,7 +2705,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.29
+0.9.31
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -2717,7 +2776,7 @@ if __name__ == "__main__":
 | 使用者說的意思 | 你做 |
 | --- | --- |
 | 不知道從哪開始、然後呢 | `fly next`，轉述第一項 |
-| 現在怎樣、進度 | `fly status`，用 brief 格式回報 |
+| 現在怎樣、進度；待回覆 | `fly status`，用 brief 格式回報；說待回覆就 `fly pending`，全列給他 |
 | 給我看全貌、看板 | `fly board`，把圖與表貼在回覆裡 |
 | 換裝法、停用 skill、卸載 | 先說明會發生什麼，他確認後才執行 |
 
@@ -2726,11 +2785,11 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
 
-**OQ**：每個問題都要有預設假設與期限。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。
+**OQ**：每個問題都要有預設假設與期限：可逆的期限 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者。需要他回覆時，提醒待回覆總數與 `fly pending`。
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
@@ -3258,11 +3317,11 @@ flowchart LR
     U[你] <-- 說話 --> A[agent]
     A -- 執行 --> T[所有指令與檢查]
     A -- 讀寫 --> S[(狀態檔)]
-    A -- 每次回覆最後一行 --> N[建議的下一步]
+    A -- 需要你做事或做決定時 --> N[最後一行的建議]
     N --> U
 ```
 
-agent 主動帶著做，不請學習者去讀文件。每次回覆的最後一行是建議的下一步，寫成可以直接照著回的一句話。指令可以自己執行，也可以用說的請 agent 代為執行。
+agent 主動帶著做，不請學習者去讀文件。需要你做事或做決定時，回覆的最後一行是建議，寫成可以直接照著回的一句話；agent 接著自己做的事不寫成建議。指令可以自己執行，也可以用說的請 agent 代為執行。
 
 ## 時間軸
 
@@ -4703,13 +4762,13 @@ description: 使用者問『要不要…』『先做 A 還是 B』『該不該�
 
 ## 規則
 
-- 最多 3 個選項。選項寫結果差異，不寫技術名詞。
+- 最多 3 個選項，一次最多提 3 張決策卡。選項寫結果差異，不寫技術名詞。
     - 不好：「用 WebSocket 還是 polling？」
     - 好：「資料要即時更新（多 3 天），還是每分鐘更新一次（不增加時間）？」
 - 一定要有建議和逾期預設。使用者沒回應時，工作不能卡住。
 - 一定要說明可逆性。可逆的決定讓人敢快速選。
 - 連結到對應的假設。說不出它影響哪個假設的決策，多半不需要問。
-- 一次最多提 3 張決策卡。
+- 授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔；已授權的不再提醒或重問。例：「A. 授權驗收通過後自動合併（`project.json` 的 `autonomy.merge` 改 true）→ 之後驗收完不用等你」排在「B. 每次合併前問你」前面。
 - 選項中固定一格給「不做」或「只做十分之一」，取兩者較強的一個。（src: 人：使用者，試行）
 - 不可逆時，先派一個新的子代理，只給原話、結果指標與選項，不給你的推理，請它寫反對建議的最強理由與一個清單上沒有的選項。原文填入「反方」，不改寫；新選項要擠掉一個舊的。弱模型環境省略這一步。（src: 人：使用者，試行）
 - 每次有「反方」，在 `LEDGER.md` 記它有沒有改變建議或使用者的選擇。前 5 次都沒有就刪掉上面兩條；有 2 次以上就留。（src: 人：使用者，試行）
@@ -5002,7 +5061,7 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 ````markdown
 ---
 name: oq
-description: 使用者說『不確定』『要問一下別人』『還沒想好』，或問『還有哪些問題沒回答、快到期』時使用；你遇到只有使用者能答的問題也用。記成待確認問題（OQ），附預設答案與期限，工作照預設繼續。
+description: 使用者說『不確定』『要問一下別人』『還沒想好』，或問『還有哪些問題沒回答、快到期』『待回覆』時使用；你遇到只有使用者能答的問題也用。記成待確認問題（OQ），附預設答案與期限，工作照預設繼續。
 ---
 
 # oq：管理待確認問題
@@ -5019,14 +5078,14 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 - **擋住什麼**：哪個假設、規則、任務
 - **預設假設**：如果沒人回答，我們會怎麼做。寫不出預設假設的才算「阻塞」。
 - **負責人**：具名
-- **期限**：日期
+- **期限**：可逆的 1 小時，寫到時間（`YYYY-MM-DDTHH:MM+08:00`）；不可逆或花錢超出授權的寫日期（`YYYY-MM-DD`，當天結束才算逾期）
 
-預設假設的選法：選最保守、最容易之後放寬的那一個（例如權限從嚴、範圍從小）。
+預設假設的選法：依 agents-block 的判斷法（第一性原理、五步驟、三年後、可逆性），授權後飛輪驗收最快的優先；一樣快時選最保守、最容易之後放寬的那一個（例如權限從嚴、範圍從小）。
 
 ## 分流
 
 - 技術類：派給 architect，不出現在給使用者的 brief。
-- 業務類、非阻塞：累積後在 brief 的「需要你決定」提出，一次最多 3 項，依擋路程度排序。
+- 業務類、非阻塞：累積後在 brief 的「需要你決定」提出，一次最多 3 項，依擋路程度排序；同時提醒待回覆總數與說「待回覆」或打 `fly pending` 看全部。
 - 業務類、阻塞：立刻用 `decision-card` 提出，brief 置頂。
 
 ## 到期未答
@@ -5531,18 +5590,18 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-f40d74d2c9345bd0339a64eeea73fb234eef1297e07b6a5f9a01e287b515cd6a  kit/VERSION
+32b840fad4a326741cc06844fd7b49534d617bf47689b205c1c297166df934d1  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-22590cec45923df675d38cb04a385bd23996b66690b900f6952418ca152dfcb5  kit/agents-block.md
+f7fa8653340f61f39737bff0042cbf6f56beb00021ffc30c71ec92873e42e521  kit/agents-block.md
 1e0641a95f7b30803cde4ba03f828f09ca8db0e465ec0ba9931a22c9dcd36576  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
 dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/install.md
 1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
-b8e1456cc2efaa95ac720583e2ad497ef48f56a5dba4c7c5ef0aef4ec7d67db2  kit/docs/onboarding.md
+d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 53dca418434f49a47d0da9f6e34ef9da81f970ee079e7c8e3e57da2b03f34a9b  kit/skills/adopt/SKILL.md
@@ -5550,13 +5609,13 @@ c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/proce
 ac854d6533e0fa92890296711bc20b99a0f8db60cc258559bb8bb27994a22821  kit/skills/build-loop/SKILL.md
 7991d5f3d4545d667e408daf6a92d40aa5b3421f8595ee24e9ae61cde756a01b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-2e51462862398f18e37b0ad15b364cce24368589b66e60a98885b1640c2f78d1  kit/skills/decision-card/SKILL.md
+4cc53fb6738ad8544f2fffdb71ff6b147fbe55febfbdfba93b56527a310ba354  kit/skills/decision-card/SKILL.md
 c02bf9dc13168214e0ef1161348a3d6f3aa80986a38de06b9eb05cb25c5c587d  kit/skills/example-mapping/SKILL.md
 4c7df70fcd73996aa376e6868f19c8c74c73d2f51decd8e78ff3a51286b56c94  kit/skills/handoff/SKILL.md
 30e8173c5838dea43debef6cd2c2c1d13ae039917d2b48c650b2bcae6aee3bc3  kit/skills/inbox-triage/SKILL.md
 438f351f07fd8c405e51868cc2900311f86975cf76374c834696fa22de04d407  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-8dfa75ba10d15a31f97cb6d2e6379e02cab856e2a062cc03b33926d5b0eb2a79  kit/skills/oq/SKILL.md
+6f1f2d8c8e4faa19271eb9dfacdf856d20182c7cf0a86336ef6646458ff3f760  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
 736ea562c8952372340bc082a1a11cd69175210344424247d68d72cb89daf79a  kit/skills/resume/SKILL.md
 65c32e091dca0487ac535dc9083993fb011c3e381671fd4e4673b932eeeacd18  kit/skills/retro/SKILL.md

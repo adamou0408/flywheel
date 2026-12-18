@@ -56,3 +56,5 @@
 | 2026-12-14 | T-040 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | not_lead_line 兩行自帶做法；T4za 測試 | X5 第 1 輪後修正 |
 | 2026-12-14 | T-041 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T-draft 草稿號；T4za 測試；tools/eval/x5 | X5 第 2 輪後修正，第 3 輪達標 |
 | 2026-12-18 | T-042 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zb 測試；派工語言與條件式結尾規則 | adam 12-18 回饋 1、2 |
+| 2026-12-18 | T-043 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | T4zc 測試；autonomy_line | 授權一次就記住 |
+| 2026-12-18 | T-044 | implementer | full | strong | 雲端 | M | 0 | 0 | 0 | fly pending；T4zd 測試 | 待回覆清單、可逆 1 小時 |

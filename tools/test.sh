@@ -1668,7 +1668,57 @@ check "2：agents-block 不再含「每次回覆最後一行給一個建議」�
 check "2：agents-block 第 30 行仍是不知所措、取代最後一行的建議" "sed -n 30p '$AB' | grep -F '不知所措' | grep -qF '取代最後一行的建議'"
 check "3：brief 的下一步、resume 的最後一行、handoff 的下一步改成需要他做事或做決定時才給" "grep '^下一步：' '$BR' | grep -qF '需要他做事或做決定時' && grep -F '最後一行：建議的下一步' '$RS' | grep -qF '需要他做事或做決定時' && grep -F '用 \`brief\` 格式' '$HO' | grep -qF '需要他做事或做決定時' && ! grep -qF '下一步仍是最後一行' '$BR'"
 check "5：agents-block ≤60 行、resume ≤50 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
-check "VERSION 0.9.29" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.29 ]"
+# VERSION 改由 T4zc 檢查（T-043）
+
+
+echo "== T4zc 授權一次就記住；選項以授權後不必等人優先（T-043，D-130、D-131）"
+AB="$SRC/kit/agents-block.md"; DC="$SRC/kit/skills/decision-card/SKILL.md"; OB="$SRC/kit/docs/onboarding.md"
+aut(){ python3 -c "import json,sys;p='.flywheel/project.json';c=json.load(open(p));c['autonomy']=json.loads(sys.argv[1]);json.dump(c,open(p,'w'))" "$1"; }
+mkproj; fly install --profile core >/dev/null
+fly hook session-start < /dev/null > /tmp/zc1.txt 2>&1
+aut '{"retro":true,"branch":true,"b_decisions":true,"merge":true}'; fly hook session-start < /dev/null > /tmp/zc2.txt 2>&1
+aut '{"retro":false,"branch":false,"b_decisions":false,"merge":false}'; fly hook session-start < /dev/null > /tmp/zc3.txt 2>&1; RC3=$?
+aut '"yes"'; fly hook session-start < /dev/null > /tmp/zc4.txt 2>&1; RC4=$?
+check "1：預設（只有 b_decisions）→ 現況印「已授權（不用再問）：B 級決策」" "grep -qxF '已授權（不用再問）：B 級決策' /tmp/zc1.txt && [ \$(grep -n '^已授權' /tmp/zc1.txt | cut -d: -f1) -gt \$(grep -n 'fly 現況' /tmp/zc1.txt | cut -d: -f1) ]"
+check "1：全為 true → 依序列出開分支、B 級決策、驗收後合併、每輪檢討" "grep -qxF '已授權（不用再問）：開分支、B 級決策、驗收後合併、每輪檢討' /tmp/zc2.txt"
+check "1：全為 false 或 autonomy 不是物件 → 不印、不報錯" "[ $RC3 -eq 0 ] && [ $RC4 -eq 0 ] && ! grep -q '已授權' /tmp/zc3.txt /tmp/zc4.txt && ! grep -q Traceback /tmp/zc3.txt /tmp/zc4.txt && grep -q 'fly 現況' /tmp/zc4.txt"
+check "2：agents-block 決策分級行：授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔；已授權的不再提醒或重問" "grep -F '決策分級' '$AB' | grep -F '授權一次就能讓飛輪自己驗收' | grep -F '不必等他回覆的選項排第一' | grep -F '寫明授權哪一條、寫在哪個檔' | grep -qF '已授權的不再提醒或重問'"
+check "3：decision-card 有同一條規則與一個例子" "grep -F '不必等他回覆的選項排第一' '$DC' | grep -qF '已授權的不再提醒或重問' && grep -F '例：' '$DC' | grep -qF 'autonomy'"
+check "T-042 驗收附註：onboarding 最後一行建議改成有事才給" "! grep -qF '每次回覆的最後一行是建議的下一步' '$OB' && ! grep -qF '每次回覆最後一行' '$OB' && grep -qF '需要你做事或做決定時' '$OB'"
+check "4：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+# VERSION 改由 T4zd 檢查（T-044）
+
+
+echo "== T4zd 待回覆清單＋可逆項 1 小時逾期（T-044，D-135、D-136）"
+AB="$SRC/kit/agents-block.md"; OQS="$SRC/kit/skills/oq/SKILL.md"
+mkproj; fly install --profile core >/dev/null
+fly pending > /tmp/zd0.txt 2>&1; RC0=$?
+fly hook session-start < /dev/null > /tmp/zd0s.txt 2>&1
+TS() { python3 -c "import datetime as d,sys;print((d.datetime.now(d.timezone(d.timedelta(hours=8)))+d.timedelta(minutes=int(sys.argv[1]))).strftime('%Y-%m-%dT%H:%M+08:00'))" "$1"; }
+PAST="$(TS -30)"; SOON="$(TS 90)"; TODAY="$(date +%F)"
+cat >> .flywheel/state/OQ.md <<O
+| OQ-101 | 過期日期 | 業務 | H-1 | 預設甲 | 王 | 2020-01-01 | open | |
+| OQ-102 | 今天到期 | 業務 | H-1 | 預設乙 | 王 | $TODAY | open | |
+| OQ-103 | 半小時前到期 | 業務 | H-1 | 預設丙 | 王 | $PAST | open | |
+| OQ-104 | 一個半小時後到期 | 業務 | H-1 | 預設丁 | 王 | $SOON | open | |
+| OQ-105 | 技術問題 | 技術 | H-1 | 預設戊 | 王 | 2020-01-01 | open | |
+| OQ-106 | 已答 | 業務 | H-1 | 預設己 | 王 | 2020-01-01 | answered | 是 |
+O
+fly pending > /tmp/zd1.txt 2>&1; RC1=$?
+fly hook session-start < /dev/null > /tmp/zd1s.txt 2>&1; fly status > /tmp/zd1t.txt 2>&1
+row(){ grep -F -- "- $1｜" /tmp/zd1.txt; }
+check "1：沒有待回覆 → 印「沒有待你回覆的事」" "[ $RC0 -eq 0 ] && grep -qxF '沒有待你回覆的事' /tmp/zd0.txt"
+check "1：只列 open 的業務 OQ（技術、已答不列），共 4 項、逾期 2" "[ $RC1 -eq 0 ] && grep -qxF '待你回覆 4 項（逾期 2）' /tmp/zd1.txt && ! grep -qE 'OQ-10[56]' /tmp/zd1.txt && [ \$(grep -c '^- OQ-' /tmp/zd1.txt) -eq 4 ]"
+check "1：每項含 ID、問題、預設、期限、剩餘時間" "row OQ-104 | grep -F '一個半小時後到期' | grep -F '預設：預設丁' | grep -F \"期限 \$SOON\" | grep -qE '剩 (1 小時|8[0-9] 分鐘|90 分鐘)'"
+check "1：逾期的標出、排在前面" "row OQ-101 | grep -qF '已逾期' && row OQ-103 | grep -qF '已逾期' && [ \$(grep -n 'OQ-103' /tmp/zd1.txt | cut -d: -f1) -lt \$(grep -n 'OQ-104' /tmp/zd1.txt | cut -d: -f1) ]"
+check "2：日期期限當天結束才逾期；帶時區的時間過了就逾期、還沒到不逾期" "! row OQ-102 | grep -qF '已逾期' && row OQ-102 | grep -qF '剩 ' && row OQ-103 | grep -qF '已逾期' && ! row OQ-104 | grep -qF '已逾期'"
+check "2：status 的逾期數也算進帶時間的期限（OQ-101、103、105）" "grep -qF 'OQ：open 5（逾期 3）' /tmp/zd1t.txt"
+check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep -qxF '待你回覆 4 項（逾期 2）：說『待回覆』或打 \`fly pending\` 看全部' /tmp/zd1s.txt && ! grep -q '待你回覆' /tmp/zd0s.txt"
+check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
+check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
+check "5：agents-block 對照表有「待回覆」→ fly pending" "grep -E '^\| .*待回覆.* \|.*fly pending' '$AB' >/dev/null"
+check "6：agents-block ≤60 行；kit 規則總行數不增加（≤1063）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 1063 ]"
+check "VERSION 0.9.31" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.31 ]"
 
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"

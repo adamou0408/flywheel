@@ -13,6 +13,7 @@
   status          一頁現況
   next            依目前狀態建議下一步
   decisions       只列現行的決定（被取代的不列）
+  pending         列出等你回覆的事（open 的業務 OQ）與剩餘時間
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
@@ -879,12 +880,60 @@ def items(folder: str) -> list:
     return out
 
 
+def oq_deadline(s: str) -> "dt.datetime | None":
+    """OQ 期限：`YYYY-MM-DD` 算到當天結束（本機時間）；`YYYY-MM-DDTHH:MM+08:00` 照寫的時間（T-044、D-136）；其他格式回 None（不算逾期）。"""
+    s = (s or "").strip()
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", s):
+            return dt.datetime.combine(dt.date.fromisoformat(s) + dt.timedelta(days=1), dt.time()).astimezone()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[+-]\d{2}:\d{2}", s):
+            return dt.datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    return None
+
+
 def oq_summary() -> dict:
-    today = dt.date.today().isoformat()
+    now = dt.datetime.now().astimezone()
     rows = [r for r in table_rows(read(STATE / "OQ.md")) if r.get("ID", "").startswith("OQ-")]
     op = [r for r in rows if r.get("狀態") == "open"]
-    late = [r for r in op if re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("期限", "")) and r["期限"] < today]
+    late = [r for r in op if (oq_deadline(r.get("期限", "")) or now) < now]
     return {"open": op, "late": late, "assumed": [r for r in rows if r.get("狀態") == "assumed"]}
+
+
+def pending_rows() -> tuple:
+    """等使用者回覆的：open 且類型「業務」的 OQ，逾期的在前（T-044）。回傳（清單, 逾期數）。"""
+    oq = oq_summary()
+    biz = [r for r in oq["open"] if r.get("類型") == "業務"]
+    late = [r for r in biz if r in oq["late"]]
+    return late + [r for r in biz if r not in late], len(late)
+
+
+def left_text(r: dict) -> str:
+    d = oq_deadline(r.get("期限", ""))
+    if d is None:
+        return "期限格式看不懂"
+    m = int((d - dt.datetime.now().astimezone()).total_seconds() // 60)
+    if m < 0:
+        return "已逾期"
+    return f"剩 {m // 1440} 天" if m >= 1440 else f"剩 {m // 60} 小時" if m >= 60 else f"剩 {m} 分鐘"
+
+
+def pending_line() -> str:
+    """session-start 的待回覆提示；沒有時回空字串（T-044、D-135）。"""
+    rows, late = pending_rows()
+    return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部" if rows else ""
+
+
+def cmd_pending(a):
+    rows, late = pending_rows()
+    if not rows:
+        say("沒有待你回覆的事")
+        return 0
+    say(f"待你回覆 {len(rows)} 項（逾期 {late}）")
+    for r in rows:
+        say(f"- {r['ID']}｜{r.get('問題', '')}｜預設：{r.get('預設假設', '') or '-'}｜期限 {r.get('期限') or '-'}｜{left_text(r)}")
+    return 0
 
 
 def open_oq_lines(cap: int = 5) -> list:
@@ -2112,6 +2161,16 @@ def own_rules_lines() -> list:
         return []
 
 
+AUTONOMY_NAMES = (("branch", "開分支"), ("b_decisions", "B 級決策"), ("merge", "驗收後合併"), ("retro", "每輪檢討"))
+
+
+def autonomy_line() -> str:
+    """`autonomy` 為 true 的環節：開場提醒已授權、不再重問（T-043、D-130）；全為 false 或格式不對回空字串。"""
+    au = project().get("autonomy")
+    on = [n for k, n in AUTONOMY_NAMES if isinstance(au, dict) and au.get(k) is True]
+    return "已授權（不用再問）：" + "、".join(on) if on else ""
+
+
 def write_lead_lock(sid: str, event: str):
     try:
         run_file("lead.json").write_text(json.dumps(
@@ -2274,7 +2333,7 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines() + [ln for ln in (check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        say("\n".join(status_lines() + [ln for ln in (autonomy_line(), pending_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -2443,7 +2502,7 @@ def main():
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(fn=cmd_uninstall)
     for name, fn in [("doctor", cmd_doctor), ("status", cmd_status), ("next", cmd_next), ("board", cmd_board), ("gc", cmd_gc),
-                     ("decisions", cmd_decisions)]:
+                     ("decisions", cmd_decisions), ("pending", cmd_pending)]:
         sub.add_parser(name).set_defaults(fn=fn)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
