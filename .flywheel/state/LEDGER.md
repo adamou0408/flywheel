@@ -86,3 +86,4 @@
 | 2026-12-18 | T-066 | lead | full | strong | cloud | S | 0 | 0 | 0 | question_count 共用; verify 照開場授權行 | T-060 驗收附註修正；整合 0.9.41 |
 | 2026-12-18 | T-069 | lead | full | strong | cloud | S | 0 | 0 | 0 | LEDGER 更正標記共用解析 count() | T-065 驗收附註修正；整合 0.9.42 |
 | 2026-12-18 | T-068 | lead | full | strong | cloud | M | 0 | 0 | 0 | results-regression-T068.md; D-186 重跑判定法 | 約 US$21.49；真退步 0 格 |
+| 2026-12-18 | T-067 | lead | full | strong | cloud | L | 0 | 0 | 0 | results-X6-round1.md; X6 第一份 D-143 實測 | 約 US$30.1；7/12 未達標，新手軸掉 |
