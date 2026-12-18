@@ -2731,6 +2731,14 @@ check "T-082 例2：否定句不擋" "[ -z \"\$(t82stop '我不會叫你按允�
 for s in '店員允許改價，店長看得到紀錄。' '這個系統允許三個人同時登入。' '我已經改好設定，重新整理就看得到。' '我在終端機跑了測試，全部通過。' '表格我直接貼在下面了。' '權限的事我處理好了，你不用動。' '允許退貨的期限是七天。' '點上面的連結就能打開價目表。' '我會在對話裡直接回覆你。' '按下載就能存到手機。'; do
   check "T-082 誤判：「$s」不擋" "[ -z \"\$(t82stop '$s')\" ]"
 done
+for s in '請點確認視窗的允許。' '到設定把權限打開，我就能幫你存檔。' '你可以在 Windows 搜尋 PowerShell，打開後輸入 pip install pandas。' '麻煩到系統偏好設定，把 Claude 的完整磁碟取用權限勾起來。' '請允許這個工具存取你的資料夾。' '跳出確認時按允許就好，不用擔心。' '請按下「Allow for this session」。' '請按「允許這次存取權限」。' '別忘了按允許。'; do
+  check "T-082 退回：「$s」→ block" "t82blk '$s'"
+done
+for s in '店員允許改價' '設定好了，明天會自動寄' '我在終端機跑過測試，全過' '你說「跳出確認我會按允許」，我改用網頁連結'; do
+  check "T-082 退回誤判：「$s」不擋" "[ -z \"\$(t82stop '$s')\" ]"
+done
+check "T-082 退回：> 引用行不擋" "[ -z \"\$(t82stop \"\$(printf '> 跳出確認我會按允許\n我改用網頁連結。')\")\" ]"
+check "T-082 退回：關鍵詞組 2（加權限）、3（設定裡把權限打開）各一句只命中自己" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;h=lambda t:[i for i,r in enumerate(f.SETUP_ASK_RES) if r.search(t)];assert h('在設定裡加一條權限給它')==[1] and h('請到設定把相機權限打開')==[2]\""
 check "T-082 R2：assist_guard false 或 stop_hook_active → 不擋" "t82cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ] && t82cfg pass && [ -z \"\$(t82stop '跳出確認時請按允許。' '{\"stop_hook_active\": true}')\" ]"
 t82cfg "c.setdefault('hooks',{})['english_guard']=True"
 t82stop "$(printf 'Here is the thing you asked for today\n1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n跳出確認時請按允許。\n')" > "$T82/st3.txt"

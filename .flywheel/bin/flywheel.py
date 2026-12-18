@@ -3043,26 +3043,32 @@ def question_count(text: str) -> int:
 
 SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
 SETUP_ASK_RES = [re.compile(p, re.I) for p in (
-    r"(按|點|選|勾)[下一個選「『\"\s]{0,4}(允許|allow|核准)",
-    r"允許規則|(加|新增)[^。！？\n]{0,8}(權限|permission)",
-    r"(請|你|幫我|麻煩)[^。！？\n]{0,6}(改|調整|修改|打開|開啟)[^。！？\n]{0,6}設定|(在|到|打開|開啟)[^。！？\n]{0,12}設定[^。！？\n]{0,6}(加|改|勾|開啟|關掉)",
-    r"貼(進|到|在|上)[^。！？\n]{0,8}(對話框|終端機|terminal|命令列|視窗)|(複製|貼上)[^。！？\n]{0,20}按 ?enter",
-    r"(打開|開啟|開)[^。！？\n]{0,4}(終端機|terminal|命令提示字元|powershell|cmd)[^。！？\n]{0,10}(輸入|打|執行|貼)|(在|到)(終端機|命令列)[^。！？\n]{0,6}(輸入|打入|執行)",
+    r"(按|點|選|勾|click|press|tap|select)[^。！？!?\n]{0,10}(允許|allow|核准)",
+    r"允許規則|(加|新增)[^。！？!?\n，]{0,8}(權限|permission)",
+    r"(請|麻煩|你|到|去|在)[^。！？!?\n]{0,10}設定[^。！？!?\n]{0,20}權限[^。！？!?\n]{0,6}(打開|開啟|開起來|勾起來|勾選)",
+    r"貼(進|到|在|上)[^。！？!?\n]{0,8}(對話框|終端機|terminal|命令列|視窗)|(複製|貼上)[^。！？!?\n]{0,20}按 ?enter",
+    r"(終端機|terminal|命令提示字元|powershell|cmd|命令列)[^。！？!?\n]{0,15}(輸入|打入|執行|貼上)",
+    r"(請|麻煩|需要你|你要)[^。！？!?\n，]{0,4}允許[^。！？!?\n]{0,15}(存取|讀取|使用|權限|access)",
 )]
-SETUP_NEG_RE = re.compile(r"不會叫|不用|不必|不需要|無需|免|別|不要|不會要")
-QUOTE_RE = re.compile(r"[「『“\"][^「」『』“”\"\n]{6,}[」』”\"]")
+SETUP_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘)|不要(?!忘)")
+USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
 def asks_user_setup(text: str) -> bool:
     """回覆叫使用者按允許、加允許規則或改設定、貼指令、開終端機打指令時回 True（T-082）；
-    程式碼、引述（6 字以上的引號內容、> 開頭的行）、否定句不算。"""
+    程式碼、引用使用者原話（「你說「…」」、> 開頭的行）不算；命中處所在子句（逗號隔開）有否定詞或以「我」開頭也不算。"""
     for r in NOT_PROSE_RES[:2]:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
-    text = QUOTE_RE.sub(" ", text)
+    text = USER_QUOTE_RE.sub(" ", text)
     for sent in re.split(r"[。！？!?；;\n]", text):
-        if not SETUP_NEG_RE.search(sent) and any(r.search(sent) for r in SETUP_ASK_RES):
-            return True
+        for r in SETUP_ASK_RES:
+            for m in r.finditer(sent):
+                a = max(sent.rfind(c, 0, m.start()) for c in "，,") + 1
+                b = min([k for k in (sent.find(c, m.start()) for c in "，,") if k >= 0] or [len(sent)])
+                clause = sent[a:b].strip()
+                if not SETUP_NEG_RE.search(clause) and not clause.startswith("我"):
+                    return True
     return False
 
 
