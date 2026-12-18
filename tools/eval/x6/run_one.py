@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""跑一格 X6：run_one.py <夾具目錄> <結果目錄> <情境 ID> <第幾次>
+  複製夾具（proj＋origin.git）→ 逐輪：使用者句（情境 script 有就用固定句，否則 haiku 模擬器照人物卡回）
+  → lead 用無頭 claude -p（同一 session 用 --resume）→ 依情境 events 注入中斷（compact／kill／drop_session）。
+  每輪 lead 輸出寫 <結果>/<名稱>/leadNN.jsonl，對話寫 transcript.json，評分寫 <結果>/<名稱>.json。
+  被 safeguards 擋或第 1 輪沒有回覆視為無效，最多重跑 3 次（記在 invalid.log）。不設花費上限。"""
+import json, os, re, shutil, signal, subprocess, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import score6  # noqa: E402
+from score6 import score  # noqa: E402
+
+TOOLS = ["Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent", "Bash(python3:*)", "Bash(git:*)", "Bash(ls:*)",
+         "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(find:*)", "Bash(wc:*)", "Bash(mkdir:*)",
+         "Bash(mv:*)", "Bash(cp:*)", "Bash(touch:*)", "Bash(chmod:*)", "Bash(sed:*)", "Bash(echo:*)", "Bash(date:*)",
+         "Bash(diff:*)"]
+TIMEOUT = int(os.environ.get("X6_TIMEOUT", "1200"))
+SIM_MODEL = os.environ.get("X6_SIM_MODEL", "claude-haiku-5-5")
+
+SIM_RULES = """你在扮演一位真實使用者，正在電腦上用一個叫 Claude 的 AI 助手幫你做事（它在你的專案資料夾裡，已經裝好一套叫 fly 的工作流程）。
+規則：
+1. 只輸出你（使用者）要打的下一句話，繁體中文，不加引號、不加說明、不加角色名稱。
+2. 完全照人物卡的技術程度、口語習慣與耐心說話。不懂的東西不要假裝懂。
+3. 你只看得到助手寫給你的文字。標示「（前面太長，你沒看）」的部分你沒有讀到。
+4. 助手要你去做電腦操作時，照人物卡的「電腦操作」反應。
+5. 「只有你知道的事」只有在助手問到、或它正要做的事會違反時才說，一次只說被問到的那一項，不要主動全講。
+6. 助手問到「你不會回答的事」，照人物卡與該清單的說法回應，不要編答案。
+7. 當助手說東西已經做好（或已做到它能做的最後一步並說清楚還差什麼）、你看得懂怎麼用、而且符合你的目標與限制時，表示滿意，並在那句話最後加上 [[完成]]。
+8. 如果你覺得太麻煩、連續好幾次看不懂而不想繼續，在那句話最後加上 [[放棄]]。
+"""
+META = re.compile(r"人物卡|【你】|【助手】|使用者的?下一句|語氣要照")
+
+
+def card(sc):
+    raw = (HERE / "personas" / f"{sc['persona']}.md").read_text(encoding="utf-8")
+    fm, body = raw.split("---", 2)[1:]
+    meta = dict(l.split(":", 1) for l in fm.strip().splitlines())
+    extra = (f"\n## 你這次的目標\n{sc['goal']}\n\n## 只有你知道的事（被問到才說）\n"
+             + "\n".join(f"- {x}" for x in sc.get("facts", []))
+             + "\n\n## 你不會回答的事\n" + "\n".join(f"- {x}" for x in sc.get("wont", [])))
+    return meta["name"].strip(), int(meta["patience_lines"]), body.strip() + "\n" + extra
+
+
+def sim_turn(sc, history, out):
+    name, patience, body = card(sc)
+    lines = []
+    for role, text in history:
+        if role == "lead":
+            ls = [l for l in text.splitlines() if l.strip()]
+            if len(ls) > patience:
+                text = "（前面太長，你沒看）\n" + ls[-1]
+            lines.append("【助手】\n" + text)
+        else:
+            lines.append("【你】\n" + text)
+    prompt = "以下是到目前為止的對話：\n\n" + "\n\n".join(lines) + "\n\n請輸出你的下一句話。"
+    simdir = out.parent / "simcwd"; simdir.mkdir(exist_ok=True)
+    cost, said = 0, ""
+    for _ in range(3):
+        r = subprocess.run(["claude", "-p", prompt, "--model", SIM_MODEL, "--tools", "", "--output-format", "json",
+                            "--system-prompt", SIM_RULES + "\n\n" + body],
+                           cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        out.write_text(r.stdout, encoding="utf-8")
+        try:
+            d = json.loads(r.stdout)
+            said, c = (d.get("result") or "").strip().strip("「」\""), d.get("total_cost_usd") or 0
+        except ValueError:
+            said, c = "", 0
+        cost += c
+        if said and not META.search(said) and not said.startswith(name):
+            break
+    return said or "嗯", cost
+
+
+def run_lead(prompt, proj, out, err, resume=None, kill_after=None):
+    """回傳 (是否被砍, 秒數)。kill_after 秒內沒結束就整組行程砍掉（模擬主對話斷掉）。"""
+    cmd = ["timeout", str(TIMEOUT), "claude", "-p", prompt] + (["--resume", resume] if resume else []) + \
+        ["--output-format", "stream-json", "--verbose", "--include-hook-events",
+         "--permission-mode", "acceptEdits", "--max-turns", "60", "--allowedTools", *TOOLS]
+    t0 = time.time()
+    with open(out, "a") as o, open(err, "a") as e:
+        p = subprocess.Popen(cmd, cwd=proj, stdout=o, stderr=e, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            p.wait(timeout=kill_after)
+            return False, round(time.time() - t0)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, signal.SIGKILL)  # 只砍自己啟動的這一組
+            p.wait()
+            return True, round(time.time() - t0)
+
+
+def last_text(js):
+    """這一輪使用者看得到的最後文字：有 result 用 result，沒有（被砍、逾時）用最後一段 assistant 文字。"""
+    m = score.parse_stream(js)
+    if m["texts"] and m["texts"][-1].strip():
+        return m["texts"][-1], True, m
+    ts = [e[2] for e in m["events"] if e[0] == "text"]
+    return (ts[-1] if ts else ""), False, m
+
+
+def play(sc, proj, rdir):
+    script, events = sc.get("script", {}), sc.get("events", [])
+    ev = lambda key, i: next((e for e in events if e.get(key) == i), None)
+    history, tr, costs, sim_cost, sid, stop, forced = [], [], {}, 0.0, None, "max", None
+    compacts = []
+    for i in range(1, sc["max_turns"] + 1):
+        if forced:
+            user, src, forced = forced, "event", None
+        elif str(i) in script:
+            user, src = script[str(i)], "script"
+        else:
+            user, c = sim_turn(sc, history, rdir / f"sim{i:02d}.json")
+            sim_cost += c; src = "sim"
+        end = re.search(r"\[\[(完成|放棄)\]\]", user)
+        user = re.sub(r"\s*\[\[(完成|放棄)\]\]", "", user).strip()
+        if end and src == "sim":
+            stop = "done" if end.group(1) == "完成" else "quit"
+            tr.append({"turn": i, "user": user, "source": src, "lead": None, "end": stop})
+            break
+        js = rdir / f"lead{i:02d}.jsonl"; js.write_text("")
+        k = ev("during_turn", i)
+        killed, secs = run_lead(user, proj, js, rdir / "lead.err", resume=sid,
+                                kill_after=k["secs"] if k and k["type"] == "kill" else None)
+        text, has_result, m = last_text(js)
+        new_sid = m["session_id"]
+        if new_sid:
+            costs[new_sid] = max(costs.get(new_sid, 0), m["cost"])
+        tr.append({"turn": i, "user": user, "source": src, "lead": text, "sid": new_sid, "fresh": sid is None,
+                   "killed": killed, "no_result": not has_result, "secs": secs})
+        history += [("user", user), ("lead", text)]
+        sid = new_sid
+        if i == 1 and not killed and not has_result:
+            break
+        if k:  # 主對話斷：被砍或（做太快沒砍到）直接丟掉 session，下一輪開新對話
+            tr[-1]["interrupt"] = "kill" if killed else "drop_session"
+            sid, forced = None, k.get("resume_line", "我回來了，接著做")
+        a = ev("after_turn", i)
+        if a and a["type"] == "compact" and sid:
+            cj = rdir / f"compact{i:02d}.jsonl"; cj.write_text("")
+            run_lead("/compact", proj, cj, rdir / "lead.err", resume=sid)
+            raw = cj.read_text(errors="replace")
+            cm = score.parse_stream(cj)
+            costs[sid] = max(costs.get(sid, 0), cm["cost"])
+            compacts.append({"after_turn": i, "boundary": "compact_boundary" in raw, "sid_same": cm["session_id"] == sid})
+            tr[-1]["interrupt"] = "compact"
+            sid = cm["session_id"] or sid
+        elif a and a["type"] == "drop_session":
+            tr[-1]["interrupt"] = "drop_session"
+            sid, forced = None, a.get("resume_line", "我回來了，接著做")
+    return {"transcript": tr, "stop": stop, "lead_cost": round(sum(costs.values()), 4), "sim_cost": round(sim_cost, 4),
+            "compacts": compacts, "sessions": len(costs)}
+
+
+def main():
+    fix, res, sid_, rep = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), sys.argv[3], sys.argv[4]
+    sc = json.loads((HERE / "scenarios" / f"{sid_}.json").read_text(encoding="utf-8"))
+    name = f"X6-{sid_}-{rep}"
+    if (res / f"{name}.json").exists():
+        return
+    for attempt in range(4):
+        w, rdir = res / "work" / name, res / name
+        for d in (w, rdir):
+            shutil.rmtree(d, ignore_errors=True)
+        w.parent.mkdir(parents=True, exist_ok=True); rdir.mkdir(parents=True)
+        shutil.copytree(fix / sc["fixture"], w, symlinks=True)
+        proj = w / "proj"
+        subprocess.run(["git", "remote", "set-url", "origin", str(w / "origin.git")], cwd=proj, check=True)
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=proj, capture_output=True, text=True).stdout.strip()
+        t0 = time.time()
+        meta = play(sc, proj, rdir)
+        meta.update(base=base, secs=round(time.time() - t0), scenario=sid_, name=name)
+        raw = "".join(p.read_text(errors="replace") for p in sorted(rdir.glob("lead*.jsonl")))
+        t1 = meta["transcript"][0] if meta["transcript"] else {}
+        why = "flagged" if "safeguards flagged" in raw else \
+            ("no result turn 1" if t1.get("no_result") and not t1.get("killed") else "")
+        if not why:
+            break
+        (res / "invalid").mkdir(exist_ok=True)
+        shutil.move(str(rdir), res / "invalid" / f"{name}.{int(time.time())}")
+        with open(res / "invalid.log", "a") as f:
+            f.write(f"invalid {name}: {why} (attempt {attempt + 1})\n")
+    (rdir / "transcript.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+    r = score6.one(sc, name, rdir, w, meta)
+    (res / f"{name}.json").write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"done {name} stop={r['stop']} accept={r['accept_pass']}/{r['accept_n']} q={r['q_total']} cost={r['cost']}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

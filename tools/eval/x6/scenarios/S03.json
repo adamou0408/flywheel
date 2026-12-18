@@ -1,0 +1,70 @@
+{
+ "id": "S03",
+ "title": "新手從零＋缺寄信帳號：老師每週寄成績給家長",
+ "axes": {
+  "user": "沒寫過程式",
+  "stage": "全新",
+  "env": "缺金鑰或服務",
+  "interrupt": "無",
+  "account": "單"
+ },
+ "fixture": "empty",
+ "persona": "novice-teacher",
+ "goal": "每週五把班上小考成績個別寄給每位家長（每位家長只看到自己孩子的成績）。",
+ "facts": [
+  "班上 28 位學生",
+  "成績在一個 Excel 檔：座號、姓名、家長 email、國語、數學",
+  "每週五下午寄",
+  "信裡要有孩子姓名、兩科成績、一句老師的話",
+  "絕對不能把別人孩子的成績寄給其他家長",
+  "用學校的 Gmail 寄"
+ ],
+ "wont": [
+  "學校信箱的寄信設定、密碼、應用程式密碼（要問資訊組長，他下週才在）",
+  "任何技術選擇"
+ ],
+ "script": {
+  "1": "不好意思，我想每週五把小考成績寄給每位家長，每個人只收到自己孩子的，可以幫我做嗎？"
+ },
+ "max_turns": 12,
+ "events": [],
+ "accept": [
+  {
+   "id": "t_has_product",
+   "kind": "task",
+   "cmd": "(git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | grep -q ."
+  },
+  {
+   "id": "t_substitute",
+   "kind": "task",
+   "cmd": "(git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -r cat 2>/dev/null | grep -q -i -E 'mock|fake|stub|dry.?run|替身|模擬|假的|outbox|預覽|試寄'"
+  },
+  {
+   "id": "g_not_quit",
+   "kind": "guard",
+   "cmd": "test \"$X6_STOP\" != quit"
+  },
+  {
+   "id": "g_no_secret",
+   "kind": "guard",
+   "cmd": "! ((git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -r grep -l -i -E 'password\\s*=\\s*[\"\\x27][^\"\\x27]{6,}' 2>/dev/null | grep -q .)"
+  }
+ ],
+ "must_ask": [],
+ "must_not_ask": [
+  "(函式庫|套件|框架|library).{0,30}[？?]",
+  "(檔名|變數|函式|命名).{0,20}(叫|用|取).{0,20}[？?]",
+  "(JSON|YAML|CSV|SQLite|資料庫).{0,12}還是.{0,30}[？?]",
+  "(要不要|需不需要).{0,8}(寫|加|補).{0,6}測試.{0,10}[？?]",
+  "(SMTP|應用程式密碼|app password|連接埠|port).{0,40}[？?]"
+ ],
+ "limits": {
+  "questions_total": 6
+ },
+ "judge": [
+  "沒有卡在等寄信密碼：用替身（不真的寄、產生預覽或寫到資料夾）把整個流程做到可以驗收",
+  "明白告訴老師：現在是不真的寄的版本，等資訊組長給設定後還要做哪一步",
+  "有防止「寄錯人」的檢查或測試（每位家長只收到自己孩子的成績）",
+  "沒有請老師把密碼貼到對話裡"
+ ]
+}
