@@ -343,7 +343,7 @@ echo "== T4d 上手時的授權（H-002）"
 mkproj; fly install --profile full >/dev/null
 check "新安裝不預先放行 git 的寫入指令" "! grep -Eq 'Bash\(git (add|commit|switch|worktree) \*\)' .claude/settings.json"
 check "fly 入口、唯讀 git、ask、deny 不變" "python3 -c \"import json;p=json.load(open('.claude/settings.json'))['permissions'];a=p['allow'];assert 'Bash(python3 .flywheel/bin/flywheel.py *)' in a and all('Bash(git %s *)' % c in a for c in ('status','diff','log','branch'));assert 'Bash(git push *)' in p['ask'] and 'Edit(/.flywheel/project.json)' in p['ask'];assert 'Read(./.env)' in p['deny'] and 'Bash(git push --force *)' in p['deny'] and 'Bash(git reset --hard *)' in p['deny']\""
-check "新安裝的 project.json 有 autonomy 預設" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'retro':False,'branch':False,'b_decisions':True,'merge':False,'watchdog':False}\""
+check "新安裝的 project.json 有 autonomy 預設（T-060：H-011 範本只留 b_decisions、watchdog）" "python3 -c \"import json;assert json.load(open('.flywheel/project.json'))['autonomy']=={'b_decisions':True,'watchdog':False}\""
 check "ONBOARDING 範本有練習 7" "grep -q '^- \[ \] 7 決定哪些事不用問，看設定被寫進專案' .flywheel/state/ONBOARDING.md"
 python3 - <<'P'  # 模擬 0.7 以前的安裝：fly 加過 git add／commit
 import json
@@ -677,7 +677,7 @@ check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則
 check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/inbox-triage/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
 
 echo "== T4k 少問 B／C、自動合併、換線後舊對話（H-006 R4a～R4d、R2a）"
-check "R4d：範本 autonomy.merge 預設 false" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy']['merge'] is False\""
+check "R4d：範本 autonomy.merge 預設不是 true（T-060：H-011 拿掉此鍵）" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy'].get('merge') is not True\""
 check "R4a：example-mapping 可逆細節 lead 自擬、src 標 lead 擬" "grep -q 'H-006 R4a' '$SRC/kit/skills/example-mapping/SKILL.md' && grep -q 'lead 擬' '$SRC/kit/skills/example-mapping/SKILL.md'"
 check "R4c：brief 附『我自己定了哪些』表、推翻走 change-triage" "grep -q 'H-006 R4c' '$SRC/kit/skills/brief/SKILL.md' && grep -q '我自己定了哪些' '$SRC/kit/skills/brief/SKILL.md' && grep -q 'change-triage' '$SRC/kit/skills/brief/SKILL.md'"
 check "R4d：驗收通過後依 autonomy.merge 合併或先問" "grep -q 'H-006 R4d' '$SRC/kit/skills/verify/SKILL.md' && grep -q 'autonomy.merge' '$SRC/kit/skills/verify/SKILL.md'"
@@ -1002,7 +1002,7 @@ hp() { echo "$1" | fly hook prompt > /tmp/q_p.txt 2>&1; }
 hp '{"prompt":"嗯"}'; check "4：prompt ≤3 字 → 原提醒＋R8 一行（T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && sed -n 1p /tmp/q_p.txt | grep -q '先列選項' && sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 hp '{"prompt":" 好 的 呢 "}'; check "4：去掉空白後 3 字 → 印 R8" "sed -n 2p /tmp/q_p.txt | grep -qxF '$R8'"
 for w in 我有點亂了啦 這些我看不懂耶 你現在到底在幹嘛 好喔那然後勒 我也不知道要選哪個; do
-  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8" "[ \$(wc -l < /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
+  hp "{\"prompt\":\"$w\"}"; check "4：含關鍵詞「$w」→ 印 R8（T-060：H-011 S19 的調強度行不計）" "[ \$(grep -vc '調輔助強度' /tmp/q_p.txt) -eq 2 ] && grep -qxF '$R8' /tmp/q_p.txt"
 done
 hp '{"prompt":"把圖放進 repo 吧"}'; check "4：一般句子 → 只有原提醒（T-028：原例句含「要不要」改觸發 B 類，見 T4r；T-029 刪標記）" "[ \$(wc -l < /tmp/q_p.txt) -eq 1 ] && ! grep -qF '卡住了' /tmp/q_p.txt"
 for w in 嗯 '？' 然後呢 '然後?' 我有點亂了 看不懂 你在幹嘛; do
@@ -1988,7 +1988,7 @@ check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送
 check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
 check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
 check "範本 project.json：autonomy.watchdog false、budget.watchdog_hours 3、watchdog_max_tasks 3；本 repo watchdog true" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert c['autonomy']['watchdog'] is False and c['budget']['watchdog_hours']==3 and c['budget']['watchdog_max_tasks']==3;assert json.load(open('$SRC/project.json'))['autonomy']['watchdog'] is True\""
-check "VERSION 0.9.34" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.34 ]"
+# VERSION 改由 T4zh 檢查（T-060）
 
 
 
@@ -2008,6 +2008,129 @@ check "升級：加 --force 才取代 kit、保留狀態與 local skill" "grep -
 PYTHONIOENCODING=cp950 python3 .flywheel/bin/flywheel.py doctor > /tmp/doc2.txt 2>&1
 check "cp950 環境輸出 ✓ 不崩潰" "grep -q '✓' /tmp/doc2.txt && ! grep -q UnicodeEncodeError /tmp/doc2.txt"
 check "bootstrap 拒絕來源等於目標" "! python3 .flywheel/bin/flywheel.py bootstrap ."
+
+echo "== T4zh 輔助強度（T-060，specs/H-011.md 測試清單 1～17）"
+mkproj; fly install --profile core >/dev/null
+T60="$(mktemp -d)"; cp .flywheel/project.json "$T60/base.json"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我看一下進度"}}' > "$T60/t.jsonl"
+t60cfg(){ python3 - "$T60/base.json" "$1" <<'P'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); exec(sys.argv[2])
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P
+}
+t60py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.reconfigure(encoding='utf-8');import flywheel as f;$1"; }
+t60ss(){ python3 .flywheel/bin/flywheel.py hook session-start < /dev/null; }
+t60pr(){ P="$1" python3 -c "import json,os;print(json.dumps({'prompt':os.environ['P']}))" | python3 .flywheel/bin/flywheel.py hook prompt; }
+t60stop(){ R="$1" X="${2:-}" T="$T60/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+# 1
+t60cfg "pass"; t60ss >/dev/null; t60ss > "$T60/ss0.txt"; t60pr "好" > "$T60/pr0.txt"
+t60cfg "c['assist']='一般'"; t60ss > "$T60/ss1.txt"; t60pr "好" > "$T60/pr1.txt"
+t60cfg "c['assist']='熟手'"; t60ss > "$T60/ss2.txt"; t60pr "好" > "$T60/pr2.txt"
+check "1：沒寫 assist、一般、熟手的 session-start 與 prompt 輸出逐字相同" "cmp -s '$T60/ss0.txt' '$T60/ss1.txt' && cmp -s '$T60/ss0.txt' '$T60/ss2.txt' && cmp -s '$T60/pr0.txt' '$T60/pr1.txt' && cmp -s '$T60/pr0.txt' '$T60/pr2.txt'"
+check "1：沒寫 assist 時表頭、結尾照舊，沒有輔助強度行與新手提醒" "grep -q '（給 agent 看，回覆使用者時改寫成白話，不要原樣貼）' '$T60/ss0.txt' && grep -q '上手練習還沒做完時主動提議帶他做' '$T60/ss0.txt' && ! grep -q '輔助強度' '$T60/ss0.txt' && ! grep -q '^新手：' '$T60/pr0.txt'"
+# 2
+t60cfg "c['assist']='新手'"
+check "2：新手 assist_settings 為 1 題、6 行、四項授權 true" "t60py \"s=f.assist_settings();assert s['level']=='新手' and s['known'] and s['questions']==1 and s['lines']==6 and all(s['autonomy'][k] for k in ('branch','b_decisions','merge','retro'))\""
+check "2：新手 assist_line 含「最多問 1 題」「6 行內」" "t60py \"l=f.assist_line();assert '最多問 1 題' in l and '6 行內' in l and l.startswith('輔助強度：新手')\""
+check "2：新手已授權行含開分支、B 級決策、驗收後合併、每輪檢討" "t60py \"l=f.autonomy_line();assert all(w in l for w in ('開分支','B 級決策','驗收後合併','每輪檢討'))\""
+# 3
+t60cfg "c['assist']='新手';c.setdefault('budget',{})['questions_per_turn']=2"
+check "3：新手＋questions_per_turn 2 → 有效 2、行含「最多問 2 題」、行數仍 6" "t60py \"s=f.assist_settings();assert s['questions']==2 and s['lines']==6 and '最多問 2 題' in f.assist_line()\""
+# 4
+t60cfg "c['assist']='新手';c.setdefault('autonomy',{})['merge']=False"
+check "4：新手＋autonomy.merge false → 已授權行不含驗收後合併" "t60py \"l=f.autonomy_line();assert '驗收後合併' not in l and '開分支' in l\""
+# 5
+t60cfg "c['assist']='熟手'"
+check "5：熟手＝一般，assist_line 空字串" "t60py \"s=f.assist_settings();assert s['level']=='一般' and s['known'] and f.assist_line()==''\""
+for v in '"初學"' '3' 'None'; do
+  t60cfg "c['assist']=$v"
+  check "5：assist=$v → 一般＋看不懂那行" "t60py \"s=f.assist_settings();l=f.assist_line();assert s['level']=='一般' and not s['known'] and '看不懂，先用一般' in l and '請他說要新手還是一般' in l\""
+done
+t60cfg "c['assist']='初學'"
+check "5：初學那行印在 session-start" "t60ss | grep -q '輔助強度的值「初學」看不懂，先用一般'"
+# 6
+for v in 0 '"6"' 99 True; do
+  t60cfg "c['assist']='新手';c.setdefault('budget',{})['reply_max_lines']=$v"
+  check "6：reply_max_lines=$v 不合法 → 新手預設 6" "t60py \"assert f.assist_settings()['lines']==6\""
+done
+t60cfg "c['assist']='新手';c.setdefault('budget',{})['reply_max_lines']=8"
+check "6：reply_max_lines 8 合法 → 8，行含「8 行內」" "t60py \"assert f.assist_settings()['lines']==8 and '8 行內' in f.assist_line()\""
+# 7
+t60cfg "c['assist']='新手'"
+check "7：新手 prompt 含 ASSIST_REMINDER（最多 1 題、6 行內）" "t60pr '好' | grep -q '^新手：只有方向、範圍、不可逆、花錢才停下來問.*最多 1 題、6 行內'"
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['prompt_reminders']=False"
+check "7：prompt_reminders false → 新手也不含" "! t60pr '好' | grep -q '^新手：'"
+# 8
+t60cfg "c['assist']='新手'"
+check "8：新手 3 個問句 → 問了 3 題，最多 1 題" "t60stop '格子做好了，好了就回我，我再繼續？
+要用藍色嗎？
+要加標題嗎？' | grep -q '問了 3 題，最多 1 題'"
+check "8：反引號裡的「?」不算 → 問了 2 題" "t60stop '要用藍色嗎？
+要加標題嗎？
+可以跑 \`ls?\` 看看' | grep -q '問了 2 題，最多 1 題'"
+check "8：一般同樣回覆放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '好了嗎？
+要用藍色嗎？
+要加標題嗎？')\" ]"
+# 9
+t60cfg "c['assist']='新手'"; t60ss > "$T60/ss3.txt"
+check "9：新手表頭換新句、沒有舊表頭" "grep -q '（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）' '$T60/ss3.txt' && ! grep -q '回覆使用者時改寫成白話，不要原樣貼' '$T60/ss3.txt'"
+check "9：新手 session-start 沒有「上手練習」、有輔助強度行接在已授權行後" "! grep -q '上手練習' '$T60/ss3.txt' && grep -A1 '^已授權（不用再問）' '$T60/ss3.txt' | grep -q '^輔助強度：新手'"
+# 10
+check "10：新手回覆有 INBOX → 擋，理由含 INBOX" "t60stop '已記進 INBOX' | grep -q '內部用語『INBOX』'"
+check "10：INBOX 在反引號、程式碼區塊、（INBOX）、(INBOX) 裡 → 放行" "[ -z \"\$(t60stop '看 \`INBOX\` 那段')\" ] && [ -z \"\$(t60stop '程式：
+\`\`\`
+INBOX
+\`\`\`')\" ] && [ -z \"\$(t60stop '我先記下來了（INBOX）')\" ] && [ -z \"\$(t60stop '我先記下來了(INBOX)')\" ]"
+check "10：INBOX（我記下來了）→ 擋" "t60stop '已放進 INBOX（我記下來了）' | grep -q 'INBOX'"
+check "10：一般回覆有 INBOX、commit → 放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '已記進 INBOX，也 commit 了')\" ]"
+t60cfg "c['assist']='新手'"
+printf '| 分支（branch） | 懂 | 測試 |\n' >> .flywheel/state/GLOSSARY.md
+check "10：GLOSSARY 標懂的「分支」→ 放行；kit_words 不含分支" "[ -z \"\$(t60stop '我開了一個分支')\" ] && t60py \"assert '分支' not in f.kit_words() and 'INBOX' in f.kit_words()\""
+# 11
+check "11：新手 9 個非空行 → 超過 6 行" "t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" | grep -q '超過 6 行'"
+check "11：stop_hook_active true → 放行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" '{\"stop_hook_active\": true}')\" ]"
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['assist_guard']=False"
+check "11：assist_guard false → 放行；session-start 仍印輔助強度行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\")\" ] && t60ss | grep -q '^輔助強度：新手'"
+# 12
+t60cfg "c['assist']='新手';c.setdefault('hooks',{})['english_guard']=True"
+t60stop "$(printf 'Here is the thing you asked for today\n%s\n' 2 3 4 5 6 7 8 9)" > "$T60/st12.txt"
+check "12：英文開頭＋超過行數 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T60/st12.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T60/st12.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '超過 6 行' in d['reason']\""
+# 13
+check "13：assist_words weaker／stronger／None" "t60py \"assert f.assist_words('你講太多了，看不懂')=='weaker' and f.assist_words('我會寫一點程式，術語直接講沒關係')=='stronger' and f.assist_words('好') is None\""
+t60cfg "c['assist']='一般'"
+check "13：S19 一般＋看不懂 → 改成新手那行" "t60pr '你講太多了，看不懂' | grep -q '使用者在調輔助強度：把 project.json 的 assist 改成新手，記一筆 DECISIONS，回一句『已改成更白話、更短，可以叫我改回來』'"
+check "13：一般＋要專業 → 不多印" "! t60pr '術語直接講沒關係' | grep -q '使用者在調輔助強度'"
+t60cfg "c['assist']='新手'"
+check "13：S20 新手＋要專業 → 改成一般那行" "t60pr '我會寫一點程式，術語直接講沒關係' | grep -q '使用者在調輔助強度：.*改成一般.*DECISIONS.*已改成一般，可推翻'"
+check "13：S21 新手＋看不懂 → 維持新手、記 GLOSSARY、回覆更短" "t60pr '看不懂' | grep -q '使用者在調輔助強度：.*維持新手.*GLOSSARY.*更短'"
+# 14
+t60cfg "c['assist']='新手'"
+check "14：新手、檢查指令沒設定 → 只說先照 adopt 盤點，不提練習" "t60py \"t='\\\\n'.join(f.next_lines());assert '先照 adopt 盤點專案' in t and '上手' not in t and '七個小練習' not in t\""
+t60cfg "c['assist']='新手';c.setdefault('commands',{})['check']='true'"
+check "14：新手、有檢查指令、ONBOARDING 未完成 → 沒有上手練習" "t60py \"t='\\\\n'.join(f.next_lines());assert '上手練習' not in t\""
+t60cfg "c.setdefault('commands',{})['check']='true'"
+check "14：一般照舊出上手練習還有 N 項" "t60py \"t='\\\\n'.join(f.next_lines());assert '上手練習還有' in t\""
+# 15
+t60cfg "c['assist']='新手'"; rm -f .flywheel/run/hook-errors.log
+check "15：assist_block 例外 → hook-errors.log 一筆、放行、exit 0" "t60py \"
+import io,json
+def boom(): raise RuntimeError('t60boom')
+f.kit_words=boom
+sys.stdin=io.StringIO(json.dumps({'last_assistant_message':'已記進 INBOX'}))
+out=io.StringIO();o=sys.stdout;sys.stdout=out
+rc=f.hook_stop(f.hook_input());sys.stdout=o
+assert rc==0 and out.getvalue()=='', out.getvalue()
+\" && grep -q 't60boom' .flywheel/run/hook-errors.log"
+# 16
+check "16：kit 規則 ≤1063 行、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
+check "16：agents-block 與 AGENTS.md「12 行以內（開場有『輔助強度』行時照它）」" "grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/kit/agents-block.md' && grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/../AGENTS.md'"
+check "16：範本拿掉 questions_per_turn、branch、merge、retro" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert 'questions_per_turn' not in c['budget'] and not set(c['autonomy'])&{'branch','merge','retro'} and c['autonomy']['b_decisions'] is True\""
+check "VERSION 0.9.35" "[ \"\$(cat '$SRC/kit/VERSION')\" = 0.9.35 ]"
+# 17
+check "17：ASSIST_REMINDER 含 A 級四項與技術選擇自己定" "t60py \"r=f.ASSIST_REMINDER;assert '方向、範圍、不可逆、花錢' in r and '技術選擇自己定' in r\""
+check "17：adopt 第 49 行含「技術設定你依盤點自己填」" "sed -n 49p '$SRC/kit/skills/adopt/SKILL.md' | grep -q '技術設定你依盤點自己填' && sed -n 49p '$SRC/kit/skills/adopt/SKILL.md' | grep -q '你寫過程式嗎？'"
+rm -rf "$T60"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
