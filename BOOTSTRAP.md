@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.56
+version: 0.9.57
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.56 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.57 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3d8a5723182687bf7312e00b687114e827847eea413195d961ced63af04032aa`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `1f65ef077382427c69618d1bf4cf3b304a10cc1d4f973724e1667f5b036fa4f0`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3257,6 +3257,11 @@ _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|�
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
 _LABEL_NOUN_RE = re.compile(r"(方式|方法|步驟|位置|流程|說明|結果|狀態|路徑|地方|時間|頁面|入口|項目|教學|指南|清單|紀錄|記錄|範例|的)$")
 _LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
+# T-097 R1：三種不算叫他動手。(a) 報進度、報被權限擋下；(b) 請他把只有他有的資料貼進對話；(c) 他自己問按哪裡（在 assist_block 判斷）
+_REPORT_RE = re.compile(r"被權限擋|(要|需要|得)(你|您|妳)(的)?(同意|允許|核准)才(能|可以|會)|(就|只好)?先停(下來)?了|(你|您|妳)(點頭|同意|說好|說可以)(後|之後|以後)?才")
+_PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(給我|到這裡|在這裡|進來|過來|上來|到對話|進對話|對話裡|在對話)")
+_PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
+_WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3316,6 +3321,8 @@ def asks_user_setup(text: str) -> bool:
     for sent in sents:
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
+        if (_REPORT_RE.search(sent) and not re.search(r"請|麻煩|記得|別忘", sent)) or (_PASTE_RE.search(sent) and not _PASTE_STRONG_RE.search(sent)):
+            continue  # T-097 R1a、R1b：報進度／被權限擋下、請他把資料貼進對話
         sent = _CONSUME_RE.sub(" ", sent)
         carry = ""
         for clause in re.split(r"[，,、]", sent):
@@ -3363,7 +3370,9 @@ def assist_block(inp: dict) -> "str | None":
     if st["level"] != "新手":  # T-091 R1（D-215）：叫使用者動手的把關只管新手，題數照舊
         out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
         return "；".join(out) or None
-    setup = asks_user_setup(text) and setup_budget(inp.get("session_id"))
+    asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
+    where = isinstance(asked, str) and bool(_WHERE_ASK_RE.search(asked)) and not _PASTE_STRONG_RE.search(text)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    setup = not where and asks_user_setup(text) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3468,12 +3477,13 @@ TECH_WORDS = ("api", "json", "git", "repo", "commit", "push", "deploy", "bug", "
 TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Za-z0-9]{0,4}\b|(?<![\w-])--?[A-Za-z]|[A-Za-z0-9]_[A-Za-z0-9]"
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
 
 def looks_novice(text) -> bool:
-    """第一句像沒寫過程式的人（H-011 R5）：有自述，或中日韓字 ≥12 且沒有技術訊號（路徑、旗標、識別字、技術詞）。"""
+    """第一句像沒寫過程式的人（H-011 R5）：有自述，或中日韓字 ≥12 且沒有技術訊號（路徑、旗標、識別字、技術詞）也沒有半技術用語（T-097）。"""
     if not isinstance(text, str):
         return False
     if any(w in text for w in NOVICE_SELF_WORDS):
@@ -3481,6 +3491,8 @@ def looks_novice(text) -> bool:
     low = text.lower()
     if TECH_RE.search(text) or any(
             (re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low) if w.isascii() else w in text) for w in TECH_WORDS):
+        return False
+    if any(w in text for w in SEMI_WORDS):
         return False
     return len(CJK_RE.findall(text)) >= 12
 
@@ -3802,7 +3814,8 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         doing = bool(dl) or any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增；T-091 R4：未提交檔案也算做到一半
-        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
+        say(reply_english_prefix() + ("第一則第一行照填「上次做到：…；接著做：…」；" if doing else "")  # T-097 R2：續接提示一開頭就給範本
+            + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
             + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
@@ -4005,7 +4018,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.56
+0.9.57
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6920,7 +6933,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b2844229dd3c2cadbc3e175774b36a63dcbc6883fc01203d37bbd1df0de22a1e  kit/VERSION
+caaee47c2fa12ebaa0b0b4d4a35dc34a2a5440d7bdb6b608cda5c68873ebd3fa  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

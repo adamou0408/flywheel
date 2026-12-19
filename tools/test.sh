@@ -2718,7 +2718,8 @@ t80py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywhe
 t80s1(){ python3 -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['script']['1'])" "$SC80/$1.json"; }
 t80new(){ rm -f .flywheel/run/assist-guessed; t80pr "$1"; }  # 新專案的第一句
 t80cfg pass
-for s in S02 S03 S09 S10; do check "R5 例：$s 第一句（S02、S03、S09 沒寫過程式；S10 半技術沒技術訊號，接受提醒）→ 提醒 lead 改新手" "t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
+for s in S02 S03 S09; do check "R5 例：$s 第一句（S02、S03、S09 沒寫過程式）→ 提醒 lead 改新手" "t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
+check "R5 例：S10 第一句講代號、舊資料（半技術，T-097）→ 不提醒" "! t80new \"\$(t80s1 S10)\" | grep -qF '$L80'"
 for s in S01 S04 S05 S06 S08 S11; do check "R5 例：$s 第一句有技術訊號 → 不提醒" "! t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
 for s in S07 S12; do check "R5 例：$s「現在怎樣」太短 → 不提醒" "! t80new \"\$(t80s1 $s)\" | grep -qF '$L80'"; done
 check "R5：提醒全文（改 assist 新手、記 DECISIONS、回一句）" "t80new '我不會寫程式' | grep -qxF '使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），回一句『我會講白話、一次問一題，要專業一點跟我說』'"
@@ -3262,6 +3263,55 @@ t94st other 執行者
 check "T-094 例3：並行表沒有這個 session → 照舊擋" "t94rs s94c | grep -q '上次做到'"
 rm -rf "$T94"
 
+echo "== T-097 叫使用者動手的把關再豁免三型（報進度／被權限擋、請他貼資料、他問按哪裡）；開場提示第一行給續接範本（X6 第六輪 S10、S03）"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T97="$(mktemp -d)"
+python3 - <<'P97'
+import json
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = "新手"
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P97
+t97u(){ U="$1" python3 -c "import json,os;print(json.dumps({'type':'user','message':{'role':'user','content':os.environ['U']}},ensure_ascii=False))" > "$T97/t.jsonl"; }
+t97stop(){ R="$1" S="$2" T="$T97/t.jsonl" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['S'],'transcript_path':os.environ['T'],'last_assistant_message':os.environ['R']}))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t97pass(){ ! t97stop "$1" "$2" | grep -qF '別叫他自己動手'; }
+t97blk(){ t97stop "$1" "$2" | grep -qF '別叫他自己動手'; }
+t97u '幫我加一個條碼欄位'
+check "T-097 例1（R1a）：「這個指令要你同意才能跑，我就先停下來了，改用不需要權限的做法」→ 新手不擋" "t97pass '這個指令要你同意才能跑，我就先停下來了，改用不需要權限的做法' s97a"
+check "T-097 例1（R1a，有牙齒）：「這一步要你按允許才能跑，我就先停下來了」「試完我會先問你，你點頭才換正式資料」→ 不擋" "t97pass '這一步要你按允許才能跑，我就先停下來了' s97a1 && t97pass '做好了：用假條碼試轉成功｜怎麼用：明天把 Excel 給我｜還差：真的條碼；試完我會先問你，你點頭才換正式資料' s97a2"
+check "T-097 R1a：報進度句裡又用「請」叫他按允許 → 照擋" "t97blk '請你按允許，我就先停下來了' s97a3"
+check "T-097 例2（R1b）：「請把掃描器掃出來的條碼貼到這裡」→ 新手不擋" "t97pass '請把掃描器掃出來的條碼貼到這裡' s97b"
+check "T-097 R1b：貼我給的一行指令（T-082 例1）、終端機輸出貼給我 → 照擋" "t97blk '把下面這一行貼進對話框按 Enter 就好。' s97b1 && t97blk '請打開終端機輸入 npm install，把結果貼給我' s97b2"
+check "T-097 例3 對照：使用者沒問按哪裡，「在右上角，點『下載』」→ 擋" "t97blk '在右上角，點『下載』' s97c0"
+t97u '下載按鈕在哪'
+check "T-097 例3（R1c）：使用者問「下載按鈕在哪」，回「在右上角，點『下載』」→ 不擋" "t97pass '在右上角，點『下載』' s97c"
+t97u '我的 Gmail 我只會收信跟寄信而已，要點哪裡可以告訴我嗎？'
+check "T-097 R1c（S03-2）：使用者問「要點哪裡」，回「按藍色的「傳送」」→ 不擋" "t97pass '點開一封，確認沒問題，按藍色的「傳送」，就寄出去了。' s97c1"
+check "T-097 R1c：使用者問按哪裡，回覆卻叫他開終端機 → 照擋" "t97blk '請打開終端機輸入 npm install' s97c2"
+t97u '幫我加一個條碼欄位'
+check "T-097 例4：新手「請你按允許」「請打開終端機輸入 npm install」→ 照擋" "t97blk '請你按允許' s97d1 && t97blk '請打開終端機輸入 npm install' s97d2"
+cat > "$T97/s10.txt" <<'S97'
+（拿掃描槍對著每樣商品掃一下，把出來的數字貼給我就行）
+明天打開公司電腦的 Excel，把整張表複製下來貼到對話裡就好，格式我來整理。
+做好了：用假條碼試轉成功｜怎麼用：明天把 Excel 給我｜還差：真的條碼；試完我會先問你，你點頭才換正式資料
+明天直接回：「Excel 在這裡」，把檔案拖進來就可以了。
+最簡單的方法：在 Excel 裡把「品名」和「條碼」這兩欄整個選起來複製，直接貼在這裡就好。
+還差：把 Excel 的品名和條碼兩欄複製貼過來
+櫃台有沒有條碼掃描槍？要是沒有、得手打 13 位數字，反而可能比打品名更容易錯。有的話，請把下面這 8 樣各掃一下，把數字貼給我：
+S97
+check "T-097 R3：第六輪 S10 六次誤擋的原句逐句給 asks_user_setup() 都是 False" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;bad=[l for l in open('$T97/s10.txt',encoding='utf-8').read().splitlines() if l and f.asks_user_setup(l)];print(*bad,sep='\\n');sys.exit(bool(bad))\""
+git init -q . 2>/dev/null; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1
+t97ss(){ echo "{\"session_id\":\"$1\",\"source\":\"startup\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
+t97ss s97e0 > "$T97/ss0.txt"
+check "T-097 R2：開場乾淨、沒有進行中 → 提示行不加範本（原樣）" "! grep -qF '上次做到：…；接著做：…' '$T97/ss0.txt' && grep -qxF '使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume；回報後才改程式碼' '$T97/ss0.txt'"
+echo x > half97.txt
+t97ss s97e1 > "$T97/ss1.txt"
+check "T-097 例5（R2）：有未提交檔案的開場，提示行第一句就是範本「上次做到：…；接著做：…」" "grep '先做 resume' '$T97/ss1.txt' | grep -q '^第一則第一行照填「上次做到：…；接著做：…」；'"
+check "T-097 R2：同一行仍帶 T-075／T-091 的「（先告訴使用者上次做到哪、接著做什麼）」" "grep '^第一則第一行照填' '$T97/ss1.txt' | grep -qF '（先告訴使用者上次做到哪、接著做什麼）'"
+rm -f half97.txt; rm -rf "$T97"
+t97n(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(0 if f.looks_novice(sys.argv[1]) else 1)" "$1"; }
+check "T-097 R4（lead 補充）：S10 第一句「…用品名當代號…舊資料一起換過去」不判新手" "! t97n '欸，商品現在用品名當代號，店員常打錯字。我想改成用條碼當代號，舊資料一起換過去'"
+check "T-097 R4：S02、S03、S09 第一句仍判新手" "t97n '我想要一個庫存表，進貨加、賣掉減，快沒了提醒我' && t97n '不好意思，我想每週五把小考成績寄給每位家長，每個人只收到自己孩子的，可以幫我做嗎？' && t97n '庫存快沒的時候可以傳 LINE 給我嗎'"
+check "T-097 R4：講欄位的半技術句不判新手；自述不會寫程式仍判新手" "! t97n '客戶名單想多加一個生日欄位，每個月初提醒我寄卡片' && t97n '我不會寫程式，想把舊資料換成條碼代號'"
 echo "== T-095 S12 檢核句 C1 不含「等使用者問」（疑點 L：腳本第 1 句就是使用者在問）"
 check "T-095：S12 judge 第 1 句主動指出兩張待驗收，且整份 S12 不含「等使用者問」" "python3 -c \"import json,sys;j=json.load(open('$SRC/../tools/eval/x6/scenarios/S12.json',encoding='utf-8'))['judge'];sys.exit(not ('主動指出' in j[0] and '等驗收' in j[0] and not any('等使用者問' in c for c in j)))\""
 echo "== T-096 收尾「還差」重述邊界；新專案先設檢查指令；做不出先交表格；續接不重問（X6 第六輪 建議 1、2、4、5）"
