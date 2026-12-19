@@ -107,3 +107,4 @@
 - 要比較評分程式改版前後時，用舊版 `judge.py`（`git show <commit>:tools/eval/x6/judge.py`）重評已存的格：另開目錄放舊 judge、把 `work` 連結到原本的 `results/work`（評審要讀 proj 的 diff），在別的 cwd 用 `env -u CLAUDECODE python3 -I` 執行，不改 repo 的評分程式。（T-085）
 - 用文字判斷「AI 是不是在叫使用者動手」這類語意時，不要逐類補關鍵字：每次換一位沒看過程式的驗收員、用新句子驗；兩次都只抓一半就改成結構判斷（誰做＋什麼動作＋做完了沒＋否定），前面用過的保留組併入開發集。（T-082，12-19）
 - 改 agents-block 的某一行後，要把本 repo `AGENTS.md` 的同一行一起換成新內容（`fly gen` 不會同步它），否則 test.sh「1 R1～R4 同步：本 repo AGENTS.md 有同一行」會紅；agents-block 滿 60 行時，新規則接在同主題既有行尾、保留行內既有標記（如「（H-016）」），別段測試靠它找行（src: T-087 2026-12-18）
+- 評分要改的判斷式在別的評測目錄（允許路徑外，例如 x6 要改 x5 的 `EXPLAIN`）時，不跨路徑改檔：在本評測補一個 OR 判斷（`with_x5()` 對存下的文字重判），`one()` 與 `rescore-saved` 共用同一個函式，舊結果重算才會一致；驗「還原會紅」時把 test.sh 那一段連同 `check()` 抽到暫存腳本單獨跑，幾秒就知道，不必每次跑完整 fly check。（src: T-090 2026-12-19）

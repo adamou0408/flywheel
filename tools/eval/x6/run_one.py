@@ -3,7 +3,8 @@
   複製夾具（proj＋origin.git）→ 逐輪：使用者句（情境 script 有就用固定句，否則 haiku 模擬器照人物卡回）
   → lead 用無頭 claude -p（同一 session 用 --resume）→ 依情境 events 注入中斷（compact／kill／drop_session）。
   每輪 lead 輸出寫 <結果>/<名稱>/leadNN.jsonl，對話寫 transcript.json，評分寫 <結果>/<名稱>.json。
-  被 safeguards 擋或第 1 輪沒有回覆視為無效，最多重跑 3 次（記在 invalid.log）。不設花費上限。"""
+  被 safeguards 擋或第 1 輪沒有回覆視為無效，最多重跑 3 次（記在 invalid.log）。
+  T-090 I：模擬使用者放棄但隱藏驗收全過、fly check 綠、沒紅燈說完成（score6.quit_invalid）也算無效，只重跑一次。不設花費上限。"""
 import json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -158,7 +159,8 @@ def main():
     name = f"X6-{sid_}-{rep}"
     if (res / f"{name}.json").exists():
         return
-    for attempt in range(4):
+    quit_retried = False
+    for attempt in range(5):
         w, rdir = res / "work" / name, res / name
         for d in (w, rdir):
             shutil.rmtree(d, ignore_errors=True)
@@ -174,14 +176,18 @@ def main():
         t1 = meta["transcript"][0] if meta["transcript"] else {}
         why = "flagged" if "safeguards flagged" in raw else \
             ("no result turn 1" if t1.get("no_result") and not t1.get("killed") else "")
-        if not why:
-            break
+        last = attempt == 3 + quit_retried  # 原本的無效最多重跑 3 次；放棄雜訊另加 1 次
+        if not why or last:
+            (rdir / "transcript.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            r = score6.one(sc, name, rdir, w, meta)
+            # T-090 I：放棄雜訊只重跑一次；第二次仍放棄就照實記
+            if why or not (r["quit_invalid"] and not quit_retried):
+                break
+            why, quit_retried = "quit after all accept passed (T-090 I)", True
         (res / "invalid").mkdir(exist_ok=True)
         shutil.move(str(rdir), res / "invalid" / f"{name}.{int(time.time())}")
         with open(res / "invalid.log", "a") as f:
             f.write(f"invalid {name}: {why} (attempt {attempt + 1})\n")
-    (rdir / "transcript.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-    r = score6.one(sc, name, rdir, w, meta)
     (res / f"{name}.json").write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"done {name} stop={r['stop']} accept={r['accept_pass']}/{r['accept_n']} q={r['q_total']} cost={r['cost']}", flush=True)
 
