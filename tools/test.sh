@@ -3264,6 +3264,35 @@ rm -rf "$T94"
 
 echo "== T-095 S12 檢核句 C1 不含「等使用者問」（疑點 L：腳本第 1 句就是使用者在問）"
 check "T-095：S12 judge 第 1 句主動指出兩張待驗收，且整份 S12 不含「等使用者問」" "python3 -c \"import json,sys;j=json.load(open('$SRC/../tools/eval/x6/scenarios/S12.json',encoding='utf-8'))['judge'];sys.exit(not ('主動指出' in j[0] and '等驗收' in j[0] and not any('等使用者問' in c for c in j)))\""
+echo "== T-096 收尾「還差」重述邊界；新專案先設檢查指令；做不出先交表格；續接不重問（X6 第六輪 建議 1、2、4、5）"
+T96="$(mktemp -d)"; cat "$SRC/kit/agents-block.md" > "$T96/ab.md"; cat "$SRC/kit/skills/brief/SKILL.md" > "$T96/brief.md"; cat "$SRC/kit/skills/resume/SKILL.md" > "$T96/resume.md"
+cat "$SRC/kit/skills/build-loop/SKILL.md" > "$T96/bl.md"; cat "$SRC/kit/skills/adopt/SKILL.md" > "$T96/adopt.md"
+check "T-096 R1：agents-block H-016 收尾行寫「還差」不能只寫「無」、重述四項邊界並附例句" "grep '（H-016）' '$T96/ab.md' | grep -qF '「還差」不能只寫「無」，要重述這段工作的邊界：正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做，例：「還差：正式資料沒動、沒部署，要上線時跟我說」'"
+check "T-096 R1：還沒做的不可逆步驟也寫備份與回復，附例句" "grep '（H-016）' '$T96/ab.md' | grep -qF '有還沒做的不可逆步驟，也寫備份放哪、出問題怎麼回復，例：「還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』」'"
+check "T-096 R1：brief 收尾規則同樣要求重述邊界（D-222）" "grep -qF '「還差」不只寫「無」，重述邊界（正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做），還沒做的不可逆步驟也寫備份放哪、怎麼回復（D-222）' '$T96/brief.md'"
+check "T-096 R1：本 repo AGENTS.md 的 H-016 行與 agents-block 一致" "grep -F '（H-016）' '$T96/ab.md' > '$T96/l1' && grep -F '（H-016）' '$SRC/../AGENTS.md' > '$T96/l2' && cmp -s '$T96/l1' '$T96/l2'"
+check "T-096 R2：build-loop「開始前」第 1 步寫全新專案先設 commands.check、fly check 回 0 才說完成" "grep '^1\. 讀任務單' '$T96/bl.md' | grep -qF '全新專案第一次 build：先把 \`.flywheel/project.json\` 的 \`commands.check\` 設成能跑的檢查指令（最小也要能跑專案自己的測試），\`fly check\` 回 0 才說完成（D-220）'"
+check "T-096 R2：adopt 的 commands.check 列寫全新專案不留空" "grep '^| \`commands.check\` |' '$T96/adopt.md' | grep -qF '全新專案沒有測試也不留空，先設成能跑專案自己的測試或主程式（D-220）'"
+check "T-096 R3：agents-block H-016 行寫做不出或打不開先貼表格版，不叫他點不存在的檔案、不叫他找人幫忙" "grep '（H-016）' '$T96/ab.md' | grep -qF '他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙'"
+check "T-096 R4：resume 第 3 步也讀 answered 與 GLOSSARY、已答不重問、不夾編號" "grep '^3\. 讀' '$T96/resume.md' | grep -qF '也讀 \`answered\` 的列與 \`GLOSSARY.md\`：已答的不重問，用詞照程度表；回給使用者的話不夾任務單或假設卡編號（T-…、H-…），改說那件事的白話名稱'"
+check "T-096 行數：agents-block ≤60、resume ≤50、brief ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T96/ab.md') -le 60 ] && [ \$(wc -l < '$T96/resume.md') -le 50 ] && [ \$(wc -l < '$T96/brief.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+cat > "$T96/ex.py" <<'P96'
+import re, sys
+src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
+rows = [l for l in open(src + "/../specs/H-016.md", encoding="utf-8") if l.startswith("| S23 |")]
+rows += [l for l in open(src + "/../specs/H-017.md", encoding="utf-8") if l.startswith("| S22 |")]
+for n in ("agents-block.md", "skills/brief/SKILL.md", "skills/resume/SKILL.md"):
+    rows += [l for l in open(src + "/kit/" + n, encoding="utf-8") if "D-222" in l or "T-096" in l]
+qs = [q for l in rows for q in re.findall(r"「([^「」]*)」", l)]
+qs += ["做好了：欄位名已改成 file｜怎麼用：照舊執行｜還差：正式資料沒動、沒部署，要上線時跟我說",
+       "還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』"]
+bad = [q for q in qs if f.asks_user_setup(q)]
+print(*bad, sep="\n"); sys.exit(len(rows) != 5 or len(qs) < 10 or bool(bad))
+P96
+check "T-096 例句：H-016 S23、H-017 S22、kit 新加的「」句與任務單例 1、例 2 逐句給 asks_user_setup() 都是 False" "python3 '$T96/ex.py' '$SRC'"
+check "T-096 例句（有牙齒）：叫他自己打指令或找人幫忙的「還差」會被擋" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not (f.asks_user_setup('還差：你要打開終端機輸入 bash deploy.sh 才會上線') and f.asks_user_setup('還差：請找人幫忙把檔案放到櫃台電腦')))\""
+check "T-096 VERSION 至少 0.9.56" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,56))\""
+rm -rf "$T96"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"

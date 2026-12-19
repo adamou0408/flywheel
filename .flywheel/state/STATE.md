@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 10:35 雲端（main＝kit 0.9.55；T-093 第六輪 9/12（穩定 8/12）已合併；T-095～T-097 驗收／進行中；T-098 第七輪等它們）
+- 最後更新：2026-12-19 10:40 雲端（main＝kit 0.9.56；T-093 第六輪 9/12、T-095、T-096 已合併；T-097 進行中；T-098 第七輪等它）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -25,10 +25,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-095 評分 L | session_01W8bP5K6q3szeqZbEUcJZhC | A | 執行者 | T-095 | claude/T-095-scoreL | 12-19 10:22 | 待收 |
-| flywheel 驗收 T-095 | session_01W8bP5GVPHrGyx1godwiPRY | A | 驗收員 | T-095 | claude/T-095-scoreL | 12-19 10:27 | 進行中 |
-| flywheel T-096 收尾重述邊界 | session_01W8bP5GqyXZYui8Cdum7Wvb | A | 執行者 | T-096 | claude/T-096-closing3 | 12-19 10:22 | 待收 |
-| flywheel 驗收 T-096 | session_01W8bP5GfTGKuVcuyS3egYe3 | A | 驗收員 | T-096 | claude/T-096-closing3 | 12-19 10:30 | 進行中 |
 | flywheel T-097 把關豁免與續接範本 | session_01W8bP5H2N7ZVTLGCnCVNBnZ | A | 執行者 | T-097 | claude/T-097-guard2 | 12-19 10:22 | 進行中 |
 
 ## 下一步（依序）
