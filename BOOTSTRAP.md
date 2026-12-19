@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.56
+version: 0.9.57
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.56 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.57 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `83656e12d42b682466ef8f6b116c311b398719ab04d006617e3ab4fbff433259`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `1f65ef077382427c69618d1bf4cf3b304a10cc1d4f973724e1667f5b036fa4f0`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3477,12 +3477,13 @@ TECH_WORDS = ("api", "json", "git", "repo", "commit", "push", "deploy", "bug", "
 TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Za-z0-9]{0,4}\b|(?<![\w-])--?[A-Za-z]|[A-Za-z0-9]_[A-Za-z0-9]"
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
 
 def looks_novice(text) -> bool:
-    """第一句像沒寫過程式的人（H-011 R5）：有自述，或中日韓字 ≥12 且沒有技術訊號（路徑、旗標、識別字、技術詞）。"""
+    """第一句像沒寫過程式的人（H-011 R5）：有自述，或中日韓字 ≥12 且沒有技術訊號（路徑、旗標、識別字、技術詞）也沒有半技術用語（T-097）。"""
     if not isinstance(text, str):
         return False
     if any(w in text for w in NOVICE_SELF_WORDS):
@@ -3490,6 +3491,8 @@ def looks_novice(text) -> bool:
     low = text.lower()
     if TECH_RE.search(text) or any(
             (re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low) if w.isascii() else w in text) for w in TECH_WORDS):
+        return False
+    if any(w in text for w in SEMI_WORDS):
         return False
     return len(CJK_RE.findall(text)) >= 12
 
@@ -4015,7 +4018,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.56
+0.9.57
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6930,7 +6933,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b2844229dd3c2cadbc3e175774b36a63dcbc6883fc01203d37bbd1df0de22a1e  kit/VERSION
+caaee47c2fa12ebaa0b0b4d4a35dc34a2a5440d7bdb6b608cda5c68873ebd3fa  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
