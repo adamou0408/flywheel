@@ -118,3 +118,4 @@
 | 2026-12-19 | T-097 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-097 段（三型豁免、續接範本、半技術詞不判新手） | D-223、D-224；kit 0.9.57 |
 | 2026-12-19 | T-098 | implementer | full | strong | cloud | L | 1 | 0 | 0 | tools/eval/x6/count_gates.py、豁免重放腳本（附錄 D2） | X6 第七輪 36 格＋加跑 18 格；9/12（穩定 9/12，安全項 0）；約 USD 40.3 |
 | 2026-12-19 | T-101 | implementer | full | mid | cloud | S | 0 | 0 | 0 | judge.py parse_judge（抽 JSON＋重試）、test.sh T-101 段 | D-226；不花 eval 費用 |
+| 2026-12-19 | T-100 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brand_new_project()、Stop 檢查指令把關、test.sh T-100 段 | D-225、D-228、D-229 |
