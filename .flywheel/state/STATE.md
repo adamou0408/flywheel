@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 12:12 雲端（main＝kit 0.9.59；T-099～T-101 已合併；T-102 X6 第八輪開跑）
+- 最後更新：2026-12-19 12:12 雲端（main＝kit 0.9.59；T-099～T-101 已合併；T-102 X6 第八輪 8/12 加跑中；T-104、T-105 開工，T-103、T-106 排隊）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -17,6 +17,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-102 X6 第八輪 | session_01W8bP5KNtT4g3R2Z3RxBPYZ | A | 執行者 | T-102 | claude/T-102-x6r8 | 12-19 12:13 | 進行中 |
+| flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 進行中 |
+| flywheel T-105 新手交付最後一哩 | session_01W8bP5HLnPRhEgQxCgaagAR | A | 執行者 | T-105 | claude/T-105-delivery | 12-19 12:46 | 進行中 |
 
 ## 下一步（依序）
 
