@@ -21,8 +21,8 @@
 | flywheel T-104 驗收 | session_01W8bP5LCare4ZnxNHg2xkCf | A | 驗收員 | T-104 | （唯讀） | 12-19 12:56 | 驗收中 |
 | flywheel T-105 新手交付最後一哩 | session_01W8bP5HLnPRhEgQxCgaagAR | A | 執行者 | T-105 | claude/T-105-delivery | 12-19 12:46 | 待收 |
 | flywheel T-105 驗收 | session_01W8bP5HTpZAbWBv1RXGVCeF | A | 驗收員 | T-105 | （唯讀） | 12-19 12:58 | 驗收中 |
-| flywheel T-103 set-check 與小修 | （開立中） | A | 執行者 | T-103 | claude/T-103-misc4 | 12-19 13:00 | 進行中 |
-| flywheel T-106 評分修正 | （開立中） | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 進行中 |
+| flywheel T-103 set-check 與小修 | session_01W8bP5L9GBX9Sx87MZCikCt | A | 執行者 | T-103 | claude/T-103-misc4 | 12-19 13:00 | 進行中 |
+| flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 進行中 |
 
 ## 下一步（依序）
 
