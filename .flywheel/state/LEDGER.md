@@ -105,3 +105,5 @@
 | 2026-12-18 | T-082 | implementer | full | strong | cloud | L | 5 | 0 | 0 | asks_user_setup 結構判斷＋開發集 55 句＋同型句 | 保留組換驗收員才看出照考題修 |
 | 2026-12-18 | T-085 | implementer | full | strong | cloud | M | 1 | 0 | 0 | results-X6-round4＋raw 三包＋舊評審重評做法 | 5/12；約 USD 55 |
 | 2026-12-18 | T-087 | implementer | full | strong | cloud | S | 0 | 0 | 0 | T-087 測試段（三條規則各一條 grep＋行數）＋KNOWHOW AGENTS.md 同步 | 只改文字，效果待第五輪量 |
+| 2026-12-19 | T-087 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 收尾一行規則＋例句過把關測試 | 例句曾被 T-082 擋 |
+| 2026-12-19 | T-089 | implementer | full | strong | cloud | S | 2 | 0 | 0 | 冒號切段判斷＋名詞標籤放行例 | 去標籤曾造成漏擋 |
