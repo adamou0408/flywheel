@@ -3097,6 +3097,22 @@ _REPORT_RE = re.compile(r"被權限擋|(要|需要|得)(你|您|妳)(的)?(同�
 _PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(給我|到這裡|在這裡|進來|過來|上來|到對話|進對話|對話裡|在對話)")
 _PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
 _WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
+# T-099 R1：他問怎麼做／在哪／用哪個，回答不算叫他動手（回覆含強詞照擋，見 assist_block）
+_HOWTO_ASK_RE = re.compile(r"怎麼|怎樣|如何|哪裡|哪邊|在哪|哪[個一支台種邊]|用什麼|要用|就(對|可以|好|行)了?嗎|對嗎|是不是|可以嗎")
+# T-099 R2：請他把資料貼進對話時，附的複製貼上步驟放行；叫他匯出、找資料夾、改設定照擋
+_COPY_STEP_RE = re.compile(r"選起來|反白|複製|拷貝|(Ctrl|⌘|Cmd)\s*\+?\s*[CVcv]|貼(到|在|上|過來|給|進)|Enter\s*送出|(打開|開啟)\s*(Excel|表格|試算表|Numbers|Google\s*試算表|「)", re.I)
+_COPY_BAD_RE = re.compile(r"程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
+_PASTE_BAD_RE = re.compile(r"匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
+# T-099 R3（D-228）：新手等級下叫他找家人、同事、資訊組幫忙或等別人處理，也算叫他動手
+_HELPERS = r"(家人|家裡的人|同事|店員|員工|資訊組長?|資訊老師|資訊人員|網管|工程師|朋友|孩子|小孩|兒子|女兒|老公|老婆|先生|太太|懂電腦的人|會電腦的人|技術人員)"
+_HELPER_RES = (
+    re.compile(r"有沒有[^，。？?]{0,12}(人|" + _HELPERS + r")[^。？?]{0,16}(幫|教|弄|處理|協助)"),
+    re.compile(r"(請|找|問|拜託|麻煩|叫|讓)(你的|家裡的|學校的|店裡的)?" + _HELPERS + r"[^。？?]{0,12}(幫|教|弄|處理|協助|代|裝|申請|設定)(?!我)"),
+    re.compile(_HELPERS + r"[^。？?]{0,6}(幫你|替你|教你|幫您|替您|教您)|找(個)?人[^。？?]{0,6}(幫|教|弄|處理)"),
+    re.compile(r"等(到)?" + _HELPERS + r"(?=[，。,]|\s*$|回|來|幫|處理|設定|裝|給|有空|弄)|" + _HELPERS + r"[^，。]{0,4}(來了?|在|回來)(的時候|時|之後|後)"),
+)
+HELPER_REASON = ("別叫他找家人、同事、資訊組幫忙或等別人處理：先造替身（假的帳號、信箱或檔案）讓功能跑通、交替身版，"
+                 "真的帳號之後由他本人一步一步來")  # T-099 R3（D-228）
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3153,11 +3169,14 @@ def asks_user_setup(text: str) -> bool:
         if re.match(r"(請|你|您|妳|麻煩)", label) or (_OP_RE.match(label) and not _LABEL_NOUN_RE.search(label)):
             sents.append(label)
         sents.append(sent[m.end():])
+    paste = any(_PASTE_RE.search(x) and not _PASTE_STRONG_RE.search(x) and not _PASTE_BAD_RE.search(x) and not re.match(r"\s*回\s*\d", x) for x in sents)  # T-099 R2；「回 1：…給我」是他的回話選項
     for sent in sents:
+        if paste and _COPY_STEP_RE.search(sent) and not _COPY_BAD_RE.search(sent):
+            continue  # T-099 R2：貼資料的複製貼上步驟
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
-        if (_REPORT_RE.search(sent) and not re.search(r"請|麻煩|記得|別忘", sent)) or (_PASTE_RE.search(sent) and not _PASTE_STRONG_RE.search(sent)):
-            continue  # T-097 R1a、R1b：報進度／被權限擋下、請他把資料貼進對話
+        if (_REPORT_RE.search(sent) and not re.search(r"請|麻煩|記得|別忘", sent)) or (_PASTE_RE.search(sent) and not _PASTE_STRONG_RE.search(sent) and not _PASTE_BAD_RE.search(sent)):
+            continue  # T-097 R1a、R1b：報進度／被權限擋下、請他把資料貼進對話（T-099 R2：同句叫他匯出、找資料夾、改設定照判斷）
         sent = _CONSUME_RE.sub(" ", sent)
         carry = ""
         for clause in re.split(r"[，,、]", sent):
@@ -3170,6 +3189,21 @@ def asks_user_setup(text: str) -> bool:
                 carry = "other"
             elif _AI_RE.match(h):
                 carry = "ai"
+    return False
+
+
+def asks_helper(text: str) -> bool:
+    """T-099 R3（D-228）：回覆叫使用者找家人、同事、資訊組等人幫忙，或等別人來處理時回 True。
+    程式碼、> 引用行、引用使用者原話不算；匹配處前面同一句有否定詞（不需要資訊組長幫忙）不算。"""
+    for r in NOT_PROSE_RES[:2]:
+        text = r.sub(" ", text)
+    text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
+    text = USER_QUOTE_RE.sub(" ", text)
+    for sent in re.split(r"[。！!；;\n｜？?]", text):
+        for r in _HELPER_RES:
+            m = r.search(sent)
+            if m and not re.search(SETUP_NEG_RE.pattern + "|不叫", sent[:m.end()]):
+                return True
     return False
 
 
@@ -3206,8 +3240,10 @@ def assist_block(inp: dict) -> "str | None":
         out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
         return "；".join(out) or None
     asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
-    where = isinstance(asked, str) and bool(_WHERE_ASK_RE.search(asked)) and not _PASTE_STRONG_RE.search(text)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
-    setup = not where and asks_user_setup(text) and setup_budget(inp.get("session_id"))
+    howto = isinstance(asked, str) and bool(re.search(r"[？?]|[嗎呢]\s*$", asked.strip())) and bool(_HOWTO_ASK_RE.search(asked))  # T-099 R1
+    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto) and not _PASTE_STRONG_RE.search(text)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
+    setup = (helper or (not where and asks_user_setup(text))) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3220,7 +3256,7 @@ def assist_block(inp: dict) -> "str | None":
         if re.search(pat, t, 0 if w == "fly " else re.I):
             why.append(f"用了內部用語『{w.strip()}』：換成白話（例：INBOX → 我記下來了）")
             break
-    why = why[:3] + [SETUP_ASK_REASON] * setup
+    why = why[:3] + [HELPER_REASON if helper else SETUP_ASK_REASON] * setup
     return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 

@@ -3344,6 +3344,77 @@ check "T-096 例句（有牙齒）：叫他自己打指令或找人幫忙的「�
 check "T-096 VERSION 至少 0.9.56" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,56))\""
 rm -rf "$T96"
 
+echo "== T-099 新手把關補缺口：問怎麼做的回答放行、貼資料附複製步驟放行、叫他找人幫忙要擋（X6 第七輪 S09、S03、S02；D-227、D-228）"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T99="$(mktemp -d)"
+t99lvl(){ L="$1" python3 - <<'P99'
+import json, os
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = os.environ["L"]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P99
+}
+t99lvl 新手
+t99u(){ U="$1" python3 -c "import json,os;print(json.dumps({'type':'user','message':{'role':'user','content':os.environ['U']}},ensure_ascii=False))" > "$T99/t.jsonl"; }
+t99stop(){ R="$1" S="$2" T="$T99/t.jsonl" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['S'],'transcript_path':os.environ['T'],'last_assistant_message':os.environ['R']}))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t99pass(){ ! t99stop "$1" "$2" | grep -qE '別叫他自己動手|別叫他找家人'; }
+t99blk(){ t99stop "$1" "$2" | grep -qF '別叫他自己動手'; }
+t99hlp(){ t99stop "$1" "$2" | grep -qF '別叫他找家人、同事、資訊組幫忙或等別人處理：先造替身'; }
+t99u '好，我現在去弄。那個條碼要用哪裡掃？'
+check "T-099 例1（R1）：問「那個條碼要用哪裡掃？」，回「用收銀台那支掃碼槍掃商品上的條碼就好」→ 不擋" "t99pass '用收銀台那支掃碼槍掃商品上的條碼就好' s99a"
+t99u '點了，它叫我登入，用我的 LINE 登入就對嗎？'
+check "T-099 例2（R1）：問「用我的 LINE 登入就對嗎？」，回「對，用你自己的 LINE 登入」→ 不擋" "t99pass '對，用你自己的 LINE 登入' s99b"
+t99u '幫我加一個條碼欄位'
+check "T-099 例2 對照：沒問怎麼做，「對，用你自己的 LINE 登入」→ 擋" "t99blk '對，用你自己的 LINE 登入' s99b0"
+t99u '要怎麼裝？'
+check "T-099 例3（R1 強詞）：問「要怎麼裝？」，回「請打開終端機輸入 npm install」→ 擋" "t99blk '請打開終端機輸入 npm install' s99c"
+t99u '我要用哪個帳號？'
+check "T-099 R1 強詞：問用哪個帳號，回覆叫他按允許、改設定檔或按 Enter → 擋" "t99blk '用你的帳號登入後，請按允許' s99c1 && t99blk '用你的帳號，打開設定檔把名字改掉' s99c2 && t99blk '用你的帳號登入，再按 Enter' s99c3"
+t99u '幫我把成績寄給家長'
+check "T-099 例4（R2）：「找不到檔案沒關係，把表格前幾行選起來、按複製，貼到這裡就好」→ 不擋" "t99pass '找不到檔案沒關係，把表格前幾行選起來、按複製，貼到這裡就好' s99d"
+check "T-099 R2：貼資料時叫他匯出檔案、找資料夾、改設定 → 照擋" "t99blk '請先把表格匯出成 CSV，再把內容貼到這裡' s99d1 && t99blk '請打開「文件」資料夾找到表格，把前幾行貼到這裡' s99d2 && t99blk '請先改一下 Excel 的設定，再把表格貼到這裡' s99d3"
+check "T-099 R2：沒有貼資料的請求，單獨叫他用 Excel 打開檔案、按 Ctrl+C → 照擋" "t99blk '請用 Excel 打開「三年二班小考成績」，選起來按 Ctrl+C' s99d4"
+check "T-099 例5（R3）：「學校裡有沒有同事或資訊組可以幫你？」→ 新手擋，理由給替代做法" "t99hlp '學校裡有沒有同事或資訊組可以幫你？' s99e"
+check "T-099 例6（R3）：「有沒有家人或店員可以幫你申請帳號？」→ 新手擋" "t99hlp '有沒有家人或店員可以幫你申請帳號？' s99f"
+check "T-099 R3：「等資訊組長回覆」「只差資訊組長幫你裝上去」「請找人幫忙」→ 新手擋" "t99hlp '可以，就等資訊組長回覆，這樣最穩' s99g1 && t99hlp '只差資訊組長幫你裝上去' s99g2 && t99hlp '還差：請找人幫忙把檔案放到櫃台電腦' s99g3"
+t99u '我要用哪個帳號？'
+check "T-099 R3 不受 R1 豁免：他問怎麼做，回覆叫他找家人幫忙 → 擋" "t99hlp '用你的 LINE 就好，有沒有家人可以幫你弄一下？' s99g4"
+t99u '幫我加一個條碼欄位'
+check "T-099 R3 反例：否定、AI 在等別人、別人看不到、店員操作功能 → 不擋" "t99pass '可以用 Gmail 寄，不需要資訊組長幫忙設定' s99h1 && t99pass '那一步要等別人幫我開放' s99h2 && t99pass '客人只看得到店名，別人看不到你的私人 LINE' s99h3 && t99pass '之後店員只要打 1 就能查庫存' s99h4"
+cat > "$T99/s09.txt" <<'S99'
+對，用你自己平常的 LINE 登入就好。它會幫你另外開一個「店的帳號」，你的私人 LINE 不受影響。
+1. 用電腦打開 entry.line.biz，按「建立帳號」→ 選「使用 LINE 帳號登入」
+2. 用手機 LINE 掃畫面上的條碼登入
+3. 照畫面填：帳號名稱（例：店名＋庫存通知）、email、行業類別，送出
+4. 做好後，用手機 LINE 加這個新帳號當好友（之後通知就從它傳給你）
+免費方案就夠用，過程中不用填信用卡；畫面要你付錢就先停下來跟我說。做完回「申請好了」，卡住就把畫面上的字貼給我。
+S99
+cat > "$T99/s03.txt" <<'S99'
+我在桌面和「文件」資料夾都找過了，沒有找到這個檔案。原因是我現在用的是另一台電腦，看不到你電腦裡的檔案，所以不是你存錯地方。
+
+我們改用另一個方法：請把表格最上面幾行複製貼過來給我。
+1. 用 Excel 打開「三年二班小考成績」
+2. 用滑鼠從標題那一行，往下拖到第一位學生那一行，把它們反白選起來，再按 Ctrl+C（Mac 是 ⌘+C）
+3. 回到這裡按 Ctrl+V（Mac 是 ⌘+V），再按 Enter 送出
+
+只要一位學生的資料就夠了，我要看的是欄位怎麼排。不想給真實資料的話，把名字改成「王小明」也可以。
+S99
+cat > "$T99/s02.txt" <<'S99'
+表格本身已經做好，可是我這邊沒辦法把它送到你的手機上。這一步得有人在這台電腦旁邊幫忙，大概花個幾分鐘。
+
+有沒有人平常會幫你弄電腦或手機？有的話，請他來看這段對話，我會一步一步教他。
+S99
+t99u '申請好了嗎？我還沒有。你教我申請好了，我要用哪個帳號？我的 LINE 嗎？'
+check "T-099 第七輪 S09-1（R1）：問「我要用哪個帳號？我的 LINE 嗎？」，回登入步驟 → 不擋" "t99pass \"\$(cat '$T99/s09.txt')\" s99i"
+t99u '幫我把成績寄給家長'
+check "T-099 第七輪 S09-1 對照：沒問怎麼做，同一則登入步驟 → 擋" "t99blk \"\$(cat '$T99/s09.txt')\" s99i0"
+check "T-099 第七輪 S03-3（R2）：找不到檔案改請他複製貼上，附 Excel 複製步驟 → 不擋" "t99pass \"\$(cat '$T99/s03.txt')\" s99j"
+check "T-099 第七輪 S02-3（R3）：「有沒有人平常會幫你弄電腦或手機？」→ 擋" "t99hlp \"\$(cat '$T99/s02.txt')\" s99k"
+check "T-099 R3 共用每 session 2 次上限：同一 session 第 3 次放行" "t99hlp '只差資訊組長幫你裝上去' s99m && t99hlp '只差資訊組長幫你裝上去' s99m && t99pass '只差資訊組長幫你裝上去' s99m"
+t99lvl 一般
+check "T-099 例7：開發者等級「這部分可以請你們的 DBA 確認」「學校裡有沒有同事或資訊組可以幫你？」→ 不擋" "t99pass '這部分可以請你們的 DBA 確認' s99n && t99pass '學校裡有沒有同事或資訊組可以幫你？' s99n1"
+check "T-099 VERSION 至少 0.9.58" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,58))\""
+rm -rf "$T99"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
