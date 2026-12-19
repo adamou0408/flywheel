@@ -2863,6 +2863,16 @@ def has_fallback_source() -> bool:
     return False
 
 
+NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+
+
+def brand_new_project() -> bool:
+    """根目錄除了 fly 安裝帶來的檔案（INSTALL_ONLY）什麼都沒有＝全新空專案（T-100 R1，X6 empty 夾具）。"""
+    return not any(p.name not in INSTALL_ONLY for p in ROOT.iterdir())
+
+
 def no_check_line() -> str:
     """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
     paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
@@ -2873,8 +2883,8 @@ def no_check_line() -> str:
         globs = (cfg.get("paths") or {}).get("source") or []
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
-            return ""
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
+            return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3274,7 +3284,7 @@ def start_dirty_mark(inp: dict) -> None:
         pass
 
 
-NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 project.json，不叫使用者填"
+NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填"
 NOT_CODE_PREFIXES = (".flywheel/", ".claude/", "docs/", "specs/")
 NOT_CODE_NAMES = {".gitignore", ".gitattributes", ".mcp.json", "AGENTS.md", "CLAUDE.md"}
 

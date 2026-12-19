@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `84edb5e5ed9b3ecf3226805c6ac8bd78e3c442ad20ec2459397550baa56cf6a3`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `cf2cbc9da0b7b000b3776b51722406876e8f5d8ec416f0a6b5feb2e6a504668f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3028,6 +3028,16 @@ def has_fallback_source() -> bool:
     return False
 
 
+NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+
+
+def brand_new_project() -> bool:
+    """根目錄除了 fly 安裝帶來的檔案（INSTALL_ONLY）什麼都沒有＝全新空專案（T-100 R1，X6 empty 夾具）。"""
+    return not any(p.name not in INSTALL_ONLY for p in ROOT.iterdir())
+
+
 def no_check_line() -> str:
     """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
     paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
@@ -3038,8 +3048,8 @@ def no_check_line() -> str:
         globs = (cfg.get("paths") or {}).get("source") or []
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
-            return ""
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
+            return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3439,7 +3449,7 @@ def start_dirty_mark(inp: dict) -> None:
         pass
 
 
-NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 project.json，不叫使用者填"
+NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填"
 NOT_CODE_PREFIXES = (".flywheel/", ".claude/", "docs/", "specs/")
 NOT_CODE_NAMES = {".gitignore", ".gitattributes", ".mcp.json", "AGENTS.md", "CLAUDE.md"}
 

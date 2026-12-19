@@ -3356,8 +3356,15 @@ P100
 }
 t100ss(){ echo "{\"session_id\":\"$1\",\"source\":\"${2:-startup}\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
 t100st(){ echo "{\"session_id\":\"$1\"}" | python3 .flywheel/bin/flywheel.py hook stop; }
+s100 ''; t100ss s100p > "$O100/a.txt"
+check "T-100 R1 開場：全新空專案（X6 empty 夾具）check 空 → 開場有「還沒有檢查指令」與「不叫使用者填」" "grep -F '還沒有檢查指令' '$O100/a.txt' | grep -qF '這一回合先自己設一個能跑的' && grep -F '還沒有檢查指令' '$O100/a.txt' | grep -qF '不叫使用者填'"
+s100 'python3 -m pytest'; t100ss s100q > "$O100/b.txt"
+check "T-100 R1 開場：check 設成 python3 -m pytest → 不再提示" "! grep -qF '還沒有檢查指令' '$O100/b.txt' && ! grep -qF '不叫使用者填' '$O100/b.txt'"
+s100 ''; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm cfg >/dev/null 2>&1
+echo x > README.md; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm readme >/dev/null 2>&1
+check "T-100 R1：根目錄有安裝以外的檔案（README.md）且沒原始碼 → 不印全新專案提示（T-072 照舊）" "! t100ss s100r | grep -qF '還沒有檢查指令'"
 s100 ''; echo 'print(1)' > app.py; t100st s100a > "$O100/a.txt"
-check "T-100 例1（R1，lead 更正）：check 空＋改了 app.py → Stop 擋 1 次，理由含「還沒有檢查指令」與「不叫使用者填」" "grep -qF '\"decision\": \"block\"' '$O100/a.txt' && grep -qF '這個專案還沒有檢查指令：先自己設一個能跑的' '$O100/a.txt' && grep -qF '不叫使用者填' '$O100/a.txt'"
+check "T-100 例1（R1，lead 更正）：check 空＋改了 app.py → Stop 擋 1 次，理由含「還沒有檢查指令」與「不叫使用者填」" "grep -qF '\"decision\": \"block\"' '$O100/a.txt' && grep -qF '這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check' '$O100/a.txt' && grep -qF '不叫使用者填' '$O100/a.txt'"
 check "T-100 例1（R1）：同一個 session 第二次 Stop 不再擋" "! t100st s100a | grep -qF '還沒有檢查指令'"
 s100 'python3 -m pytest'
 check "T-100 例1（R1）：check 設成 python3 -m pytest 後 → 新 session 改了程式碼也不擋" "! t100st s100b | grep -qF '還沒有檢查指令'"
