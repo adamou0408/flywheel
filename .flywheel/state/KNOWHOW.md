@@ -113,3 +113,4 @@
 - 查「hook 為什麼沒擋」先看 SessionStart 那則輸出的條件欄位（例如「任務單：無」「工作區有 N 個未提交的檔案」），再對照守門函式的前提；評測情境常沒有任務單，只靠任務單狀態判斷「做到一半」會整批漏掉。另外先確認那句話出在哪個 lead0N.jsonl（被砍掉的那段 vs 新對話），結果檔的描述可能張冠李戴。還原單條規則驗測試紅燈時，每份副本要循序跑 test.sh（並行會共用暫存路徑互相干擾），副本沒有 git 時「不變式 9」本來就紅、不算。（T-091，12-19）
 - 要找「lead 收件時實際讀到哪一句」：解開 `specs/eval/raw/X6-roundN.tar.gz`，逐格列 `lead0*.jsonl` 的 tool_use（Skill 名、Read 路徑、Grep pattern），再印 Grep 的 tool_result；X6 第五輪 S12 三格都是第 1 則叫 fly-brief、第 2 則 grep AGENTS.md「收回|驗收」命中派工行（T-092）
 - 改規則例句前先把整句丟給 `asks_user_setup()`：「做好了：進貨改用條碼」會被擋（「改用」被當成叫他動手），寫成「已經改成」就放行；回復方式寫「跟我說『換回來』我就換回去」比「放回去就恢復」不像叫他動手（T-092）
+- 在 shallow clone（雲端 session 預設只抓 50 個 commit）跑 fly check，「不變式 9」可能因為抓不到舊 commit 而紅；先 git fetch --unshallow 再跑，不要當成程式錯誤。（T-094 驗收，12-19）

@@ -111,3 +111,4 @@
 | 2026-12-19 | T-090 | implementer | full | strong | cloud | S | 0 | 0 | 0 | quit_invalid 判斷＋S10/S08 評分修 | 第五輪重算 5/12 |
 | 2026-12-19 | T-091 | implementer | full | strong | cloud | M | 0 | 0 | 0 | setup_budget 計數標記＋開場髒工作區標記 | T-083 只看任務單，評測沒任務單 |
 | 2026-12-19 | T-092 | implementer | full | strong | cloud | S | 1 | 0 | 0 | T-092 段例句過把關測試＋查 lead 收件讀哪句的方法 | 收尾回復、逐張驗收 |
+| 2026-12-19 | T-094 | implementer | full | mid | cloud | S | 0 | 0 | 0 | is_listed_non_lead 放行＋例1～3 | sonnet 執行 |
