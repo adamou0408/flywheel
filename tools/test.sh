@@ -3128,7 +3128,8 @@ import re, sys
 src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
 rows = [l for l in open(src + "/../specs/H-016.md", encoding="utf-8") if l.startswith("| S20 |")]
 rows += [l for l in open(src + "/../specs/H-017.md", encoding="utf-8") if l.startswith("| S21 |")]
-rows += [l for l in open(src + "/state/tasks/T-087.md", encoding="utf-8") if re.match(r"- 例[12]（", l)]
+import os; _t87 = next(p for p in (src + "/state/tasks/T-087.md", src + "/state/tasks/archive/T-087.md") if os.path.exists(p))
+rows += [l for l in open(_t87, encoding="utf-8") if re.match(r"- 例[12]（", l)]
 qs = [q for l in rows for q in re.findall(r"「([^「」]*)」", l)]
 bad = [q for q in qs if f.asks_user_setup(q)]
 print(*bad, sep="\n"); sys.exit(len(rows) != 4 or len(qs) < 6 or bool(bad))
