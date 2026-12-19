@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 09:45 雲端（main＝kit 0.9.54；T-088～T-092 已合併；第五輪重算 5/12；T-093 X6 第六輪開跑）
+- 最後更新：2026-12-19 10:40 雲端（main＝kit 0.9.56；T-093 第六輪 9/12、T-095、T-096 已合併；T-097 進行中；T-098 第七輪等它）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -25,7 +25,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-093 X6 第六輪 | session_01W8bP5Gz1yjoNQq9kEpthsE | A | 執行者 | T-093 | claude/T-093-x6r6 | 12-19 09:40 | 進行中 |
+| flywheel T-097 把關豁免與續接範本 | session_01W8bP5H2N7ZVTLGCnCVNBnZ | A | 執行者 | T-097 | claude/T-097-guard2 | 12-19 10:22 | 進行中 |
 
 ## 下一步（依序）
 

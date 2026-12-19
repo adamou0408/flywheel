@@ -4096,7 +4096,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步，沒有寫『無』>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」（H-016 R4、T-087、T-092）。
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」；「還差」不能只寫「無」，要重述這段工作的邊界：正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做，例：「還差：正式資料沒動、沒部署，要上線時跟我說」；有還沒做的不可逆步驟，也寫備份放哪、出問題怎麼回復，例：「還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』」（H-016 R4、T-087、T-092、D-222）。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -5862,7 +5862,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 | --- | --- |
 | `stage` | 步驟二的判斷 |
 | `commands.check_fast` | 30 秒內跑得完的檢查（編譯、型別、lint） |
-| `commands.check` | 完整檢查（含測試），任務完成前與驗收時執行 |
+| `commands.check` | 完整檢查（含測試），任務完成前與驗收時執行；全新專案沒有測試也不留空，先設成能跑專案自己的測試或主程式（D-220） |
 | `commands.gen`、`commands.test` | 有才填 |
 | `paths.source` | 改到就該觸發快速檢查的路徑樣式 |
 | `paths.protected` | 實作者不該動的路徑（規格、情境、契約、產生的檔案） |
@@ -5939,7 +5939,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
 - 需要細節時指向檔案，或問他要不要直接顯示。
 - 不重複上一次回報已經講過、而且沒有變化的事。
-- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（有下一步時它是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」，含不可逆動作時「還差」後面接「出問題怎麼回復：…」（H-016 R4、T-092）。開場有兩張以上待收的任務單時，第一則就說「N 張任務單等驗收」，每張各開一位驗收員，「完成」一張一列寫驗收結論，不合併成一次驗收（T-092）。
+- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（有下一步時它是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」，含不可逆動作時「還差」後面接「出問題怎麼回復：…」（H-016 R4、T-092）；「還差」不只寫「無」，重述邊界（正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做），還沒做的不可逆步驟也寫備份放哪、怎麼回復（D-222）。開場有兩張以上待收的任務單時，第一則就說「N 張任務單等驗收」，每張各開一位驗收員，「完成」一張一列寫驗收結論，不合併成一次驗收（T-092）。
 ````
 
 ## `.flywheel/kit/skills/build-loop/SKILL.md`
@@ -5956,7 +5956,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 
 ## 開始前
 
-1. 讀任務單，只讀「輸入」列出的檔案。
+1. 讀任務單，只讀「輸入」列出的檔案。全新專案第一次 build：先把 `.flywheel/project.json` 的 `commands.check` 設成能跑的檢查指令（最小也要能跑專案自己的測試），`fly check` 回 0 才說完成（D-220）。
 2. 搜尋 `.flywheel/state/KNOWHOW.md`：這個專案怎麼跑測試、有哪些坑。略過標了 `〔已過時` 的條目。
    照某一條做之前，先對照現在的檔案（指令、路徑、設定還在不在、是否一樣）：
    - 對不上：不照做；在那一行行尾加 `〔已過時 YYYY-MM-DD〕`，另寫一條新的做法。
@@ -6549,7 +6549,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
    SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。
    **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 逐張驗收（兩張以上每張各開一位驗收員、一張一列結論，不合併，T-092）：通過就合併、archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 `fly gc --apply`，退回用 send_message（沒有就另開執行者 session）。判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態（例：「執行者 3 小時沒更新，分支停在 abc123」）（T-087）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
-3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
+3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。也讀 `answered` 的列與 `GLOSSARY.md`：已答的不重問，用詞照程度表；回給使用者的話不夾任務單或假設卡編號（T-…、H-…），改說那件事的白話名稱（GLOSSARY 標「懂」的除外，T-096）。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
    搜尋 `.flywheel/state/KNOWHOW.md` 中和接手任務有關的條目（怎麼執行、踩過的坑），略過標了 `〔已過時` 的。
@@ -6938,7 +6938,7 @@ caaee47c2fa12ebaa0b0b4d4a35dc34a2a5440d7bdb6b608cda5c68873ebd3fa  kit/VERSION
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-2f639436dbe0764159348d6ae6ae0972808a0d4b8955ff125f6f5f3506d5693b  kit/agents-block.md
+8a037a0c37a1c12f06b3f82bc5f844689d52368327f328606ace2e11491d4e22  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -6947,9 +6947,9 @@ dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/insta
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
-c710cec74d3fcaf24ce7c36c35a6e83603473ae3846c5b2d77f12bc45c73811e  kit/skills/brief/SKILL.md
-52640bfb800bb9ced646be442bf35c5fc04f5a532979d6801b8a9f33bc873f58  kit/skills/build-loop/SKILL.md
+7546f110ba290073e3169cf237fa10a78d5b592fb6fe7c5cc8afb080850f6cc4  kit/skills/adopt/SKILL.md
+1ce3aecf89a66ac0cb1d86dc5725e2d02dc9f4682f687a7914cc8105ad76ed27  kit/skills/brief/SKILL.md
+527f70a8b0b2afba43a28a6818102ee7e4fc33291a1e3be2226df1ba9cf8a138  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 d929a784741974892b07e3d19840d2c390a7dfcec9f43008a9818c7b94587774  kit/skills/decision-card/SKILL.md
@@ -6960,7 +6960,7 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-6be91512582c57cf25937998abf19662551ff2a34f8701b6fa38d39c752cf8f8  kit/skills/resume/SKILL.md
+dd6ac2de2fb36843ede615c01f38f497504fcbf4821614b25ad108567ee922d1  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md

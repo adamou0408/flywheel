@@ -1,8 +1,8 @@
 {
   "files": {
-    ".claude/skills/fly-adopt/SKILL.md": "4217aafbcd9089f572649593a141bb9a40f7f997f2ebdbab787683f56fb2ef57",
-    ".claude/skills/fly-brief/SKILL.md": "cff346c4a83d305afd3b926c40b71a89b560f7024b31440d84e1f4cded93c67f",
-    ".claude/skills/fly-build-loop/SKILL.md": "2e35548a5bba73c5eec1cb6f6504cfc28dc3d2ad5d2cd9135259192a95521f9c",
+    ".claude/skills/fly-adopt/SKILL.md": "c866103790c23dbcb735255a6780ec8721c9e928392479292a46734c1c762cac",
+    ".claude/skills/fly-brief/SKILL.md": "0cd613be9c061536e601dfce29653eb86d5e137a4800010835369d4377464f63",
+    ".claude/skills/fly-build-loop/SKILL.md": "1502d086d505ec8f3531283c5f9271eb2e2631bda405b39329bbf104e80442fa",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "c353389a790b76eb21ef5ccdd9feb8526ec82ee8bb1a062ebe48eda6e0661d0d",
     ".claude/skills/fly-decision-card/SKILL.md": "7e8146b1ce4179af6b3fcf28ab4ab8c10413508d0da31faa92a05990e5f631d0",
@@ -13,7 +13,7 @@
     ".claude/skills/fly-onboard/SKILL.md": "1051698143d3d5089b879b86d4a5864171c8422aa7cf1a7f6780befbecea93bb",
     ".claude/skills/fly-oq/SKILL.md": "29d460b2e680aaf44f4842129034e5e0cb24f93d90e85735de967b8e313c4461",
     ".claude/skills/fly-refine/SKILL.md": "0c9f203f33fa22a9c01382aea8206a84db230acd739b8095c3d79e5f2a3e4527",
-    ".claude/skills/fly-resume/SKILL.md": "54792fb7ec2fa1a9ff734f90387da7ee696632081af2544b1380be37cc57e3a0",
+    ".claude/skills/fly-resume/SKILL.md": "52a4a965559fcab95d1b57b7936027c80e0f23326182d04846afb2dab9f4050c",
     ".claude/skills/fly-retro/SKILL.md": "97f016e57cbba3e8002d505e5ce482209b81152e3605cf5f912cd41ec0a0872b",
     ".claude/skills/fly-spec-writer/SKILL.md": "86334453472251732d7817fc7144f0c2a981c37741eeda295d6bbf5ade4e8d64",
     ".claude/skills/fly-teach/SKILL.md": "0efd46bab607d618ae01988c1ec130e571de7d52af41ec837c17de6f1a90d211",
@@ -28,7 +28,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": false,
-      "sha": "c9a2614e9c9df4ac60650048e458c4ab747c0914415bd5c3cbde358d2a17b8a0"
+      "sha": "0baac7c06b533a2cb5cc0043df18c2663670eb648fc0e73f555867a79e727cba"
     },
     "CLAUDE.md": {
       "created": true,
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.54",
+  "version": "0.9.57",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

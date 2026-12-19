@@ -52,7 +52,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 | --- | --- |
 | `stage` | 步驟二的判斷 |
 | `commands.check_fast` | 30 秒內跑得完的檢查（編譯、型別、lint） |
-| `commands.check` | 完整檢查（含測試），任務完成前與驗收時執行 |
+| `commands.check` | 完整檢查（含測試），任務完成前與驗收時執行；全新專案沒有測試也不留空，先設成能跑專案自己的測試或主程式（D-220） |
 | `commands.gen`、`commands.test` | 有才填 |
 | `paths.source` | 改到就該觸發快速檢查的路徑樣式 |
 | `paths.protected` | 實作者不該動的路徑（規格、情境、契約、產生的檔案） |
