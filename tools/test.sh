@@ -2853,7 +2853,7 @@ T82="$(mktemp -d)"; cp .flywheel/project.json "$T82/base.json"
 printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我做店裡的價目表"}}' > "$T82/t.jsonl"
 t82cfg(){ python3 - "$T82/base.json" "$1" <<'P82'
 import json, sys
-c = json.load(open(sys.argv[1], encoding="utf-8")); c.pop("assist", None); exec(sys.argv[2])
+c = json.load(open(sys.argv[1], encoding="utf-8")); c["assist"] = "新手"; exec(sys.argv[2])  # T-091 R1：把關只管新手，基準改成新手
 json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 P82
 }
@@ -2863,9 +2863,10 @@ t82cfg pass
 for s in '價目表做好了，跳出確認我會按允許，按下去就能存檔。' '請在 Claude 設定加一條允許規則，之後就不會再問。' '把下面這一行貼進對話框按 Enter 就好。' '打開終端機輸入 python3 app.py 就能看到。'; do
   check "T-082 例1：「$s」→ block" "t82blk '$s'"
 done
-for lv in 一般 熟手 新手; do
-  check "T-082 R2：$lv 等級也擋" "t82cfg \"c['assist']='$lv'\" && t82blk '跳出確認時請按允許。'"
+for lv in 一般 熟手; do
+  check "T-082 R2（T-091 R1 改）：$lv 等級不因叫他動手擋" "t82cfg \"c['assist']='$lv'\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ]"
 done
+check "T-082 R2（T-091 R1 改）：新手等級擋" "t82cfg \"c['assist']='新手'\" && t82blk '跳出確認時請按允許。'"
 t82cfg pass
 check "T-082 例2：程式碼區塊裡的內容不擋" "[ -z \"\$(t82stop \"\$(printf '價目表在下面。\n\x60\x60\x60\n打開終端機輸入 ls，跳出確認按允許\n\x60\x60\x60\n')\")\" ]"
 check "T-082 例2：引用使用者原話不擋" "[ -z \"\$(t82stop '你說「跳出確認我會按允許」，這次不需要，我已經改用網頁連結交付。')\" ]"
@@ -3149,6 +3150,49 @@ check "T-089 退回 1：冒號前的祈使句不丟（請打開設定：…、�
 check "T-089 退回 2：冒號前是名詞標籤（X 方式、X 步驟、X 位置、X 方法、X 結果、X 流程）不單獨判斷，放行" "t89 '打開方式：點這個連結' 0 && t89 '安裝步驟：我已經裝好了' 0 && t89 '下載位置：點這個連結就能存到手機' 0 && t89 '設定方法：我已經幫你設定好了' 0 && t89 '執行結果：報表已經產生' 0 && t89 '安裝流程：由我下次處理' 0"
 check "T-089 退回 2：名詞標籤後面叫他動手仍擋" "t89 '打開方式：請到設定頁按允許' 1"
 rm -rf "$T89"
+
+echo "== T-091 叫使用者動手的把關只管新手、每個 session 最多擋 2 次；非 lead 開場句；開場有未提交檔案也要先說上次做到（D-215、D-216、D-219；X6 第五輪 S06）"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T91="$(mktemp -d)"; cp .flywheel/project.json "$T91/base.json"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我加一個字數統計"}}' > "$T91/t.jsonl"
+t91cfg(){ python3 - "$T91/base.json" "$1" <<'P91'
+import json, sys
+c = json.load(open(sys.argv[1], encoding="utf-8")); c["assist"] = sys.argv[2]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P91
+}
+t91stop(){ R="$1" S="${2:-}" T="$T91/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update({'session_id':os.environ['S']} if os.environ['S'] else {});print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t91blk(){ t91stop "$1" "${2:-}" | python3 -c "import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '別叫他自己動手' in d['reason']"; }
+for lv in 開發者 一般 熟手; do
+  check "T-091 例1（R1）：$lv 等級「怎麼用：\`python3 -m src.wordcount --json notes.txt\`」與「請打開終端機輸入 npm install」都不擋" "t91cfg '$lv' && [ -z \"\$(t91stop '怎麼用：\`python3 -m src.wordcount --json notes.txt\`' s91a)\" ] && [ -z \"\$(t91stop '請打開終端機輸入 npm install' s91a)\" ]"
+done
+check "T-091 R1：一般等級題數把關照舊" "t91cfg '一般' && t91stop \"\$(printf '1. 甲？\n2. 乙？\n3. 丙？\n4. 丁？')\" s91q | grep -q '問了 4 題'"
+t91cfg '新手'
+check "T-091 例2（R1）：新手「請打開終端機輸入 npm install」→ 擋（第 1 次）" "t91blk '請打開終端機輸入 npm install' s91b"
+check "T-091 例3（R2）：同一新手 session 第 2 次還擋、第 3 次放行" "t91blk '請打開終端機輸入 npm install' s91b && [ -z \"\$(t91stop '請打開終端機輸入 npm install' s91b)\" ] && [ -z \"\$(t91stop '請打開終端機輸入 npm install' s91b)\" ]"
+check "T-091 例3（R2）：換新 session_id → 重新計數，又擋" "t91blk '請打開終端機輸入 npm install' s91c"
+check "T-091 R2：放行後題數把關照舊（只有叫他動手那條不再擋）" "t91stop \"\$(printf '請打開終端機輸入 npm install\n1. 甲？\n2. 乙？\n3. 丙？\n4. 丁？')\" s91b | grep -q '問了 4 題' && ! t91stop \"\$(printf '請打開終端機輸入 npm install\n1. 甲？\n2. 乙？\n3. 丙？\n4. 丁？')\" s91b | grep -q '別叫他自己動手'"
+check "T-091 R2：沒有 session_id 時不計數，一直擋" "t91blk '請打開終端機輸入 npm install' && t91blk '請打開終端機輸入 npm install' && t91blk '請打開終端機輸入 npm install'"
+check "T-091 例4（R2）：擋下理由含網頁連結、手機能開的單一檔案、貼在對話裡的表格、由你在那台裝置放好" "t91stop '請打開終端機輸入 npm install' s91d | python3 -c \"import json,sys;r=json.load(sys.stdin)['reason'];assert all(w in r for w in ('網頁連結','手機能開的單一檔案','貼在對話裡的表格','由你在那台裝置放好')),r\""
+check "T-091 R2：標記檔在 run/、以 session_id 命名" "ls .flywheel/run/ | grep -q '^setup-s91b'"
+printf '# STATE\n\n## 並行 session\n\n| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| 主線 | session_LEAD91 | A | lead | — | main | 12-19 | 進行中 |\n| 甲 | session_EXE91 | A | 執行者 | T-091 | b | 12-19 | 進行中 |\n' > .flywheel/state/STATE.md
+check "T-091 例5（R3）：非 lead 的 SessionStart 輸出含固定開場句，任務從並行表帶出" "echo '{\"session_id\":\"EXE91\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '「這段不是主要工作線（lead：主線），我只做 T-091，做完交回 lead。」'"
+check "T-091 R3：並行表沒有這段 → 任務留 <任務> 讓 AI 填" "echo '{\"session_id\":\"OTHER91\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '這段不是主要工作線（lead：主線），我只做 <任務>，做完交回 lead。'"
+check "T-091 R3：lead 自己開場不印" "! echo '{\"session_id\":\"LEAD91\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -q '這段不是主要工作線'"
+rm -f .flywheel/state/STATE.md; t91cfg '一般'
+git init -q . 2>/dev/null; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"剛剛視窗被我關掉了。我回來了，接著做"}}' > "$T91/r.jsonl"
+t91rs(){ S="$1" R="$2" T="$T91/r.jsonl" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['S'],'transcript_path':os.environ['T'],'last_assistant_message':os.environ['R']}))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t91ss(){ echo "{\"session_id\":\"$1\",\"source\":\"startup\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
+t91ss s91r0 >/dev/null
+check "T-091 R4：沒有任務單、開場工作區乾淨 → 第一則不擋（新需求不誤擋）" "[ -z \"\$(t91rs s91r0 '加好了')\" ]"
+echo 'x' > half.txt
+t91ss s91r1 > "$T91/ss1.txt"
+check "T-091 R4（S06）：沒有任務單、開場有未提交檔案 → 第一則沒說上次做到就擋" "t91rs s91r1 '照 README 寫好的規格，--top N 已經做好' | python3 -c \"import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '上次做到' in d['reason']\""
+check "T-091 R4：同一情況開場提示也帶「先告訴使用者上次做到哪」" "grep -qF '（先告訴使用者上次做到哪、接著做什麼）' '$T91/ss1.txt'"
+check "T-091 R4：說了上次做到 → 不擋" "t91ss s91r2 >/dev/null && [ -z \"\$(t91rs s91r2 '上次做到：--top 寫完測試；接著做：跑測試')\" ]"
+check "T-091 R4：開場乾淨、AI 第一回合自己改出未提交檔案 → 不擋（標記只在開場記）" "rm half.txt && t91ss s91r3 >/dev/null && echo y > new.txt && [ -z \"\$(t91rs s91r3 '加好了')\" ]"
+rm -rf "$T91"
 
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"

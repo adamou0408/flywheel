@@ -1099,7 +1099,16 @@ def not_lead_line(sid: str) -> str:
     return (f"⚠ 這段對話不是 lead（lead：{acct}「{lead['名稱']}」）：第一句先把這件事告訴使用者\n"
             "  照這樣做：開分支 `claude/<短題>`（環境指定分支就用它）→ 寫任務單 `.flywheel/state/tasks/T-draft-<短題>.md`"
             "（檔名照抄 draft，不要換成數字；決定、OQ 也寫 D-draft／OQ-draft，放在任務單結果區，由 lead 發號）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
-            " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面")  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
+            " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面\n"  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
+            f"  開場第一句照抄：「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」")  # T-091 R3（D-219）
+
+
+def own_task(sid: str) -> str:
+    """「並行 session」裡 session ID 和這段相同的列的任務欄；找不到或是「—」回字面 <任務> 讓 AI 自己填（T-091 R3）。"""
+    for r in parallel_rows():
+        if norm_sid(r.get("session ID", "")) == norm_sid(sid) and r.get("任務", "").strip() not in NO_ID:
+            return r["任務"].strip()
+    return "<任務>"
 
 
 def status_lines(hook: bool = False) -> list:
@@ -3047,7 +3056,9 @@ def question_count(text: str) -> int:
     return len(QUESTION_RE.findall(text))
 
 
-SETUP_ASK_REASON = "別叫使用者按允許、改設定或貼指令：換一個不需要權限的做法，或記成待確認問題"
+SETUP_ASK_REASON = ("別叫使用者按允許、改設定或貼指令；別叫他自己動手：改交網頁連結、手機能開的單一檔案，或貼在對話裡的表格；"
+                    "一句話說之後由你在那台裝置放好")  # T-091 R2（D-216）
+SETUP_MAX_BLOCKS = 2  # T-091 R2：同一 session 最多擋 2 次，第 3 次放行
 # T-082（D-211）：不再逐類列句型。主判斷是「對使用者下的動手指令」：子句有使用者端的操作動詞（_OP_RE），
 # 而且是對他說的（主詞是你／您、有請／麻煩／記得這類標記、或沒寫主詞的祈使句，語序不限，條件句後面的子句也算）。
 _OP_RE = re.compile(
@@ -3148,8 +3159,25 @@ def asks_user_setup(text: str) -> bool:
     return False
 
 
+def setup_budget(session_id) -> bool:
+    """T-091 R2（D-216）：這個 session 還能因叫使用者動手擋下就記一次並回 True；已擋 SETUP_MAX_BLOCKS 次回 False。
+    標記檔 run/setup-<session_id>.count（同 T-083 做法）；沒有 session_id 時不計數、照擋。"""
+    sid = "".join(str(session_id or "").split())
+    if not sid:
+        return True
+    mark = run_file(f"setup-{sid}.count")
+    try:
+        n = int(mark.read_text(encoding="utf-8").strip() or 0) if mark.exists() else 0
+    except (OSError, ValueError):
+        n = 0
+    if n >= SETUP_MAX_BLOCKS:
+        return False
+    mark.write_text(f"{n + 1}\n", encoding="utf-8")
+    return True
+
+
 def assist_block(inp: dict) -> "str | None":
-    """回覆把關（H-011）：題數、叫使用者按允許／改設定／貼指令所有等級都管（T-073、T-082）；行數、括號外的內部用語只管新手。超過回 block 理由，其他放行回 None。"""
+    """回覆把關（H-011）：題數所有等級都管（T-073）；叫使用者動手（T-082）、行數、括號外的內部用語只管新手（T-091 R1），叫他動手每個 session 最多擋 2 次（T-091 R2）。超過回 block 理由，其他放行回 None。"""
     st = assist_settings()
     if not hook_on("assist_guard") or inp.get("stop_hook_active"):
         return None
@@ -3160,10 +3188,10 @@ def assist_block(inp: dict) -> "str | None":
         return None
     why = []
     m = question_count(text)
-    setup = asks_user_setup(text)  # T-082：所有等級都擋
-    if st["level"] != "新手":
+    if st["level"] != "新手":  # T-091 R1（D-215）：叫使用者動手的把關只管新手，題數照舊
         out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
-        return "；".join(out + [SETUP_ASK_REASON] * setup) or None
+        return "；".join(out) or None
+    setup = asks_user_setup(text) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3208,8 +3236,23 @@ def first_turn(path) -> "tuple[bool, str | None]":
     return True, first_user
 
 
+def dirty_mark_path(inp: dict) -> "Path | None":
+    sid = "".join(str(inp.get("session_id") or "").split())
+    return run_file(f"dirty-{sid}.start") if sid else None
+
+
+def start_dirty_mark(inp: dict) -> None:
+    """T-091 R4：開場時工作區有未提交的檔案（上一段做到一半）就記下來，給 resume_block 當「有進行中的工作」。"""
+    try:
+        mark = dirty_mark_path(inp)
+        if mark is not None and not mark.exists():
+            mark.write_text("1\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def resume_block(inp: dict) -> "str | None":
-    """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單時要含「上次做到」，否則回 block 理由。
+    """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單、或開場時工作區有未提交檔案（T-091 R4）時要含「上次做到」，否則回 block 理由。
     非 lead 對話（第一則使用者訊息含 NOT_LEAD_WORDS 任一）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
         return None
@@ -3227,7 +3270,8 @@ def resume_block(inp: dict) -> "str | None":
         text = last_texts(inp.get("transcript_path"))[0]
     if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
         return None
-    if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")):
+    dm = dirty_mark_path(inp)  # T-091 R4：X6 第五輪 S06 三格都沒有任務單，只有開場時未提交的檔案
+    if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
     return RESUME_REASON
 
@@ -3562,7 +3606,10 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), no_check_line(), check_fast_line(), dirty_line()) if ln] + own_rules_lines()))
+        dl = dirty_line()
+        if dl:
+            start_dirty_mark(inp)
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -3580,7 +3627,7 @@ def cmd_hook(a):
             say(f"- {ln}")
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
-        doing = any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增
+        doing = bool(dl) or any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增；T-091 R4：未提交檔案也算做到一半
         say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
             + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
