@@ -25,9 +25,10 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-093 X6 第六輪 | session_01W8bP5Gz1yjoNQq9kEpthsE | A | 執行者 | T-093 | claude/T-093-x6r6 | 12-19 09:40 | 進行中 |
+| flywheel T-093 X6 第六輪 | session_01W8bP5Gz1yjoNQq9kEpthsE | A | 執行者 | T-093 | claude/T-093-x6r6 | 12-19 09:40 | 退回修正中 |
 | flywheel T-093 驗收 | session_01W8bP5KrYbLvDajWCL46tUh | A | 驗收員 | T-093 | claude/T-093-x6r6 | 12-19 10:10 | 進行中 |
-| flywheel T-095 評分 L | session_01W8bP5K6q3szeqZbEUcJZhC | A | 執行者 | T-095 | claude/T-095-scoreL | 12-19 10:22 | 進行中 |
+| flywheel T-095 評分 L | session_01W8bP5K6q3szeqZbEUcJZhC | A | 執行者 | T-095 | claude/T-095-scoreL | 12-19 10:22 | 待收 |
+| flywheel 驗收 T-095 | session_01W8bP5GVPHrGyx1godwiPRY | A | 驗收員 | T-095 | claude/T-095-scoreL | 12-19 10:27 | 進行中 |
 | flywheel T-096 收尾重述邊界 | session_01W8bP5GqyXZYui8Cdum7Wvb | A | 執行者 | T-096 | claude/T-096-closing3 | 12-19 10:22 | 進行中 |
 | flywheel T-097 把關豁免與續接範本 | session_01W8bP5H2N7ZVTLGCnCVNBnZ | A | 執行者 | T-097 | claude/T-097-guard2 | 12-19 10:22 | 進行中 |
 
