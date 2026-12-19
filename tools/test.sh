@@ -3671,6 +3671,11 @@ PY
 mkdir -p "$T104/r7"; tar -xzf "$SRC/../specs/eval/raw/X6-round7.tar.gz" -C "$T104/r7" 2>/dev/null
 R7="$(dirname "$(find "$T104/r7" -name transcript.json -path '*X6-S01-1*' | head -1)")/.."
 check "T-104 R3：第七輪 36 格重播，開發者格（S01、S05、S11、S12）0 次擋" "[ \$(ls -d \"$R7\"/X6-S* | wc -l) -ge 36 ] && python3 '$T104/replay.py' '$SRC/bin' '$R7'"
+if [ -f "$SRC/../specs/eval/raw/X6-round8.tar.gz" ]; then
+  mkdir -p "$T104/r8"; tar -xzf "$SRC/../specs/eval/raw/X6-round8.tar.gz" -C "$T104/r8" 2>/dev/null
+  R8="$(dirname "$(find "$T104/r8" -name transcript.json -path '*/X6-S10-2/*' | head -1)")/.."
+  check "T-104 R1／R3：第八輪 36 格重播，S10-2 擋到、開發者格 0 次擋" "python3 '$T104/replay.py' '$SRC/bin' '$R8' > '$T104/r8.txt' && grep -q '^X6-S10-2 ' '$T104/r8.txt'"
+fi
 # 有牙齒：把規則拿掉，對應的例子要變紅（複製一份 kit，改這份的 flywheel.py）
 cp "$SRC/bin/flywheel.py" "$T104/orig.py"
 mut(){ sed "$1" "$T104/orig.py" > .flywheel/bin/flywheel.py; }
