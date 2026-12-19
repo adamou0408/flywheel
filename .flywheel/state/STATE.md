@@ -16,7 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-099 新手把關補缺口 | session_01W8bP5KND2VRCh6Xhkkeaka | A | 執行者 | T-099 | claude/T-099-guard3 | 12-19 11:26 | 退回修正中（留出集） |
+| flywheel T-099 新手把關補缺口 | session_01W8bP5KND2VRCh6Xhkkeaka | A | 執行者 | T-099 | claude/T-099-guard3 | 12-19 11:26 | 待收（第二輪） |
+| flywheel 驗收 T-099 第二輪 | session_01W8bP5J7Fa2AaV4DtBviMk8 | A | 驗收員 | T-099 | claude/T-099-guard3 | 12-19 12:05 | 進行中 |
 
 ## 下一步（依序）
 
