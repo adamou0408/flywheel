@@ -3092,6 +3092,11 @@ _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|�
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
 _LABEL_NOUN_RE = re.compile(r"(方式|方法|步驟|位置|流程|說明|結果|狀態|路徑|地方|時間|頁面|入口|項目|教學|指南|清單|紀錄|記錄|範例|的)$")
 _LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
+# T-097 R1：三種不算叫他動手。(a) 報進度、報被權限擋下；(b) 請他把只有他有的資料貼進對話；(c) 他自己問按哪裡（在 assist_block 判斷）
+_REPORT_RE = re.compile(r"被權限擋|(要|需要|得)(你|您|妳)(的)?(同意|允許|核准)才(能|可以|會)|(就|只好)?先停(下來)?了|(你|您|妳)(點頭|同意|說好|說可以)(後|之後|以後)?才")
+_PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(給我|到這裡|在這裡|進來|過來|上來|到對話|進對話|對話裡|在對話)")
+_PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
+_WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
 
 
@@ -3151,6 +3156,8 @@ def asks_user_setup(text: str) -> bool:
     for sent in sents:
         if _NEG_SENT_RE.search(sent):
             continue  # 同一句裡說了你不用做：整句放行
+        if (_REPORT_RE.search(sent) and not re.search(r"請|麻煩|記得|別忘", sent)) or (_PASTE_RE.search(sent) and not _PASTE_STRONG_RE.search(sent)):
+            continue  # T-097 R1a、R1b：報進度／被權限擋下、請他把資料貼進對話
         sent = _CONSUME_RE.sub(" ", sent)
         carry = ""
         for clause in re.split(r"[，,、]", sent):
@@ -3198,7 +3205,9 @@ def assist_block(inp: dict) -> "str | None":
     if st["level"] != "新手":  # T-091 R1（D-215）：叫使用者動手的把關只管新手，題數照舊
         out = [f"問了 {m} 題，最多 {st['questions']} 題，其餘照預設做，記成待確認問題"] if m > st["questions"] else []
         return "；".join(out) or None
-    setup = asks_user_setup(text) and setup_budget(inp.get("session_id"))
+    asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
+    where = isinstance(asked, str) and bool(_WHERE_ASK_RE.search(asked)) and not _PASTE_STRONG_RE.search(text)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    setup = not where and asks_user_setup(text) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3637,7 +3646,8 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         doing = bool(dl) or any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增；T-091 R4：未提交檔案也算做到一半
-        say(reply_english_prefix() + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
+        say(reply_english_prefix() + ("第一則第一行照填「上次做到：…；接著做：…」；" if doing else "")  # T-097 R2：續接提示一開頭就給範本
+            + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
             + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
         return 0
     # post-edit：改到原始碼才跑快速檢查；失敗時 exit 2，錯誤訊息會回傳給模型
