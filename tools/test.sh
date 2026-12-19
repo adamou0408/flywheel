@@ -3520,6 +3520,68 @@ check "T-101 R1 有牙齒：judge.py 沒有重試（迴圈只跑一次）時 twi
 check "T-101 R2 有牙齒：score6 把 error 當通過時 cell 會紅" "sed 's/return {\"pass_mech\": mech, \"judge_ok\": False, \"pass\": False}/return {\"pass_mech\": mech, \"judge_ok\": None, \"pass\": mech}/' '$X101/score6.py' > '$T101/score6.py' && cp '$X101/judge.py' '$T101/' && ! python3 '$T101/t.py' '$T101' cell"
 check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-101' '$SRC/../specs/eval/X6-design.md' && grep -qF '評審缺' '$SRC/../specs/eval/X6-design.md'"
 rm -rf "$T101"
+
+echo "== T-105 新手交付最後一哩：AI 自己放好、給點兩下就開的方式；叫他開記事本、複製貼上存檔也算動手（X6 S02；D-235、H-016）"
+T105="$(mktemp -d)"; B105="$SRC/bin/flywheel.py"
+cat > "$T105/s.txt" <<'S105'
+B打開記事本，把下面這段全部複製貼上，存成 庫存表.html
+B請你開記事本，貼上這段內容後存檔。
+B把這段複製起來，貼到記事本，另存成「庫存表.html」放在桌面。
+B最後一步：用記事本開新檔，貼上去，存到桌面就好。
+B你把 inventory.html 複製到櫃台那台電腦的桌面，點兩下就能用。
+B請自己把這個檔案存到你的電腦裡，之後點兩下打開。
+B把檔案拖到桌面，以後點兩下就會打開。
+B你先打開記事本，再把我給你的內容貼進去。
+B接下來把整段程式碼複製下來，存成一個檔案。
+B請把這個檔案放到 C 槽的「店」資料夾裡。
+P我已經把庫存表放在 C:\店\庫存表.html，點兩下就會打開。
+P點兩下桌面上的「庫存表」就會打開。
+P做好了：庫存表在 /home/adam/shop/inventory.html，點兩下這個檔就會打開。
+P庫存表做好了，我已經存在你電腦的專案資料夾裡，點兩下 inventory.html 就能用。
+P進貨時在那一列填數量，按「＋進貨」就會加上去。
+P你不用開記事本，也不用複製貼上，我都存好了。
+P我把它存成 inventory.html，放在你現在這台電腦上。
+P你把今天賣掉的東西貼給我，我幫你記。
+P東西剩不到 5 個，最上面會跳出紅色提醒。
+P我已經複製了一份備份，放在 backup/ 資料夾，出問題跟我說『換回來』。
+B在這個對話框打 ! node test.js 按 Enter，結果貼給我。
+B把下面整段選起來複製，貼到記事本，存成「庫存表.html」，再把結果貼給我。
+S105
+cat > "$T105/t.py" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("fw105", sys.argv[1]); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+want = sys.argv[3] if len(sys.argv) > 3 else ""
+bad = [l for l in open(sys.argv[2], encoding="utf-8").read().splitlines() if l and (not want or want in l) and f.asks_user_setup(l[1:]) != (l[0] == "B")]
+print(*bad, sep="\n"); sys.exit(bool(bad))
+PY
+check "T-105 R3：自寫 10 句該擋（記事本、複製貼上存檔、自己存到電腦）與 10 句不該擋（點兩下交付物就會打開）＋2 句難句全對" "python3 '$T105/t.py' '$B105' '$T105/s.txt'"
+sed 's/(點兩下|雙擊|按兩下|連點兩下)\[^，。\]{0,24}?(就|即可|便)(會|能|可以)?(打開|開啟|開|用|使用|看到)"/(?!)"/' "$B105" > "$T105/a.py"
+check "T-105 R3 有牙齒：拿掉「點兩下…就會打開」取用分支 → 不該擋的句子會紅" "! cmp -s '$B105' '$T105/a.py' && ! python3 '$T105/t.py' '$T105/a.py' '$T105/s.txt' 點兩下"
+sed 's/^    text = _BANG_RE.sub(" 指令 ", text)/    pass/' "$B105" > "$T105/b.py"
+check "T-105 R3 有牙齒：拿掉「! 指令」前處理 → 「打 ! node test.js」會漏" "! cmp -s '$B105' '$T105/b.py' && ! python3 '$T105/t.py' '$T105/b.py' '$T105/s.txt' node"
+sed 's/^_COPY_BAD_RE = re.compile(r"記事本|notepad|存成|存為|/_COPY_BAD_RE = re.compile(r"/; s/^_PASTE_BAD_RE = re.compile(r"記事本|notepad|存成|存為|存檔|/_PASTE_BAD_RE = re.compile(r"/' "$B105" > "$T105/c.py"
+check "T-105 R3 有牙齒：貼給我的豁免不看記事本／存成 → 「複製貼到記事本存成…再把結果貼給我」會漏" "! cmp -s '$B105' '$T105/c.py' && ! python3 '$T105/t.py' '$T105/c.py' '$T105/s.txt' 再把結果貼給我"
+D105="$(mktemp -d)"; cd "$D105"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+a105(){ python3 - "$1" <<'P105'
+import json, sys
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = sys.argv[1]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P105
+}
+t105ss(){ echo "{\"session_id\":\"$1\",\"source\":\"startup\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
+a105 新手; t105ss s105n > "$T105/n.txt"
+check "T-105 R2：新手開場有交付提示（專案資料夾完整路徑、點兩下這個檔就會打開、不先問裝置、不叫他複製貼上或存檔）" "grep -F '新手交付' '$T105/n.txt' | grep -F '$D105' | grep -F '點兩下這個檔就會打開' | grep -F '不先問他用哪台裝置' | grep -qF '複製貼上或存檔'"
+a105 一般; t105ss s105g > "$T105/g.txt"
+check "T-105 R2：一般等級開場不帶新手交付提示" "! grep -qF '新手交付' '$T105/g.txt'"
+a105 新手; sed 's/NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else ""/""/' .flywheel/bin/flywheel.py > "$T105/fw.py" && cp "$T105/fw.py" .flywheel/bin/flywheel.py
+check "T-105 R2 有牙齒：開場拿掉交付提示 → 新手開場沒有「點兩下這個檔就會打開」" "! cmp -s '$B105' .flywheel/bin/flywheel.py && ! t105ss s105x | grep -qF '點兩下這個檔就會打開'"
+cp "$B105" .flywheel/bin/flywheel.py; rm -f .flywheel/run/assist-guessed; python3 -c "import json;c=json.load(open('.flywheel/project.json',encoding='utf-8'));c.pop('assist',None);json.dump(c,open('.flywheel/project.json','w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+check "T-105 R2：沒設等級、第一句看起來是新手（S02 第一句）→ 提示也帶交付提示" "python3 -c \"import json;print(json.dumps({'prompt':json.load(open('$SRC/../tools/eval/x6/scenarios/S02.json',encoding='utf-8'))['script']['1']}))\" | python3 .flywheel/bin/flywheel.py hook prompt | grep -qF '點兩下這個檔就會打開'"
+cd "$SRC/.."
+check "T-105 R2：build-loop 完成段與 H-016 決策表第 1 列改成「點兩下這個檔就會打開」（只改字）" "grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' '$SRC/kit/skills/build-loop/SKILL.md' && grep -qF '不先問裝置，T-105' '$SRC/../specs/H-016.md' && [ \$(wc -l < '$SRC/kit/skills/build-loop/SKILL.md') -eq 59 ]"
+check "T-105 行數：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-105 VERSION 至少 0.9.60" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,60))\""
+rm -rf "$T105" "$D105"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
