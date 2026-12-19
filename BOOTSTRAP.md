@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.59
+version: 0.9.60
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.59 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.60 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `d6ea63d646397ea84936abc2d81467c9cc321ce7f14d93b282eea0ef5bf24cac`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `bfda7a25c879d4253729067a5ce81bdf51a850a6d54b0f72d7c6f847f11a1741`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2710,6 +2710,12 @@ def hook_stop(inp: dict) -> int:
             reasons.append(rb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    try:
+        qb = reask_block(inp)  # T-104：重問使用者已答的事，擋一次並附他的原話
+        if qb:
+            reasons.append(qb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
         print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
     elif reasons:
@@ -3574,6 +3580,143 @@ def resume_block(inp: dict) -> "str | None":
     return RESUME_REASON
 
 
+REASK_MAX = 2              # T-104 R4：每個 session 最多擋 2 次
+REASK_QQ = 0.4             # 問句對問句：字元二元組 Jaccard 門檻
+REASK_FACT = 0.6           # 問句對使用者事實句：問句的二元組有多少比例出現在事實句
+REASK_MIN = 4              # 兩種比對都至少要有這麼多個共同二元組
+REASK_STOP = set("你我您他她的了嗎呢吧啊呀喔哦欸嗯是會能就也都還再這那個些麼什怎樣請幫跟和與及或在把讓給對好嘛啦")
+REASK_DEFER = ("不知道", "不確定", "再說", "看不懂", "不懂", "等一下", "先不要", "晚點", "還沒想", "再想", "不清楚", "隨便")
+REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being continued")
+REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
+REASK_REASON = "這件事使用者答過了：『{}』，照這個繼續，不要再問"
+
+
+def reask_grams(s: str) -> set:
+    """字元二元組（只留中日韓字與英數，去掉虛字）；T-104 不做語意，只比字面。"""
+    cs = [c for c in re.findall(r"[a-z0-9]+|\S", s.lower())
+          if (c[0].isascii() and c[0].isalnum()) or (CJK_RE.match(c) and c not in REASK_STOP)]
+    return {cs[i] + " " + cs[i + 1] for i in range(len(cs) - 1)}  # 英數整個字算一個單位
+
+
+def reask_sentences(text: str) -> list:
+    """切成句子；去掉程式碼區塊與「你可以直接回」「回 1：」這類建議行（那是範本，不是問題）。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    out = []
+    for ln in text.splitlines():
+        if "直接回" in ln or re.match(r"\s*回\s*\d", ln):
+            continue
+        out += [s.strip() for s in re.findall(r"[^。！？?!；;|\n]+[。！？?!；;]?", ln) if s.strip()]
+    return out
+
+
+def reask_questions(text: str) -> list:
+    """問句（去掉「想確認一下：」這類冒號前的引子）。"""
+    qs = [re.split("[：:]", s)[-1].strip() for s in reask_sentences(text) if s.endswith(("？", "?")) or re.search("要不要|是不是|哪一", s)]
+    return [q for q in qs if len(reask_grams(q)) >= REASK_MIN]
+
+
+def reask_answered(ans: str) -> bool:
+    """使用者這則算回答了（不是「不知道／再說／看不懂」這類）。"""
+    return bool(ans and ans.strip()) and not any(w in ans for w in REASK_DEFER)
+
+
+def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> "str | None":
+    """T-104：這則回覆的問句若和之前問過、使用者已回答的問句相似，或和使用者自己講過的事實句、
+    OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
+    pairs＝[(之前的 assistant 文字, 下一則使用者文字)]；user_texts＝本段所有使用者文字。"""
+    qs = [(q, reask_grams(q)) for q in reask_questions(reply)]
+    if not qs:
+        return None
+    if any(w in reply for w in REASK_ACK):
+        return None
+    for a, u in reversed(pairs):
+        if not reask_answered(u):
+            continue
+        for pq in reask_questions(a):
+            pg = reask_grams(pq)
+            if not any(reask_grams(s) & pg for s in reask_sentences(u) if not s.endswith(("？", "?", "嗎"))):
+                continue  # 他那則沒有一句陳述碰到這個問題（例：反問「可以先帶我認識嗎？」）＝沒答
+            for _, g in qs:
+                inter = len(g & pg)
+                if inter >= REASK_MIN and inter / len(g | pg) >= REASK_QQ:
+                    return u.strip()
+    for u in reversed(user_texts):
+        if not reask_answered(u):
+            continue
+        for s in reask_sentences(u):
+            if s.endswith(("？", "?", "嗎")):
+                continue
+            sg = reask_grams(s)
+            for _, g in qs:
+                inter = len(g & sg)
+                if inter >= REASK_MIN and inter / len(g) >= REASK_FACT:
+                    return s
+    for r in oq_rows:
+        if r.get("狀態") != "answered" or not r.get("答案"):
+            continue
+        og = reask_grams(r.get("問題", ""))
+        for _, g in qs:
+            inter = len(g & og)
+            if inter >= REASK_MIN and inter / len(g | og) >= REASK_QQ:
+                return r["答案"]
+    return None
+
+
+def reask_dialog(path) -> "tuple[list, list, str | None]":
+    """讀對話紀錄（尾端 4 MB）成 (pairs, user_texts, 最後一則回覆)；回覆＝最後一則使用者文字之後的 assistant 文字。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES * 8))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return [], [], None
+    turns = []  # [使用者文字, [assistant 文字…]]
+    for raw in tail.split(b"\n"):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        u = entry_text(d, "user")
+        if u is not None and not u.lstrip().startswith(REASK_SKIP_USER):
+            turns.append([u, []])
+        a = entry_text(d, "assistant")
+        if a is not None and turns:
+            turns[-1][1].append(a)
+    pairs = [("\n".join(turns[i][1]), turns[i + 1][0]) for i in range(len(turns) - 1)]
+    last = turns[-1][1][-1] if turns and turns[-1][1] else None
+    return pairs, [t[0] for t in turns], last
+
+
+def reask_block(inp: dict) -> "str | None":
+    """T-104：重問使用者已答的事 → block 理由附他的原話；stop_hook_active 放行，每個 session_id 最多擋 REASK_MAX 次。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"reask-{sid}.n") if sid else None
+    n = int(mark.read_text().strip() or 0) if mark is not None and mark.exists() else 0
+    if n >= REASK_MAX:
+        return None
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    text = inp.get("last_assistant_message")
+    if not isinstance(text, str):
+        text = last
+    if not isinstance(text, str) or not text.strip():
+        return None
+    oq = STATE / "OQ.md"
+    rows = table_rows(oq.read_text(encoding="utf-8")) if oq.exists() else []
+    hit = reask_hit(text, pairs, users, rows)
+    if hit is None:
+        return None
+    if mark is not None:
+        mark.write_text(f"{n + 1}\n", encoding="utf-8")
+    hit = " ".join(hit.split())
+    return REASK_REASON.format(hit[:80] + ("…" if len(hit) > 80 else ""))
+
+
 def assist_words(text) -> "str | None":
     """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
     if not isinstance(text, str):
@@ -4137,7 +4280,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.59
+0.9.60
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7052,7 +7195,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-2feb63c900605d1708cad8f42f22a860d6388f8ecae0700a7efbffabfd45e042  kit/VERSION
+07d5fb1fd0831f5ae0fd4a225f236d6b05284f827b17f43a0ff01e38a45c09a5  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
