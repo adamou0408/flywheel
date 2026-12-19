@@ -3150,6 +3150,28 @@ check "T-089 退回 2：冒號前是名詞標籤（X 方式、X 步驟、X 位�
 check "T-089 退回 2：名詞標籤後面叫他動手仍擋" "t89 '打開方式：請到設定頁按允許' 1"
 rm -rf "$T89"
 
+echo "== T-092 收尾一行遇到不可逆交付帶回復方式；並行收回逐張驗收（X6 第五輪 S10、S12；建議 3、5）"
+T92="$(mktemp -d)"; cat "$SRC/kit/agents-block.md" > "$T92/ab.md"; cat "$SRC/kit/skills/brief/SKILL.md" > "$T92/brief.md"; cat "$SRC/kit/skills/resume/SKILL.md" > "$T92/resume.md"
+check "T-092 R1：agents-block H-016 收尾行寫不可逆交付時「還差」後面一定接「出問題怎麼回復：…」，並附例句" "grep '（H-016）' '$T92/ab.md' | grep -qF '交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」' && grep '（H-016）' '$T92/ab.md' | grep -qF '還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json'"
+check "T-092 R1：brief 收尾規則同一句型帶回復方式" "grep -qF '含不可逆動作時「還差」後面接「出問題怎麼回復：…」（H-016 R4、T-092）' '$T92/brief.md'"
+check "T-092 R2：agents-block 派工行（lead 收件時 grep「收回|驗收」命中的那行）在「寫的人不自己驗收」旁寫每張各開一位驗收員、一張一列、不合併" "grep -F '寫的人不自己驗收；一次收回兩張以上待收的任務單時，每張各開一位驗收員（照 verify），回報一張一列結論，不合併成一次驗收' '$T92/ab.md' | grep -qF '**派工**'"
+check "T-092 R2：brief（lead 收件第一則讀的 skill）寫兩張以上待收先說「N 張任務單等驗收」並逐張驗收" "grep -qF '開場有兩張以上待收的任務單時，第一則就說「N 張任務單等驗收」，每張各開一位驗收員，「完成」一張一列寫驗收結論，不合併成一次驗收' '$T92/brief.md'"
+check "T-092 R2：resume 第 2 步待收逐張驗收" "grep -qF '任務單「待收」就照 \`verify\` 逐張驗收（兩張以上每張各開一位驗收員、一張一列結論，不合併' '$T92/resume.md'"
+check "T-092 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T92/ab.md') -le 60 ] && [ \$(wc -l < '$T92/brief.md') -le 48 ] && [ \$(wc -l < '$T92/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+cat > "$T92/ex.py" <<'P92'
+import re, sys
+src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
+rows = [l for l in open(src + "/../specs/H-016.md", encoding="utf-8") if l.startswith("| S22 |")]
+rows += [l for l in open(src + "/kit/agents-block.md", encoding="utf-8") if "T-092" in l]
+rows += [l for l in open(src + "/kit/skills/brief/SKILL.md", encoding="utf-8") if "T-092" in l]
+qs = [q for l in rows for q in re.findall(r"「([^「」]*)」", l)]
+bad = [q for q in qs if f.asks_user_setup(q)]
+print(*bad, sep="\n"); sys.exit(len(rows) != 4 or len(qs) < 8 or bool(bad))
+P92
+check "T-092 例句：H-016 S22、agents-block 與 brief 新加的「」句逐句給 asks_user_setup() 都是 False" "python3 '$T92/ex.py' '$SRC'"
+check "T-092 例句（有牙齒）：任務單例 1 原句「做好了：進貨改用條碼｜…」會被擋，所以規則裡改用「已經改成」" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not f.asks_user_setup('做好了：進貨改用條碼｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，放回去就恢復'))\""
+rm -rf "$T92"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

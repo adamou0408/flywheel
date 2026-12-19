@@ -108,3 +108,4 @@
 | 2026-12-19 | T-087 | implementer | full | strong | cloud | M | 1 | 0 | 0 | 收尾一行規則＋例句過把關測試 | 例句曾被 T-082 擋 |
 | 2026-12-19 | T-089 | implementer | full | strong | cloud | S | 2 | 0 | 0 | 冒號切段判斷＋名詞標籤放行例 | 去標籤曾造成漏擋 |
 | 2026-12-19 | T-088 | implementer | full | strong | cloud | M | 0 | 0 | 0 | results-X6-round5＋把關擋下次數比對腳本 | 4/12；約 USD 58 |
+| 2026-12-19 | T-092 | implementer | full | strong | 雲端 | S | 0 | 0 | 0 | test.sh T-092 段（例句過把關＋有牙齒）；KNOWHOW 查 lead 收件讀了哪句的方法 | R1 收尾帶回復、R2 並行逐張驗收 |

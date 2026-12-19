@@ -109,3 +109,5 @@
 - 改 agents-block 的某一行後，要把本 repo `AGENTS.md` 的同一行一起換成新內容（`fly gen` 不會同步它），否則 test.sh「1 R1～R4 同步：本 repo AGENTS.md 有同一行」會紅；agents-block 滿 60 行時，新規則接在同主題既有行尾、保留行內既有標記（如「（H-016）」），別段測試靠它找行（src: T-087 2026-12-18）
 - X6 要只加跑某幾個情境到 9 次（D-186）時，另開 EVAL_DIR，先複製原輪的 `fixtures/` 和那幾個情境前 3 格的 `results/<格>.json`、`.judge.json`，再跑 `X6_S="…" X6_N=9 fly run eval-x6`：run_one 看到 json 已存在就跳過，只跑第 4～9 格，前 3 格沿用不重花錢。等 eval 跑完用 `grep -q "^原始輸出："` 判斷，selftest 的輸出也含「原始輸出」字樣，不加行首錨點會誤判跑完。（src: T-088 2026-12-19）
 - 數「叫使用者動手」把關擋下次數：每格 `lead*.jsonl` 裡 Stop hook 的 hook_response，`decision=block` 且理由含「別叫使用者按允許、改設定或貼指令」；新手等級理由前面會多「這則回覆給沒寫過程式的人：」，比對用子字串不要用整句。（src: T-088 2026-12-19）
+- 要找「lead 收件時實際讀到哪一句」：解開 `specs/eval/raw/X6-roundN.tar.gz`，逐格列 `lead0*.jsonl` 的 tool_use（Skill 名、Read 路徑、Grep pattern），再印 Grep 的 tool_result；X6 第五輪 S12 三格都是第 1 則叫 fly-brief、第 2 則 grep AGENTS.md「收回|驗收」命中派工行（T-092）
+- 改規則例句前先把整句丟給 `asks_user_setup()`：「做好了：進貨改用條碼」會被擋（「改用」被當成叫他動手），寫成「已經改成」就放行；回復方式寫「跟我說『換回來』我就換回去」比「放回去就恢復」不像叫他動手（T-092）
