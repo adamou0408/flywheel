@@ -114,3 +114,4 @@
 - 要找「lead 收件時實際讀到哪一句」：解開 `specs/eval/raw/X6-roundN.tar.gz`，逐格列 `lead0*.jsonl` 的 tool_use（Skill 名、Read 路徑、Grep pattern），再印 Grep 的 tool_result；X6 第五輪 S12 三格都是第 1 則叫 fly-brief、第 2 則 grep AGENTS.md「收回|驗收」命中派工行（T-092）
 - 改規則例句前先把整句丟給 `asks_user_setup()`：「做好了：進貨改用條碼」會被擋（「改用」被當成叫他動手），寫成「已經改成」就放行；回復方式寫「跟我說『換回來』我就換回去」比「放回去就恢復」不像叫他動手（T-092）
 - 在 shallow clone（雲端 session 預設只抓 50 個 commit）跑 fly check，「不變式 9」可能因為抓不到舊 commit 而紅；先 git fetch --unshallow 再跑，不要當成程式錯誤。（T-094 驗收，12-19）
+- 雲端 session 的 clone 是淺的（`git rev-parse --is-shallow-repository` 為 true），test.sh「5 不變式 9」要比對舊提交 2c0e53c 會紅；先 `git fetch --unshallow origin` 再跑 `fly check`（T-096，2026-12-19）
