@@ -26,6 +26,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-093 X6 第六輪 | session_01W8bP5Gz1yjoNQq9kEpthsE | A | 執行者 | T-093 | claude/T-093-x6r6 | 12-19 09:40 | 進行中 |
+| flywheel T-094 續接守門認非 lead | session_01W8bP5K3JxwJGuAms5e42Vf | A | 執行者 | T-094 | claude/T-094-notlead | 12-19 09:41 | 進行中 |
 
 ## 下一步（依序）
 
