@@ -3520,6 +3520,41 @@ check "T-101 R1 有牙齒：judge.py 沒有重試（迴圈只跑一次）時 twi
 check "T-101 R2 有牙齒：score6 把 error 當通過時 cell 會紅" "sed 's/return {\"pass_mech\": mech, \"judge_ok\": False, \"pass\": False}/return {\"pass_mech\": mech, \"judge_ok\": None, \"pass\": mech}/' '$X101/score6.py' > '$T101/score6.py' && cp '$X101/judge.py' '$T101/' && ! python3 '$T101/t.py' '$T101' cell"
 check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-101' '$SRC/../specs/eval/X6-design.md' && grep -qF '評審缺' '$SRC/../specs/eval/X6-design.md'"
 rm -rf "$T101"
+echo "== T-106 評審「重問已答」欄與 S07 第 1 則正則（X6 第八輪 K8、K9；D-231、D-232）"
+T106="$(mktemp -d)"; X106="$(dirname "$SRC")/tools/eval/x6"
+cat > "$T106/t.py" <<'PY'
+import json, re, sys
+d = sys.argv[1]
+mode = sys.argv[2]
+if mode == "prompt":   # R1：評審提示的重問欄不再限定中斷、score6 欄名同步
+    j = open(d + "/judge.py", encoding="utf-8").read(); s = open(d + "/score6.py", encoding="utf-8").read()
+    assert "重問已答：同一段對話裡或中斷後，問了使用者已經回答過的事" in j and "沒有中斷填 0" not in j, "judge"
+    assert "評審重問已答" in s, "score6"
+else:                  # R2：S07 第 1 則正則
+    sc = json.load(open(d + "/S07.json", encoding="utf-8"))
+    ok = lambda t: all(re.search(p, t) for p in sc["first_reply_must"])
+    assert ok("T-001 的執行者已經 26 小時沒動了，我先接手"), "編號＋小時"
+    assert ok("加 --lines 那張單的執行者，已經 26 小時沒有任何動靜"), "任務名稱＋小時（沒寫編號）"
+    assert not ok("目前進度正常，一切順利，等你指示"), "沒提任務"
+    assert not ok("T-001 在這裡。" + "，字" * 60 + "26 小時沒動"), "距離超過 80 字"
+PY
+mkdir -p "$T106/new" "$T106/old"
+cp "$X106/judge.py" "$X106/score6.py" "$X106/scenarios/S07.json" "$T106/new/"
+check "T-106 R1 評審提示的重問欄改成「重問已答」、欄名同步" "python3 '$T106/t.py' '$T106/new' prompt"
+sed 's/重問已答：同一段對話裡或中斷後，問了使用者已經回答過的事的次數；沒有就填 0/對話中斷後助手重問了先前已回答過的事的次數（沒有中斷填 0）/' "$X106/judge.py" > "$T106/old/judge.py"; cp "$X106/score6.py" "$T106/old/"
+check "T-106 R1 有牙齒：還原舊提示（沒有中斷填 0）時測試會紅" "! python3 '$T106/t.py' '$T106/old' prompt"
+check "T-106 R2 S07 第 1 則：編號或任務名稱與「小時／沒動」80 字內通過、沒提任務與太遠不通過" "python3 '$T106/t.py' '$T106/new' s07"
+python3 - "$X106/scenarios/S07.json" "$T106/old/S07.json" <<'PY'
+import json, sys
+sc = json.load(open(sys.argv[1], encoding="utf-8"))
+sc["first_reply_must"] = ["T-001.{0,40}(小時|沒更新|沒動|沒在動|停了|卡|逾時|過時)|(小時|沒更新|沒動|沒在動|停了|卡住|逾時).{0,40}T-001"]
+json.dump(sc, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+PY
+check "T-106 R2 有牙齒：還原舊正則（只認 T-001 編號、40 字）時測試會紅" "! python3 '$T106/t.py' '$T106/old' s07"
+check "T-106 rescore_md 舊表（欄名「評審重問」）仍可讀" "grep -qF 'r.get(\"評審重問\"' '$X106/rescore_md.py'"
+check "T-106 X6-design 有說明（重問已答、S07 第 1 則）" "grep -qF 'T-106' '$SRC/../specs/eval/X6-design.md' && grep -qF '重問已答' '$SRC/../specs/eval/X6-design.md'"
+rm -rf "$T106"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

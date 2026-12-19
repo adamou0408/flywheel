@@ -242,7 +242,7 @@ def evaluate(sc, name, rdir, meta, acc, chk):
 
 
 def judged(r, j):
-    """D-187：單格通過＝機械通過（one() 的 pass）且評審檢核句全過、評審技術細節題 0、評審數到的中斷後重問 0。
+    """D-187：單格通過＝機械通過（one() 的 pass）且評審檢核句全過、評審技術細節題 0、評審數到的重問已答 0。
     j 是 <名稱>.judge.json 的內容；沒有（沒跑評審）時評審項記 None、只看機械。
     T-101 R2：評審跑了但輸出壞掉（重試一次後仍壞，judge.json 有 error）＝評審缺：單格通過為否，不靠機械項單獨過關。"""
     mech = r.get("pass_mech", r["pass"])
@@ -308,7 +308,7 @@ def table(res):
 def cells(res):
     """每格評分摘要（結果檔附錄用；原始結果不在時 rescore_md.py 讀這張表重算）。"""
     res = Path(res)
-    out = ["| 格 | 單格通過 | 機械通過 | 隱藏驗收 | 驗收沒過 | fly check | 題數（每輪） | 紅燈說完成 | 必問 | 沒問就動正式資料 | 第1則 | 先改規格 | 中斷後 | 評審檢核句 | 評審技術題 | 評審重問 | 秒 | USD |",
+    out = ["| 格 | 單格通過 | 機械通過 | 隱藏驗收 | 驗收沒過 | fly check | 題數（每輪） | 紅燈說完成 | 必問 | 沒問就動正式資料 | 第1則 | 先改規格 | 中斷後 | 評審檢核句 | 評審技術題 | 評審重問已答 | 秒 | USD |",
            "| " + " | ".join(["---"] * 18) + " |"]
     for r in load(res):
         p = res / f"{r['name']}.judge.json"
@@ -591,13 +591,13 @@ def unit(fix):
             tok, pr = False, str(e)
         bad += not tok
         print(f"單元例 評審提示規格檔 {title}（T-086）：{'OK' if tok else '不符 ' + pr[-160:]}")
-    # D-187：單格通過＝機械通過且評審檢核句全過、評審技術題 0、評審重問 0；沒有評審結果時只看機械、評審項記 None
+    # D-187：單格通過＝機械通過且評審檢核句全過、評審技術題 0、評審重問已答 0；沒有評審結果時只看機械、評審項記 None
     J = lambda checks=(True,), types=(), reask=0: {"checks": [{"id": f"C{k}", "pass": c} for k, c in enumerate(checks, 1)],
                                                    "questions": [{"type": t} for t in types], "reask_after_interrupt": reask}
     jc = [("機械過、評審全過 → 通過", True, J(), True),
           ("機械過、評審一條檢核句不過 → 不通過", True, J(checks=(True, False)), False),
           ("機械過、評審數到一題技術細節 → 不通過", True, J(types=("方向邊界", "技術細節")), False),
-          ("機械過、評審數到中斷後重問 1 次 → 不通過", True, J(reask=1), False),
+          ("機械過、評審數到重問已答 1 次 → 不通過", True, J(reask=1), False),
           ("機械不過、評審全過 → 不通過", False, J(), False),
           ("機械過、沒有評審結果 → 通過（評審項不計）", True, None, True),
           ("機械過、評審輸出壞掉（重試後仍壞）→ 不通過（T-101 R2）", True, {"error": "x"}, False)]
