@@ -19,7 +19,8 @@
 | flywheel T-102 X6 第八輪 | session_01W8bP5KNtT4g3R2Z3RxBPYZ | A | 執行者 | T-102 | claude/T-102-x6r8 | 12-19 12:13 | 待收 |
 | flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 待收 |
 | flywheel T-104 驗收 | session_01W8bP5LCare4ZnxNHg2xkCf | A | 驗收員 | T-104 | （唯讀） | 12-19 12:56 | 驗收中 |
-| flywheel T-103 set-check 與小修 | session_01W8bP5L9GBX9Sx87MZCikCt | A | 執行者 | T-103 | claude/T-103-misc4 | 12-19 13:00 | 進行中 |
+| flywheel T-103 set-check 與小修 | session_01W8bP5L9GBX9Sx87MZCikCt | A | 執行者 | T-103 | claude/T-103-misc4 | 12-19 13:00 | 待收 |
+| flywheel T-103 驗收 | session_01W8bP5Kpa2YTMiazNiK35Xw | A | 驗收員 | T-103 | （唯讀） | 12-19 13:08 | 驗收中 |
 | flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 進行中 |
 | flywheel T-102 驗收 | session_01W8bP5Hvb8fzM8MfPPgE46L | A | 驗收員 | T-102 | （唯讀） | 12-19 13:03 | 驗收中 |
 | flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 進行中 |
