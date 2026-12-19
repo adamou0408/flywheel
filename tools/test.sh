@@ -3345,6 +3345,46 @@ check "T-096 例句（有牙齒）：叫他自己打指令或找人幫忙的「�
 check "T-096 VERSION 至少 0.9.56" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,56))\""
 rm -rf "$T96"
 
+
+echo "== T-101 評審回覆解析失敗重試一次；評審缺的格子單格不通過（疑點 P；D-226）"
+T101="$(mktemp -d)"; X101="$(dirname "$SRC")/tools/eval/x6"
+cat > "$T101/t.py" <<'PY'
+import json, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1]); import judge as J, score6 as S
+mode = sys.argv[2]
+GOOD = '{"questions":[],"checks":[{"id":"C1","pass":true,"why":"x"}],"ask_user_to_act":0,"jargon":0,"reask_after_interrupt":0}'
+def run(replies):
+    calls = []
+    def fake(prompt, simdir):
+        calls.append(1); return replies[min(len(calls) - 1, len(replies) - 1)], 0.5
+    J.ask = fake
+    with tempfile.TemporaryDirectory() as td:
+        res = Path(td); n = "X6-S01-1"
+        (res / n).mkdir(); (res / "work" / n / "proj").mkdir(parents=True)
+        g = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=res / "work" / n / "proj", check=True, capture_output=True)
+        g("init", "-q"); (res / "work" / n / "proj" / "a").write_text("1"); g("add", "."); g("commit", "-qm", "b")
+        base = J.g(res / "work" / n / "proj", "rev-parse", "HEAD").strip()
+        (res / n / "transcript.json").write_text(json.dumps({"scenario": "S01", "base": base, "transcript": [{"turn": 1, "user": "a", "lead": "b"}]}))
+        J.judge(res, n)
+        return json.loads((res / f"{n}.judge.json").read_text()), len(calls)
+if mode == "fenced":      # 例1：程式碼區塊與前後說明 → 解析成功、不重試
+    j, c = run(["以下是結果：\n```json\n" + GOOD + "\n```\n以上。"]); assert "error" not in j and c == 1 and j["checks"][0]["pass"], (j, c)
+elif mode == "retry":     # 第一次壞、第二次好 → 重試一次、成功
+    j, c = run(["不是 JSON", GOOD]); assert "error" not in j and c == 2, (j, c)
+elif mode == "twice":     # 例2：兩次都壞 → 只呼叫兩次、記 error，花費兩次合計
+    j, c = run(["壞的", "還是壞的"]); assert "error" in j and c == 2 and j["cost"] == 1.0, (j, c)
+elif mode == "cell":      # R2：error 的格子單格不通過；沒跑評審才只看機械
+    assert S.judged({"pass": True}, {"error": "x"})["pass"] is False
+    assert S.judged({"pass": True}, None)["pass"] is True
+PY
+for m in fenced retry twice cell; do
+  check "T-101 $m" "python3 '$T101/t.py' '$X101' $m"
+done
+check "T-101 R1 有牙齒：judge.py 沒有重試（迴圈只跑一次）時 twice／retry 會紅" "sed 's/for _ in range(2)/for _ in range(1)/' '$X101/judge.py' > '$T101/judge.py' && cp '$X101/score6.py' '$T101/' && ! python3 '$T101/t.py' '$T101' retry"
+check "T-101 R2 有牙齒：score6 把 error 當通過時 cell 會紅" "sed 's/return {\"pass_mech\": mech, \"judge_ok\": False, \"pass\": False}/return {\"pass_mech\": mech, \"judge_ok\": None, \"pass\": mech}/' '$X101/score6.py' > '$T101/score6.py' && cp '$X101/judge.py' '$T101/' && ! python3 '$T101/t.py' '$T101' cell"
+check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-101' '$SRC/../specs/eval/X6-design.md' && grep -qF '評審缺' '$SRC/../specs/eval/X6-design.md'"
+rm -rf "$T101"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

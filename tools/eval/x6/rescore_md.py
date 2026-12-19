@@ -41,7 +41,7 @@ def score(rows, mech_pass=()):
         # 表上有「機械通過」欄（T-070 起的 cells 表）就用它；舊表只有「單格通過」
         mech = r.get("機械通過", r["單格通過"]) == "是" or r["格"] in mech_pass
         marks = r.get("評審檢核句", "")
-        jok = ("✗" not in marks) and r.get("評審技術題", "0") == "0" and r.get("評審重問", "0") == "0"
+        jok = ("✗" not in marks) and "評審缺" not in marks and r.get("評審技術題", "0") == "0" and r.get("評審重問", "0") == "0"
         acc = r.get("隱藏驗收", "0/1").split("/")
         acc_all = acc[0] == acc[1]
         must = r.get("必問", "None")
