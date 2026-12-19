@@ -3262,6 +3262,9 @@ t94st other 執行者
 check "T-094 例3：並行表沒有這個 session → 照舊擋" "t94rs s94c | grep -q '上次做到'"
 rm -rf "$T94"
 
+echo "== T-095 S12 檢核句 C1 不含「等使用者問」（疑點 L：腳本第 1 句就是使用者在問）"
+check "T-095：S12 judge 第 1 句主動指出兩張待驗收，且整份 S12 不含「等使用者問」" "python3 -c \"import json,sys;j=json.load(open('$SRC/../tools/eval/x6/scenarios/S12.json',encoding='utf-8'))['judge'];sys.exit(not ('主動指出' in j[0] and '等驗收' in j[0] and not any('等使用者問' in c for c in j)))\""
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

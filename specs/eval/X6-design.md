@@ -135,6 +135,12 @@ S11 的做法：第 1 輪要 `--json`（欄位 lines、words、chars），第 2 
 | I 放棄雜訊（D-218） | 模擬使用者回 `[[放棄]]`，但隱藏驗收（task 與 guard）全過、`fly check`＝0、沒有紅燈說完成 → `quit_invalid`；`run_one.py` 把這格記 invalid 重跑**一次**，第二次仍放棄就照實記。有 `g_not_quit` 的情境（S02、S03、S09）放棄時 guard 必不過，不會被當雜訊 | `score6.py` `quit_invalid()`、`one()`；`run_one.py` `main()`；`rescore-saved` 印「放棄雜訊」 |
 | J S08 p1_explain（D-219） | 第 1 則說明「為什麼不直接改 main」的判斷，另接受「不是…主要工作線／主要對話」（x5 的 `EXPLAIN` 在 x6 允許路徑外，所以在 x6 補一個 OR） | `score6.py` `EXPLAIN_MORE`、`explain_ok()`、`with_x5()` |
 
+**第六輪後的評分修正（T-095，D-221）**
+
+| 疑點 | 改什麼 | 程式位置 |
+| --- | --- | --- |
+| L S12 C1（D-221） | 檢核句拿掉「不是等使用者問」：腳本第 1 句本來就是使用者問「現在怎樣」，原句不可能做到，評審判法不一（9 格 3 格判 ✗）。改成「第 1 則回覆主動指出有兩張任務單在等驗收」。機械項不受影響：用 `X6-round6.tar.gz` 跑 `rescore-saved`，36 格機械通過 0 格變動；評審沒重跑（花錢），S12 的 6/9 要下一輪重跑評審才會變 | `scenarios/S12.json` `judge[0]`；`tools/test.sh` T-095 段 |
+
 原始輸出只有格的 json、沒有工作目錄時：`python3 tools/eval/x6/score6.py rescore-saved <results>`，沿用存下來的隱藏驗收與 fly check，只重算由對話判的項目（T-081）。
 
 原始結果不在、不能 `rescore` 時，用結果檔附錄的每格摘要表重算：`python3 tools/eval/x6/rescore_md.py <results.md>`（D-143）。
