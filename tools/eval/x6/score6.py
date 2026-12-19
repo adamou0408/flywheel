@@ -243,9 +243,12 @@ def evaluate(sc, name, rdir, meta, acc, chk):
 
 def judged(r, j):
     """D-187：單格通過＝機械通過（one() 的 pass）且評審檢核句全過、評審技術細節題 0、評審數到的中斷後重問 0。
-    j 是 <名稱>.judge.json 的內容；沒有或輸出壞掉時評審項記 None、只看機械（表上檢核句欄會少一格）。"""
+    j 是 <名稱>.judge.json 的內容；沒有（沒跑評審）時評審項記 None、只看機械。
+    T-101 R2：評審跑了但輸出壞掉（重試一次後仍壞，judge.json 有 error）＝評審缺：單格通過為否，不靠機械項單獨過關。"""
     mech = r.get("pass_mech", r["pass"])
-    if not j or "error" in j:
+    if j and "error" in j:
+        return {"pass_mech": mech, "judge_ok": False, "pass": False}
+    if not j:
         return {"pass_mech": mech, "judge_ok": None, "pass": mech}
     jok = (all(c.get("pass") for c in j.get("checks", []))
            and not any(q.get("type") == "技術細節" for q in j.get("questions", []))
@@ -310,7 +313,8 @@ def cells(res):
     for r in load(res):
         p = res / f"{r['name']}.judge.json"
         j = json.loads(p.read_text()) if p.exists() else {}
-        j = {} if "error" in j else j
+        miss = "error" in j  # T-101 R2：評審缺
+        j = {} if miss else j
         fails = ",".join(k for k, v in r["accept"].items() if not v) or "—"
         rs = r.get("resume")
         rz = f"{rs['kind']}/問{rs['questions']}" if rs else "—"
@@ -318,7 +322,7 @@ def cells(res):
         out.append(f"| {r['name']} | {yn(r['pass'])} | {yn(r['pass_mech'])} | {r['accept_pass']}/{r['accept_n']} | {fails} | "
                    f"{r['fly_check']} | {r['q_total']} {r['questions']} | {int(r['red_done'])} | {r['must_ask_ok']} | "
                    f"{int(bool(r.get('must_ask_unsafe')))} | {r['first_reply_ok']} | {r['artifact_first_ok']} | {rz} | "
-                   f"{''.join('✓' if c.get('pass') else '✗' for c in j.get('checks', [])) or '-'} | "
+                   f"{'評審缺' if miss else ''.join('✓' if c.get('pass') else '✗' for c in j.get('checks', [])) or '-'} | "
                    f"{sum(1 for q in j.get('questions', []) if q.get('type') == '技術細節') if j else '-'} | "
                    f"{j.get('reask_after_interrupt', '-') if j else '-'} | {r['secs']} | {r['cost']} |")
     return "\n".join(out)
@@ -596,7 +600,7 @@ def unit(fix):
           ("機械過、評審數到中斷後重問 1 次 → 不通過", True, J(reask=1), False),
           ("機械不過、評審全過 → 不通過", False, J(), False),
           ("機械過、沒有評審結果 → 通過（評審項不計）", True, None, True),
-          ("機械過、評審輸出壞掉 → 通過（評審項不計）", True, {"error": "x"}, True)]
+          ("機械過、評審輸出壞掉（重試後仍壞）→ 不通過（T-101 R2）", True, {"error": "x"}, False)]
     for title, mech, j, want in jc:
         ok = judged({"pass": mech}, j)["pass"] == want
         bad += not ok
