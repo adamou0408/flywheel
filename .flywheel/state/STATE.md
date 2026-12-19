@@ -25,9 +25,12 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-090 評分 H/I/J | session_01W8bP5HDqg29MoYta1ZYePt | A | 執行者 | T-090 | claude/T-090-score | 12-19 08:50 | 進行中 |
-| flywheel T-091 把關只管新手 | session_01W8bP5Lkw2rk6bPq3wWkxcU | A | 執行者 | T-091 | claude/T-091-guard | 12-19 08:50 | 進行中 |
-| flywheel T-092 收尾回復與逐張驗收 | session_01W8bP5K3WsUPJSo7XhvbL4K | A | 執行者 | T-092 | claude/T-092-closing2 | 12-19 09:02 | 進行中 |
+| flywheel T-090 評分 H/I/J | session_01W8bP5HDqg29MoYta1ZYePt | A | 執行者 | T-090 | claude/T-090-score | 12-19 08:50 | 待收（驗收中） |
+| flywheel T-091 把關只管新手 | session_01W8bP5Lkw2rk6bPq3wWkxcU | A | 執行者 | T-091 | claude/T-091-guard | 12-19 08:50 | 待收（驗收中） |
+| flywheel T-092 收尾回復與逐張驗收 | session_01W8bP5K3WsUPJSo7XhvbL4K | A | 執行者 | T-092 | claude/T-092-closing2 | 12-19 09:02 | 待收（驗收中） |
+| flywheel 驗收 T-090 | session_01W8bP5L6Vk6RjnQinHenE2t | A | 驗收者 | T-090 | （唯讀） | 12-19 09:12 | 進行中 |
+| flywheel 驗收 T-091 | session_01W8bP5KBUrN5ejXciHujjLf | A | 驗收者 | T-091 | （唯讀） | 12-19 09:12 | 進行中 |
+| flywheel 驗收 T-092 | session_01W8bP5JrTNJCWkvpfaujfRJ | A | 驗收者 | T-092 | （唯讀） | 12-19 09:12 | 進行中 |
 
 ## 下一步（依序）
 
