@@ -25,8 +25,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-088 X6 第五輪 | session_01W8bP5HrfjsBSeqZQsMFhNQ | A | 執行者 | T-088 | claude/T-088-x6r5 | 12-19 08:09 | 待收（驗收中） |
-| flywheel 驗收 T-088 | session_01W8bP5M4SV92qhsA3QExuNB | A | 驗收者 | T-088 | （唯讀） | 12-19 08:49 | 進行中 |
 | flywheel T-090 評分 H/I/J | session_01W8bP5HDqg29MoYta1ZYePt | A | 執行者 | T-090 | claude/T-090-score | 12-19 08:50 | 進行中 |
 | flywheel T-091 把關只管新手 | session_01W8bP5Lkw2rk6bPq3wWkxcU | A | 執行者 | T-091 | claude/T-091-guard | 12-19 08:50 | 進行中 |
 
