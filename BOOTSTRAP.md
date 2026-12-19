@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.53
+version: 0.9.54
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.53 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.54 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -3996,7 +3996,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.53
+0.9.54
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -4074,7 +4074,7 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步，沒有寫『無』>」，前面講過也重述（H-016 R4、T-087）。
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步，沒有寫『無』>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」（H-016 R4、T-087、T-092）。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
 - 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
@@ -4084,7 +4084,7 @@ if __name__ == "__main__":
 
 **任務前三問**（決定做什麼的時候才問，照規格執行時不問；新需求開假設卡之前，用一句話回報結論）：誰要的、對應哪個假設？能不做或做小一點嗎？最簡單的做法是什麼？
 
-**派工**：派工前跑 `fly gc`：磁碟到門檻先 `--apply`，並行到上限或路徑重疊就排隊並在任務單『等：』寫原因；要等使用者的照 OQ 預設先做或排最後。（H-015 R2、R3）agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外），lead 推 main 前先跑 `fly lead-check`，做法見任務單範本『開場訊息』。寫的人不自己驗收。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
+**派工**：派工前跑 `fly gc`：磁碟到門檻先 `--apply`，並行到上限或路徑重疊就排隊並在任務單『等：』寫原因；要等使用者的照 OQ 預設先做或排最後。（H-015 R2、R3）agent 之間不直接對話。lead 建立任務單，執行者只讀任務單列出的輸入，做完把結果寫回任務單。另開 session 做任務單時登記在 STATE.md「並行 session」，命名、收回、封存都由 lead 做，非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外），lead 推 main 前先跑 `fly lead-check`，做法見任務單範本『開場訊息』。寫的人不自己驗收；一次收回兩張以上待收的任務單時，每張各開一位驗收員（照 verify），回報一張一列結論，不合併成一次驗收（T-092）。任務單正文把使用者的白話換成領域術語，原話留在追溯；寫之前先查 `GLOSSARY.md`，同一組白話第二次出現就記進詞彙表。派工文字（任務單、子角色的說明與提示、開場訊息）一律用使用者的語言。（H-009 R1、R2）
 
 **指令與權限**：檢查、產生、測試一律透過 `fly check`、`fly check --fast`、`fly gen`、`fly run <名稱>` 執行（指令內容在 `.flywheel/project.json`）。不要自己拼湊等效指令；專案規則指定的指令照字面跑。紅燈不得回報完成。權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入。
 
@@ -5917,7 +5917,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（回覆語言�
 - 沒有對應假設的工作要標出來。這是方向跑偏的訊號。
 - 需要細節時指向檔案，或問他要不要直接顯示。
 - 不重複上一次回報已經講過、而且沒有變化的事。
-- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（有下一步時它是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」（H-016 R4）。
+- 一批工作做完的回報，附「我自己定了哪些」表，放在「下一步」之前（有下一步時它是最後一行）（項目／預設值／怎麼推翻）；使用者推翻的走 `change-triage`。這張表不計入 12 行；附了這張表時，省略「我已自行決定」那一行。（H-006 R4c）收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」，含不可逆動作時「還差」後面接「出問題怎麼回復：…」（H-016 R4、T-092）。開場有兩張以上待收的任務單時，第一則就說「N 張任務單等驗收」，每張各開一位驗收員，「完成」一張一列寫驗收結論，不合併成一次驗收（T-092）。
 ````
 
 ## `.flywheel/kit/skills/build-loop/SKILL.md`
@@ -6526,7 +6526,7 @@ SessionStart 有『專案自己的規則』那行時，先照它（語言、只�
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。重派接手的：先 fetch 任務分支、讀進度行，從下一步做；標待收時 lead 不在又沒有看門狗，就推播通知使用者「T-… 待收，main 不在；開一段對話說『接手』就好」（沒有推播工具就寫成回覆最後一行）。
    SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。
    **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
-2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 驗收：通過就合併、archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 `fly gc --apply`，退回用 send_message（沒有就另開執行者 session）。判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態（例：「執行者 3 小時沒更新，分支停在 abc123」）（T-087）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
+2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 逐張驗收（兩張以上每張各開一位驗收員、一張一列結論，不合併，T-092）：通過就合併、archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 `fly gc --apply`，退回用 send_message（沒有就另開執行者 session）。判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態（例：「執行者 3 小時沒更新，分支停在 abc123」）（T-087）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
 5. 看 `.flywheel/state/INBOX.md` 的「未分類」是否有項目。
@@ -6911,12 +6911,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a37510bae25c04221e9c7388f77f3ec82d7d7997fab68b8af0965d0bbf2690f9  kit/VERSION
+b728e0e6bb3e33a790f7f8404d156b0dda61e5989630a4e55737ced378fd44f7  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-bccea0d72c7361e67bd42a524a9c5ad1f706d6fe2d699efd304421682c64c232  kit/agents-block.md
+2f639436dbe0764159348d6ae6ae0972808a0d4b8955ff125f6f5f3506d5693b  kit/agents-block.md
 6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
@@ -6926,7 +6926,7 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 8527e5eefcf042ca5e2040391879edb3b0e1624be50dbc5b5457e484ab5b7b58  kit/skills/adopt/SKILL.md
-ee99caba1c5f954255aa5776de6bcc59d134b36bf10a630464243bbce94eede5  kit/skills/brief/SKILL.md
+c710cec74d3fcaf24ce7c36c35a6e83603473ae3846c5b2d77f12bc45c73811e  kit/skills/brief/SKILL.md
 52640bfb800bb9ced646be442bf35c5fc04f5a532979d6801b8a9f33bc873f58  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
@@ -6938,7 +6938,7 @@ a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inb
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
 9ab1180f8ae44a3e19a02658b7aa8efec762176d970eb30f2ed615456b91150e  kit/skills/refine/SKILL.md
-55e4b0d0e454227037f92e1a682612d27c33997af30f2bedc97e8dde747a777a  kit/skills/resume/SKILL.md
+6be91512582c57cf25937998abf19662551ff2a34f8701b6fa38d39c752cf8f8  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md

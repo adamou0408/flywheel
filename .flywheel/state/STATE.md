@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 09:02 雲端（main＝kit 0.9.52；T-088 已合併：X6 第五輪 4/12；T-090 評分 H/I/J、T-091 把關只管新手、T-092 收尾回復與逐張驗收 進行中；三項合併後跑第六輪）
+- 最後更新：2026-12-19 09:45 雲端（main＝kit 0.9.54；T-088～T-092 已合併；第五輪重算 5/12；T-093 X6 第六輪開跑）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -25,8 +25,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-092 收尾回復與逐張驗收 | session_01W8bP5K3WsUPJSo7XhvbL4K | A | 執行者 | T-092 | claude/T-092-closing2 | 12-19 09:02 | 待收（驗收中） |
-| flywheel 驗收 T-092 | session_01W8bP5JrTNJCWkvpfaujfRJ | A | 驗收者 | T-092 | （唯讀） | 12-19 09:12 | 進行中 |
 
 ## 下一步（依序）
 
