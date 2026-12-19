@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.58
+version: 0.9.59
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.58 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.59 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `06be2c566721ae5010755c830be7eb9fa67d9c0fbf608c36307263d4c153638e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3b8a1262698850d1928d35fbf46fa9103a065e8e48158282d39e348d2e10b792`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3263,19 +3263,35 @@ _PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(
 _PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
 _WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
 # T-099 R1：他問怎麼做／在哪／用哪個，回答不算叫他動手（回覆含強詞照擋，見 assist_block）
+_PC_ACT_RE = re.compile(r"資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
+_BTN_LABEL_RE = re.compile(r"(?<=[點按])(?:一下)?[「『][^「」『』]{1,12}[」』]")  # 點「下載」這類畫面上的按鈕名不算電腦層級動作
 _HOWTO_ASK_RE = re.compile(r"怎麼|怎樣|如何|哪裡|哪邊|在哪|哪[個一支台種邊]|用什麼|要用|就(對|可以|好|行)了?嗎|對嗎|是不是|可以嗎")
 # T-099 R2：請他把資料貼進對話時，附的複製貼上步驟放行；叫他匯出、找資料夾、改設定照擋
 _COPY_STEP_RE = re.compile(r"選起來|反白|複製|拷貝|(Ctrl|⌘|Cmd)\s*\+?\s*[CVcv]|貼(到|在|上|過來|給|進)|Enter\s*送出|(打開|開啟)\s*(Excel|表格|試算表|Numbers|Google\s*試算表|「)", re.I)
 _COPY_BAD_RE = re.compile(r"程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
 _PASTE_BAD_RE = re.compile(r"匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
-# T-099 R3（D-228）：新手等級下叫他找家人、同事、資訊組幫忙或等別人處理，也算叫他動手
-_HELPERS = r"(家人|家裡的人|同事|店員|員工|資訊組長?|資訊老師|資訊人員|網管|工程師|朋友|孩子|小孩|兒子|女兒|老公|老婆|先生|太太|懂電腦的人|會電腦的人|技術人員)"
+# T-099 R3（D-228）：新手等級下叫他找家人、同事、資訊組幫忙或等別人處理，也算叫他動手。
+# 第二輪改成結構判斷，不逐句補關鍵字：同一句裡有「第三人」＋把工作轉給他的動詞，且做事的不是 AI、受益者不是 AI
+_TP = (r"家人|家裡的人|家裡人|親人|兒子|女兒|孩子|小孩|老公|老婆|先生|太太|爸爸|媽媽|爸媽|哥哥|姊姊|姐姐|弟弟|妹妹|朋友|同學|鄰居|"
+       r"同事|員工|店員|店長|主管|老闆|上司|助理|秘書|工程師|資訊(?:組長?|老師|人員|部門?|室|同仁)|網管|IT(?:人員|部門?)?|技術人員|廠商|客服|"
+       r"(?:懂|會|熟)[^，。？?；、]{0,6}的人|誰|別人|其他人|旁人|有人|(?<=找)(?:個|一個|一位|位)?人")
+_TP_RE = re.compile(_TP)
+_TPX = r"(?P<tp>" + _TP + r"|他們|他|她們|她)"
+_HELP_VERB = r"(幫|替|代|處理|做|弄|看一下|看看|看過|來|設定|裝|開|傳|申請|登入|填|陪|教|確認|協助|回來|有空|回信|回覆|上班)"
 _HELPER_RES = (
-    re.compile(r"有沒有[^，。？?]{0,12}(人|" + _HELPERS + r")[^。？?]{0,16}(幫|教|弄|處理|協助)"),
-    re.compile(r"(請|找|問|拜託|麻煩|叫|讓)(你的|家裡的|學校的|店裡的)?" + _HELPERS + r"[^。？?]{0,12}(幫|教|弄|處理|協助|代|裝|申請|設定)(?!我)"),
-    re.compile(_HELPERS + r"[^。？?]{0,6}(幫你|替你|教你|幫您|替您|教您)|找(個)?人[^。？?]{0,6}(幫|教|弄|處理)"),
-    re.compile(r"等(到)?" + _HELPERS + r"(?=[，。,]|\s*$|回|來|幫|處理|設定|裝|給|有空|弄)|" + _HELPERS + r"[^，。]{0,4}(來了?|在|回來)(的時候|時|之後|後)"),
+    # 請／讓／叫／找／等 + 第三人 + 轉交動詞（請你兒子幫你設定、找個懂電腦的朋友來、等網管回信、讓他幫你弄）
+    # （下一子句由他接手也算：傳給你們的網管，他會知道怎麼做）
+    re.compile(r"(?P<pre>請|讓|叫|找|等|交給|交由|傳給|轉給)(?:到)?(?P<gap>[^，。？?；!！「」:：]{0,8}?)" + _TPX
+               + r"(?:[^，。？?；!！「」]{0,12}?|[^，。？?；!！「」]{0,8}[，,](?:他|她)[^，。？?；!！「」]{0,10}?)" + _HELP_VERB + r"(?![我])"),
+    # 問／拜託／麻煩 + 第三人：本身就是把事情轉出去（問問看隔壁的同事、這要問資訊部）
+    re.compile(r"(?P<pre>問|拜託|麻煩)(?P<gap>[^，。？?；!！「」:：]{0,8}?)" + _TPX),
+    # 第三人 + 幫你／替你／教你／幫忙（有沒有誰可以幫你、資訊組長幫你裝上去）
+    re.compile(_TPX + r"[^。？?；!！]{0,14}?((幫|替|代|教)(你|您|妳)|幫忙)"),
+    # 第三人動手處理他的東西，或等第三人到場（資訊組長會把你的 Excel 搬過去、資訊組長在的時候）
+    re.compile(_TPX + r"[^，。？?；!！]{0,4}?把(你|您|妳)"),
+    re.compile(_TPX + r"[^，。？?；!！]{0,4}?(來了?|在|回來|有空|上班)(的時候|時|之後|後)"),
 )
+_HELPER_NEG_RE = re.compile(r"不會叫|不會要|不用|不必|不需要|無需|別(?!忘|人)|(?<!要)不要(?!忘)|不叫")
 HELPER_REASON = ("別叫他找家人、同事、資訊組幫忙或等別人處理：先造替身（假的帳號、信箱或檔案）讓功能跑通、交替身版，"
                  "真的帳號之後由他本人一步一步來")  # T-099 R3（D-228）
 USER_QUOTE_RE = re.compile(r"你(剛剛|剛才|剛|之前)?(說|提到|寫|問)(過|的)?[:：]?\s*[「『“\"][^」』”\"\n]*[」』”\"]")
@@ -3366,8 +3382,21 @@ def asks_helper(text: str) -> bool:
     text = USER_QUOTE_RE.sub(" ", text)
     for sent in re.split(r"[。！!；;\n｜？?]", text):
         for r in _HELPER_RES:
-            m = r.search(sent)
-            if m and not re.search(SETUP_NEG_RE.pattern + "|不叫", sent[:m.end()]):
+            for m in r.finditer(sent):
+                tp = m.group("tp")
+                if tp in ("他們", "他", "她們", "她") and not _TP_RE.search(sent[:m.start("tp")]):
+                    continue  # 代名詞要前面同一句先出現第三人
+                if re.search(r"[和與及、]", m.groupdict().get("gap") or ""):
+                    continue  # 傳給你和店長：收件人並列，不是轉交
+                head = re.split(r"[，,]", sent[:m.start()])[-1]
+                if re.match(r"\s*(我|AI|Claude|助理會)", head) or (m.groupdict().get("pre") == "等" and re.search(r"我(再|就|會|才|來|先)", sent[m.end():])):
+                    continue  # AI 自己找人或等別人（我等資訊組長確認後再合併）
+                if m.groupdict().get("pre") == "讓" and re.search(r"可以|能|會", sent[m.start("tp"):m.end() + 6]):
+                    continue  # 讓店員也能查、讓別人裝完就能用：讓他「能」做，是功能，不是轉交
+                if re.search(r"(幫|替|給|代)我(?!們)", sent[m.start("tp"):m.end() + 2]):
+                    continue  # 受益者是 AI（等別人幫我開放）
+                if _HELPER_NEG_RE.search(sent[:m.end()]):
+                    continue
                 return True
     return False
 
@@ -3406,7 +3435,7 @@ def assist_block(inp: dict) -> "str | None":
         return "；".join(out) or None
     asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
     howto = isinstance(asked, str) and bool(re.search(r"[？?]|[嗎呢]\s*$", asked.strip())) and bool(_HOWTO_ASK_RE.search(asked))  # T-099 R1
-    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto) and not _PASTE_STRONG_RE.search(text)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(_BTN_LABEL_RE.sub("", text))  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
     helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
     setup = (helper or (not where and asks_user_setup(text))) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
@@ -4054,7 +4083,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.58
+0.9.59
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6969,7 +6998,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-45ce4080565efa94a1603e7c28036b84f618406f639a39a126e010990ca36a25  kit/VERSION
+2feb63c900605d1708cad8f42f22a860d6388f8ecae0700a7efbffabfd45e042  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
