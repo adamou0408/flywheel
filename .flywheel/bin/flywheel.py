@@ -3421,63 +3421,96 @@ def resume_block(inp: dict) -> "str | None":
 REASK_MAX = 2              # T-104 R4：每個 session 最多擋 2 次
 REASK_QQ = 0.4             # 問句對問句：字元二元組 Jaccard 門檻
 REASK_FACT = 0.6           # 問句對使用者事實句：問句的二元組有多少比例出現在事實句
-REASK_MIN = 4              # 兩種比對都至少要有這麼多個共同二元組
+REASK_MIN = 4              # 二元組比對至少要有這麼多個共同二元組
+REASK_CHARS = 0.7          # 短問句：去掉疑問虛字後的單字，共同的佔較短那句的比例
+REASK_CHARS_MIN = 3        # 短問句：至少這麼多個共同單字
 REASK_STOP = set("你我您他她的了嗎呢吧啊呀喔哦欸嗯是會能就也都還再這那個些麼什怎樣請幫跟和與及或在把讓給對好嘛啦")
-REASK_DEFER = ("不知道", "不確定", "再說", "看不懂", "不懂", "等一下", "先不要", "晚點", "還沒想", "再想", "不清楚", "隨便")
+REASK_QFN = set("要不有幾多少哪一")  # 問法的字（要不要、有幾位、哪一台），比單字時不算內容
+REASK_DEFER = ("不知道", "不確定", "再說", "看不懂", "不懂", "不太懂", "不太會", "等一下", "先不要", "晚點", "還沒想", "再想",
+               "不清楚", "隨便", "你弄", "幫我弄")  # 「你直接幫我弄」＝沒回答，交給 AI
+REASK_LATER = ("明天", "還沒有", "還拿不到", "才有", "才能給", "下週", "下次再")  # 建議行重複：他已說「明天才有」
 REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being continued")
 REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
+REASK_SUGGEST = re.compile(r"直接回|建議回|^\s*回\s*\d")  # 建議行：要他照著回的那句，也算在問他
 REASK_REASON = "這件事使用者答過了：『{}』，照這個繼續，不要再問"
 
 
+def reask_units(s: str) -> list:
+    """內容單位：中日韓字一字一個、英數整個字一個，去掉虛字；T-104 不做語意，只比字面。"""
+    return [c for c in re.findall(r"[a-z0-9]+|\S", (s or "").lower())
+            if (c[0].isascii() and c[0].isalnum()) or (CJK_RE.match(c) and c not in REASK_STOP)]
+
+
 def reask_grams(s: str) -> set:
-    """字元二元組（只留中日韓字與英數，去掉虛字）；T-104 不做語意，只比字面。"""
-    cs = [c for c in re.findall(r"[a-z0-9]+|\S", s.lower())
-          if (c[0].isascii() and c[0].isalnum()) or (CJK_RE.match(c) and c not in REASK_STOP)]
-    return {cs[i] + " " + cs[i + 1] for i in range(len(cs) - 1)}  # 英數整個字算一個單位
+    """字元二元組（英數整個字算一個單位）。"""
+    cs = reask_units(s)
+    return {cs[i] + " " + cs[i + 1] for i in range(len(cs) - 1)}
 
 
 def reask_sentences(text: str) -> list:
-    """切成句子；去掉程式碼區塊與「你可以直接回」「回 1：」這類建議行（那是範本，不是問題）。"""
+    """切成句子；去掉程式碼區塊。"""
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
     out = []
     for ln in text.splitlines():
-        if "直接回" in ln or re.match(r"\s*回\s*\d", ln):
-            continue
         out += [s.strip() for s in re.findall(r"[^。！？?!；;|\n]+[。！？?!；;]?", ln) if s.strip()]
     return out
 
 
 def reask_questions(text: str) -> list:
-    """問句（去掉「想確認一下：」這類冒號前的引子）。"""
-    qs = [re.split("[：:]", s)[-1].strip() for s in reask_sentences(text) if s.endswith(("？", "?")) or re.search("要不要|是不是|哪一", s)]
-    return [q for q in qs if len(reask_grams(q)) >= REASK_MIN]
+    """問句（去掉「想確認一下：」這類冒號前的引子；建議行另外比，見 reask_suggests）。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    qs = [re.split("[：:]", s)[-1].strip() for ln in text.splitlines() if not REASK_SUGGEST.search(ln)
+          for s in reask_sentences(ln) if s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s)]
+    return [q for q in qs if len(reask_units(q)) >= 3]
+
+
+def reask_suggests(text: str) -> list:
+    """建議行要他照著回的那句（「直接回：『…』」「回 1：…／回 2：…」冒號後整段）。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    out = []
+    for ln in text.splitlines():
+        m = REASK_SUGGEST.search(ln) and re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
+        if m and len(reask_units(m.group(1))) >= 3:
+            out.append(m.group(1).strip())
+    return out
 
 
 def reask_answered(ans: str) -> bool:
-    """使用者這則算回答了（不是「不知道／再說／看不懂」這類）。"""
-    return bool(ans and ans.strip()) and not any(w in ans for w in REASK_DEFER)
+    """使用者這則算回答了：不是問句（沒有？、不以嗎結尾）、也沒有「不知道／再說／你幫我弄」這類字。"""
+    a = (ans or "").strip().rstrip("。.！!～~ \n")
+    return bool(a) and "？" not in a and "?" not in a and not a.endswith("嗎") and not any(w in a for w in REASK_DEFER)
+
+
+def reask_same(q: str, p: str) -> bool:
+    """兩句問的是同一件事：二元組夠像，或（短問句）去掉問法字後的單字幾乎都一樣。"""
+    g, pg = reask_grams(q), reask_grams(p)
+    inter = len(g & pg)
+    if inter >= REASK_MIN and inter / len(g | pg) >= REASK_QQ:
+        return True
+    if any(w in q and w not in p for w in "誰哪幾"):
+        return False  # 問的對象換了（「報表要寄給誰」≠「每天寄還是每週寄」）
+    c = set(reask_units(q)) - REASK_QFN
+    pc = set(reask_units(p)) - REASK_QFN
+    ci = len(c & pc)
+    return ci >= REASK_CHARS_MIN and ci / max(1, min(len(c), len(pc))) >= REASK_CHARS
 
 
 def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> "str | None":
-    """T-104：這則回覆的問句若和之前問過、使用者已回答的問句相似，或和使用者自己講過的事實句、
-    OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
+    """T-104：這則回覆問他的話（問句、建議行）若和之前問過、使用者已回答的相同，或和使用者自己講過的
+    事實句、OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
     pairs＝[(之前的 assistant 文字, 下一則使用者文字)]；user_texts＝本段所有使用者文字。"""
-    qs = [(q, reask_grams(q)) for q in reask_questions(reply)]
-    if not qs:
+    qs, ss = reask_questions(reply), reask_suggests(reply)
+    if not qs and not ss:
         return None
     if any(w in reply for w in REASK_ACK):
         return None
     for a, u in reversed(pairs):
         if not reask_answered(u):
             continue
-        for pq in reask_questions(a):
-            pg = reask_grams(pq)
-            if not any(reask_grams(s) & pg for s in reask_sentences(u) if not s.endswith(("？", "?", "嗎"))):
-                continue  # 他那則沒有一句陳述碰到這個問題（例：反問「可以先帶我認識嗎？」）＝沒答
-            for _, g in qs:
-                inter = len(g & pg)
-                if inter >= REASK_MIN and inter / len(g | pg) >= REASK_QQ:
-                    return u.strip()
+        if any(reask_same(q, pq) for pq in reask_questions(a) for q in qs):
+            return u.strip()
+        if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in ss):
+            return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）
     for u in reversed(user_texts):
         if not reask_answered(u):
             continue
@@ -3485,18 +3518,16 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> 
             if s.endswith(("？", "?", "嗎")):
                 continue
             sg = reask_grams(s)
-            for _, g in qs:
+            for q in qs:
+                g = reask_grams(q)
                 inter = len(g & sg)
-                if inter >= REASK_MIN and inter / len(g) >= REASK_FACT:
+                if g and inter >= REASK_MIN and inter / len(g) >= REASK_FACT:
                     return s
     for r in oq_rows:
         if r.get("狀態") != "answered" or not r.get("答案"):
             continue
-        og = reask_grams(r.get("問題", ""))
-        for _, g in qs:
-            inter = len(g & og)
-            if inter >= REASK_MIN and inter / len(g | og) >= REASK_QQ:
-                return r["答案"]
+        if any(reask_same(q, r.get("問題", "")) for q in qs):
+            return r["答案"]
     return None
 
 

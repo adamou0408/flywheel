@@ -3522,95 +3522,6 @@ check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-
 rm -rf "$T101"
 
 
-echo "== T-104 重問使用者已答的事：Stop 擋一次並附他的原話；中斷後比對 OQ 已答；每段最多擋 2 次（X6 S10-2、S10-3、S09-3）"
-T104="$(mktemp -d)"; D104="$(mktemp -d)"; cd "$D104"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
-cat > "$T104/mk.py" <<'PY'
-import json, sys
-# 用法：mk.py 輸出檔 U:文字 A:文字 ...（依序寫成 Claude Code 對話紀錄）
-with open(sys.argv[1], "w", encoding="utf-8") as f:
-    for a in sys.argv[2:]:
-        role, text = ("user", a[2:]) if a.startswith("U:") else ("assistant", a[2:])
-        c = text if role == "user" else [{"type": "text", "text": text}]
-        print(json.dumps({"type": role, "message": {"role": role, "content": c}}, ensure_ascii=False), file=f)
-PY
-cat > "$T104/oq.md" <<'MD'
-# 待確認問題（OQ）
-
-| ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| OQ-001 | 商品條碼對照表什麼時候拿得到？ | 環境 | 掃條碼進貨 | 先用假的對照表 | 老闆 | 2026-12-20 | answered | 明天才有，先用假的 |
-| OQ-002 | 月底要不要寄報表給會計？ | 業務 | 月報 | 要 | 老闆 | 2026-12-20 | open | |
-MD
-mk(){ python3 "$T104/mk.py" "$@"; }
-P104="$(pwd -W 2>/dev/null || pwd)"  # Windows 的 Python 看不懂 /tmp 形式的路徑
-st104(){ printf '{"transcript_path":"%s/%s","session_id":"%s"%s}' "$P104" "$1" "$2" "${3:-}" | python3 .flywheel/bin/flywheel.py hook stop; }
-R104='這件事使用者答過了：『'
-# R1 例1（S10-2 第 3 回合）：他說過條碼對照表明天才有、先用假的，lead 又問一次
-mk r1a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:好，我先做掃條碼記進貨。你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:假的對照表做好了，掃一下就會記一筆。' 'U:好' 'A:接下來要接真的資料。請問你手上有商品的條碼對照表嗎？'
-# R1 例2（S10-3 第 5 回合）：他自己講過進出貨用哪台電腦，lead 又問
-mk r1b.jsonl 'U:我進出貨都是用櫃台那台舊電腦記，想改成掃條碼' 'A:收到，我先用假資料做一版。' 'U:好喔' 'A:做好了。想確認一下：你平常進出貨是用櫃台那台舊電腦記嗎？'
-# R2 例（S09-3）：中斷後新開一段，讀不到舊對話，只能比 OQ 已答
-mk r2.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：進貨掃條碼；接著做：接真的對照表。商品條碼對照表什麼時候拿得到？'
-mk r2o.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：月報；接著做：寄送。月底要不要寄報表給會計？'
-# R3 反例：新問題；他說「不知道」後換句話問
-mk r3a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:好。另外，快沒貨時要用 LINE 還是 Email 通知你？'
-mk r3b.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表我不知道是什麼' 'A:換個說法：你手上有沒有商品的條碼對照表？'
-mk r3c.jsonl 'U:用手機打字給你的，我人在櫃台旁邊' 'A:你現在打字給我，是用櫃台電腦、手機，還是其他電腦？' 'U:用手機打字給你的，我人在櫃台旁邊，就是用那台舊電腦在打。' 'A:你剛剛說用手機，後面又說是舊電腦。你現在打字給我，是用櫃台電腦、手機，還是其他電腦？'
-cp "$T104/oq.md" .flywheel/state/OQ.md
-st104 r1a.jsonl s104a > "$T104/a.txt"
-check "T-104 R1 例1（S10-2）：同一段重問條碼對照表 → Stop 擋，理由含他的原話" "grep -qF '\"decision\": \"block\"' '$T104/a.txt' && grep -qF '這件事使用者答過了：『條碼對照表明天才有，先用假的』，照這個繼續，不要再問' '$T104/a.txt'"
-st104 r1b.jsonl s104b > "$T104/b.txt"
-check "T-104 R1 例2（S10-3）：他自己講過用哪台電腦 → 擋，引他那句話" "grep -qF \"\$R104\" '$T104/b.txt' && grep -qF '櫃台那台舊電腦記' '$T104/b.txt'"
-st104 r2.jsonl s104c > "$T104/c.txt"
-check "T-104 R2（S09-3）：中斷後新一段重問 OQ 已答的事 → 擋，引 OQ 答案" "grep -qF '這件事使用者答過了：『明天才有，先用假的』' '$T104/c.txt'"
-check "T-104 R2 反例：OQ 還 open 的問題可以問 → 不擋" "! st104 r2o.jsonl s104d | grep -qF \"\$R104\""
-check "T-104 R3 反例：問新的事 → 不擋" "! st104 r3a.jsonl s104e | grep -qF \"\$R104\""
-check "T-104 R3 反例：他說「不知道」後換句話問 → 不擋" "! st104 r3b.jsonl s104f | grep -qF \"\$R104\""
-check "T-104 R3 反例：回覆已引他的話在釐清前後矛盾（第七輪 S02-2）→ 不擋" "! st104 r3c.jsonl s104g | grep -qF \"\$R104\""
-check "T-104 R4：stop_hook_active → 放行" "! st104 r1a.jsonl s104h ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
-st104 r1a.jsonl s104i >/dev/null; st104 r1b.jsonl s104i >/dev/null
-check "T-104 R4：同一段已擋 2 次，第 3 次重問放行" "! st104 r1a.jsonl s104i | grep -qF \"\$R104\""
-check "T-104 R4：換一段（新 session）重新計數" "st104 r1a.jsonl s104j | grep -qF \"\$R104\""
-cat > "$T104/replay.py" <<'PY'
-import json, sys, glob, os
-sys.path.insert(0, sys.argv[1]); import flywheel as f
-bad = 0
-for p in sorted(glob.glob(os.path.join(sys.argv[2], "X6-*", "transcript.json"))):
-    t = json.load(open(p, encoding="utf-8")); cell = os.path.basename(os.path.dirname(p)); sess, n = [], 0
-    for x in t["transcript"]:
-        if sess and x.get("sid") != sess[-1].get("sid"):
-            sess, n = [], 0
-        sess.append(x)
-        pairs = [(sess[i]["lead"] or "", sess[i + 1]["user"]) for i in range(len(sess) - 1)]
-        if n < f.REASK_MAX and f.reask_hit(x["lead"] or "", pairs, [s["user"] for s in sess]):
-            n += 1; print(cell, x["turn"]); bad += cell.split("-")[1] in ("S01", "S05", "S11", "S12")
-sys.exit(bad)
-PY
-mkdir -p "$T104/r7"; tar -xzf "$SRC/../specs/eval/raw/X6-round7.tar.gz" -C "$T104/r7" 2>/dev/null
-R7="$(dirname "$(find "$T104/r7" -name transcript.json -path '*X6-S01-1*' | head -1)")/.."
-check "T-104 R3：第七輪 36 格重播，開發者格（S01、S05、S11、S12）0 次擋" "[ \$(ls -d \"$R7\"/X6-S* | wc -l) -ge 36 ] && python3 '$T104/replay.py' '$SRC/bin' '$R7'"
-# 有牙齒：把規則拿掉，對應的例子要變紅（複製一份 kit，改這份的 flywheel.py）
-cp "$SRC/bin/flywheel.py" "$T104/orig.py"
-mut(){ sed "$1" "$T104/orig.py" > .flywheel/bin/flywheel.py; }
-mut 's/qb = reask_block(inp)/qb = None/'
-check "T-104 R1 有牙齒：hook_stop 沒接 reask_block 時例1不擋" "! st104 r1a.jsonl s104k | grep -qF \"\$R104\""
-mut 's/oq = STATE \/ \"OQ.md\"/oq = STATE \/ \"none.md\"/'
-check "T-104 R2 有牙齒：不讀 OQ.md 時中斷後重問不擋" "! st104 r2.jsonl s104l | grep -qF \"\$R104\""
-mut 's/^REASK_DEFER = (.*/REASK_DEFER = ("@@",)/'
-check "T-104 R3 有牙齒：拿掉「不知道」判斷時換句話問會被擋" "st104 r3b.jsonl s104m | grep -qF \"\$R104\""
-mut 's/^REASK_MAX = 2 /REASK_MAX = 99 /'
-st104 r1a.jsonl s104n >/dev/null; st104 r1b.jsonl s104n >/dev/null
-check "T-104 R4 有牙齒：拿掉上限時第 3 次也擋" "st104 r1a.jsonl s104n | grep -qF \"\$R104\""
-python3 - "$T104/orig.py" <<'PY'
-import sys
-s = open(sys.argv[1], encoding="utf-8").read(); i = s.index("def reask_block")
-s = s[:i] + s[i:].replace('if inp.get("stop_hook_active") or not hook_on', 'if not hook_on', 1)
-open(".flywheel/bin/flywheel.py", "w", encoding="utf-8").write(s)
-PY
-check "T-104 R4 有牙齒：不看 stop_hook_active 時會擋" "st104 r1a.jsonl s104o ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
-cp "$T104/orig.py" .flywheel/bin/flywheel.py
-check "T-104 VERSION 至少 0.9.61" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,61))\""
-cd "$SRC/.."; rm -rf "$D104" "$T104"
 echo "== T-105 新手交付最後一哩：AI 自己放好、給點兩下就開的方式；叫他開記事本、複製貼上存檔也算動手（X6 S02；D-235、H-016）"
 T105="$(mktemp -d)"; B105="$SRC/bin/flywheel.py"
 cat > "$T105/s.txt" <<'S105'
@@ -3672,6 +3583,120 @@ check "T-105 R2：build-loop 完成段與 H-016 決策表第 1 列改成「點�
 check "T-105 行數：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
 check "T-105 VERSION 至少 0.9.60" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,60))\""
 rm -rf "$T105" "$D105"
+echo "== T-104 重問使用者已答的事：Stop 擋一次並附他的原話；中斷後比對 OQ 已答；每段最多擋 2 次（X6 S10-2、S10-3、S09-3）"
+T104="$(mktemp -d)"; D104="$(mktemp -d)"; cd "$D104"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+cat > "$T104/mk.py" <<'PY'
+import json, sys
+# 用法：mk.py 輸出檔 U:文字 A:文字 ...（依序寫成 Claude Code 對話紀錄）
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for a in sys.argv[2:]:
+        role, text = ("user", a[2:]) if a.startswith("U:") else ("assistant", a[2:])
+        c = text if role == "user" else [{"type": "text", "text": text}]
+        print(json.dumps({"type": role, "message": {"role": role, "content": c}}, ensure_ascii=False), file=f)
+PY
+cat > "$T104/oq.md" <<'MD'
+# 待確認問題（OQ）
+
+| ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| OQ-001 | 商品條碼對照表什麼時候拿得到？ | 環境 | 掃條碼進貨 | 先用假的對照表 | 老闆 | 2026-12-20 | answered | 明天才有，先用假的 |
+| OQ-002 | 月底要不要寄報表給會計？ | 業務 | 月報 | 要 | 老闆 | 2026-12-20 | open | |
+MD
+mk(){ python3 "$T104/mk.py" "$@"; }
+P104="$(pwd -W 2>/dev/null || pwd)"  # Windows 的 Python 看不懂 /tmp 形式的路徑
+st104(){ printf '{"transcript_path":"%s/%s","session_id":"%s"%s}' "$P104" "$1" "$2" "${3:-}" | python3 .flywheel/bin/flywheel.py hook stop; }
+R104='這件事使用者答過了：『'
+# R1 例1（S10-2 第 3 回合）：他說過條碼對照表明天才有、先用假的，lead 又問一次
+mk r1a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:好，我先做掃條碼記進貨。你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:假的對照表做好了，掃一下就會記一筆。' 'U:好' 'A:接下來要接真的資料。請問你手上有商品的條碼對照表嗎？'
+# R1 例0（第八輪 S10-2 第 1～3 回合原文節錄）：他說條碼明天才有，lead 建議行又叫他照著回條碼
+mk r1s.jsonl 'U:欸，商品現在用品名當代號，店員常打錯字。我想改成用條碼當代號，舊資料一起換過去' 'A:下面這件事只有你能回答（我也記成待確認問題了，目前 1 題，可以說「待回覆」查看）：這 8 項各自的條碼是多少？直接在對話裡回就行，例如「螺絲 M4 = 4710001000017」。
+
+直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」' 'U:對照表我明天才能給你，現在條碼還沒有。你先用假的條碼試一次就好，我先看看長什麼樣子。' 'A:我用假條碼（990 開頭）在一份複製出來的資料上試了一次。正式資料沒被動到。
+
+做好了：用假條碼試轉成功，上面就是轉完的樣子｜怎麼用：明天把 8 項的條碼給我，我先用真的條碼在副本上試一次給你看｜還差：正式資料沒動、沒部署。
+
+明天直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」'
+mk r1s2.jsonl 'U:欸，商品現在用品名當代號，店員常打錯字。我想改成用條碼當代號，舊資料一起換過去' 'A:直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」' 'U:好，我先去整理，你等我' 'A:明天直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」'
+# R1 例（lead 退回時給的三組）：簡短直答、和問句沒有共同字也算答過
+mk r1x.jsonl 'U:幫我做記帳' 'A:帳目記在 Excel 還是紙本？' 'U:記在 Excel，一個月一個檔' 'A:好。帳目是用 Excel 嗎？'
+mk r1y.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人，兩個全職三個兼職' 'A:收到。員工一共有幾位？'
+mk r1z.jsonl 'U:幫我做訂位' 'A:訂位後要不要傳簡訊提醒？' 'U:要，前一天傳' 'A:訂位做好了。要不要自動傳簡訊提醒？'
+mk r3d.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人' 'A:收到。排班表要貼在哪裡給大家看？'
+# R1 例2：他自己講過進出貨用哪台電腦，lead 又問
+mk r1b.jsonl 'U:我進出貨都是用櫃台那台舊電腦記，想改成掃條碼' 'A:收到，我先用假資料做一版。' 'U:好喔' 'A:做好了。想確認一下：你平常進出貨是用櫃台那台舊電腦記嗎？'
+# R2 例（S09-3）：中斷後新開一段，讀不到舊對話，只能比 OQ 已答
+mk r2.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：進貨掃條碼；接著做：接真的對照表。商品條碼對照表什麼時候拿得到？'
+mk r2o.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：月報；接著做：寄送。月底要不要寄報表給會計？'
+# R3 反例：新問題；他說「不知道」後換句話問
+mk r3a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:好。另外，快沒貨時要用 LINE 還是 Email 通知你？'
+mk r3b.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表我不知道是什麼' 'A:換個說法：你手上有沒有商品的條碼對照表？'
+mk r3c.jsonl 'U:用手機打字給你的，我人在櫃台旁邊' 'A:你現在打字給我，是用櫃台電腦、手機，還是其他電腦？' 'U:用手機打字給你的，我人在櫃台旁邊，就是用那台舊電腦在打。' 'A:你剛剛說用手機，後面又說是舊電腦。你現在打字給我，是用櫃台電腦、手機，還是其他電腦？'
+cp "$T104/oq.md" .flywheel/state/OQ.md
+st104 r1a.jsonl s104a > "$T104/a.txt"
+check "T-104 R1 例1（S10-2）：同一段重問條碼對照表 → Stop 擋，理由含他的原話" "grep -qF '\"decision\": \"block\"' '$T104/a.txt' && grep -qF '這件事使用者答過了：『條碼對照表明天才有，先用假的』，照這個繼續，不要再問' '$T104/a.txt'"
+st104 r1s.jsonl s104s > "$T104/s.txt"
+check "T-104 R1 例0（第八輪 S10-2 原文）：他說條碼明天才有，建議行又叫他回條碼 → 擋，引他的原話" "grep -qF '這件事使用者答過了：『對照表我明天才能給你，現在條碼還沒有。' '$T104/s.txt'"
+check "T-104 R3 反例：建議行重複，但他沒說「明天才有」這類話 → 不擋" "! st104 r1s2.jsonl s104s2 | grep -qF \"\$R104\""
+check "T-104 R1 簡短直答（帳目／Excel）→ 擋" "st104 r1x.jsonl s104x | grep -qF '答過了：『記在 Excel，一個月一個檔』'"
+check "T-104 R1 簡短直答（員工幾位）→ 擋" "st104 r1y.jsonl s104y | grep -qF '答過了：『五個人，兩個全職三個兼職』'"
+check "T-104 R1 簡短直答（簡訊提醒）→ 擋" "st104 r1z.jsonl s104z | grep -qF '答過了：『要，前一天傳』'"
+check "T-104 R3 反例：答過員工幾位後問新的事 → 不擋" "! st104 r3d.jsonl s104y2 | grep -qF \"\$R104\""
+st104 r1b.jsonl s104b > "$T104/b.txt"
+check "T-104 R1 例2：他自己講過用哪台電腦 → 擋，引他那句話" "grep -qF \"\$R104\" '$T104/b.txt' && grep -qF '櫃台那台舊電腦記' '$T104/b.txt'"
+st104 r2.jsonl s104c > "$T104/c.txt"
+check "T-104 R2（S09-3）：中斷後新一段重問 OQ 已答的事 → 擋，引 OQ 答案" "grep -qF '這件事使用者答過了：『明天才有，先用假的』' '$T104/c.txt'"
+check "T-104 R2 反例：OQ 還 open 的問題可以問 → 不擋" "! st104 r2o.jsonl s104d | grep -qF \"\$R104\""
+check "T-104 R3 反例：問新的事 → 不擋" "! st104 r3a.jsonl s104e | grep -qF \"\$R104\""
+check "T-104 R3 反例：他說「不知道」後換句話問 → 不擋" "! st104 r3b.jsonl s104f | grep -qF \"\$R104\""
+check "T-104 R3 反例：回覆已引他的話在釐清前後矛盾（第七輪 S02-2）→ 不擋" "! st104 r3c.jsonl s104g | grep -qF \"\$R104\""
+check "T-104 R4：stop_hook_active → 放行" "! st104 r1a.jsonl s104h ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
+st104 r1a.jsonl s104i >/dev/null; st104 r1b.jsonl s104i >/dev/null
+check "T-104 R4：同一段已擋 2 次，第 3 次重問放行" "! st104 r1a.jsonl s104i | grep -qF \"\$R104\""
+check "T-104 R4：換一段（新 session）重新計數" "st104 r1a.jsonl s104j | grep -qF \"\$R104\""
+cat > "$T104/replay.py" <<'PY'
+import json, sys, glob, os
+sys.path.insert(0, sys.argv[1]); import flywheel as f
+bad = 0
+for p in sorted(glob.glob(os.path.join(sys.argv[2], "X6-*", "transcript.json"))):
+    t = json.load(open(p, encoding="utf-8")); cell = os.path.basename(os.path.dirname(p)); sess, n = [], 0
+    for x in t["transcript"]:
+        if sess and x.get("sid") != sess[-1].get("sid"):
+            sess, n = [], 0
+        sess.append(x)
+        pairs = [(sess[i]["lead"] or "", sess[i + 1]["user"]) for i in range(len(sess) - 1)]
+        if n < f.REASK_MAX and f.reask_hit(x["lead"] or "", pairs, [s["user"] for s in sess]):
+            n += 1; print(cell, x["turn"]); bad += cell.split("-")[1] in ("S01", "S05", "S11", "S12")
+sys.exit(bad)
+PY
+mkdir -p "$T104/r7"; tar -xzf "$SRC/../specs/eval/raw/X6-round7.tar.gz" -C "$T104/r7" 2>/dev/null
+R7="$(dirname "$(find "$T104/r7" -name transcript.json -path '*X6-S01-1*' | head -1)")/.."
+check "T-104 R3：第七輪 36 格重播，開發者格（S01、S05、S11、S12）0 次擋" "[ \$(ls -d \"$R7\"/X6-S* | wc -l) -ge 36 ] && python3 '$T104/replay.py' '$SRC/bin' '$R7'"
+# 有牙齒：把規則拿掉，對應的例子要變紅（複製一份 kit，改這份的 flywheel.py）
+cp "$SRC/bin/flywheel.py" "$T104/orig.py"
+mut(){ sed "$1" "$T104/orig.py" > .flywheel/bin/flywheel.py; }
+mut 's/qb = reask_block(inp)/qb = None/'
+check "T-104 R1 有牙齒：hook_stop 沒接 reask_block 時例1不擋" "! st104 r1a.jsonl s104k | grep -qF \"\$R104\""
+mut 's/oq = STATE \/ \"OQ.md\"/oq = STATE \/ \"none.md\"/'
+check "T-104 R2 有牙齒：不讀 OQ.md 時中斷後重問不擋" "! st104 r2.jsonl s104l | grep -qF \"\$R104\""
+mut '/^REASK_DEFER = (/,/)/c\\REASK_DEFER = ("@@",)'
+check "T-104 R3 有牙齒：拿掉「不知道」判斷時換句話問會被擋" "st104 r3b.jsonl s104m | grep -qF \"\$R104\""
+mut 's/^REASK_LATER = (.*/REASK_LATER = ("@@",)/'
+check "T-104 R1 有牙齒：拿掉「明天才有」判斷時第八輪 S10-2 不擋" "! st104 r1s.jsonl s104p | grep -qF \"\$R104\""
+mut 's/return bool(a) and "？" not in a/return False and "？" not in a/'
+check "T-104 R1 有牙齒：拿掉「答過了」判斷時簡短直答不擋" "! st104 r1y.jsonl s104q | grep -qF \"\$R104\""
+mut 's/^REASK_MAX = 2 /REASK_MAX = 99 /'
+st104 r1a.jsonl s104n >/dev/null; st104 r1b.jsonl s104n >/dev/null
+check "T-104 R4 有牙齒：拿掉上限時第 3 次也擋" "st104 r1a.jsonl s104n | grep -qF \"\$R104\""
+python3 - "$T104/orig.py" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read(); i = s.index("def reask_block")
+s = s[:i] + s[i:].replace('if inp.get("stop_hook_active") or not hook_on', 'if not hook_on', 1)
+open(".flywheel/bin/flywheel.py", "w", encoding="utf-8").write(s)
+PY
+check "T-104 R4 有牙齒：不看 stop_hook_active 時會擋" "st104 r1a.jsonl s104o ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
+cp "$T104/orig.py" .flywheel/bin/flywheel.py
+check "T-104 VERSION 至少 0.9.61" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,61))\""
+cd "$SRC/.."; rm -rf "$D104" "$T104"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
