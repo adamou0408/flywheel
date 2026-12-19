@@ -17,7 +17,8 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-102 X6 第八輪 | session_01W8bP5KNtT4g3R2Z3RxBPYZ | A | 執行者 | T-102 | claude/T-102-x6r8 | 12-19 12:13 | 進行中 |
-| flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 進行中 |
+| flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 待收 |
+| flywheel T-104 驗收 | session_01W8bP5LCare4ZnxNHg2xkCf | A | 驗收員 | T-104 | （唯讀） | 12-19 12:56 | 驗收中 |
 | flywheel T-105 新手交付最後一哩 | session_01W8bP5HLnPRhEgQxCgaagAR | A | 執行者 | T-105 | claude/T-105-delivery | 12-19 12:46 | 進行中 |
 
 ## 下一步（依序）
