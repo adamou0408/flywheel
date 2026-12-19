@@ -1903,7 +1903,7 @@ def next_lines() -> list:
     novice = assist_settings()["level"] == "新手"  # H-011 S23：新手不建議上手練習
     if not (cfg.get("commands") or {}).get("check"):
         if novice:
-            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）你自己填進 .flywheel/project.json")
+            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）由 agent 這一回合自己填進 .flywheel/project.json，不叫使用者填")
         elif started:
             out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
         else:
@@ -2857,6 +2857,16 @@ def has_fallback_source() -> bool:
     return False
 
 
+NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+
+
+def brand_new_project() -> bool:
+    """根目錄除了 fly 安裝帶來的檔案（INSTALL_ONLY）什麼都沒有＝全新空專案（T-100 R1，X6 empty 夾具）。"""
+    return not any(p.name not in INSTALL_ONLY for p in ROOT.iterdir())
+
+
 def no_check_line() -> str:
     """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
     paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
@@ -2867,8 +2877,8 @@ def no_check_line() -> str:
         globs = (cfg.get("paths") or {}).get("source") or []
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
-            return ""
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
+            return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3225,6 +3235,7 @@ def assist_block(inp: dict) -> "str | None":
 
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
+RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
 
 
@@ -3313,6 +3324,8 @@ TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Z
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
+NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
+                    "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
@@ -3571,6 +3584,7 @@ def hook_prompt() -> int:
         ng = novice_guess(text, bool(aw))
         if ng:
             say(ng)
+            say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -3609,7 +3623,9 @@ def cmd_hook(a):
         except Exception as e:  # noqa: BLE001
             log_hook_error("session-start", e)
             nl = ""
-        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line(),
+        dl = dirty_line()
+        rl = RESUME_TOP_LINE if dl and inp.get("source") in ("startup", "clear", None) else ""  # T-100 R3（D-229）：中斷續接
+        alerts = [ln for ln in [nl] + unsaved_lines() + [rl, lead_lock_line(inp), hook_error_line(),
                                                   safe_line(no_remote_line), safe_line(watchdog_setup_line)] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
@@ -3627,10 +3643,9 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        dl = dirty_line()
         if dl:
             start_dirty_mark(inp)
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
