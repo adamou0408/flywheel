@@ -114,3 +114,4 @@
 - 要找「lead 收件時實際讀到哪一句」：解開 `specs/eval/raw/X6-roundN.tar.gz`，逐格列 `lead0*.jsonl` 的 tool_use（Skill 名、Read 路徑、Grep pattern），再印 Grep 的 tool_result；X6 第五輪 S12 三格都是第 1 則叫 fly-brief、第 2 則 grep AGENTS.md「收回|驗收」命中派工行（T-092）
 - 改規則例句前先把整句丟給 `asks_user_setup()`：「做好了：進貨改用條碼」會被擋（「改用」被當成叫他動手），寫成「已經改成」就放行；回復方式寫「跟我說『換回來』我就換回去」比「放回去就恢復」不像叫他動手（T-092）
 - 在 shallow clone（雲端 session 預設只抓 50 個 commit）跑 fly check，「不變式 9」可能因為抓不到舊 commit 而紅；先 git fetch --unshallow 再跑，不要當成程式錯誤。（T-094 驗收，12-19）
+- 數 X6 把關次數：對每格 `lead*.jsonl` 找 `type=system, subtype=hook_response, hook_event=Stop` 的 output，含「別叫使用者按允許」是 SETUP、含「新對話第一則先說」是 RESUME；被擋後 lead 改做什麼常在下一個 lead0N.jsonl（新 session），同檔內找不到要跨檔看。腳本見 `specs/eval/results-X6-round6.md` 附錄 D（T-093，12-19）
