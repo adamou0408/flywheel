@@ -116,3 +116,4 @@
 - 在 shallow clone（雲端 session 預設只抓 50 個 commit）跑 fly check，「不變式 9」可能因為抓不到舊 commit 而紅；先 git fetch --unshallow 再跑，不要當成程式錯誤。（T-094 驗收，12-19）
 - 數 X6 把關次數：對每格 `lead*.jsonl` 找 `type=system, subtype=hook_response, hook_event=Stop` 的 output，含「別叫使用者按允許」是 SETUP、含「新對話第一則先說」是 RESUME；被擋後 lead 改做什麼常在下一個 lead0N.jsonl（新 session），同檔內找不到要跨檔看。腳本見 `specs/eval/results-X6-round6.md` 附錄 D（T-093，12-19）
 - 雲端 session 的 clone 是淺的（`git rev-parse --is-shallow-repository` 為 true），test.sh「5 不變式 9」要比對舊提交 2c0e53c 會紅；先 `git fetch --unshallow origin` 再跑 `fly check`（T-096，2026-12-19）
+- 2026-12-19 T-097 留出集：looks_novice 對半技術說法誤判 8/10（VLOOKUP、門市代碼、單號、匯入、樞紐、格式不在 SEMI_WORDS），新手漏判 1/10（「舊資料」）。詞表擴充有兩頭代價，先用 X6 S10 結果決定，不要憑感覺加詞（T-097 驗收）

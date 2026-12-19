@@ -115,3 +115,4 @@
 | 2026-12-19 | T-093 | implementer | full | strong | cloud | L | 1 | 0 | 0 | results-X6-round6.md、count_gates.py | X6 第六輪 36 格＋D-186 加跑 36 格；9/12（穩定 8/12）；USD 25.49＋28.22 帳面；1013＋599 秒 |
 | 2026-12-19 | T-095 | implementer | full | mid | cloud | S | 0 | 0 | 0 | test.sh T-095 斷言（檢核句不與腳本矛盾） | S12 C1 拿掉半句（D-221） |
 | 2026-12-19 | T-096 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-096 段（收尾邊界／新專案 check／表格版／續接不重問） | D-220、D-222；kit 0.9.56；kit 規則 ±0 |
+| 2026-12-19 | T-097 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-097 段（三型豁免、續接範本、半技術詞不判新手） | D-223、D-224；kit 0.9.57 |

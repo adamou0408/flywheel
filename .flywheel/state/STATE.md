@@ -25,8 +25,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-097 把關豁免與續接範本 | session_01W8bP5H2N7ZVTLGCnCVNBnZ | A | 執行者 | T-097 | claude/T-097-guard2 | 12-19 10:22 | 待收 |
-| flywheel 驗收 T-097 | session_01W8bP5LYMEvSyEWdXM4dLhF | A | 驗收員 | T-097 | claude/T-097-guard2 | 12-19 10:44 | 進行中 |
 
 ## 下一步（依序）
 
