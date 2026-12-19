@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.54
+version: 0.9.55
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.54 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.55 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `acddcbe60104e88d0ad4a8a881dd7f69ba004908432a41ff60d11ef8d2d6ff47`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3d8a5723182687bf7312e00b687114e827847eea413195d961ced63af04032aa`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -1266,6 +1266,13 @@ def not_lead_line(sid: str) -> str:
             "（檔名照抄 draft，不要換成數字；決定、OQ 也寫 D-draft／OQ-draft，放在任務單結果區，由 lead 發號）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
             " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面\n"  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
             f"  開場第一句照抄：「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」")  # T-091 R3（D-219）
+
+
+def is_listed_non_lead(sid: str) -> bool:
+    """這個 session_id 在「並行 session」表上、沒封存、角色不是 lead（T-094）。"""
+    n = norm_sid(sid)
+    return bool(n) and any(norm_sid(r.get("session ID", "")) == n and "lead" not in r.get("角色", "").lower()
+                           and not archived(r) for r in parallel_rows())
 
 
 def own_task(sid: str) -> str:
@@ -3435,6 +3442,8 @@ def resume_block(inp: dict) -> "str | None":
         text = last_texts(inp.get("transcript_path"))[0]
     if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
         return None
+    if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
+        return None
     dm = dirty_mark_path(inp)  # T-091 R4：X6 第五輪 S06 三格都沒有任務單，只有開場時未提交的檔案
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
@@ -3996,7 +4005,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.54
+0.9.55
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6911,7 +6920,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-b728e0e6bb3e33a790f7f8404d156b0dda61e5989630a4e55737ced378fd44f7  kit/VERSION
+d8ec9747124375b7beaa862cfaece921bd865a461a808382c4e90a950be5cc5e  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

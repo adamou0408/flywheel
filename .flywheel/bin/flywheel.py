@@ -1103,6 +1103,13 @@ def not_lead_line(sid: str) -> str:
             f"  開場第一句照抄：「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」")  # T-091 R3（D-219）
 
 
+def is_listed_non_lead(sid: str) -> bool:
+    """這個 session_id 在「並行 session」表上、沒封存、角色不是 lead（T-094）。"""
+    n = norm_sid(sid)
+    return bool(n) and any(norm_sid(r.get("session ID", "")) == n and "lead" not in r.get("角色", "").lower()
+                           and not archived(r) for r in parallel_rows())
+
+
 def own_task(sid: str) -> str:
     """「並行 session」裡 session ID 和這段相同的列的任務欄；找不到或是「—」回字面 <任務> 讓 AI 自己填（T-091 R3）。"""
     for r in parallel_rows():
@@ -3269,6 +3276,8 @@ def resume_block(inp: dict) -> "str | None":
     if text is None:
         text = last_texts(inp.get("transcript_path"))[0]
     if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
+        return None
+    if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
         return None
     dm = dirty_mark_path(inp)  # T-091 R4：X6 第五輪 S06 三格都沒有任務單，只有開場時未提交的檔案
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
