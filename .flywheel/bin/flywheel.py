@@ -3094,10 +3094,12 @@ _OP_RE = re.compile(
     r"(?<![0-9０-９一二三四五六七八九十兩幾重地優缺觀特終起焦弱盲景標])點(?!心|數|半|多|子|餐)|按(?!照|時|期|摩|讚|下來)|勾|(?<![挑篩])選(?!項|單|擇題|手|舉)"
     r"|打開|開啟|開(?=\s*[A-Za-z「『]|終端|命令|設定|檔案|資料夾|視窗|cmd|powershell)|關掉|關閉|關起來"
     r"|(?<![修更])改(?!價|版|善|變|進|天|期|過)|設(?=成|為|定成|定為|好|一下|起來)|執行(?!完|結果|中)|跑(?!完)|輸入|鍵入|打(?=\s*[A-Za-z/「『`]|指令|命令)"
-    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
+    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在|檔)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
     r"|給(?=我|Claude|claude|AI)[^，。]{0,12}(權限|存取|讀取)|allow|\brun\b|click|press|\btap\b|(?<![A-Za-z])cd(?![A-Za-z])|進到|進入", re.I)
 # 取用交付物或回話不算動手：點連結、就能打開、打開看一下
-_CONSUME_RE = re.compile(r"(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_CONSUME_RE = re.compile(r"(點兩下|雙擊|按兩下|連點兩下)[^，。]{0,24}?(就|即可|便)(會|能|可以)?(打開|開啟|開|用|使用|看到)"  # T-105 R3：點兩下交付物就會打開＝取用
+                         r"|(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_BANG_RE = re.compile(r"(?:(?<=\s)|^)[!！]\s*(?=[a-z][\w.-]*(\s|$))", re.M)
 _MARK_RE = re.compile(r"請|麻煩|記得|別忘|不要忘|幫我|要你|需要你|讓你|得先|必須|要先|需要先|接下來|下一步")
 _LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|待會|之後|最後|現在|只要|直接|也|下次|以後|這次|那就|就)+")
 _COND_RE = re.compile(r"^(如果|要是|假如|萬一|當|等(?!一下)|一旦)|(時|的時候|的話|之前|之後|以後|後)$")
@@ -3120,13 +3122,13 @@ _PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(
 _PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
 _WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
 # T-099 R1：他問怎麼做／在哪／用哪個，回答不算叫他動手（回覆含強詞照擋，見 assist_block）
-_PC_ACT_RE = re.compile(r"資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
+_PC_ACT_RE = re.compile(r"記事本|資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
 _BTN_LABEL_RE = re.compile(r"(?<=[點按])(?:一下)?[「『][^「」『』]{1,12}[」』]")  # 點「下載」這類畫面上的按鈕名不算電腦層級動作
 _HOWTO_ASK_RE = re.compile(r"怎麼|怎樣|如何|哪裡|哪邊|在哪|哪[個一支台種邊]|用什麼|要用|就(對|可以|好|行)了?嗎|對嗎|是不是|可以嗎")
 # T-099 R2：請他把資料貼進對話時，附的複製貼上步驟放行；叫他匯出、找資料夾、改設定照擋
 _COPY_STEP_RE = re.compile(r"選起來|反白|複製|拷貝|(Ctrl|⌘|Cmd)\s*\+?\s*[CVcv]|貼(到|在|上|過來|給|進)|Enter\s*送出|(打開|開啟)\s*(Excel|表格|試算表|Numbers|Google\s*試算表|「)", re.I)
-_COPY_BAD_RE = re.compile(r"程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
-_PASTE_BAD_RE = re.compile(r"匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
+_COPY_BAD_RE = re.compile(r"記事本|notepad|存成|存為|程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
+_PASTE_BAD_RE = re.compile(r"記事本|notepad|存成|存為|存檔|匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
 # T-099 R3（D-228）：新手等級下叫他找家人、同事、資訊組幫忙或等別人處理，也算叫他動手。
 # 第二輪改成結構判斷，不逐句補關鍵字：同一句裡有「第三人」＋把工作轉給他的動詞，且做事的不是 AI、受益者不是 AI
 _TP = (r"家人|家裡的人|家裡人|親人|兒子|女兒|孩子|小孩|老公|老婆|先生|太太|爸爸|媽媽|爸媽|哥哥|姊姊|姐姐|弟弟|妹妹|朋友|同學|鄰居|"
@@ -3197,6 +3199,7 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
+    text = _BANG_RE.sub(" 指令 ", text)  # T-105 R3：「打 ! node test.js」的 ! 是指令開頭，不是句尾
     sents = []
     for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
         m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切開；冒號前是祈使句（請按允許：）才單獨判斷，名詞標籤（打開方式：）丟掉
@@ -3573,6 +3576,8 @@ CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
                     "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
+NOVICE_DELIVER_LINE = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
+                       "回覆寫完整路徑加一句『點兩下這個檔就會打開』；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
@@ -3832,6 +3837,7 @@ def hook_prompt() -> int:
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
+            say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -3892,7 +3898,8 @@ def cmd_hook(a):
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         if dl:
             start_dirty_mark(inp)
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
+                                                                  NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
