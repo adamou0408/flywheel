@@ -109,3 +109,4 @@
 | 2026-12-19 | T-089 | implementer | full | strong | cloud | S | 2 | 0 | 0 | 冒號切段判斷＋名詞標籤放行例 | 去標籤曾造成漏擋 |
 | 2026-12-19 | T-088 | implementer | full | strong | cloud | M | 0 | 0 | 0 | results-X6-round5＋把關擋下次數比對腳本 | 4/12；約 USD 58 |
 | 2026-12-19 | T-090 | implementer | full | strong | cloud | S | 0 | 0 | 0 | quit_invalid 判斷＋S10/S08 評分修 | 第五輪重算 5/12 |
+| 2026-12-19 | T-091 | implementer | full | strong | cloud | M | 0 | 0 | 0 | setup_budget 計數標記＋開場髒工作區標記 | T-083 只看任務單，評測沒任務單 |
