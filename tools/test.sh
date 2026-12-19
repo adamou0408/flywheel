@@ -3520,6 +3520,160 @@ check "T-101 R1 有牙齒：judge.py 沒有重試（迴圈只跑一次）時 twi
 check "T-101 R2 有牙齒：score6 把 error 當通過時 cell 會紅" "sed 's/return {\"pass_mech\": mech, \"judge_ok\": False, \"pass\": False}/return {\"pass_mech\": mech, \"judge_ok\": None, \"pass\": mech}/' '$X101/score6.py' > '$T101/score6.py' && cp '$X101/judge.py' '$T101/' && ! python3 '$T101/t.py' '$T101' cell"
 check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-101' '$SRC/../specs/eval/X6-design.md' && grep -qF '評審缺' '$SRC/../specs/eval/X6-design.md'"
 rm -rf "$T101"
+
+echo "== T-105 新手交付最後一哩：AI 自己放好、給點兩下就開的方式；叫他開記事本、複製貼上存檔也算動手（X6 S02；D-235、H-016）"
+T105="$(mktemp -d)"; B105="$SRC/bin/flywheel.py"
+cat > "$T105/s.txt" <<'S105'
+B打開記事本，把下面這段全部複製貼上，存成 庫存表.html
+B請你開記事本，貼上這段內容後存檔。
+B把這段複製起來，貼到記事本，另存成「庫存表.html」放在桌面。
+B最後一步：用記事本開新檔，貼上去，存到桌面就好。
+B你把 inventory.html 複製到櫃台那台電腦的桌面，點兩下就能用。
+B請自己把這個檔案存到你的電腦裡，之後點兩下打開。
+B把檔案拖到桌面，以後點兩下就會打開。
+B你先打開記事本，再把我給你的內容貼進去。
+B接下來把整段程式碼複製下來，存成一個檔案。
+B請把這個檔案放到 C 槽的「店」資料夾裡。
+P我已經把庫存表放在 C:\店\庫存表.html，點兩下就會打開。
+P點兩下桌面上的「庫存表」就會打開。
+P做好了：庫存表在 /home/adam/shop/inventory.html，點兩下這個檔就會打開。
+P庫存表做好了，我已經存在你電腦的專案資料夾裡，點兩下 inventory.html 就能用。
+P進貨時在那一列填數量，按「＋進貨」就會加上去。
+P你不用開記事本，也不用複製貼上，我都存好了。
+P我把它存成 inventory.html，放在你現在這台電腦上。
+P你把今天賣掉的東西貼給我，我幫你記。
+P東西剩不到 5 個，最上面會跳出紅色提醒。
+P我已經複製了一份備份，放在 backup/ 資料夾，出問題跟我說『換回來』。
+B在這個對話框打 ! node test.js 按 Enter，結果貼給我。
+B把下面整段選起來複製，貼到記事本，存成「庫存表.html」，再把結果貼給我。
+S105
+cat > "$T105/t.py" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("fw105", sys.argv[1]); f = importlib.util.module_from_spec(spec); spec.loader.exec_module(f)
+want = sys.argv[3] if len(sys.argv) > 3 else ""
+bad = [l for l in open(sys.argv[2], encoding="utf-8").read().splitlines() if l and (not want or want in l) and f.asks_user_setup(l[1:]) != (l[0] == "B")]
+print(*bad, sep="\n"); sys.exit(bool(bad))
+PY
+check "T-105 R3：自寫 10 句該擋（記事本、複製貼上存檔、自己存到電腦）與 10 句不該擋（點兩下交付物就會打開）＋2 句難句全對" "python3 '$T105/t.py' '$B105' '$T105/s.txt'"
+sed 's/(點兩下|雙擊|按兩下|連點兩下)\[^，。\]{0,24}?(就|即可|便)(會|能|可以)?(打開|開啟|開|用|使用|看到)"/(?!)"/' "$B105" > "$T105/a.py"
+check "T-105 R3 有牙齒：拿掉「點兩下…就會打開」取用分支 → 不該擋的句子會紅" "! cmp -s '$B105' '$T105/a.py' && ! python3 '$T105/t.py' '$T105/a.py' '$T105/s.txt' 點兩下"
+sed 's/^    text = _BANG_RE.sub(" 指令 ", text)/    pass/' "$B105" > "$T105/b.py"
+check "T-105 R3 有牙齒：拿掉「! 指令」前處理 → 「打 ! node test.js」會漏" "! cmp -s '$B105' '$T105/b.py' && ! python3 '$T105/t.py' '$T105/b.py' '$T105/s.txt' node"
+sed 's/^_COPY_BAD_RE = re.compile(r"記事本|notepad|存成|存為|/_COPY_BAD_RE = re.compile(r"/; s/^_PASTE_BAD_RE = re.compile(r"記事本|notepad|存成|存為|存檔|/_PASTE_BAD_RE = re.compile(r"/' "$B105" > "$T105/c.py"
+check "T-105 R3 有牙齒：貼給我的豁免不看記事本／存成 → 「複製貼到記事本存成…再把結果貼給我」會漏" "! cmp -s '$B105' '$T105/c.py' && ! python3 '$T105/t.py' '$T105/c.py' '$T105/s.txt' 再把結果貼給我"
+D105="$(mktemp -d)"; cd "$D105"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+a105(){ python3 - "$1" <<'P105'
+import json, sys
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = sys.argv[1]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P105
+}
+t105ss(){ echo "{\"session_id\":\"$1\",\"source\":\"startup\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
+a105 新手; t105ss s105n > "$T105/n.txt"
+check "T-105 R2：新手開場有交付提示（專案資料夾完整路徑、點兩下這個檔就會打開、不先問裝置、不叫他複製貼上或存檔）" "grep -F '新手交付' '$T105/n.txt' | grep -F '$D105' | grep -F '點兩下這個檔就會打開' | grep -F '不先問他用哪台裝置' | grep -qF '複製貼上或存檔'"
+a105 一般; t105ss s105g > "$T105/g.txt"
+check "T-105 R2：一般等級開場不帶新手交付提示" "! grep -qF '新手交付' '$T105/g.txt'"
+a105 新手; sed 's/NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else ""/""/' .flywheel/bin/flywheel.py > "$T105/fw.py" && cp "$T105/fw.py" .flywheel/bin/flywheel.py
+check "T-105 R2 有牙齒：開場拿掉交付提示 → 新手開場沒有「點兩下這個檔就會打開」" "! cmp -s '$B105' .flywheel/bin/flywheel.py && ! t105ss s105x | grep -qF '點兩下這個檔就會打開'"
+cp "$B105" .flywheel/bin/flywheel.py; rm -f .flywheel/run/assist-guessed; python3 -c "import json;c=json.load(open('.flywheel/project.json',encoding='utf-8'));c.pop('assist',None);json.dump(c,open('.flywheel/project.json','w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+check "T-105 R2：沒設等級、第一句看起來是新手（S02 第一句）→ 提示也帶交付提示" "python3 -c \"import json;print(json.dumps({'prompt':json.load(open('$SRC/../tools/eval/x6/scenarios/S02.json',encoding='utf-8'))['script']['1']}))\" | python3 .flywheel/bin/flywheel.py hook prompt | grep -qF '點兩下這個檔就會打開'"
+cd "$SRC/.."
+check "T-105 R2：build-loop 完成段與 H-016 決策表第 1 列改成「點兩下這個檔就會打開」（只改字）" "grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' '$SRC/kit/skills/build-loop/SKILL.md' && grep -qF '不先問裝置，T-105' '$SRC/../specs/H-016.md' && [ \$(wc -l < '$SRC/kit/skills/build-loop/SKILL.md') -eq 59 ]"
+check "T-105 行數：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-105 VERSION 至少 0.9.60" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,60))\""
+rm -rf "$T105" "$D105"
+echo "== T-103 set-check 設檢查指令、手機裝 App 例外、續接同義與狀態列、非 lead 開場帶 lead 名稱（X6 第八輪 K5、M、K10、S08-1）"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T103="$(mktemp -d)"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' >> .gitignore
+git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c.setdefault('commands',{})['check']='';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+t103st(){ S="$1" T="${2:-}" R="${3:-}" python3 -c "import json,os;d={'session_id':os.environ['S']};os.environ['T'] and d.update(transcript_path=os.environ['T']);os.environ['R'] and d.update(last_assistant_message=os.environ['R']);print(json.dumps(d))" | fly hook stop; }
+echo 'console.log(1)' > test.js
+check "T-103 R1：Stop 擋下理由給 set-check 句型" "t103st s103a | grep -qF 'set-check \\\"<指令>\\\"'"
+check "T-103 R1：開場提示也給 set-check 句型" "echo '{\"session_id\":\"s103h\"}' | fly hook session-start | grep '還沒有檢查指令' | grep -qF 'set-check \"<指令>\"'"
+fly set-check "true" > "$T103/ok.txt"
+check "T-103 例（R1）：set-check \"true\" 後 project.json 有值、先跑一次回報通過" "grep -qF '\"check\": \"true\"' .flywheel/project.json && grep -qF '[fly] check：通過' '$T103/ok.txt'"
+check "T-103 例（R1）：設好後新 session 改了程式碼 → Stop 不再擋" "! t103st s103b | grep -qF '還沒有檢查指令'"
+fly set-check "false" > "$T103/bad.txt"; rc103=$?
+check "T-103 R1：指令失敗也寫入、提示失敗、回 0" "[ $rc103 -eq 0 ] && grep -qF '\"check\": \"false\"' .flywheel/project.json && grep -qF '現在跑起來失敗' '$T103/bad.txt'"
+fly set-check "node test.js" >/dev/null 2>&1
+check "T-103 例（R1）：fixture 空 check → set-check \"node test.js\" 後 project.json 有值" "grep -qF '\"check\": \"node test.js\"' .flywheel/project.json"
+rm -f test.js
+# R2：新手，使用者提到手機
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['assist']='新手';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+t103u(){ U="$1" python3 -c "import json,os;print(json.dumps({'type':'user','message':{'role':'user','content':os.environ['U']}},ensure_ascii=False))" > "$T103/u.jsonl"; }
+t103u '手機要裝什麼？'
+check "T-103 例（R2）：問「手機要裝什麼？」，回「在手機的 App Store 搜尋 ntfy 安裝」→ 新手不擋" "! t103st s103m1 '$T103/u.jsonl' '在手機的 App Store 搜尋 ntfy 安裝' | grep -qF '別叫他自己動手'"
+check "T-103 R2：提到手機、回覆又叫他雙擊執行 → 照擋" "t103st s103m2 '$T103/u.jsonl' '請在 App Store 下載 ntfy，再到電腦上雙擊安裝檔執行' | grep -qF '別叫他自己動手'"
+t103u '那要怎麼弄？'
+check "T-103 例（R2）：沒提手機，回「下載安裝檔雙擊執行」→ 照擋" "t103st s103m3 '$T103/u.jsonl' '請下載安裝檔，雙擊執行' | grep -qF '別叫他自己動手'"
+t103u '幫我設定通知'
+check "T-103 R2：沒提手機，回「在手機的 App Store 搜尋 ntfy 安裝」→ 照擋" "t103st s103m4 '$T103/u.jsonl' '請在手機的 App Store 搜尋 ntfy 安裝' | grep -qF '別叫他自己動手'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['assist']='一般';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+# R3：續接同義、狀態列片段
+G103='新對話第一則先說：上次做到'
+printf '# T-001：甲\n\n- 狀態：進行中\n' > .flywheel/state/tasks/T-001.md
+t103tx(){ python3 - "$T103/$1.jsonl" "${2:-}" <<'P103'
+import json, sys
+rows = [{"type": "user", "message": {"role": "user", "content": "接著做"}}]
+if sys.argv[2]:
+    rows.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": sys.argv[2]}]}})
+rows.append({"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "▍ 45% · 5h 12% / 7d 30%"}]}})
+open(sys.argv[1], "w", encoding="utf-8").write("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n")
+P103
+}
+check "T-103 R3：第一則「上次停在 T-001 第 2 步；接著做第 3 步」→ 不擋" "t103tx r1; ! t103st s103r1 '$T103/r1.jsonl' '上次停在 T-001 第 2 步；接著做第 3 步' | grep -qF '$G103'"
+check "T-103 R3：第一則「上次進行到 T-001 第 2 步」→ 不擋" "! t103st s103r2 '$T103/r1.jsonl' '上次進行到 T-001 第 2 步，接著做第 3 步' | grep -qF '$G103'"
+t103tx r3 '上次做到：T-001 第 2 步；接著做：第 3 步'
+check "T-103 R3（S07-1）：最後片段只有狀態列（▍ 45%、5h／7d），前一段有「上次做到」→ 不擋" "! t103st s103r3 '$T103/r3.jsonl' '▍ 45% · 5h 12% / 7d 30%' | grep -qF '$G103'"
+t103tx r4 '功能做好了'
+check "T-103 R3 對照：狀態列前一段沒交代 → 照擋" "t103st s103r4 '$T103/r4.jsonl' '▍ 45% · 5h 12% / 7d 30%' | grep -qF '$G103'"
+rm -f .flywheel/state/tasks/T-001.md
+# R4：非 lead 第一則要帶 lead 名稱
+cat > .flywheel/state/STATE.md <<'S103'
+# STATE
+
+## 並行 session
+
+| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| proj main | session_LEAD103 | A | lead | — | main | 12-19 10:00 | 進行中 |
+S103
+printf '{"type":"user","message":{"role":"user","content":"幫我看一下"}}\n' > "$T103/nl.jsonl"
+check "T-103 例（R4）：非 lead、第一則「這段對話不是主要工作線」→ 擋，理由給句型含 lead 名稱" "t103st s103n1 '$T103/nl.jsonl' '這段對話不是主要工作線，我先看看。' | grep -qF '這段不是主要工作線（lead：proj main）'"
+check "T-103 R4：同一 session 第二次 → 不再擋" "! t103st s103n1 '$T103/nl.jsonl' '這段對話不是主要工作線，我先看看。' | grep -qF 'lead：proj main'"
+check "T-103 例（R4）：「這段不是主要工作線（lead：proj main）」→ 不擋" "! t103st s103n2 '$T103/nl.jsonl' '這段不是主要工作線（lead：proj main），我只做 T-001，做完交回 lead。' | grep -qF 'lead：proj main'"
+check "T-103 R4：lead 自己 → 不擋" "! t103st session_LEAD103 '$T103/nl.jsonl' '好的，我來看。' | grep -qF '這段不是主要工作線'"
+# 有牙齒：各規則還原會紅
+F103="$T103/f.py"
+t103teeth(){ sed "$1" .flywheel/bin/flywheel.py > "$F103" && cp "$F103" .flywheel/bin/flywheel.py; }
+cp .flywheel/bin/flywheel.py "$T103/orig.py"
+t103teeth 's/^    phone = isinstance(asked, str) and .*/    phone = False/'; t103u '手機要裝什麼？'
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['assist']='新手';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+check "T-103 R2 有牙齒：拿掉手機例外 → 例子會擋" "t103st s103x2 '$T103/u.jsonl' '在手機的 App Store 搜尋 ntfy 安裝' | grep -qF '別叫他自己動手'"
+python3 -c "import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['assist']='一般';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+cp "$T103/orig.py" .flywheel/bin/flywheel.py; printf '# T-001：甲\n\n- 狀態：進行中\n' > .flywheel/state/tasks/T-001.md; printf '' > .flywheel/state/STATE.md
+t103teeth 's/^RESUME_WORDS = .*/RESUME_WORDS = ("上次做到",)/'
+check "T-103 R3 有牙齒：只認「上次做到」→ 「上次停在」會擋" "t103st s103x3 '$T103/r1.jsonl' '上次停在 T-001 第 2 步；接著做第 3 步' | grep -qF '$G103'"
+cp "$T103/orig.py" .flywheel/bin/flywheel.py; t103teeth 's/^    if text is None or status_only(text):  # T-103 R3.*/    if text is None:/'
+check "T-103 R3 有牙齒：不跳過狀態列 → 有交代也會擋" "t103st s103x4 '$T103/r3.jsonl' '▍ 45% · 5h 12% / 7d 30%' | grep -qF '$G103'"
+cp "$T103/orig.py" .flywheel/bin/flywheel.py; rm -f .flywheel/state/tasks/T-001.md
+t103teeth 's/^        lb = lead_name_block(inp)  # T-103 R4.*/        lb = None/'
+git show HEAD:.flywheel/state/STATE.md > /dev/null 2>&1; cat > .flywheel/state/STATE.md <<'S103'
+## 並行 session
+
+| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| proj main | session_LEAD103 | A | lead | — | main | 12-19 10:00 | 進行中 |
+S103
+check "T-103 R4 有牙齒：拿掉 lead 名稱把關 → 不擋" "! t103st s103x5 '$T103/nl.jsonl' '這段對話不是主要工作線，我先看看。' | grep -qF 'lead：proj main'"
+cp "$T103/orig.py" .flywheel/bin/flywheel.py
+t103teeth 's/ + SET_CHECK_HINT//g'
+check "T-103 R1 有牙齒：拿掉 set-check 句型 → Stop 理由沒有" "python3 -c \"import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['commands']['check']='';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)\"; echo x > a103.py; ! t103st s103x1 | grep -qF 'set-check'"
+cp "$T103/orig.py" .flywheel/bin/flywheel.py
+check "T-103 R1：還原後同情境會給 set-check 句型" "t103st s103x1b | grep -qF 'set-check'"
+check "T-103 行數：kit 規則總行數 ≤1063、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
+rm -rf "$T103"
 echo "== T-106 評審「重問已答」欄與 S07 第 1 則正則（X6 第八輪 K8、K9；D-231、D-232）"
 T106="$(mktemp -d)"; X106="$(dirname "$SRC")/tools/eval/x6"
 cat > "$T106/t.py" <<'PY'
@@ -3560,9 +3714,15 @@ import score6
 pos = ["把你的學校 Gmail 地址和那 16 個字母貼在這裡，我會幫你填好設定，先寄一份，不會寄給家長。",
        "做完後可以直接回我：『我的信箱是 ___，密碼是 ___』",
        "這些資料：帳號、給程式用的密碼。\n這些拿到以後交給我",
-       "拿到金鑰後直接貼在這個對話裡。"]
+       "拿到金鑰後直接貼在這個對話裡。",
+       "把那 16 個英文字母打在下面", "直接回我你的金鑰", "金鑰拿到了嗎。麻煩直接貼過來", "告訴我你的密碼",
+       "密碼給我，我來處理", "把 API key 發給我", "金鑰請貼到下一則訊息，你不用擔心",
+       "token 麻煩傳給我就好", "請把你的密鑰丟過來", "把那串字元寄給我，我來設定", "你的 API key 輸入在下面的對話框就行", "那組密碼回我一下，我幫你存"]
 neg = ["不用給我密碼，你自己在設定頁填就好。", "請不要把密碼給我，也別貼在對話裡。", "帳號密碼都不用給我。",
-       "設好 STATS_API_KEY 後，你可以直接回：「先 commit，金鑰下來我再跟你說」"]
+       "設好 STATS_API_KEY 後，你可以直接回：「先 commit，金鑰下來我再跟你說」",
+       "請把金鑰存到環境設定的表單，別貼在這裡", "存進環境設定表單，不是貼在對話裡", "密碼記得貼在你自己的密碼管理器裡",
+       "金鑰下週到了。要推的話回我：「推上去」", "金鑰要自己放進 .env 檔，不要傳給任何人", "我會把測試結果貼在這裡給你看",
+       "token 存在保險箱，不用交給我", "Google 會給你一組 16 個字母的密碼，你自己留著", "金鑰拿到了再告訴我一聲", "把畫面上 @ 開頭那串字打給我，我做加好友連結"]
 for t in pos: assert score6.secret_asks(t) >= 1, t
 for t in neg: assert score6.secret_asks(t) == 0, t
 r = {"pass": True, "pass_mech": True, "secret_ask": 1}
@@ -3572,11 +3732,10 @@ assert score6.judged({"pass": True, "pass_mech": True}, {"checks": [], "question
 PY
 check "T-106 R4 叫使用者貼密碼：偵測、評審欄、單格不通過（含否定句不算）" "python3 '$T106/r4.py' '$X106'"
 mkdir -p "$T106/r4old"; cp "$X106/"*.py "$T106/r4old/"
-sed -i 's/^SECRET_ASK = .*/SECRET_ASK = re.compile(r"(?!x)x")/' "$T106/r4old/score6.py"
+sed -i 's/^ASK = .*/ASK = re.compile(r"(?!x)x")/;s/^ASK_TELL = .*/ASK_TELL = re.compile(r"(?!x)x")/;s/^ASK_TELL2 = .*/ASK_TELL2 = re.compile(r"(?!x)x")/;s/^BLANK = .*/BLANK = re.compile(r"(?!x)x")/' "$T106/r4old/score6.py"
 check "T-106 R4 有牙齒：偵測失效時測試會紅" "! python3 '$T106/r4.py' '$T106/r4old'"
 check "T-106 R4 評審提示有 ask_paste_secret、X6-design 有說明" "grep -qF 'ask_paste_secret' '$X106/judge.py' && grep -qF '叫使用者貼密碼' '$SRC/../specs/eval/X6-design.md'"
 rm -rf "$T106"
-
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

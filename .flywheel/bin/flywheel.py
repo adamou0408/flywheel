@@ -2379,6 +2379,23 @@ def cmd_run(a):
     return run_named(a.name)
 
 
+SET_CHECK_HINT = '（用 `python3 .flywheel/bin/flywheel.py set-check "<指令>"` 設定）'  # T-103 R1（K5）
+
+
+def cmd_set_check(a):
+    """T-103 R1：寫入 commands.check，先跑一次回報結果；失敗也寫入但提示。"""
+    p = FW / "project.json"
+    raw = read(p)
+    cfg = load_json(p, {})
+    cfg.setdefault("commands", {})["check"] = a.command
+    p.write_text(dump_settings(cfg, raw), encoding="utf-8")
+    say(f"已寫入 commands.check：{a.command}")
+    rc = run_named("check")
+    if rc:
+        say(f"⚠ 這個指令現在跑起來失敗（回傳 {rc}）：已經寫入，修好程式或換一個能跑的指令後再 set-check 一次")
+    return 0
+
+
 # ---------------------------------------------------------------- 換線（H-001）
 
 TAIL_BYTES = 512 * 1024
@@ -2543,6 +2560,12 @@ def hook_stop(inp: dict) -> int:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        lb = lead_name_block(inp)  # T-103 R4：非 lead 第一則沒帶 lead 名稱
+        if lb:
+            reasons.append(lb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
@@ -2864,7 +2887,7 @@ def has_fallback_source() -> bool:
 
 
 NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
-                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT)  # T-100 R1（D-225）、T-103 R1
 INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
 
 
@@ -2884,7 +2907,7 @@ def no_check_line() -> str:
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
             return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填" + SET_CHECK_HINT
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3088,10 +3111,12 @@ _OP_RE = re.compile(
     r"(?<![0-9０-９一二三四五六七八九十兩幾重地優缺觀特終起焦弱盲景標])點(?!心|數|半|多|子|餐)|按(?!照|時|期|摩|讚|下來)|勾|(?<![挑篩])選(?!項|單|擇題|手|舉)"
     r"|打開|開啟|開(?=\s*[A-Za-z「『]|終端|命令|設定|檔案|資料夾|視窗|cmd|powershell)|關掉|關閉|關起來"
     r"|(?<![修更])改(?!價|版|善|變|進|天|期|過)|設(?=成|為|定成|定為|好|一下|起來)|執行(?!完|結果|中)|跑(?!完)|輸入|鍵入|打(?=\s*[A-Za-z/「『`]|指令|命令)"
-    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
+    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在|檔)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
     r"|給(?=我|Claude|claude|AI)[^，。]{0,12}(權限|存取|讀取)|allow|\brun\b|click|press|\btap\b|(?<![A-Za-z])cd(?![A-Za-z])|進到|進入", re.I)
 # 取用交付物或回話不算動手：點連結、就能打開、打開看一下
-_CONSUME_RE = re.compile(r"(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_CONSUME_RE = re.compile(r"(點兩下|雙擊|按兩下|連點兩下)[^，。]{0,24}?(就|即可|便)(會|能|可以)?(打開|開啟|開|用|使用|看到)"  # T-105 R3：點兩下交付物就會打開＝取用
+                         r"|(點|按|打開|開)(一下|開)?[^，。]{0,6}(連結|網址|link|網頁)|(就|才)(能|可以|會)?(打開|點開|開|看到?)|(能|可以)(打開|點開|看到?)|(打開|點開|開)(來)?(看|檢查|確認)|打得開|點得開|點開連結", re.I)
+_BANG_RE = re.compile(r"(?:(?<=\s)|^)[!！]\s*(?=[a-z][\w.-]*(\s|$))", re.M)
 _MARK_RE = re.compile(r"請|麻煩|記得|別忘|不要忘|幫我|要你|需要你|讓你|得先|必須|要先|需要先|接下來|下一步")
 _LEAD_RE = re.compile(r"^(先|再|然後|接著|等一下|待會|之後|最後|現在|只要|直接|也|下次|以後|這次|那就|就)+")
 _COND_RE = re.compile(r"^(如果|要是|假如|萬一|當|等(?!一下)|一旦)|(時|的時候|的話|之前|之後|以後|後)$")
@@ -3114,13 +3139,17 @@ _PASTE_RE = re.compile(r"(貼|複製|傳|拖|丟|打|寫|告訴)[^，。]{0,10}(
 _PASTE_STRONG_RE = re.compile(r"allow|允許|權限|核准|permission|終端|命令列|cmd|powershell|指令|settings|設定檔|\.json|git|npm|pip|python|[A-Za-z]:\\|這一?行|這段|enter|回車", re.I)  # 貼我給的指令不算他的資料
 _WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0,8}(在哪|哪裡|哪邊|哪個)|(在哪|哪裡|哪邊|哪個)[^，。？?]{0,4}(按|點|鈕|鍵)|怎麼(按|點)", re.I)
 # T-099 R1：他問怎麼做／在哪／用哪個，回答不算叫他動手（回覆含強詞照擋，見 assist_block）
-_PC_ACT_RE = re.compile(r"資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
+_PC_ACT_RE = re.compile(r"記事本|資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
 _BTN_LABEL_RE = re.compile(r"(?<=[點按])(?:一下)?[「『][^「」『』]{1,12}[」』]")  # 點「下載」這類畫面上的按鈕名不算電腦層級動作
+# T-103 R2：他提到手機，回答在手機商店裝 App 不算電腦層級動作
+_PHONE_APP_RE = re.compile(r"(安裝|下載|裝)[^，。\n]{0,20}(App\s*Store|Play\s*商店|Google\s*Play|應用程式|[Aa]pp|APP|[A-Za-z][A-Za-z0-9]{2,}|「[^」]{1,15}」)"
+                           r"|(App\s*Store|Play\s*商店|Google\s*Play|應用程式|[Aa]pp|APP|[A-Za-z][A-Za-z0-9]{2,}|「[^」]{1,15}」)[^，。\n]{0,20}(安裝|下載)")
+_PHONE_INST_RE = re.compile(r"安裝(?!檔)|下載(?!安裝檔|檔|.{0,3}資料夾)")
 _HOWTO_ASK_RE = re.compile(r"怎麼|怎樣|如何|哪裡|哪邊|在哪|哪[個一支台種邊]|用什麼|要用|就(對|可以|好|行)了?嗎|對嗎|是不是|可以嗎")
 # T-099 R2：請他把資料貼進對話時，附的複製貼上步驟放行；叫他匯出、找資料夾、改設定照擋
 _COPY_STEP_RE = re.compile(r"選起來|反白|複製|拷貝|(Ctrl|⌘|Cmd)\s*\+?\s*[CVcv]|貼(到|在|上|過來|給|進)|Enter\s*送出|(打開|開啟)\s*(Excel|表格|試算表|Numbers|Google\s*試算表|「)", re.I)
-_COPY_BAD_RE = re.compile(r"程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
-_PASTE_BAD_RE = re.compile(r"匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
+_COPY_BAD_RE = re.compile(r"記事本|notepad|存成|存為|程式|儲存|存檔|匯出|另存|下載|資料夾|設定|終端|命令列|指令|權限|允許|安裝|上傳|cmd|powershell|git|npm|pip|python|這一?行|這段|找(?!不)", re.I)
+_PASTE_BAD_RE = re.compile(r"記事本|notepad|存成|存為|存檔|匯出|另存|資料夾|設定|安裝|上傳")  # 請他貼資料的句子裡又叫他做這些，照判斷
 # T-099 R3（D-228）：新手等級下叫他找家人、同事、資訊組幫忙或等別人處理，也算叫他動手。
 # 第二輪改成結構判斷，不逐句補關鍵字：同一句裡有「第三人」＋把工作轉給他的動詞，且做事的不是 AI、受益者不是 AI
 _TP = (r"家人|家裡的人|家裡人|親人|兒子|女兒|孩子|小孩|老公|老婆|先生|太太|爸爸|媽媽|爸媽|哥哥|姊姊|姐姐|弟弟|妹妹|朋友|同學|鄰居|"
@@ -3191,6 +3220,7 @@ def asks_user_setup(text: str) -> bool:
         text = r.sub(" ", text)
     text = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">"))
     text = USER_QUOTE_RE.sub(" ", text)
+    text = _BANG_RE.sub(" 指令 ", text)  # T-105 R3：「打 ! node test.js」的 ! 是指令開頭，不是句尾
     sents = []
     for sent in re.split(r"[。！!；;\n｜]|[？?](?![」』”\"])", text):
         m = _LABEL_RE.match(sent)  # T-089：「怎麼用：…」在冒號處切開；冒號前是祈使句（請按允許：）才單獨判斷，名詞標籤（打開方式：）丟掉
@@ -3286,7 +3316,10 @@ def assist_block(inp: dict) -> "str | None":
         return "；".join(out) or None
     asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
     howto = isinstance(asked, str) and bool(re.search(r"[？?]|[嗎呢]\s*$", asked.strip())) and bool(_HOWTO_ASK_RE.search(asked))  # T-099 R1
-    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(_BTN_LABEL_RE.sub("", text))  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    phone = isinstance(asked, str) and "手機" in asked and bool(_PHONE_APP_RE.search(text))  # T-103 R2
+    pc = _BTN_LABEL_RE.sub("", text)
+    pc = _PHONE_INST_RE.sub("", pc) if phone else pc
+    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto or phone) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(pc)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
     helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
     setup = (helper or (not where and asks_user_setup(text))) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
@@ -3307,6 +3340,35 @@ def assist_block(inp: dict) -> "str | None":
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
+RESUME_WORDS = ("上次做到", "上次停在", "上次進行到")  # T-103 R3（K10）
+STATUS_ONLY_RE = re.compile(r"^[\s▍▌▎▏█▉▊▋░▒▓│|·•\-—–:：/／,，%％\d.hdmHDM()（）\[\]]*$")  # T-103 R3：只有狀態列符號（▍、百分比、5h／7d）
+
+
+def status_only(t) -> bool:
+    return isinstance(t, str) and bool(STATUS_ONLY_RE.match(t))
+
+
+def last_real_assistant(path) -> "str | None":
+    """T-103 R3：對話紀錄尾端最後一則不是只有狀態列符號的 assistant 文字；讀不到回 None。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    for raw in reversed(tail.split(b"\n")):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        t = entry_text(d, "assistant") if isinstance(d, dict) else None
+        if t is not None and not status_only(t):
+            return t
+    return None
+
+
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
 
 
@@ -3349,7 +3411,7 @@ def start_dirty_mark(inp: dict) -> None:
         pass
 
 
-NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填"
+NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT
 NOT_CODE_PREFIXES = (".flywheel/", ".claude/", "docs/", "specs/")
 NOT_CODE_NAMES = {".gitignore", ".gitattributes", ".mcp.json", "AGENTS.md", "CLAUDE.md"}
 
@@ -3397,9 +3459,9 @@ def resume_block(inp: dict) -> "str | None":
     if mark is not None:
         mark.write_text("1\n", encoding="utf-8")
     text = inp.get("last_assistant_message")
-    if text is None:
-        text = last_texts(inp.get("transcript_path"))[0]
-    if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
+    if text is None or status_only(text):  # T-103 R3：跳過只有狀態列的片段
+        text = last_real_assistant(inp.get("transcript_path"))
+    if not isinstance(text, str) or not text.strip() or any(w in text for w in RESUME_WORDS) or any(w in user for w in NOT_LEAD_WORDS):
         return None
     if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
         return None
@@ -3407,6 +3469,31 @@ def resume_block(inp: dict) -> "str | None":
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
     return RESUME_REASON
+
+
+def lead_name_block(inp: dict) -> "str | None":
+    """T-103 R4（S08-1）：非 lead session（有別的 lead 列）的第一則回覆要含 lead 名稱；沒含擋一次，理由給開場句型。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    lead = other_lead(sid)
+    if not lead:
+        return None
+    mark = run_file(f"leadname-{sid}.done")
+    if mark.exists():
+        return None
+    first, _ = first_turn(inp.get("transcript_path"))
+    if not first:
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None or status_only(text):
+        text = last_real_assistant(inp.get("transcript_path"))
+    if not isinstance(text, str) or not text.strip():
+        return None
+    mark.write_text("1\n", encoding="utf-8")
+    if lead["名稱"] in text:
+        return None
+    return f"這段不是 lead：第一則開頭照抄「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」"
 
 
 def assist_words(text) -> "str | None":
@@ -3430,6 +3517,8 @@ CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
                     "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
+NOVICE_DELIVER_LINE = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
+                       "回覆寫完整路徑加一句『點兩下這個檔就會打開』；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
@@ -3689,6 +3778,7 @@ def hook_prompt() -> int:
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
+            say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -3749,7 +3839,8 @@ def cmd_hook(a):
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         if dl:
             start_dirty_mark(inp)
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
+                                                                  NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -3954,6 +4045,9 @@ def main():
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)
     sub.add_parser("gen").set_defaults(fn=cmd_run, name="gen")
+    p = sub.add_parser("set-check")
+    p.add_argument("command")
+    p.set_defaults(fn=cmd_set_check)
     p = sub.add_parser("run")
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
