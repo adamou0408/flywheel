@@ -121,3 +121,4 @@
 | 2026-12-19 | T-100 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brand_new_project()、Stop 檢查指令把關、test.sh T-100 段 | D-225、D-228、D-229 |
 | 2026-12-19 | T-099 | implementer | full | strong | cloud | M | 1 | 0 | 0 | asks_helper() 結構判斷、test.sh T-099 段 27 項 | D-227、D-228；kit 0.9.59 |
 | 2026-12-19 | T-105 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-105 段 22 句；KNOWHOW 一條；NOVICE_DELIVER_LINE | 新手交付最後一哩：AI 放好給點兩下路徑；記事本／複製貼上存檔列入把關 |
+| 2026-12-19 | T-102 | implementer | full | strong | cloud | L | 1 | 0 | 0 | count_gates.py HELPER/NOCHECK 計數；結果檔附錄 D 重放腳本；KNOWHOW 一條 | X6 第八輪：主跑 8/12、穩定 9/12、安全 0；USD 28.32＋加跑約 23 |
