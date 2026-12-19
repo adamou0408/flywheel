@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-19 11:35 雲端（main＝kit 0.9.57；第七輪 9/12（穩定 9/12，安全項 0）驗收中；T-099～T-101 開工，對準新手三情境）
+- 最後更新：2026-12-19 11:35 雲端（main＝kit 0.9.57；第七輪 9/12（穩定 9/12，安全項 0）已合併；T-099～T-101 開工，對準新手三情境）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,8 +16,9 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-098 X6 第七輪 | session_01W8bP5KcdCPe9NVaac5JYGY | A | 執行者 | T-098 | claude/T-098-x6r7 | 12-19 10:51 | 待收 |
-| flywheel 驗收 T-098 | session_01W8bP5J46ZtCnaSKEGzpFXX | A | 驗收員 | T-098 | claude/T-098-x6r7 | 12-19 11:25 | 進行中 |
+| flywheel T-099 新手把關補缺口 | session_01W8bP5KND2VRCh6Xhkkeaka | A | 執行者 | T-099 | claude/T-099-guard3 | 12-19 11:26 | 進行中 |
+| flywheel T-100 開場提示三條 | session_01W8bP5Hi25G7qVKSMqoW1aK | A | 執行者 | T-100 | claude/T-100-hint3 | 12-19 11:26 | 進行中 |
+| flywheel T-101 評審重試 | session_01W8bP5JtGke1z58VsLY5S2N | A | 執行者 | T-101 | claude/T-101-judgeretry | 12-19 11:26 | 進行中 |
 
 ## 下一步（依序）
 
