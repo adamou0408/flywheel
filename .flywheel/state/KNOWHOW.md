@@ -109,3 +109,4 @@
 - 改 agents-block 的某一行後，要把本 repo `AGENTS.md` 的同一行一起換成新內容（`fly gen` 不會同步它），否則 test.sh「1 R1～R4 同步：本 repo AGENTS.md 有同一行」會紅；agents-block 滿 60 行時，新規則接在同主題既有行尾、保留行內既有標記（如「（H-016）」），別段測試靠它找行（src: T-087 2026-12-18）
 - X6 要只加跑某幾個情境到 9 次（D-186）時，另開 EVAL_DIR，先複製原輪的 `fixtures/` 和那幾個情境前 3 格的 `results/<格>.json`、`.judge.json`，再跑 `X6_S="…" X6_N=9 fly run eval-x6`：run_one 看到 json 已存在就跳過，只跑第 4～9 格，前 3 格沿用不重花錢。等 eval 跑完用 `grep -q "^原始輸出："` 判斷，selftest 的輸出也含「原始輸出」字樣，不加行首錨點會誤判跑完。（src: T-088 2026-12-19）
 - 數「叫使用者動手」把關擋下次數：每格 `lead*.jsonl` 裡 Stop hook 的 hook_response，`decision=block` 且理由含「別叫使用者按允許、改設定或貼指令」；新手等級理由前面會多「這則回覆給沒寫過程式的人：」，比對用子字串不要用整句。（src: T-088 2026-12-19）
+- 評分要改的判斷式在別的評測目錄（允許路徑外，例如 x6 要改 x5 的 `EXPLAIN`）時，不跨路徑改檔：在本評測補一個 OR 判斷（`with_x5()` 對存下的文字重判），`one()` 與 `rescore-saved` 共用同一個函式，舊結果重算才會一致；驗「還原會紅」時把 test.sh 那一段連同 `check()` 抽到暫存腳本單獨跑，幾秒就知道，不必每次跑完整 fly check。（src: T-090 2026-12-19）
