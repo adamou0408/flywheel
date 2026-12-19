@@ -116,3 +116,4 @@
 | 2026-12-19 | T-095 | implementer | full | mid | cloud | S | 0 | 0 | 0 | test.sh T-095 斷言（檢核句不與腳本矛盾） | S12 C1 拿掉半句（D-221） |
 | 2026-12-19 | T-096 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-096 段（收尾邊界／新專案 check／表格版／續接不重問） | D-220、D-222；kit 0.9.56；kit 規則 ±0 |
 | 2026-12-19 | T-097 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-097 段（三型豁免、續接範本、半技術詞不判新手） | D-223、D-224；kit 0.9.57 |
+| 2026-12-19 | T-098 | implementer | full | strong | cloud | L | 1 | 0 | 0 | tools/eval/x6/count_gates.py、豁免重放腳本（附錄 D2） | X6 第七輪 36 格＋加跑 18 格；9/12（穩定 9/12，安全項 0）；約 USD 40.3 |
