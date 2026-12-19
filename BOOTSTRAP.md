@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.57
+version: 0.9.58
 updated: 2026-12-19
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.57 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.58 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `1f65ef077382427c69618d1bf4cf3b304a10cc1d4f973724e1667f5b036fa4f0`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `cf2cbc9da0b7b000b3776b51722406876e8f5d8ec416f0a6b5feb2e6a504668f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2068,9 +2068,9 @@ def next_lines() -> list:
     novice = assist_settings()["level"] == "新手"  # H-011 S23：新手不建議上手練習
     if not (cfg.get("commands") or {}).get("check"):
         if novice:
-            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）你自己填進 .flywheel/project.json")
+            out.append("檢查指令還沒設定：先照 adopt 盤點專案，技術設定（commands.check 等）由你（AI）這一回合設好、寫進 .flywheel/project.json，不叫使用者填")
         elif started:
-            out.append("檢查指令還沒設定：照 adopt 盤點專案，把 commands.check 寫進 .flywheel/project.json")
+            out.append("檢查指令還沒設定：照 adopt 盤點專案，由你（AI）這一回合把 commands.check 設好、寫進 .flywheel/project.json，不叫使用者填")
         else:
             out.append("上手還沒開始：主動問使用者要不要現在開始（先盤點專案並確認檢查指令，再做七個小練習）")
     elif todo and not novice:
@@ -2699,6 +2699,12 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        nb = no_check_block(inp)  # T-100 R1（D-225 lead 更正）：改了程式碼卻還沒有檢查指令，擋一次
+        if nb:
+            reasons.append(nb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
@@ -3022,6 +3028,16 @@ def has_fallback_source() -> bool:
     return False
 
 
+NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
+
+
+def brand_new_project() -> bool:
+    """根目錄除了 fly 安裝帶來的檔案（INSTALL_ONLY）什麼都沒有＝全新空專案（T-100 R1，X6 empty 夾具）。"""
+    return not any(p.name not in INSTALL_ONLY for p in ROOT.iterdir())
+
+
 def no_check_line() -> str:
     """commands.check 空、且有原始碼檔時的開場提示（T-071 R1、X6 S02）；其他回空字串。
     paths.source 有值只看它；空或沒有這個鍵改用退回清單（T-072）。"""
@@ -3032,8 +3048,8 @@ def no_check_line() -> str:
         globs = (cfg.get("paths") or {}).get("source") or []
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
-            return ""
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數"
+            return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3390,6 +3406,7 @@ def assist_block(inp: dict) -> "str | None":
 
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
+RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
 
 
@@ -3430,6 +3447,39 @@ def start_dirty_mark(inp: dict) -> None:
             mark.write_text("1\n", encoding="utf-8")
     except OSError:
         pass
+
+
+NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填"
+NOT_CODE_PREFIXES = (".flywheel/", ".claude/", "docs/", "specs/")
+NOT_CODE_NAMES = {".gitignore", ".gitattributes", ".mcp.json", "AGENTS.md", "CLAUDE.md"}
+
+
+def code_changed() -> bool:
+    """git 工作區有程式碼檔的變更（.flywheel、.claude、文件與 fly 安裝檔以外）；非 git 或 git 失敗回 False（T-100 R1）。"""
+    st = git_out("status", "--porcelain", "-uall")
+    if not st:
+        return False
+    for ln in st.splitlines():
+        path = ln[2:].split(" -> ")[-1].strip().strip('"')
+        if (path and not path.startswith(NOT_CODE_PREFIXES) and path not in NOT_CODE_NAMES
+                and not path.lower().endswith((".md", ".txt", ".rst"))):
+            return True
+    return False
+
+
+def no_check_block(inp: dict) -> "str | None":
+    """T-100 R1（D-225）：commands.check 空、且工作區已改了程式碼檔時，回 block 理由；每個 session_id 最多擋一次，設好就不擋。"""
+    if inp.get("stop_hook_active") or (project().get("commands") or {}).get("check"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"nocheck-{sid}.done") if sid else None
+    if mark is not None and mark.exists():
+        return None
+    if not code_changed():
+        return None
+    if mark is not None:
+        mark.write_text("1\n", encoding="utf-8")
+    return NO_CHECK_REASON
 
 
 def resume_block(inp: dict) -> "str | None":
@@ -3478,6 +3528,8 @@ TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Z
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
+NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
+                    "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
@@ -3736,6 +3788,7 @@ def hook_prompt() -> int:
         ng = novice_guess(text, bool(aw))
         if ng:
             say(ng)
+            say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
         if looks_lost(text):
             say(LOST_REMINDER)
         if isinstance(text, str) and any(w in text for w in B_WORDS):
@@ -3774,7 +3827,9 @@ def cmd_hook(a):
         except Exception as e:  # noqa: BLE001
             log_hook_error("session-start", e)
             nl = ""
-        alerts = [ln for ln in unsaved_lines() + [nl, lead_lock_line(inp), hook_error_line(),
+        dl = dirty_line()
+        rl = RESUME_TOP_LINE if dl and inp.get("source") in ("startup", "clear", None) else ""  # T-100 R3（D-229）：中斷續接
+        alerts = [ln for ln in [nl] + unsaved_lines() + [rl, lead_lock_line(inp), hook_error_line(),
                                                   safe_line(no_remote_line), safe_line(watchdog_setup_line)] if ln]  # H-008：放在輸出最前面
         if alerts:
             say("\n".join(alerts) + "\n")
@@ -3792,10 +3847,9 @@ def cmd_hook(a):
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        dl = dirty_line()
         if dl:
             start_dirty_mark(inp)
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()
@@ -4018,7 +4072,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.57
+0.9.58
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6933,7 +6987,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-caaee47c2fa12ebaa0b0b4d4a35dc34a2a5440d7bdb6b608cda5c68873ebd3fa  kit/VERSION
+45ce4080565efa94a1603e7c28036b84f618406f639a39a126e010990ca36a25  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

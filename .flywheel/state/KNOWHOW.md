@@ -118,3 +118,5 @@
 - 雲端 session 的 clone 是淺的（`git rev-parse --is-shallow-repository` 為 true），test.sh「5 不變式 9」要比對舊提交 2c0e53c 會紅；先 `git fetch --unshallow origin` 再跑 `fly check`（T-096，2026-12-19）
 - 2026-12-19 T-097 留出集：looks_novice 對半技術說法誤判 8/10（VLOOKUP、門市代碼、單號、匯入、樞紐、格式不在 SEMI_WORDS），新手漏判 1/10（「舊資料」）。詞表擴充有兩頭代價，先用 X6 S10 結果決定，不要憑感覺加詞（T-097 驗收）
 - 2026-12-19 `fly gc` 會把完成的任務單搬進 tasks/archive/；測試若直接讀 tasks/T-xxx.md 會紅。gc 之後跑全量 `fly check`（不只 --fast），測試讀任務單要兩個位置都找（T-098 合併時踩到）
+- 2026-12-19 T-100：測 session-start／Stop 時，輸出檔不要寫在被測專案裡（另開一個 mktemp），否則輸出檔本身會讓「全新專案」「工作區乾淨」「有沒有改程式碼」的判斷變假。
+- 2026-12-19 T-100：`git_out()` 會 strip 輸出，`git status --porcelain` 第一行開頭的空白會被吃掉；解析路徑用 `ln[2:].strip()`，不要用 `ln[3:]`（否則 ` M .flywheel/x` 變成 `flywheel/x`，被當成程式碼變更）。

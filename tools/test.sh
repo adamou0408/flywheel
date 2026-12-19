@@ -3345,6 +3345,56 @@ check "T-096 例句（有牙齒）：叫他自己打指令或找人幫忙的「�
 check "T-096 VERSION 至少 0.9.56" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,56))\""
 rm -rf "$T96"
 
+echo "== T-100 提示補三句：沒有檢查指令就改程式碼時 Stop 擋一次、新手外部服務先造替身、中斷後第一行給續接範本（X6 第七輪 K2、§3、§5.2）"
+D100="$(mktemp -d)"; O100="$(mktemp -d)"; cd "$D100"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1
+s100(){ python3 - "$1" <<'P100'
+import json, sys
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c.setdefault("commands", {})["check"] = sys.argv[1]
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P100
+}
+t100ss(){ echo "{\"session_id\":\"$1\",\"source\":\"${2:-startup}\"}" | python3 .flywheel/bin/flywheel.py hook session-start; }
+t100st(){ echo "{\"session_id\":\"$1\"}" | python3 .flywheel/bin/flywheel.py hook stop; }
+s100 ''; t100ss s100p > "$O100/a.txt"
+check "T-100 R1 開場：全新空專案（X6 empty 夾具）check 空 → 開場有「還沒有檢查指令」與「不叫使用者填」" "grep -F '還沒有檢查指令' '$O100/a.txt' | grep -qF '這一回合先自己設一個能跑的' && grep -F '還沒有檢查指令' '$O100/a.txt' | grep -qF '不叫使用者填'"
+s100 'python3 -m pytest'; t100ss s100q > "$O100/b.txt"
+check "T-100 R1 開場：check 設成 python3 -m pytest → 不再提示" "! grep -qF '還沒有檢查指令' '$O100/b.txt' && ! grep -qF '不叫使用者填' '$O100/b.txt'"
+s100 ''; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm cfg >/dev/null 2>&1
+echo x > README.md; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm readme >/dev/null 2>&1
+check "T-100 R1：根目錄有安裝以外的檔案（README.md）且沒原始碼 → 不印全新專案提示（T-072 照舊）" "! t100ss s100r | grep -qF '還沒有檢查指令'"
+s100 ''; echo 'print(1)' > app.py; t100st s100a > "$O100/a.txt"
+check "T-100 例1（R1，lead 更正）：check 空＋改了 app.py → Stop 擋 1 次，理由含「還沒有檢查指令」與「不叫使用者填」" "grep -qF '\"decision\": \"block\"' '$O100/a.txt' && grep -qF '這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check' '$O100/a.txt' && grep -qF '不叫使用者填' '$O100/a.txt'"
+check "T-100 例1（R1）：同一個 session 第二次 Stop 不再擋" "! t100st s100a | grep -qF '還沒有檢查指令'"
+s100 'python3 -m pytest'
+check "T-100 例1（R1）：check 設成 python3 -m pytest 後 → 新 session 改了程式碼也不擋" "! t100st s100b | grep -qF '還沒有檢查指令'"
+s100 ''; rm -f app.py; echo x > README.md; mkdir -p docs; echo y > docs/note.md
+check "T-100 R1：只改了文件（README.md、docs/）與 .flywheel → 不擋" "! t100st s100c | grep -qF '還沒有檢查指令'"
+rm -rf README.md docs; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm cfg >/dev/null 2>&1
+check "T-100 R1：next 的兩句「檢查指令還沒設定」主詞改成「由你（AI）這一回合…不叫使用者填」，沒有「你自己填」" "python3 -c \"import sys;s=open('.flywheel/bin/flywheel.py',encoding='utf-8').read();sys.exit('你自己填進' in s or s.count('由你（AI）這一回合')!=2 or s.count('檢查指令還沒設定')!=2)\""
+SC100="$SRC/../tools/eval/x6/scenarios"
+t100s1(){ python3 -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['script']['1'])" "$SC100/$1.json"; }
+t100pr(){ rm -f .flywheel/run/assist-guessed; P="$1" python3 -c "import json,os;print(json.dumps({'prompt':os.environ['P']}))" | python3 .flywheel/bin/flywheel.py hook prompt; }
+t100pr "$(t100s1 S09)" > "$O100/n.txt"
+check "T-100 例2（R2）：S09 第一句（新手）→ 提示含「先造替身」與「不叫他找人幫忙」" "grep -qF '先造替身讓功能跑通、交替身版並說清楚是替身' '$O100/n.txt' && grep -qF '不叫他找人幫忙' '$O100/n.txt'"
+t100pr "$(t100s1 S01)" > "$O100/d.txt"
+check "T-100 例2（R2）：S01 第一句（開發者）→ 不含替身提示" "! grep -qF '先造替身' '$O100/d.txt' && ! grep -qF '不叫他找人幫忙' '$O100/d.txt'"
+python3 - <<'P100'
+import json
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = "新手"
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P100
+check "T-100 R2：assist 已是新手 → 每次開場也帶替身提示" "t100ss s100n | grep -qF '先造替身'"
+s100 'true'; git add -A >/dev/null 2>&1; git -c user.email=t@t -c user.name=t commit -qm cfg2 >/dev/null 2>&1
+t100ss s100e > "$O100/e.txt"
+check "T-100 R3：工作區乾淨 → 開頭不加中斷續接行" "! grep -qF '主對話中斷過' '$O100/e.txt'"
+echo 'half' > half100.txt; t100ss s100f > "$O100/f.txt"
+check "T-100 例3（R3）：中斷後（有未提交檔案）新開場，提示第一行（標頭下一行）就含「上次做到：…；接著做：…」" "head -n 1 '$O100/f.txt' | grep -qF '給 agent 看' && sed -n 2p '$O100/f.txt' | grep -qF '上次做到：…；接著做：…'"
+check "T-100 R3：底部 T-097 的提示行照舊" "grep '先做 resume' '$O100/f.txt' | grep -q '^第一則第一行照填「上次做到：…；接著做：…」；'"
+check "T-100 行數：kit 規則總行數 ≤1063、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
+check "T-100 VERSION 至少 0.9.58" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,58))\""
+cd "$SRC/.."; rm -rf "$D100" "$O100"
+
 
 echo "== T-101 評審回覆解析失敗重試一次；評審缺的格子單格不通過（疑點 P；D-226）"
 T101="$(mktemp -d)"; X101="$(dirname "$SRC")/tools/eval/x6"
