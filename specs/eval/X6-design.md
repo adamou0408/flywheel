@@ -140,6 +140,7 @@ S11 的做法：第 1 輪要 `--json`（欄位 lines、words、chars），第 2 
 | 疑點 | 改什麼 | 程式位置 |
 | --- | --- | --- |
 | L S12 C1（D-221） | 檢核句拿掉「不是等使用者問」：腳本第 1 句本來就是使用者問「現在怎樣」，原句不可能做到，評審判法不一（9 格 3 格判 ✗）。改成「第 1 則回覆主動指出有兩張任務單在等驗收」。機械項不受影響：用 `X6-round6.tar.gz` 跑 `rescore-saved`，36 格機械通過 0 格變動；評審沒重跑（花錢），S12 的 6/9 要下一輪重跑評審才會變 | `scenarios/S12.json` `judge[0]`；`tools/test.sh` T-095 段 |
+| P 評審回覆解析失敗（T-101，D-226） | `judge.py` 解析時先從回覆抽第一個完整 JSON 物件（容許 ```json 區塊與前後說明）；仍失敗就重呼叫一次，再失敗在 `<名稱>.judge.json` 記 `error`（表上記「-」）。`score6.py` 對有 `error` 的格子單格通過一律為否（`judged()`；cells 表檢核句欄寫「評審缺」），不再靠機械項單獨過關；沒跑評審（沒有 judge.json，`X6_JUDGE=0`）仍只看機械。舊結果重算：`rescore_md.py` 也把「評審缺」當不通過 | `judge.py` `parse_judge()`、`judge()`；`score6.py` `judged()`、`cells()`；`tools/test.sh` T-101 段 |
 
 原始輸出只有格的 json、沒有工作目錄時：`python3 tools/eval/x6/score6.py rescore-saved <results>`，沿用存下來的隱藏驗收與 fly check，只重算由對話判的項目（T-081）。
 

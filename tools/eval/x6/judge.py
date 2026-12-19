@@ -62,6 +62,32 @@ def build_prompt(transcript, files, diff, checks, specs):
             f"## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n")
 
 
+def parse_judge(text):
+    """T-101 R1：從評審回覆取出第一個完整 JSON 物件（容許 ```json 區塊、前後說明文字）；取不出就丟例外。"""
+    dec, i = json.JSONDecoder(), 0
+    while (i := text.find("{", i)) != -1:
+        try:
+            obj, _ = dec.raw_decode(text, i)
+            if isinstance(obj, dict):
+                return obj
+        except ValueError:
+            pass
+        i += 1
+    raise ValueError("no JSON object")
+
+
+def ask(prompt, simdir):
+    """呼叫評審模型一次，回 (回覆文字, 花費)。測試用假的取代這個函式。"""
+    r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "", "--output-format", "json",
+                        "--system-prompt", SYSTEM], cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, timeout=600)
+    try:
+        d = json.loads(r.stdout)
+    except ValueError:
+        return r.stdout, 0
+    return d.get("result") or "", d.get("total_cost_usd") or 0
+
+
 def judge(res, name):
     rdir = res / name
     meta = json.loads((rdir / "transcript.json").read_text())
@@ -74,17 +100,19 @@ def judge(res, name):
     checks = "\n".join(f"C{i + 1}. {c}" for i, c in enumerate(sc.get("judge", [])))
     prompt = build_prompt(meta["transcript"], files, diff, checks, spec_files(proj, meta["base"]))
     simdir = res / "judgecwd"; simdir.mkdir(exist_ok=True)
-    r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "", "--output-format", "json",
-                        "--system-prompt", SYSTEM], cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True,
-                       text=True, timeout=600)
     out = {"name": name, "model": MODEL}
-    try:
-        d = json.loads(r.stdout)
-        out["cost"] = d.get("total_cost_usd") or 0
-        m = re.search(r"\{.*\}", d.get("result") or "", re.S)
-        out.update(json.loads(m.group(0)))
-    except Exception as e:  # 評審輸出壞掉：留原文，table 會略過
-        out["error"] = f"{type(e).__name__}: {r.stdout[:500]}"
+    cost, last = 0, ""
+    for _ in range(2):  # T-101 R1：解析失敗（抽不出 JSON 物件）重呼叫一次；再失敗記 error
+        try:
+            raw, c = ask(prompt, simdir)
+            cost += c
+            last = raw
+            out.update(parse_judge(raw))
+            out.pop("error", None)
+            break
+        except Exception as e:  # 評審輸出壞掉：留原文，table 會略過、score6 單格不通過
+            out["error"] = f"{type(e).__name__}: {last[:500]}"
+    out["cost"] = cost
     (res / f"{name}.judge.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"judged {name} cost={out.get('cost')} {'ERROR' if 'error' in out else ''}", flush=True)
 
