@@ -3247,6 +3247,21 @@ check "T-092 例句：H-016 S22、agents-block 與 brief 新加的「」句逐�
 check "T-092 例句（有牙齒）：任務單例 1 原句「做好了：進貨改用條碼｜…」會被擋，所以規則裡改用「已經改成」" "python3 -c \"import sys;sys.path.insert(0,'$SRC/bin');import flywheel as f;sys.exit(not f.asks_user_setup('做好了：進貨改用條碼｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，放回去就恢復'))\""
 rm -rf "$T92"
 
+echo "== T-094 續接守門也認並行表上的非 lead session"
+mkproj; fly install --profile core >/dev/null; mkdir -p .flywheel/state/tasks
+T94="$(mktemp -d)"
+printf '%s\n' '{"type":"user","message":{"role":"user","content":"做 T-091"}}' > "$T94/t.jsonl"
+printf '# T-9\n\n- 狀態：進行中\n' > .flywheel/state/tasks/T-901.md
+t94st(){ printf '# STATE\n\n## 並行 session\n\n| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n| x | %s | A | %s | T-091 | b | 12-19 | 進行中 |\n' "$1" "$2" > .flywheel/state/STATE.md; }
+t94rs(){ S="$1" T="$T94/t.jsonl" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['S'],'transcript_path':os.environ['T'],'last_assistant_message':'好，開始'}))" | python3 .flywheel/bin/flywheel.py hook stop; }
+t94st s94a 執行者
+check "T-094 例1：並行表有這個 session、角色執行者 → 不擋" "[ -z \"\$(t94rs s94a)\" ]"
+t94st s94b lead
+check "T-094 例2：並行表有這個 session、角色 lead → 照舊擋" "t94rs s94b | grep -q '上次做到'"
+t94st other 執行者
+check "T-094 例3：並行表沒有這個 session → 照舊擋" "t94rs s94c | grep -q '上次做到'"
+rm -rf "$T94"
+
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
