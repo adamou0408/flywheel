@@ -107,3 +107,5 @@
 - 要比較評分程式改版前後時，用舊版 `judge.py`（`git show <commit>:tools/eval/x6/judge.py`）重評已存的格：另開目錄放舊 judge、把 `work` 連結到原本的 `results/work`（評審要讀 proj 的 diff），在別的 cwd 用 `env -u CLAUDECODE python3 -I` 執行，不改 repo 的評分程式。（T-085）
 - 用文字判斷「AI 是不是在叫使用者動手」這類語意時，不要逐類補關鍵字：每次換一位沒看過程式的驗收員、用新句子驗；兩次都只抓一半就改成結構判斷（誰做＋什麼動作＋做完了沒＋否定），前面用過的保留組併入開發集。（T-082，12-19）
 - 改 agents-block 的某一行後，要把本 repo `AGENTS.md` 的同一行一起換成新內容（`fly gen` 不會同步它），否則 test.sh「1 R1～R4 同步：本 repo AGENTS.md 有同一行」會紅；agents-block 滿 60 行時，新規則接在同主題既有行尾、保留行內既有標記（如「（H-016）」），別段測試靠它找行（src: T-087 2026-12-18）
+- X6 要只加跑某幾個情境到 9 次（D-186）時，另開 EVAL_DIR，先複製原輪的 `fixtures/` 和那幾個情境前 3 格的 `results/<格>.json`、`.judge.json`，再跑 `X6_S="…" X6_N=9 fly run eval-x6`：run_one 看到 json 已存在就跳過，只跑第 4～9 格，前 3 格沿用不重花錢。等 eval 跑完用 `grep -q "^原始輸出："` 判斷，selftest 的輸出也含「原始輸出」字樣，不加行首錨點會誤判跑完。（src: T-088 2026-12-19）
+- 數「叫使用者動手」把關擋下次數：每格 `lead*.jsonl` 裡 Stop hook 的 hook_response，`decision=block` 且理由含「別叫使用者按允許、改設定或貼指令」；新手等級理由前面會多「這則回覆給沒寫過程式的人：」，比對用子字串不要用整句。（src: T-088 2026-12-19）
