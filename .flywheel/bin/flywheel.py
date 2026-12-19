@@ -2540,6 +2540,18 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        if asks_secret_paste(inp.get("last_assistant_message") if isinstance(inp.get("last_assistant_message"), str)
+                             else last_texts(inp.get("transcript_path"))[0]) and not inp.get("stop_hook_active"):
+            reasons.append(SECRET_REASON)  # T-107 R2：叫他把密碼貼進對話，所有等級都擋
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        sb = signup_block(inp)  # T-107 R3：新手連著兩則教申請帳號，擋一次
+        if sb:
+            reasons.append(sb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
@@ -3305,6 +3317,101 @@ def assist_block(inp: dict) -> "str | None":
     return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
+SECRET_WORDS = r"(密碼|密鑰|金鑰|私鑰|api ?key|apikey|token|權杖|憑證|secret|存取碼)"
+SECRET_REF = r"((那|這)(一|兩)?(組|串)|兩串|\d+ ?個(英文)?字母)"
+SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會")
+SECRET_REASON = "不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付"  # T-107 R2（D-237）
+
+
+def asks_secret_paste(text) -> bool:
+    """T-107 R2（D-237）：回覆叫使用者把密碼、金鑰、token 貼／打／傳／給進對話（或叫別人給他密碼）回 True；
+    結構＝要求動作＋秘密類名詞（整則提到秘密時「那組／兩串／16 個字母」也算）＋對話管道；命中處前面有否定詞就放行。"""
+    if not isinstance(text, str):
+        return False
+    t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
+    t = prose(t)
+    if not re.search(SECRET_WORDS, t, re.I):
+        return False
+    obj = f"({SECRET_WORDS}|{SECRET_REF})"
+    act = r"(貼|打|傳|給|交|告訴|填|輸入|提供)"
+    pats = [rf"把[^。！？\n]{{0,24}}?{obj}[^。！？\n]{{0,10}}?{act}[^。！？\n]{{0,4}}?(給我|在這裡|在這邊|到這裡|進對話|上來|進來|過來|我)",
+            rf"(回我|回|告訴我|跟我說)[^「『\n]{{0,6}}[「『][^」』\n]*{SECRET_WORDS}[^」』\n]{{0,12}}?(是|：|:|=)\s*[_＿…xX<＜]",
+            rf"{obj}[^。！？，\n]{{0,15}}?(貼|傳|交|打)(給我|在這裡|在這邊|上來|過來|進來)",
+            rf"(請|找|叫|要|跟)(組長|資訊組長|老師|同事|主管|管理員|IT|他|她|別人|家人|朋友|小孩|[^\s，。、]{{1,4}}(長|員|師))"
+            rf"[^。！？\n]{{0,10}}?(給|交|提供)[^。！？\n]{{0,60}}?{SECRET_WORDS}"]
+    for pat in pats:
+        for m in re.finditer(pat, t, re.I):
+            if not SECRET_NEG_RE.search(t[max(0, m.start() - 8):m.end()]):
+                return True
+    return False
+
+
+SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,6}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token)|官方帳號|開發者|後台"
+                       r"|messaging api|manager\.line|developers|console", re.I)
+STEP_URL_RE = re.compile(r"https?://|\b[\w-]+(\.[\w-]+)*\.(biz|com|me|io|tw|net|org|dev)\b|第 ?[1-9一二三四五] ?步", re.I)
+STEP_NUM_RE = re.compile(r"^\s*(\*\*)?(\d+[.、)）]|[①-⑩])")
+SIGNUP_REASON = "先用替身版交付讓他今天能用，申請帳號寫在『還差』由他決定何時做"  # T-107 R3（D-238）
+NOVICE_SIGNUP_LINE = "新手缺外部帳號時：先交替身版讓他今天能用，不要連著兩則教申請帳號的步驟，申請寫在『還差』由他決定何時做"  # T-107 R3
+
+
+def teaches_signup(text) -> bool:
+    """T-107 R3：回覆在教申請外部帳號／服務的步驟（帳號類用語＋網址、網域、兩行以上編號步驟或「第 N 步」）；含「還差：」的行不算。"""
+    if not isinstance(text, str):
+        return False
+    lines = [ln for ln in text.splitlines() if "還差：" not in ln and "還差:" not in ln]
+    t = "\n".join(lines)
+    if not SIGNUP_RE.search(t):
+        return False
+    return bool(STEP_URL_RE.search(t)) or sum(1 for ln in lines if STEP_NUM_RE.match(ln)) >= 2
+
+
+def prev_reply(path) -> "str | None":
+    """T-107 R3：上一則 lead 回覆＝最後一則使用者文字之前、最近的一則 assistant 文字；讀不到回 None。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    seen_user = False
+    for raw in reversed(tail.split(b"\n")):
+        if not raw.strip():
+            continue
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        if not seen_user:
+            seen_user = entry_text(d, "user") is not None
+            continue
+        a = entry_text(d, "assistant")
+        if a is not None:
+            return a
+    return None
+
+
+def signup_block(inp: dict) -> "str | None":
+    """T-107 R3（D-238）：新手等級，這則與上一則回覆都在教申請外部帳號 → 每個 session 擋一次（標記 run/signup-<sid>.done）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard") or assist_settings()["level"] != "新手":
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not teaches_signup(text) or not teaches_signup(prev_reply(inp.get("transcript_path"))):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid:
+        mark = run_file(f"signup-{sid}.done")
+        if mark.exists():
+            return None
+        mark.write_text("1\n", encoding="utf-8")
+    return SIGNUP_REASON
+
+
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
@@ -3458,6 +3565,37 @@ def novice_guess(text, said_assist: bool) -> "str | None":
         return None
     mark.write_text("1\n", encoding="utf-8")
     return NOVICE_GUESS_LINE if not said_assist and looks_novice(text) else None
+
+
+NOVICE_SET_LINE = ("使用者看起來沒寫過程式：fly 已把 project.json 的 assist 設成新手、記了 DECISIONS（B，可推翻）；"
+                   "回一句『我會講白話、一次問一題，要專業一點跟我說』")  # T-107 R1（D-236）
+
+
+def auto_set_novice() -> bool:
+    """T-107 R1（D-236）：assist 還沒設才把 assist: 新手 寫進 project.json，並在 DECISIONS.md 附加一列 B 級決策；寫入回 True。"""
+    p = FW / "project.json"
+    raw = read(p)
+    try:
+        cfg = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return False
+    if not isinstance(cfg, dict) or "assist" in cfg:
+        return False
+    cfg["assist"] = "新手"
+    p.write_text(json.dumps(cfg, ensure_ascii=False, indent=json_indent(raw)) + "\n", encoding="utf-8")
+    d = STATE / "DECISIONS.md"
+    text = read(d)
+    head = next((ln for ln in text.splitlines() if ln.strip().startswith("|")), "")
+    cols = [c.strip() for c in head.strip().strip("|").split("|")] if head else []
+    if "ID" in cols:
+        n = max([int(x) for x in re.findall(r"^\|\s*D-(\d+)\s*\|", text, re.M)] or [0]) + 1
+        val = {"ID": f"D-{n:03d}", "日期": dt.date.today().isoformat(), "等級": "B",
+               "決定": "回覆等級設為新手（assist: 新手）", "理由": "使用者第一句看起來沒寫過程式（looks_novice）；說『要專業一點』就改回一般",
+               "誰決定": "fly", "可逆": "是", "取代": "—", "關聯": "D-236"}
+        row = "| " + " | ".join(val.get(c, "") for c in cols) + " |"
+        with open(d, "a", encoding="utf-8", newline="") as f:
+            f.write(("" if not text or text.endswith("\n") else "\n") + row + "\n")
+    return True
 
 
 def watchdog_on() -> bool:
@@ -3686,6 +3824,10 @@ def hook_prompt() -> int:
         if aw:
             say(aw)
         ng = novice_guess(text, bool(aw))
+        if ng and inp.get("session_id") and auto_set_novice():  # T-107 R1：真實 hook 帶 session_id 時 fly 自己寫
+            ng = NOVICE_SET_LINE
+            st = assist_settings()
+            say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -3749,7 +3891,7 @@ def cmd_hook(a):
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
         if dl:
             start_dirty_mark(inp)
-        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
+        say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "", NOVICE_SIGNUP_LINE if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
         oq_lines = open_oq_lines()

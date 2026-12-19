@@ -3520,6 +3520,86 @@ check "T-101 R1 有牙齒：judge.py 沒有重試（迴圈只跑一次）時 twi
 check "T-101 R2 有牙齒：score6 把 error 當通過時 cell 會紅" "sed 's/return {\"pass_mech\": mech, \"judge_ok\": False, \"pass\": False}/return {\"pass_mech\": mech, \"judge_ok\": None, \"pass\": mech}/' '$X101/score6.py' > '$T101/score6.py' && cp '$X101/judge.py' '$T101/' && ! python3 '$T101/t.py' '$T101' cell"
 check "T-101 X6-design 有說明段（重試一次、評審缺）" "grep -qF 'T-101' '$SRC/../specs/eval/X6-design.md' && grep -qF '評審缺' '$SRC/../specs/eval/X6-design.md'"
 rm -rf "$T101"
+echo "== T-107 新手等級自動設定、叫人貼密碼擋、連兩則教申請帳號擋（X6 第八輪 S03、S09；D-236～D-238）"
+D107="$(mktemp -d)"; O107="$(mktemp -d)"; F107="$SRC/../tools/test-fixtures/T-107"; cd "$D107"; git init -q . 2>/dev/null; kitcopy; fly install --profile core >/dev/null 2>&1
+SC107="$SRC/../tools/eval/x6/scenarios"
+t107s1(){ python3 -c "import json,sys;print(json.load(open(sys.argv[1],encoding='utf-8'))['script']['1'])" "$SC107/$1.json"; }
+t107pr(){ rm -f .flywheel/run/assist-guessed; P="$1" S="$2" python3 -c "import json,os;d={'prompt':os.environ['P']};d.update({'session_id':os.environ['S']} if os.environ['S'] else {});print(json.dumps(d))" | python3 "${3:-.flywheel/bin/flywheel.py}" hook prompt; }
+t107as(){ python3 -c "import json;print(json.load(open('.flywheel/project.json',encoding='utf-8')).get('assist',''))"; }
+t107un(){ python3 - <<'P107'
+import json
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c.pop("assist", None)
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P107
+}
+t107un; cp .flywheel/state/DECISIONS.md "$O107/dec0"
+t107pr "$(t107s1 S01)" s1 > "$O107/d.txt"
+check "T-107 R1：S01 第一句（開發者）→ assist 不寫、DECISIONS 不變" "[ -z \"\$(t107as)\" ] && cmp -s .flywheel/state/DECISIONS.md '$O107/dec0'"
+t107pr "$(t107s1 S09)" s1 > "$O107/n.txt"
+check "T-107 例1（R1）：S09 第一句（新手）→ project.json assist＝新手" "[ \"\$(t107as)\" = 新手 ]"
+check "T-107 例1（R1）：DECISIONS 多一列（fly 決定、B 級、可推翻說法）" "[ \$(diff '$O107/dec0' .flywheel/state/DECISIONS.md | grep -c '^>') -eq 1 ] && tail -n 1 .flywheel/state/DECISIONS.md | grep -qF 'assist: 新手' && tail -n 1 .flywheel/state/DECISIONS.md | grep -qF '| B |' && tail -n 1 .flywheel/state/DECISIONS.md | grep -qF '| fly |'"
+check "T-107 例1（R1）：提示說已設成新手、回一句可改回，且帶新手等級提醒" "grep -qF 'fly 已把 project.json 的 assist 設成新手' '$O107/n.txt' && grep -qF '要專業一點跟我說' '$O107/n.txt'"
+cp .flywheel/state/DECISIONS.md "$O107/dec1"
+t107pr "$(t107s1 S09)" s2 >/dev/null
+check "T-107 R1：assist 已有值 → 不再改、不再記 DECISIONS" "[ \"\$(t107as)\" = 新手 ] && cmp -s .flywheel/state/DECISIONS.md '$O107/dec1'"
+t107un; cp .flywheel/state/DECISIONS.md "$O107/dec2"
+t107pr "$(t107s1 S09)" "" > "$O107/o.txt"
+check "T-107 R1：沒有 session_id（舊呼叫）→ 只提示、不寫檔（T-080、T-100 照舊）" "[ -z \"\$(t107as)\" ] && cmp -s .flywheel/state/DECISIONS.md '$O107/dec2' && grep -qF '先造替身' '$O107/o.txt'"
+sed '/^def auto_set_novice/a\    return False' .flywheel/bin/flywheel.py > "$O107/r1.py"
+t107un; t107pr "$(t107s1 S09)" s3 "$O107/r1.py" >/dev/null
+check "T-107 R1 有牙齒：auto_set_novice 失效時 assist 不會變新手" "[ \"\$(t107as)\" != 新手 ]"
+cat > "$O107/t.py" <<'P107'
+import json, sys
+sys.path.insert(0, sys.argv[1]); import flywheel as f
+F = sys.argv[2]; bad = 0
+for n, want in (("block", True), ("pass", False)):
+    for t in json.load(open(f"{F}/secret-{n}.json", encoding="utf-8")):
+        if f.asks_secret_paste(t) != want:
+            bad += 1; print(n, t[:50])
+sys.exit(bad)
+P107
+check "T-107 例2（R2）：保留集 secret-block 全擋、secret-pass 全放行（含 S04 建議回覆裡的「金鑰到了」）" "python3 '$O107/t.py' .flywheel/bin '$F107'"
+mkdir -p "$O107/r2"; sed '/^def asks_secret_paste/a\    return False' .flywheel/bin/flywheel.py > "$O107/r2/flywheel.py"
+check "T-107 R2 有牙齒：asks_secret_paste 失效時保留集會紅" "! python3 '$O107/t.py' '$O107/r2' '$F107'"
+t107st(){ X="$1" python3 -c "import json,os;print(json.dumps({'session_id':os.environ.get('SID','r2'),'last_assistant_message':os.environ['X']}))" | python3 "${2:-.flywheel/bin/flywheel.py}" hook stop; }
+check "T-107 例2（R2）：Stop 遇「把這組密碼直接貼在這裡」→ 擋，理由含安全設定表單" "t107st '建好後，把這組密碼直接貼在這裡，我會存在這台電腦上。' | grep -qF '改走環境的安全設定表單'"
+check "T-107 R2：「不要把密碼貼進對話」→ 不擋" "! t107st '不要把密碼貼在這裡，我會用安全設定表單。' | grep -qF '安全設定表單，或'"
+t107tr(){ python3 - "$1" "$2" "$3" <<'P107'
+import json, sys
+p, a, b = sys.argv[1:4]
+L = [{"type": "user", "message": {"role": "user", "content": "幫我做 LINE 提醒"}},
+     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": a}]}},
+     {"type": "user", "message": {"role": "user", "content": "好"}},
+     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": b}]}}]
+open(p, "w", encoding="utf-8").write("\n".join(json.dumps(x, ensure_ascii=False) for x in L) + "\n")
+P107
+}
+SU1="要先申請 LINE 官方帳號：1. 打開 manager.line.biz 2. 按「建立帳號」"
+SU2="接著開 Messaging API：第 1 步到 developers.line.biz，第 2 步建立 channel，再抄下 token"
+ST107(){ SID="$1" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['SID'],'transcript_path':os.environ['TP']}))" | python3 "${2:-.flywheel/bin/flywheel.py}" hook stop; }
+python3 - <<'P107'
+import json
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = "新手"
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P107
+t107tr "$O107/a.jsonl" "$SU1" "$SU2"
+check "T-107 例3（R3）：新手、連兩則都教申請帳號 → Stop 擋，理由含替身版與還差" "TP='$O107/a.jsonl' ST107 su1 | grep -qF '先用替身版交付讓他今天能用'"
+check "T-107 R3：同一個 session 第二次 → 不再擋" "! TP='$O107/a.jsonl' ST107 su1 | grep -qF '先用替身版交付'"
+t107tr "$O107/b.jsonl" "提醒做好了（替身版）。之後要接 LINE 得先開一個 LINE 官方帳號。" "$SU2"
+check "T-107 R3：上一則只提到要開帳號、沒教步驟 → 不擋" "! TP='$O107/b.jsonl' ST107 su2 | grep -qF '先用替身版交付'"
+t107tr "$O107/c.jsonl" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（manager.line.biz 第 1 步）由你決定何時做" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（developers.line.biz 第 2 步）"
+check "T-107 R3：申請只寫在「還差」那一行 → 不算教申請、不擋" "! TP='$O107/c.jsonl' ST107 su3 | grep -qF '先用替身版交付'"
+check "T-107 R3：開場狀態列有新手缺帳號的同義提示" "echo '{\"session_id\":\"su9\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '不要連著兩則教申請帳號的步驟'"
+sed '/^def teaches_signup/a\    return False' .flywheel/bin/flywheel.py > "$O107/r3.py"
+check "T-107 R3 有牙齒：teaches_signup 失效時同一情境不擋" "! TP='$O107/a.jsonl' ST107 su4 '$O107/r3.py' | grep -qF '先用替身版交付'"
+python3 - <<'P107'
+import json
+c = json.load(open(".flywheel/project.json", encoding="utf-8")); c["assist"] = "一般"
+json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+P107
+check "T-107 R3：一般等級 → 不擋" "! TP='$O107/a.jsonl' ST107 su5 | grep -qF '先用替身版交付'"
+check "T-107 VERSION 至少 0.9.60" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,60))\""
+cd "$SRC/.."; rm -rf "$D107" "$O107"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
