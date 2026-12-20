@@ -16,9 +16,10 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-128 refine R1 | session_01W8bP5LRcvhCHjbAPDLvAfN | A | 執行者 | T-128 | claude/T-128-refine-r1 | 12-20 17:51 | 進行中 |
+| flywheel T-128 refine R1 | session_01W8bP5LRcvhCHjbAPDLvAfN | A | 執行者 | T-128 | claude/T-128-refine-r1 | 12-20 17:51 | 待收 |
 | flywheel T-129 X6 第十二輪 | session_01W8bP5GUf8fXSQVDqqCmJn2 | A | 執行者 | T-129 | claude/T-129-x6r12 | 12-20 18:29 | 進行中 |
 | flywheel T-130 密碼把關 | session_01W8bP5JqGg1ysCD6sojGmrQ | A | 執行者（fable／high） | T-130 | claude/T-130-secret | 12-20 18:44 | 進行中 |
+| flywheel T-128 驗收 | session_01W8bP5GUrntDdLfTyhe551m | A | 驗收員（fable／high） | T-128 | claude/T-128-refine-r1（唯讀） | 12-20 18:56 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
