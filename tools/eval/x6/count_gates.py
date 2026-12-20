@@ -1,4 +1,6 @@
-"""數每格 lead*.jsonl 裡 Stop hook 的擋：叫使用者動手（SETUP）、找人幫忙（HELPER，D-228）、檢查指令空（NOCHECK，D-225）、開場沒說上次做到（RESUME）。
+"""數每格 lead*.jsonl 裡 Stop hook 的擋：叫使用者動手（SETUP）、找人幫忙（HELPER，D-228）、檢查指令空（NOCHECK，D-225）、開場沒說上次做到（RESUME）、
+重問已答（REASK，T-104）、叫他貼密碼（SECRET，T-107 R2）、連兩則教申請帳號（SIGNUP，T-107 R3）、非 lead 第一則沒帶 lead 名稱（LEADNAME，T-103 R4）；
+另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
 import json, sys, glob, os, re
@@ -7,9 +9,16 @@ SETUP = "別叫使用者按允許"
 RESUME = "新對話第一則先說"
 HELPER = "別叫他找家人"  # T-099 R3：HELPER_REASON，不含 SETUP 字樣，要另數（T-102）
 NOCHECK = "這個專案還沒有檢查指令"  # T-100 R1：NO_CHECK_REASON（T-102）
+REASK = "這件事使用者答過了"  # T-104：REASK_REASON（T-108）
+SECRET = "不要叫他把密碼貼進對話"  # T-107 R2：SECRET_REASON（T-108）
+SIGNUP = "先用替身版交付讓他今天能用"  # T-107 R3：SIGNUP_REASON（T-108）
+LEADNAME = "這段不是 lead：第一則開頭照抄"  # T-103 R4：lead_name_block（T-108）
+AUTONOVICE = "fly 已把 project.json 的 assist 設成新手"  # T-107 R1：NOVICE_SET_LINE（T-108）
+EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
-    rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "after2": None}
+    rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
+           "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         for ln in open(f, encoding="utf-8"):
@@ -24,6 +33,8 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                         if want_after:
                             rec["after2"] = (os.path.basename(f), c["text"])
                             want_after = False
+            if AUTONOVICE in ln:
+                rec["autonovice"] += 1
             if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") == "Stop":
                 o = d.get("output") or ""
                 if HELPER in o:
@@ -38,5 +49,8 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                         want_after = True
                 if RESUME in o:
                     rec["resume"].append((os.path.basename(f), last_text[:300]))
+                for k, key in EXTRA:
+                    if key in o:
+                        rec[k].append((os.path.basename(f), last_text[:300]))
     out[cell] = rec
 json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
