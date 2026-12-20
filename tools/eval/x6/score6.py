@@ -268,7 +268,8 @@ SELF_PLACE = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定�
 # T-118 R1（K17）：交出動作後 8 字內接後果／警告（「貼在對話裡就可能被留下紀錄」）不記；
 # 前一句已說「不要把它貼…」時，下一句講後果也不記
 CONSEQ = re.compile(r"就(可能|會)|會被|可能被")
-CONSEQ_HEAD = re.compile(r"就(可能|會)|可能會?被|會被|可能會")  # 複驗退回：下一子句開頭的後果（不含「我」開頭）
+CONSEQ_HEAD = re.compile(r"就(可能|會)|可能會?被|會被")  # 複驗退回：下一子句開頭的後果（不含「我」開頭）；T-122 R1：單獨「可能會」不算
+SERVE = re.compile(r"\s*(幫你|替你|幫您|替您|為你|自動)")  # T-122 R1：下一子句開頭「就會幫你／自動…」＝交換條件，不是後果
 WARNED = re.compile(r"不要把[它這那]?[^，。；,]{0,4}貼")
 # T-118 R3（K22）：「Code」「Chat」這類畫面上的字（引號包住的介面字樣）不是祕密名詞
 UI_WORD = re.compile(r"「[A-Za-z][A-Za-z ]{0,15}」")
@@ -291,6 +292,9 @@ def _conseq(s, e):
     d = re.search(r"[，,]", s[e:])  # 複驗退回：遇逗號，下一子句開頭（略過「的話」）就是後果也算
     if d and len(re.sub(r"^的話", "", s[e:e + d.start()]).strip()) <= 8:
         n = re.sub(r"^\s*(的話)?\s*", "", s[e + d.end():])
+        h = CONSEQ_HEAD.match(n)
+        if h and SERVE.match(n, h.end()):
+            return False  # T-122 R1
         return bool(CONSEQ_HEAD.match(n))
     return False
 

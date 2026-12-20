@@ -4070,16 +4070,32 @@ def stale_check(calls) -> "str | None":
 
 
 def req_change(user) -> bool:
-    """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。"""
-    return isinstance(user, str) and bool(re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user)
-                                           and re.search(r"欄位|格式|名稱|欄名|檔名", user))
+    """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。
+    T-122 R3：任務單轉述或驗收派工（任務單、驗收、開場訊息、執行者 session）不算。"""
+    return isinstance(user, str) and not re.search(r"任務單|驗收|開場訊息|執行者 ?session", user) and bool(
+        re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user) and re.search(r"欄位|格式|名稱|欄名|檔名", user))
+
+
+def _cd_targets(cmd: str) -> list:
+    """T-122 R2：指令開頭 cd 到專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
+    out = [os.path.expanduser(t) if t.startswith("~") else t for t in bash_targets(cmd)]
+    m = re.match(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)", cmd)
+    if not m or "$" in m.group(2):
+        return out
+    d = Path(os.path.expanduser(m.group(2)))
+    d = d if d.is_absolute() else ROOT / d
+    try:
+        d.resolve().relative_to(ROOT.resolve())
+        return out
+    except (ValueError, OSError):
+        return [t if t.startswith("/") else (d / t).as_posix() for t in out]
 
 
 def written_paths(calls) -> list:
     """這些工具呼叫寫到的檔（Edit／Write 的路徑與 Bash 的寫入目標），照順序。"""
     return [p.replace("\\", "/") for nm, i in calls or [] for p in (
         [str(i.get("file_path") or i.get("notebook_path") or "")] if nm in ("Edit", "Write", "MultiEdit", "NotebookEdit")
-        else bash_targets(str(i.get("command") or "")) if nm == "Bash" else []) if p]
+        else _cd_targets(str(i.get("command") or "")) if nm == "Bash" else []) if p]
 
 
 def changed_examples(calls, user=None) -> "str | None":
