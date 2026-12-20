@@ -18,6 +18,8 @@
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-116 X6 第十輪 | session_01W8bP5GNcVaa6cpQtCnW3yr | A | 執行者 | T-116 | claude/T-116-x6r10 | 12-20 14:14 | 待收 |
 | flywheel T-116 驗收 | session_01W8bP5JDCkXxLoP6wARcVXS | A | 驗收員 | T-116 | claude/T-116-x6r10（唯讀） | 12-20 15:08 | 進行中 |
+| flywheel T-118 評分誤記 | session_01W8bP5HngNQSexnbRYFQn7H | A | 執行者 | T-118 | claude/T-118-score | 12-20 15:10 | 進行中 |
+| flywheel T-119 第十輪把關 | session_01W8bP5HhAEtaa7egY2Apwfp | A | 執行者 | T-119 | claude/T-119-gates | 12-20 15:10 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
