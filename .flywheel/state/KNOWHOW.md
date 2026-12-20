@@ -158,3 +158,6 @@
 - 2026-12-20 T-129：等 run.sh 結束時用 `grep -q '^原始輸出'` 判斷，不要用不帶 `^` 的「原始輸出」：selftest 那行也含這幾個字，會提早誤判結束。
 - 2026-12-20 T-130 退回：金鑰樣式的「前一字不能是…」清單不要放 `=`（`API_KEY=值` 會整類漏掉）；補一類樣式時同時寫「應擋、不該認、改壞版」三組例子，驗收員就是拿等號、冒號、括號這些相鄰字元來試。遮紀錄檔只在 JSON 字串值裡取代、遮完逐列 `json.loads` 驗證，不能就還原那一列。單跑測試段會假紅的（T-107、T-110 的函式在 `tools/test.d/T-081.sh`）用 `bash tools/test.sh --only T-081,T-111,T-118,T-125`。〔src: T-130 驗收退回 8 點〕
 - 2026-12-20 T-130 第三輪退回：修誤擋（加放行規則）時，「不該擋」和「應擋」兩組例子要一起跑；放行條件要連前面的關鍵詞強弱一起看（`cache key = sess_<hex>` 放、`password=db_<hex>` 擋），只看值的形狀會把真密碼一起放掉。正規式整條掛 `re.I` 時，要分大小寫的那段用 `(?-i:…)` 包起來。（src: T-130 第三輪複驗）
+- 2026-12-20 T-131：`tools/test.d/*.sh` 的 `check "名稱" "指令"` 用 `eval` 在目前 shell 跑，指令字串裡寫 `exit 1` 會把整個測試腳本結束（沒有結果行、rc=1）；要用 `exit` 的多行檢查包成 `( … )`。單跑一段：`bash tools/test.sh --only T-131`。
+- 2026-12-20 T-131：合併或刪 skill 後 `fly sync` 會移除沒被改過的舊投影（`.claude/skills/fly-<舊名>/`）；被使用者改過的只印「保留 … 被改過，未移除」，manifest 也留著那一筆，之後每次 sync 都再提醒。寫升級測試時不要斷言 manifest 沒有它。合併 skill 要一起改的地方：`flywheel.py` 的 `CORE` 與 hook 字串、`agents-block.md`＋`AGENTS.md` 索引表、`agents/*.md` 的 skills 清單、`docs/` 五份、`templates/`、`tools/test.sh` 的 skill 數量與行數上限，再 `fly gen`、`fly sync`。
+- 2026-12-20 T-131：等背景的全量 `fly check` 結束，不要用 `grep '^\[fly\] check'` 判斷（巢狀測試輸出有 `[fly] check_fast` 開頭的行，會提早誤判），用 `pgrep -f 'flywheel.py check$'` 看程序還在不在；`tools/test.sh` 執行中不要改它。`eval-x6` 用 HEAD 做樣本，改完要先 commit 再跑。
