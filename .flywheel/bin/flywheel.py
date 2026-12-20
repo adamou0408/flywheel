@@ -5632,7 +5632,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
                 out.append((m.start(1), m.end(1), "連線字串裡的密碼"))
         for m in _SK_NEAR.finditer(t):
             sp = _sk_value(m, True)
-            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)) and not _SK_HEXID.fullmatch(t[sp[0]:sp[1]]):
+            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)) and not _SK_HEXID.fullmatch(t[sp[0]:sp[1]].rsplit("/", 1)[-1]):
                 out.append((*sp, "密碼或金鑰"))
         for m in _SK_PWL.finditer(t):
             sp = _sk_pw_loose(m)
@@ -5645,7 +5645,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
         for m in _SK_BARE.finditer(t):
             if t[m.start() - 1:m.start()] == "=" and re.search(r"(?:://|\?)\S*$", t[max(0, m.start() - 300):m.start()]):
                 continue  # 網址查詢參數的值（前面沒有關鍵詞）不算
-            if _sk_long(m.group(0), t, m.end(), True):
+            if _sk_long(m.group(0), t, m.end(), True) and not _SK_HEXID.fullmatch(m.group(0)):
                 out.append((m.start(), m.end(), "金鑰"))
     return _sk_drop_public(t, out, loose)
 

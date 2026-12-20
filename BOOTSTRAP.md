@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `a1876d953a24872bd232c79b4cca241817367b6a5d38c1d248887502ea034506`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `f26dd896d1801fb052a4d5eb9f7e178cc7bb5b6fc481492fc73d2a4d742bf4f7`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -5683,6 +5683,7 @@ _SK_PWL = re.compile(r"(?:(?i:密碼|password|passwd|(?<![A-Za-z])pwd|(?<![A-Za-
 _SK_ACCT = re.compile(r"帳密\s*(?:[:：=]|是|為)?\s*[\x21-\x7e]{1,40}?\s*[/／,，、]\s*([\x21-\x7e]{6,64})")
 _SK_GAP = re.compile(r"(?<![A-Za-z])(?:commit|sha\d*|hash|id|digest|checksum|md5|fingerprint)(?![A-Za-z])|指紋|雜湊", re.I)
 _SK_HEX = re.compile(r"[0-9a-fA-F]+")
+_SK_HEXID = re.compile(r"(?:[A-Za-z][A-Za-z0-9]*[_-])+(?:[0-9a-f]{24,}|[0-9A-F]{24,})(?:\.[A-Za-z0-9]{1,5})?")  # 複驗：前綴＋hex 的代號（sess_、evt_、img_….png）
 _SK_VARNAME = re.compile(r"[a-z]+(_[a-z]+)+|[a-z]+([A-Z][a-z]+)+")  # 蛇形、駝峰的變數名
 _SK_GKEY = re.compile(r"AIza[0-9A-Za-z_-]{30,}")
 _SK_FB = re.compile(r"authDomain|firebaseConfig|firebaseapp\.com|messagingSenderId")
@@ -5785,6 +5786,8 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
     for m in _SK_KEYED.finditer(t):
         if _SK_GAP.search(t[m.start():m.start(1)]) or _SK_HEX.fullmatch(m.group(1)):
             continue  # 退7：關鍵詞後接 commit／sha／hash／id，或值是純 hex，不算
+        if _SK_HEXID.fullmatch(m.group(1)):  # 複驗：cache key = user_profile_v2_<hex> 這類代號
+            continue
         if _sk_long(m.group(1), t, m.end(1), False):
             out.append((m.start(1), m.end(1), "金鑰"))
     if loose:
@@ -5794,7 +5797,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
                 out.append((m.start(1), m.end(1), "連線字串裡的密碼"))
         for m in _SK_NEAR.finditer(t):
             sp = _sk_value(m, True)
-            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)):
+            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)) and not _SK_HEXID.fullmatch(t[sp[0]:sp[1]].rsplit("/", 1)[-1]):
                 out.append((*sp, "密碼或金鑰"))
         for m in _SK_PWL.finditer(t):
             sp = _sk_pw_loose(m)
@@ -5807,7 +5810,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
         for m in _SK_BARE.finditer(t):
             if t[m.start() - 1:m.start()] == "=" and re.search(r"(?:://|\?)\S*$", t[max(0, m.start() - 300):m.start()]):
                 continue  # 網址查詢參數的值（前面沒有關鍵詞）不算
-            if _sk_long(m.group(0), t, m.end(), True):
+            if _sk_long(m.group(0), t, m.end(), True) and not _SK_HEXID.fullmatch(m.group(0)):
                 out.append((m.start(), m.end(), "金鑰"))
     return _sk_drop_public(t, out, loose)
 

@@ -411,7 +411,8 @@ for s in ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY
 H32 = HEX40[:32]
 for x in ["cache key = user_profile_v2_" + H32, "redis key: sess_" + HEX40, "S3 key: img_" + H32 + ".png",
           "dedupe key=evt_" + H32, "token bucket key = rl_" + H32, "storage key = avatar-" + H32,
-          "session token: SESS_" + H32.upper()]:
+          "session token: SESS_" + H32.upper(), "cache key = userProfile_" + H32, "看一下 Sess_" + HEX40 + " 這筆",
+          "S3 key: Img_" + H32 + ".png", "object key: uploads/img_" + H32 + ".png"]:
     ok(fw.secret_kind(x) is None, "複驗：前綴＋hex 代號不該擋送出：" + x[:24])
     ok(not fw.secret_spans(x, loose=True), "複驗：前綴＋hex 代號寬鬆層也不算：" + x[:24])
     ok('"decision"' not in run_prompt({"session_id": "hx", "prompt": x})[1], "複驗：送出不擋：" + x[:24])
