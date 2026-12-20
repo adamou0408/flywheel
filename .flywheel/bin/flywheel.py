@@ -4665,9 +4665,21 @@ def report_level() -> str:
     return v if v in REPORT_LEVELS else "milestone"
 
 
+USER_ORIGINS = ("", "user", "human", "typed", "user_input", "prompt")
+
+
+def turn_from_system(d: dict) -> bool:
+    """T-127 退回修正：真實紀錄裡其他 session 訊息、排程、背景工作完成是普通 user 字串，
+    只在欄位不同：origin.kind=task-notification、promptSource=system、textNotTyped=true、turnOrigin=task_notification。"""
+    o = d.get("origin")
+    kind = str(o.get("kind") or "") if isinstance(o, dict) else ""
+    return (kind.lower() not in USER_ORIGINS or d.get("promptSource") == "system" or d.get("textNotTyped") is True
+            or str(d.get("turnOrigin") or "").lower() not in USER_ORIGINS)
+
+
 def notify_turn(path) -> bool:
     """T-127 R2、R4：這一輪的觸發是通知（其他 session 訊息、背景工作、排程），不是使用者打字。
-    看對話紀錄尾端最後一則非 tool_result 的 user：isMeta／isSynthetic、含 NOT USER INPUT、或去掉 system-reminder 後是空的或以 < [SYSTEM 開頭。"""
+    看對話紀錄尾端最後一則非 tool_result 的 user：isMeta／isSynthetic、turn_from_system 欄位、含 NOT USER INPUT、或去掉 system-reminder 後是空的或以 < [SYSTEM 開頭。"""
     try:
         p = Path(path)
         size = p.stat().st_size
@@ -4690,7 +4702,7 @@ def notify_turn(path) -> bool:
             c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and isinstance(b.get("text"), str))
         if not isinstance(c, str) or c.lstrip().startswith("Stop hook feedback"):
             continue
-        if d.get("isMeta") or d.get("isSynthetic") or "NOT USER INPUT" in c:
+        if d.get("isMeta") or d.get("isSynthetic") or "NOT USER INPUT" in c or turn_from_system(d):
             return True
         rest = re.sub(r"(?s)<system-reminder>.*?</system-reminder>", "", c).strip()
         return not rest or (rest.startswith(("<", "[SYSTEM")) and not rest.startswith("<pasted_content"))

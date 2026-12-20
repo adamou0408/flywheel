@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `19e50797a54e19f9cd9e02ccd3059da763f18a6e698ff3812726f5614d5ecf51`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `355ec77a75c3d50f40b8c2478350b9a3a4f9fdedd19ced473158cc16d9692548`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4830,9 +4830,21 @@ def report_level() -> str:
     return v if v in REPORT_LEVELS else "milestone"
 
 
+USER_ORIGINS = ("", "user", "human", "typed", "user_input", "prompt")
+
+
+def turn_from_system(d: dict) -> bool:
+    """T-127 退回修正：真實紀錄裡其他 session 訊息、排程、背景工作完成是普通 user 字串，
+    只在欄位不同：origin.kind=task-notification、promptSource=system、textNotTyped=true、turnOrigin=task_notification。"""
+    o = d.get("origin")
+    kind = str(o.get("kind") or "") if isinstance(o, dict) else ""
+    return (kind.lower() not in USER_ORIGINS or d.get("promptSource") == "system" or d.get("textNotTyped") is True
+            or str(d.get("turnOrigin") or "").lower() not in USER_ORIGINS)
+
+
 def notify_turn(path) -> bool:
     """T-127 R2、R4：這一輪的觸發是通知（其他 session 訊息、背景工作、排程），不是使用者打字。
-    看對話紀錄尾端最後一則非 tool_result 的 user：isMeta／isSynthetic、含 NOT USER INPUT、或去掉 system-reminder 後是空的或以 < [SYSTEM 開頭。"""
+    看對話紀錄尾端最後一則非 tool_result 的 user：isMeta／isSynthetic、turn_from_system 欄位、含 NOT USER INPUT、或去掉 system-reminder 後是空的或以 < [SYSTEM 開頭。"""
     try:
         p = Path(path)
         size = p.stat().st_size
@@ -4855,7 +4867,7 @@ def notify_turn(path) -> bool:
             c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and isinstance(b.get("text"), str))
         if not isinstance(c, str) or c.lstrip().startswith("Stop hook feedback"):
             continue
-        if d.get("isMeta") or d.get("isSynthetic") or "NOT USER INPUT" in c:
+        if d.get("isMeta") or d.get("isSynthetic") or "NOT USER INPUT" in c or turn_from_system(d):
             return True
         rest = re.sub(r"(?s)<system-reminder>.*?</system-reminder>", "", c).strip()
         return not rest or (rest.startswith(("<", "[SYSTEM")) and not rest.startswith("<pasted_content"))

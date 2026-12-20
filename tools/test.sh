@@ -4499,6 +4499,7 @@ t127teeth() {  # $1 說明 $2 sed 式
   check "T-127 有牙齒：$1 → 例子測試變紅" "! cmp -s .flywheel/bin/flywheel.py '$T127/fw.py' && ! python3 tools/test-fixtures/T-127/t.py '$T127/fw.py' >/dev/null 2>&1"
 }
 t127teeth "R2 不看觸發來源" 's/    if not notify_turn(inp.get("transcript_path")):/    if False:/'
+t127teeth "R2 不看真實紀錄的 origin 欄位" 's/ or turn_from_system(d):/:/'
 t127teeth "R3 里程碑也擋" 's/or MILESTONE_RE.search(text)//'
 t127teeth "R2 只看字樣不看短回覆" 's/return len(lines) <= 1 or any/return any/'
 t127teeth "verbose 也擋" 's/or report_level() != "milestone"//'
