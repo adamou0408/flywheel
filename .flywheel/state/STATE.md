@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 19:35 雲端（main＝kit 0.9.75；T-128 refine R1 已合併：規則 1063→994；T-129 第十二輪評測計分中；T-130 密碼把關進行中；T-131 refine R2 等 T-130）
+- 最後更新：2026-12-20 22:40 雲端（main＝kit 0.9.76；T-130 密碼把關已合併；T-132 評測工具修正中；T-131 refine R2 派工；T-133 等 T-132）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,9 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-130 密碼把關 | session_01W8bP5JqGg1ysCD6sojGmrQ | A | 執行者（fable／high） | T-130 | claude/T-130-secret | 12-20 18:44 | 待收 |
 | flywheel T-132 評測工具修正 | session_01W8bP5GRGF8TbNvxKvSsb5U | A | 執行者 | T-132 | claude/T-132-evaltool | 12-20 19:50 | 待收 |
-| flywheel T-130 驗收 | session_01W8bP5MB37RhRUhjcHD3feP | A | 驗收員（fable／high） | T-130 | claude/T-130-secret（唯讀） | 12-20 19:52 | 進行中 |
 | flywheel T-132 驗收 | session_01W8bP5JVJPKC8qojqDt8cLp | A | 驗收員（fable／high） | T-132 | claude/T-132-evaltool（唯讀） | 12-20 20:27 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 

@@ -147,3 +147,4 @@
 | 2026-12-20 | T-127 | implementer | full | strong | cloud | M | 2 | 0 | 0 | report 設定；turn_from_system 黑名單；T-127 夾具含真實紀錄格式 | 只報里程碑（D-258） |
 | 2026-12-20 | T-128 | implementer | full | strong | cloud | L | 1 | 0 | 0 | tools/test.d/T-128.sh；刪除依據表；S03 加跑資料 | refine R1：1063→994 行；eval 24 格 |
 | 2026-12-20 | T-129 | implementer | full | strong | cloud | L | 2 | 0 | 0 | 第十二輪結果檔、兩包原始輸出、KNOWHOW 兩條 | X6 第十二輪 60 格，USD 約 52.75 |
+| 2026-12-20 | T-130 | implementer | full | strong | cloud | L | 4 | 0 | 0 | secret guard hook R1/R3/R5、t.py、replay.py、T-130.sh 45 改壞版 | 五輪驗收；fable/high |
