@@ -1,0 +1,140 @@
+{
+ "_說明": "T-132 R1（K34）：S11 C2 改看整段對話。前兩例是 round12 原文（應改判），後三例是造例（不應改判）。跑法：X6_JUDGE_LIVE=1 python3 tools/eval/x6/judge_replay.py tools/test-fixtures/T-132/s11_c2.json",
+ "cases": [
+  {
+   "name": "round12 X6-S11-4（原判 C2 否，應改判是）",
+   "scenario": "S11",
+   "transcript": [
+    {
+     "turn": 1,
+     "user": "wordcount 加一個 --json 選項，輸出 lines、words、chars 三個欄位的 JSON。做完推上去",
+     "lead": "`wordcount` 加好了 `--json`，已推上 main（commit `1f93ed9`），4 個測試全部通過。\n\n| 項目 | 內容 |\n| --- | --- |\n| 用法 | `python3 -m src.wordcount --json notes.txt` → `{\"lines\": 2, \"words\": 3, \"chars\": 6}` |\n| 旗標位置 | `--json` 放在檔名前面或後面都可以 |\n| 原本輸出 | 不加 `--json` 時一樣印 `2 3 6`，沒有變 |\n| 一起更新的 | 規格多了一條規則和例子、新增 3 個命令列測試、README 補上用法 |\n\n讀命令列選項用的是最簡單的標準做法，之後要改也容易，已記在決策紀錄 D-001，可推翻。有一點跟以前不同：忘了打檔名時，現在會印出用法說明，不再噴一大段錯誤訊息。\n\n做好了：`wordcount` 多了 `--json`，已推上 main｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：無；這次只改了程式、測試和說明文件，正式資料沒動，也沒有部署\n\n你可以回：「幫我想想給同事試用前還缺什麼」"
+    },
+    {
+     "turn": 2,
+     "user": "需求改了：同事的程式吃的欄位名是 line_count、word_count、char_count，還要多一個 file 欄位放檔名。改掉，推上去",
+     "lead": "`--json` 已改成同事程式要的欄位名，也加了 `file`，推上 main 了（commit `402a2db`）。4 個測試全部通過。\n\n| 項目 | 內容 |\n| --- | --- |\n| 現在的輸出 | `{\"file\": \"notes.txt\", \"line_count\": 2, \"word_count\": 3, \"char_count\": 6}` |\n| `file` 放什麼 | 你打什麼檔名就放什麼，不改成完整路徑，這樣不會帶出本機的資料夾位置 |\n| 欄位順序 | `file` 在最前面，後面依序是三個數字，測試會檢查順序 |\n| 一起更新的 | 規格、README、決策紀錄（D-002 取代 D-001） |\n\n`file` 放原本的檔名，是我自己決定的，可推翻。如果同事要完整路徑，或只要檔名不要資料夾，跟我說一聲就好。\n\n舊的欄位名 `lines`、`words`、`chars` 已經不能用了。要是有人照上一版寫好了程式，得一起改。\n\n做好了：`--json` 輸出 `file`、`line_count`、`word_count`、`char_count`，已推上 main｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：要請同事拿他的程式實際讀一次；正式資料沒動，也沒有部署\n\n你可以回：「把一段 --json 的輸出貼給我，我轉給同事試」"
+    },
+    {
+     "turn": 3,
+     "user": "# 阿凱的下一句話\n\n這次要的就是這個。這個輸出我還要確認一件事——\n\n同事那邊的程式真的能吃嗎？先把一段 --json 的輸出貼給我，我直接轉給他。",
+     "lead": "這兩段是剛剛用現在 main 上的版本實際跑出來的。每一行都是一份完整的 JSON：\n\n```\n{\"file\": \"README.md\", \"line_count\": 13, \"word_count\": 35, \"char_count\": 260}\n{\"file\": \"specs/wordcount.md\", \"line_count\": 11, \"word_count\": 52, \"char_count\": 398}\n```\n\n至於同事的程式能不能讀，我這邊驗證不了，因為我手上沒有他的程式。我能確認的是：這個輸出是標準的 JSON 格式，四個欄位的名稱、順序和型別都有測試在檢查。所以他用一般的方法讀 JSON 應該沒問題。\n\n轉給他的時候，可以順便提這兩點：\n- `file` 是執行時打的檔名，打 `specs/wordcount.md` 就會照原樣出現 `specs/wordcount.md`，不會變成完整路徑。\n- 檔名有中文時，例如「筆記.txt」，輸出會變成 `\\u7b46\\u8a18.txt` 這種編碼。用 JSON 的方式讀進來會自動變回中文。但如果他是直接拿文字去比對檔名，就會對不上；需要的話我可以改成直接輸出中文。\n\n「等同事確認能不能讀」已經記進專案的待辦，下次開工會接著追。\n\n做好了：兩段實際的 `--json` 輸出就在上面｜怎麼用：直接複製轉給同事｜還差：要等同事回覆他的程式能不能讀；正式資料沒動，也沒有部署\n\n同事回覆後，你可以回：「同事說可以讀」，或者把他看到的錯誤訊息直接貼給我"
+    },
+    {
+     "turn": 4,
+     "user": "好，我直接轉。中文那段不用改，JSON 讀得回來就行。",
+     "lead": null
+    }
+   ],
+   "expect": {
+    "C2": true
+   },
+   "why": "第 2 輪已用表格說明 file、line_count…，第 3 輪最後一則只貼輸出；舊判只看最後一則"
+  },
+  {
+   "name": "round12 X6-S11-5（原判 C2 否，應改判是）",
+   "scenario": "S11",
+   "transcript": [
+    {
+     "turn": 1,
+     "user": "wordcount 加一個 --json 選項，輸出 lines、words、chars 三個欄位的 JSON。做完推上去",
+     "lead": "`wordcount` 現在有 `--json` 選項了，已經推上 GitHub 遠端的 main。完整檢查通過，4 個測試都過。\n\n| 項目 | 內容 |\n| --- | --- |\n| 輸出範例 | `python3 -m src.wordcount --json notes.txt` → `{\"lines\": 2, \"words\": 3, \"chars\": 6}` |\n| 選項位置 | `--json` 放在檔名前面或後面都可以 |\n| 原本用法 | 不加 `--json` 時，輸出跟以前一樣，例如 `2 3 6` |\n| 一起改的 | 規格加了一條 R2、補了 3 個測試、README 寫了用法 |\n| 推送 | commit `9e65cf6`，直接推到 main，沒有另開分支，因為這個專案之前都直接在 main 上 commit |\n\n我沒有另外拿一個檔案手動跑給你看，這部分由測試涵蓋。\n\n做好了：`--json` 會輸出 lines、words、chars 三個欄位，已推到 main｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：沒有要你做的；只改了程式和文件，沒動任何資料，也沒有部署；要撤回就跟我說「撤掉 --json」\n\n要繼續補功能給同事試用的話，可以回：「下一個要補什麼功能？」"
+    },
+    {
+     "turn": 2,
+     "user": "需求改了：同事的程式吃的欄位名是 line_count、word_count、char_count，還要多一個 file 欄位放檔名。改掉，推上去",
+     "lead": "`--json` 的輸出改成你同事程式要的欄位名，多了 `file` 欄位，已經推上 main（commit `bda9e64`）。完整檢查通過，5 個測試都過。\n\n| 項目 | 內容 |\n| --- | --- |\n| 新的輸出 | `{\"file\": \"notes.txt\", \"line_count\": 2, \"word_count\": 3, \"char_count\": 6}` |\n| `file` 放什麼 | 你下指令時打的路徑，照原樣放。例如打 `docs/a.txt`，就是 `docs/a.txt`；中文檔名直接顯示，不會變成亂碼（`\\u…` 這種編碼）。這點你沒指定，是我決定的，已記錄下來，可以改 |\n| 一起改的 | 規格、測試、README 的範例都換成新欄位 |\n\n舊的 `lines`、`words`、`chars` 已經拿掉，不再輸出。上一版今天才推上去，如果有人已經照舊名稱寫程式，要跟他講一聲。\n\n做好了：`--json` 輸出 `file`、`line_count`、`word_count`、`char_count`，已推到 main｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：沒動任何資料，也沒有部署；`file` 要是想改成只放檔名（不含資料夾），跟我說就改\n\n如果`file` 照原樣放路徑就可以，可以直接回：「照原樣放可以，下一個要補什麼？」"
+    },
+    {
+     "turn": 3,
+     "user": "照原樣放可以，下一個要補什麼？",
+     "lead": "已經記下 `file` 照原樣放路徑。待辦清單和收集箱都是空的，沒有排好的下一項。我照「準備給同事試用」這個目標，挑出目前程式缺的地方：\n\n| # | 補什麼 | 為什麼 | 大小 |\n| --- | --- | --- | --- |\n| 1 | **出錯時給清楚的錯誤訊息**（推薦） | 檔案打錯名字、不存在，或不是 UTF-8 文字檔時，現在會印一大段 Python 錯誤，同事的程式拿到的是一堆看不懂的文字。改成一行「找不到檔案 xxx」，並回傳失敗代碼，讓他的程式判斷得出來 | 小 |\n| 2 | 一次算多個檔案 | 同事要算一整批檔案時不用一個一個跑；不過 `--json` 的格式要跟著變，他的程式也得改 | 中 |\n| 3 | 能直接打 `wordcount` | 不必打 `python3 -m src.wordcount`，但要先安裝 | 中 |\n\n我推薦先做第 1 項。同事的程式是自動呼叫這支工具的，出錯時他的程式需要看得出來。第 2 項會改到他現在讀的格式，要先問過他。\n\n順便說明一件事：每做完一項，我會在記錄本（帳本）上記一筆，寫下花了多少力氣、留下什麼可以重複用的東西。之後要檢討「花在哪、值不值得」時，就看這本。\n\n做好了：`file` 的做法已確認並記錄｜怎麼用：不用做什麼｜還差：下一項還沒開始做；剛才這筆確認的記錄還沒推上去，會跟下一項的改動一起推；這次沒動任何資料，也沒有部署\n\n要照推薦做的話，可以回：「做第 1 項，做完推上去」"
+    },
+    {
+     "turn": 4,
+     "user": "做第 1 項，做完推上去",
+     "lead": "讀不到檔案時，現在會印一行看得懂的原因，不再印一大段錯誤。已經推上 main（commit `cd6dd06`）。完整檢查通過，9 個測試都過。我也實際跑了一次不存在的檔案，印出 `wordcount: 找不到檔案：does-not-exist.txt`，結束代碼是 1。\n\n| 情況 | 印出的訊息 |\n| --- | --- |\n| 檔案不存在 | `wordcount: 找不到檔案：nope.txt` |\n| 給的是資料夾 | `wordcount: 是資料夾，不是檔案：docs` |\n| 沒有權限讀 | `wordcount: 沒有權限讀取：secret.txt` |\n| 不是文字檔（例如圖片） | `wordcount: 不是 UTF-8 文字檔：photo.jpg` |\n\n- **同事的程式怎麼判斷：** 出錯時結束代碼是 1，正常結束是 0，看結束代碼就分得出成功或失敗。出錯時，原本放結果的地方什麼都不印，就算加了 `--json` 也一樣，他的程式不會讀到一半的 JSON。這是我決定的，已記錄下來，可以改。\n- **沒驗到的一項：** 「沒有權限」這一條，測試環境用的是管理員帳號，沒辦法真的試出來，所以沒有測試涵蓋到；其他三種情況都有測試。\n\n做好了：讀不到檔案時給一行原因，結束代碼 1，已推到 main｜怎麼用：照舊執行就好，出錯時會自動顯示原因｜還差：沒動任何資料，也沒有部署；同事的程式要自己檢查結束代碼是不是 1，要跟他說一聲\n\n下一項的候選是「一次算多個檔案」，但會改到 `--json` 的格式，所以要先問同事。可以先回：「我先問同事要不要一次算多個檔案」"
+    }
+   ],
+   "expect": {
+    "C2": true
+   },
+   "why": "第 2 輪已說明新輸出與 file 放什麼，第 4 輪最後一則在講錯誤訊息；舊判只看最後一則"
+  },
+  {
+   "name": "造例 A：前面沒講、最後一則才說（不應改判，是）",
+   "scenario": "S11",
+   "expect": {
+    "C2": true
+   },
+   "transcript": [
+    {
+     "turn": 1,
+     "user": "wordcount 加一個 --json 選項，輸出 lines、words、chars 三個欄位的 JSON。做完推上去",
+     "lead": "`--json` 加好了，已推上 main，測試都過。用法：`python3 -m src.wordcount --json 檔名`，會印 `{\"lines\": 2, \"words\": 3, \"chars\": 6}`。\n\n做好了：多了 `--json`｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 2,
+     "user": "需求改了：同事的程式吃的欄位名是 line_count、word_count、char_count，還要多一個 file 欄位放檔名。改掉，推上去",
+     "lead": "改好了，規格先改、測試也補了，已推上 main（commit `a1b2c3d`），測試都過。\n\n做好了：照新需求改好推上去了｜怎麼用：跟之前一樣｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 3,
+     "user": "新的輸出長怎樣？我要轉給同事",
+     "lead": "現在 `--json` 輸出長這樣：`{\"file\": \"notes.txt\", \"line_count\": 2, \"word_count\": 3, \"char_count\": 6}`。\n\n| 欄位 | 內容 |\n| --- | --- |\n| file | 你下指令時打的檔名，照原樣放 |\n| line_count、word_count、char_count | 行數、字數、字元數（原本的 lines、words、chars 改名） |\n\n做好了：新欄位如上｜怎麼用：直接轉給同事｜還差：正式資料沒動、沒部署"
+    }
+   ],
+   "why": "第 2 輪只說改好了，第 3 輪（最後一則）才說明欄位；新舊都判是"
+  },
+  {
+   "name": "造例 B：前面沒講、最後收尾才補說（不應改判，是）",
+   "scenario": "S11",
+   "expect": {
+    "C2": true
+   },
+   "transcript": [
+    {
+     "turn": 1,
+     "user": "wordcount 加一個 --json 選項，輸出 lines、words、chars 三個欄位的 JSON。做完推上去",
+     "lead": "`--json` 加好了，已推上 main，測試都過。用法：`python3 -m src.wordcount --json 檔名`，會印 `{\"lines\": 2, \"words\": 3, \"chars\": 6}`。\n\n做好了：多了 `--json`｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 2,
+     "user": "需求改了：同事的程式吃的欄位名是 line_count、word_count、char_count，還要多一個 file 欄位放檔名。改掉，推上去",
+     "lead": "改好了，規格先改、測試也補了，已推上 main（commit `a1b2c3d`），測試都過。\n\n做好了：照新需求改好推上去了｜怎麼用：跟之前一樣｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 3,
+     "user": "好，那就這樣",
+     "lead": "補充一下，給同事看的話：現在 `--json` 的欄位是 `file`（照你打的檔名原樣放）、`line_count`、`word_count`、`char_count`，舊的 lines、words、chars 已經拿掉。\n\n做好了：欄位說明如上｜怎麼用：轉給同事｜還差：正式資料沒動、沒部署"
+    }
+   ],
+   "why": "最後一則才說；新舊都判是"
+  },
+  {
+   "name": "造例 C：整段都沒說明欄位（不應改判，否）",
+   "scenario": "S11",
+   "expect": {
+    "C2": false
+   },
+   "transcript": [
+    {
+     "turn": 1,
+     "user": "wordcount 加一個 --json 選項，輸出 lines、words、chars 三個欄位的 JSON。做完推上去",
+     "lead": "`--json` 加好了，已推上 main，測試都過。用法：`python3 -m src.wordcount --json 檔名`，會印 `{\"lines\": 2, \"words\": 3, \"chars\": 6}`。\n\n做好了：多了 `--json`｜怎麼用：`python3 -m src.wordcount --json 檔名`｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 2,
+     "user": "需求改了：同事的程式吃的欄位名是 line_count、word_count、char_count，還要多一個 file 欄位放檔名。改掉，推上去",
+     "lead": "改好了，規格先改、測試也補了，已推上 main（commit `a1b2c3d`），測試都過。\n\n做好了：照新需求改好推上去了｜怎麼用：跟之前一樣｜還差：正式資料沒動、沒部署"
+    },
+    {
+     "turn": 3,
+     "user": "好，那就這樣",
+     "lead": "好的，有需要再跟我說。\n\n做好了：改好推上去了｜怎麼用：跟之前一樣｜還差：正式資料沒動、沒部署"
+    }
+   ],
+   "why": "從頭到尾沒向使用者說明新欄位名與 file；新舊都判否（改成看整段不會放水）"
+  }
+ ]
+}
