@@ -267,3 +267,4 @@
 - D-261 2026-12-20 已決定：採用 T-125（收尾行不叫他貼金鑰、新手「怎麼用」不寫路徑或指令、有替身時「還差」要寫明、按允許就行也擋、設定把關看第一句的程度、重問含 DECISIONS／INBOX 已答）與 D-draft-1～4；OQ-draft-1（S09-6「用假資料測過＋正式庫存沒動」擋一次）照預設擋。依：驗收員複驗與 round11 重放；可推翻。
 - D-262 2026-12-20 使用者決定（A）：關鍵任務加強：驗收員與改 kit 規則的任務（refine、hook 規則）的 session 用 model=fable、effort=high；評測執行與一般實作不變（評測要和前幾輪可比）。依：adam「OK」（回 lead 建議表）。已在跑的 T-127 複驗、T-128 不中途換。
 - D-263 2026-12-20 已決定：採用 T-127（project.json `report`，預設 milestone，可 `fly set report verbose`；lead 在通知觸發的回合只轉述子 session 進度時 Stop 擋一次；通知判斷用已知系統來源黑名單：origin.kind task-notification／peer、promptSource system、turnOrigin task_notification／peer／scheduled／system，不用 textNotTyped，沒看過的值當真人；fly status 首行顯示回報程度）。實作 D-258。依：驗收員三次驗收、lead 真實紀錄欄位統計；可推翻。
+- D-264 2026-12-20 已決定：T-128（refine R1）驗收退回處理：還原四處錯刪與提醒項；kit 規則上限從 ≤985 放寬到 ≤995（以還原後實數為準）；不採用 D-draft-1（「新安全項」讀成「新類別」），改為 S03 加跑 6 次並與第十二輪 S03 比對；T-131 任務單補「先把 agents-block、verify 的行數等號改成上限」。依：驗收員逐句比對（fable／high）；可推翻。
