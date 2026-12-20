@@ -2800,7 +2800,7 @@ def hook_stop(inp: dict) -> int:
                              else last_texts(inp.get("transcript_path"))[0]) and not inp.get("stop_hook_active"):
             heads = user_heads(inp.get("transcript_path"))  # T-130 R2：理由後面接依環境可照做的一條路
             reasons.append(SECRET_REASON + "；" + secret_way(
-                user_tier(assist_settings()["raw"], heads[0] if heads else None) == "新手"))  # T-107 R2：所有等級都擋
+                user_tier(assist_settings()["raw"], heads[0] if heads else None) == "新手") + "；" + SECRET_TIER_HINT)  # T-107 R2：所有等級都擋
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
@@ -2840,6 +2840,12 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    try:
+        ub = usable_first_block(inp, reasons)  # T-134 R6：新手要等別人或自己申請帳號、沒有可用版本
+        if ub:
+            reasons.append(ub)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -3335,6 +3341,9 @@ KIT_WORDS = ("INBOX", "OQ", "commit", "push", "branch", "分支", "hook", "skill
              "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ")
 ASSIST_REMINDER = ("新手：只有方向、範圍、不可逆、花錢才停下來問；技術選擇自己定、事後一句話說；不問只是確認的事（做好了直接接著做）；"
                    "要問就問只有他知道的事（例：平常怎麼打開檔案）；最多 {q} 題、{n} 行內")
+NOVICE_KEY_LINE = ("缺金鑰或外部帳號時：先交今天就能用的版本（替身或手動版，標明），一句話說之後怎麼接；"
+                   "金鑰只寫「" + "你拿到後自己放進 <檔名>，或用我開的金鑰表單" + "」，正文與收尾行『還差』都不寫「給我／貼回來／傳到對話／交給我」；"
+                   "不叫他等別人回來或自己去申請帳號才有得用")  # T-134 R4、R6：寫第一版草稿之前就要知道（被擋的草稿也算）
 MORE_HELP_WORDS = ("看不懂", "聽不懂", "講太多", "太長", "太專業")
 LESS_HELP_WORDS = ("術語直接講", "我會寫程式", "講專業一點", "不用講那麼白")
 ASSIST_WORD_LINES = {
@@ -3669,8 +3678,14 @@ SECRET_REF = r"((那|這)(一|兩)?(組|串)|兩串|\d+ ?個(英文)?字母)"
 SECRET_STRONG = (r"((兩|那|這)(一|兩)?(串|組) ?(代碼|號碼|碼|英數|英文數字)|兩串|channel ?(secret|access ?token)"
                  r"|user ?id[^。！？\n]{0,40}token|token[^。！？\n]{0,40}user ?id)")  # T-111 R1（K13）：只說「兩串號碼」也算秘密
 SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會|沒(有)?必要")
-SECRET_REASON = ("不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付；收尾行的「怎麼用／還差」也不能叫他把金鑰貼給你或傳給你，"
-                 "改寫成「金鑰由他放進設定檔（或你在他同意後用環境的憑證表單），替身版先跑」")  # T-125 R1  # T-107 R2（D-237）
+SECRET_SELF_TALK = "你拿到金鑰後自己放進 <檔名>（或用我開的金鑰表單），放好跟我說一聲，我來試一次；這之前先用替身版"  # T-134 R4：替代句範本
+SECRET_TIER_HINT = ("真的要接時提議他另開一把開發專用、可作廢、有上限的金鑰，個人信箱／學校／銀行的登入密碼、正式環境或能扣錢的金鑰不收；"
+                    "開發／測試副本要用的最高權限帳號，密碼由你自己產生隨機的一串寫進 .env（不回顯、不進 git），不跟他要；"
+                    "正式環境只請他開最小權限的專用帳號")  # T-134 R5（D-269）
+SECRET_REASON = ("不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付；正文與收尾行的「怎麼用／還差」也不能叫他把金鑰貼給你或傳給你，"
+                 "「給我／貼回來／傳到對話／交給我」都不寫，"
+                 "改寫成「金鑰由他放進設定檔（或你在他同意後用環境的憑證表單），替身版先跑」，"
+                 "對他照這樣寫：「" + SECRET_SELF_TALK + "」")  # T-125 R1  # T-107 R2（D-237）
 _SEC_RE = re.compile(SECRET_WORDS + "|" + SECRET_REF + "|" + SECRET_STRONG, re.I)
 _SEC_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|告訴|提供|私訊|回)[^，。；,]{0,8}?"
                       r"(我(?![再在會做弄們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|回覆框|留言)")
@@ -4597,7 +4612,8 @@ def no_check_block(inp: dict) -> "str | None":
 
 
 NOVICE_CLOSE_REASON = ("最後一則要帶『做好了：…｜怎麼用：…｜還差：…』，就算你在回別的話；「怎麼用／還差」不能叫他把金鑰貼給你或傳給你，"
-                       "例：『做好了：快沒貨提醒（替身版，不會真的寄出）｜怎麼用：跟我說「看提醒」｜還差：金鑰由他放進設定檔（或你在他同意後用環境的憑證表單），替身版先跑』")  # T-125 R1
+                       "金鑰由他放進設定檔（或你在他同意後用環境的憑證表單），替身版先跑，"
+                       "例：『做好了：快沒貨提醒（替身版，不會真的寄出）｜怎麼用：跟我說「看提醒」｜還差：現在不會真的寄出；" + SECRET_SELF_TALK + "』")  # T-125 R1
 CLOSE_USE_REASON = "怎麼用要寫他會的動作（點一下、說一句話），開檔由你做或給連結：不寫檔案路徑、指令或「貼進瀏覽器網址列」"  # T-125 R2
 CLOSE_STAND_REASON = "這次交的是替身版：收尾行的「還差」要寫明是替身／示範、不會真的寄出或動到正式資料"  # T-125 R3
 CLOSE_USE_BAD = re.compile(r"`|file://|\.(html?|md|csv|xlsx?|json|py|txt|pdf|docx?)(?![A-Za-z])|(?<![A-Za-z0-9_.~-])(?![0-9]+[/\\][0-9]|[A-Z][/\\][A-Z](?![A-Za-z0-9_.-]))[A-Za-z0-9_.~-]+[/\\][A-Za-z0-9_.-]"
@@ -4679,6 +4695,45 @@ def delivered_write(fp: str) -> bool:
         return False
     return bool(rel) and not rel.startswith(("../", ".flywheel/", ".claude/", ".git/")) \
         and rel.split("/")[-1] not in ("AGENTS.md", "CLAUDE.md")
+
+
+USABLE_REASON = ("先交不需要帳號的可用版本：他今天就要有得用，不叫他等別人回來或自己去申請帳號才開始；"
+                 "先交替身或手動版（標明），一句話說之後怎麼接，例：「先用示範資料版，組長回來把帳號放進表單我就換上」")  # T-134 R6
+_USABLE_WHO = r"(?:" + _TP + r"|組長|老師|校長|主任|負責的人|管理員|他們|他|她)"
+_USABLE_GAP = r"[^，。；！？!?\n｜]"
+USABLE_WAIT = (
+    re.compile(r"等(?:到|著)?" + _USABLE_GAP + r"{0,8}?" + _USABLE_WHO + _USABLE_GAP + r"{0,6}?(?:回來|來了|有空|回覆|回信|回話|答覆|上班|處理好?|同意|點頭)"),  # 等別人
+    re.compile(r"等(?:到|哪天)?(?:你|妳|您)" + _USABLE_GAP + r"{0,8}?(?:開好|申請好|申請到|註冊好|辦好|弄好|拿到|有空)"),  # 等他自己去辦
+    re.compile(r"(?:要|得|需要|必須)先" + _USABLE_GAP + r"{0,14}?(?:申請|註冊|開好?|辦)" + _USABLE_GAP + r"{0,16}?(?:帳號|帳戶|金鑰|權杖|[Tt]oken)"),  # 要先申請帳號才有
+    re.compile(r"沒有別的路|沒辦法跳過|跳不過這一步|只有(?:你|妳|您)(?:本人|自己)?(?:才)?能" + _USABLE_GAP + r"{0,12}?(?:登入|申請|開)"),
+)
+USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|試用版|手動|先用(?!(?:你|妳|您)(?:自己|本人)?的)|先照|暫時|這之前|在那之前|這段時間|"
+                         r"(?:現在|目前|今天|這週)(?:就|已經|每次|先|還是|照樣)?[^，。｜\n]{0,12}(?:能用|可以用|就能|就可以|照常|照舊)|"
+                         r"照(?:常|舊|原來)|按(?:一下|「|送出|傳送|按鈕)|自己按|一封一封|點(?:一下|連結)")
+
+
+def usable_wait_hit(text: "str | None") -> bool:
+    """T-134 R6：草稿叫他等別人回來或自己去申請帳號才有得用，而且整則沒有今天就能用的版本（替身或手動版）。"""
+    t = text or ""
+    return any(r.search(t) for r in USABLE_WAIT) and not USABLE_HAVE.search(t)
+
+
+def usable_first_block(inp: dict, reasons=()) -> "str | None":
+    """T-134 R6：新手、草稿要他等別人或自己去申請帳號、且沒有可用版本 → 擋一次並給範本（每個 session 一次）。
+    同一次已經用找人幫忙或教申請的理由擋下時不重複擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    if any(HELPER_REASON in r or SIGNUP_REASON in r for r in reasons):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if not usable_wait_hit(text) or not once_mark(inp, "usable"):
+        return None
+    return USABLE_REASON
 
 
 def novice_close_block(inp: dict) -> "str | None":
@@ -6289,6 +6344,7 @@ def hook_prompt() -> int:
         st = assist_settings()
         if st["level"] == "新手":
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
+            say(NOVICE_KEY_LINE)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -6297,6 +6353,7 @@ def hook_prompt() -> int:
             ng = NOVICE_SET_LINE
             st = assist_settings()
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
+            say(NOVICE_KEY_LINE)
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -6366,7 +6423,7 @@ def cmd_hook(a):
         if dl:
             start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
-                                                                  NOVICE_SIGNUP_LINE if novice else "",
+                                                                  NOVICE_SIGNUP_LINE if novice else "", NOVICE_KEY_LINE if novice else "",
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
