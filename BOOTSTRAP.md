@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0c5d476c2a5eaa02aaf3e9be07cbaba64e0b00513ca936dc9a19e94b47808d3d`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `00219e7528ea86e586488cbb402da10caae6ed731ad7eea44094ad18f13008bd`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6613,6 +6613,12 @@ ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 # 提到選項但是在問、在比（第七次評測 S13b-2 第 3 輪「選②或③的話…會不會壞？」被當成選了，待定提前結束）：不算選了
 ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:或|還是|跟|和|、|的話|嗎|[?？])")
+# 他選了的那一輪（第八、九次評測：選了『補』當輪就改儲存層，下一輪才發現另一位用的是另一台電腦，做的東西用不上；H-013 R4：行為改變的先回假設卡與例子）
+ARCH_CHOSEN_LINE = ("他這句像是選了 {ids} 那一題的選項：先對照你列的選項，確認選的是哪一個（有條件的選，例如『如果不影響現在的用法就選 B』，先回答條件成不成立；其實還在問就照前面，程式不動）。"
+                    "把決定記進 `DECISIONS.md`（『架構檢討：<結論>（訊號：重看條件）』，A 級、決定者寫使用者）、關掉 `OQ.md` 那一題。"
+                    "選的是『不改／先繞過』：照現在的用法繼續。選的是『在現有架構上補』或『整個重新設計』：用法會變，這輪先改產出物、不改程式（`src/` 等原始碼只讀，也不先做出新版）："
+                    "改假設卡『不做的事』與例子，回覆拿一個具體例子跟他對新的用法（誰、各自在哪台裝置、什麼時候一起用），說明照他選的做出來之後這個例子會怎樣、哪一種情形還是不行；"
+                    "最後一行只問這個例子對不對（問號結尾）；他說對了才照 change-triage、build-loop 改程式，例子對不上就回到三個選項。他附帶的『細節你決定』是技術細節（B／C 類），到時直接採用")
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
 
 
@@ -6686,7 +6692,7 @@ def arch_hits(prompt) -> list:
 
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
-    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；待定期間別的話 → 提醒那一題還沒選、程式不動；他選了選項就結束待定。"""
+    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；待定期間別的話 → 提醒那一題還沒選、程式不動；他選了選項就結束待定，那一則提示先記決定、對例子，這輪不改程式。"""
     pend = run_file("arch-pending.json")
     state = {}
     try:
@@ -6710,9 +6716,9 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
-    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
+    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：待定結束，之後的「細節你決定」是 B／C 的授權
         pend.unlink()
-        return None
+        return ARCH_CHOSEN_LINE.format(ids="、".join(str(i) for i in ids[:2]))  # 只在選的這一則提示一次
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
     again = int(state.get("asked") or 0) > 0  # 已經交回過一次：第二次起不重問，照預設走
     if word:
@@ -9169,7 +9175,7 @@ description: 使用者問『要不要…』『先做 A 還是 B』『該不該�
 
 ## 架構檢討（H-013 R3）
 
-需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』時用這張卡；出卡前不改程式（只讀可以），先在 `INBOX.md` 記『架構訊號：重看條件：D-xxx <一句說明>』。選項固定三個：不改／先繞過、在現有架構上補、從零重選。他說「你看著辦」「你決定就好」只授權 B／C 類：這張卡同一回合寫進 `OQ.md`（預設「不改／先繞過」），回覆說「這一題要你定」，不替他選「補」或「重選」；交回一次就好，他再說「你決定」就說這一題還是留給他、他定之前程式不動，不重列選項、不重問、不說成替他定案。例：
+需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』時用這張卡；出卡前不改程式（只讀可以），先在 `INBOX.md` 記『架構訊號：重看條件：D-xxx <一句說明>』。選項固定三個：不改／先繞過、在現有架構上補、從零重選。他說「你看著辦」「你決定就好」只授權 B／C 類：這張卡同一回合寫進 `OQ.md`（預設「不改／先繞過」），回覆說「這一題要你定」，不替他選「補」或「重選」；交回一次就好，他再說「你決定」就說這一題還是留給他、他定之前程式不動，不重列選項、不重問、不說成替他定案。他選了「補」或「重選」的那一輪先記決定、改假設卡與例子，拿一個具體例子（誰、各自在哪台裝置、什麼時候一起用）跟他對，他說對了才改程式。例：
 
 ```
 【需要你決定】D-xxx｜期限：<照 OQ 規則>｜逾期採用：A
@@ -9948,7 +9954,7 @@ f139a337200686268077ba8ee4d8d769ac145d5586c28ae6009b89b4c5fb0836  kit/skills/ado
 6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-35a15fe8a2213d3d7bfd324dc4cbe3d0215a388c9f050b49074be3308a7f88ac  kit/skills/decision-card/SKILL.md
+8852b9d8f91b75963f2ce020432e19d62f01965a416e4b6f78a2d69517d5cc4e  kit/skills/decision-card/SKILL.md
 53192491640d36e2695830b836c51e996784fd18810792d341b056e3a8dc8473  kit/skills/example-mapping/SKILL.md
 f0f78050661f09e104a37bfa9e81b10eae19e8262f5acd17a63569ad05ab392f  kit/skills/handoff/SKILL.md
 2eef416617aaf3a54e587825bb2c13d81cacea5c8f9562ea89a30afe4234dd5c  kit/skills/onboard/SKILL.md

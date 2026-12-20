@@ -6450,6 +6450,12 @@ ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 # 提到選項但是在問、在比（第七次評測 S13b-2 第 3 輪「選②或③的話…會不會壞？」被當成選了，待定提前結束）：不算選了
 ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:或|還是|跟|和|、|的話|嗎|[?？])")
+# 他選了的那一輪（第八、九次評測：選了『補』當輪就改儲存層，下一輪才發現另一位用的是另一台電腦，做的東西用不上；H-013 R4：行為改變的先回假設卡與例子）
+ARCH_CHOSEN_LINE = ("他這句像是選了 {ids} 那一題的選項：先對照你列的選項，確認選的是哪一個（有條件的選，例如『如果不影響現在的用法就選 B』，先回答條件成不成立；其實還在問就照前面，程式不動）。"
+                    "把決定記進 `DECISIONS.md`（『架構檢討：<結論>（訊號：重看條件）』，A 級、決定者寫使用者）、關掉 `OQ.md` 那一題。"
+                    "選的是『不改／先繞過』：照現在的用法繼續。選的是『在現有架構上補』或『整個重新設計』：用法會變，這輪先改產出物、不改程式（`src/` 等原始碼只讀，也不先做出新版）："
+                    "改假設卡『不做的事』與例子，回覆拿一個具體例子跟他對新的用法（誰、各自在哪台裝置、什麼時候一起用），說明照他選的做出來之後這個例子會怎樣、哪一種情形還是不行；"
+                    "最後一行只問這個例子對不對（問號結尾）；他說對了才照 change-triage、build-loop 改程式，例子對不上就回到三個選項。他附帶的『細節你決定』是技術細節（B／C 類），到時直接採用")
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
 
 
@@ -6523,7 +6529,7 @@ def arch_hits(prompt) -> list:
 
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
-    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；待定期間別的話 → 提醒那一題還沒選、程式不動；他選了選項就結束待定。"""
+    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；待定期間別的話 → 提醒那一題還沒選、程式不動；他選了選項就結束待定，那一則提示先記決定、對例子，這輪不改程式。"""
     pend = run_file("arch-pending.json")
     state = {}
     try:
@@ -6547,9 +6553,9 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
-    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
+    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：待定結束，之後的「細節你決定」是 B／C 的授權
         pend.unlink()
-        return None
+        return ARCH_CHOSEN_LINE.format(ids="、".join(str(i) for i in ids[:2]))  # 只在選的這一則提示一次
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
     again = int(state.get("asked") or 0) > 0  # 已經交回過一次：第二次起不重問，照預設走
     if word:

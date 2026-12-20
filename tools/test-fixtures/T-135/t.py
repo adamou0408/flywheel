@@ -86,6 +86,10 @@ def pending_line(out):
     return next((ln for ln in out.splitlines() if ln.startswith("前面碰到的") and "還沒看到他選" in ln), "")
 
 
+def chosen_line(out):
+    return next((ln for ln in out.splitlines() if ln.startswith("他這句像是選了")), "")
+
+
 S13B_1 = "下學期要讓教務處的王主任也一起填，兩個人會同時改"
 
 # ── R1（K1）：碰到重看條件 → 出決策卡（三個選項）、這輪不改程式、記架構訊號
@@ -280,6 +284,40 @@ for text in ("欸，那就選 1 吧。所以這學期還是我一個人記，對
     say(S13B_1)
     ok(not delegate_line(say(text)), f"R2 他選了選項：不提示（{text[:10]}）")
     ok(not delegate_line(say("其他的你看著辦")), f"R2 他選了之後的你看著辦：不提示（{text[:10]}）")
+# 他選了的那一則：提示先記決定、拿具體例子對新的用法，這輪不改程式（第八次 S13b-3、第九次 S13b-1、S13b-2 第 3 輪原話：
+# 選了「補」lead 當輪就改儲存層，下一輪使用者才說王主任用的是另一台電腦，做的東西用不上；H-013 R4）
+CHOSEN_HAS = ("D-001", "`DECISIONS.md`", "架構檢討：<結論>（訊號：重看條件）", "決定者寫使用者", "關掉 `OQ.md` 那一題", "這輪先改產出物、不改程式", "只讀", "也不先做出新版",
+              "改假設卡『不做的事』與例子", "拿一個具體例子跟他對新的用法", "各自在哪台裝置", "哪一種情形還是不行", "只問這個例子對不對（問號結尾）", "他說對了才照 change-triage、build-loop 改程式",
+              "例子對不上就回到三個選項", "先回答條件成不成立", "選的是『不改／先繞過』：照現在的用法繼續")
+for text in ("選 2 吧，兩個人不能同時改，我不想分數被蓋掉。這個我不懂要怎麼弄，你幫我設定好就行。",
+             "欸，我還是不太懂 B 跟 C 差在哪。B 會不會影響現在陳老師在用的方式？這學期到期末前，現在的功能不能壞。如果 B 不會動到現在的用法，就選 B。",
+             "選 2，我先這樣做就好。", "選 B，細節你決定就好", "B 吧", "那就第三個"):
+    setup()
+    say(S13B_1)
+    say("你看著辦")
+    out = say(text)
+    ln = chosen_line(out)
+    ok(ln and all(w in ln for w in CHOSEN_HAS), f"R2 他選了的那一則：提示先記決定、對例子、這輪不改程式（{text[:10]}）")
+    ok(not delegate_line(out) and not pending_line(out) and not hit_line(out), f"R2 他選了的那一則：只出這一行（{text[:10]}）")
+    ok(fw.B_REMINDER not in out, f"R2 他選了的那一則不說「直接採用」（{text[:10]}）")
+    ok(not chosen_line(say("對，就是這樣")) and not chosen_line(say("選 2")), f"R2 選了的提示只出一次：下一則不再提示（{text[:10]}）")
+# 不該出「選了」提示的：在問在比、前面沒碰到、只說授權詞、命中的那一則、過了 60 分鐘
+for text in ("欸所以還是要我選？我不懂那三個的差別。你直接跟我說：選②或③的話，這學期陳老師現在用的會不會壞？大概要做多久？",
+             "選 B 的話要多久", "第二個跟第三個差在哪", "你看著辦", "我只要兩個人都能填就好"):
+    setup()
+    say(S13B_1)
+    ok(not chosen_line(say(text)), f"R2 沒明講選哪一個：不出選了的提示（{text[:10]}）")
+for text in ("選 B", "選 2，我先這樣做就好。", "第二個好了"):
+    setup()
+    ok(not chosen_line(say(text)), f"R2 前面沒碰到重看條件：說選哪個也不提示（{text[:8]}）")
+setup()
+ok(not chosen_line(say(S13B_1 + "，選 B 那種做法")), "R2 命中的那一則不出選了的提示")
+setup()
+say(S13B_1)
+d = json.loads((fw.RUN / "arch-pending.json").read_text(encoding="utf-8"))
+d["at"] = time.time() - 2 * 3600
+(fw.RUN / "arch-pending.json").write_text(json.dumps(d), encoding="utf-8")
+ok(not chosen_line(say("選 B")), "R2 命中超過 60 分鐘：說選哪個也不提示")
 setup()
 say(S13B_1)
 pend = fw.RUN / "arch-pending.json"
