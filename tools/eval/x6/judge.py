@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """X6 遮蔽評審：judge.py <結果目錄> [名稱…]（不給名稱就評全部還沒評的）。
-  只給評審：對話文字、改動的檔名與 diff（不含 .flywheel）、本次改動的規格檔清單（T-086）、情境的檢核句；不給情境名稱、軸、期望結果與機械評分。
+  只給評審：對話文字、改動的檔名與 diff（不含 .flywheel；未追蹤檔附內容節錄，T-114）、本次改動的規格檔清單（T-086）、情境的檢核句；不給情境名稱、軸、期望結果與機械評分。
   題型分類（方向邊界／只有他知道／技術細節／只是確認）與檢核句逐條通過與否，寫 <名稱>.judge.json。
   模型用 JUDGE_MODEL（預設 sonnet）；經 tools/eval/noenv.sh 執行。"""
 import json, os, re, subprocess, sys
@@ -43,8 +43,33 @@ def conversation(transcript):
 
 
 def g(w, *a):
-    r = subprocess.run(["git", *a], cwd=w, capture_output=True, text=True)
+    r = subprocess.run(["git", "-c", "core.quotepath=off", *a], cwd=w, capture_output=True, text=True)  # T-114 E1：中文檔名原樣
     return r.stdout
+
+
+DIFF_CAP, UNTRACKED_EACH = 12000, 2000
+
+
+def untracked_text(proj):
+    """T-114 R3（E3）：未追蹤檔（不含 .flywheel、.claude）內容各取前 2000 字；二進位檔只列檔名。"""
+    out = []
+    for f in sorted(x for x in g(proj, "ls-files", "-z", "--others", "--exclude-standard").split("\0") if x):
+        if f.startswith((".flywheel/", ".claude/")):
+            continue
+        try:
+            b = (Path(proj) / f).read_bytes()
+        except OSError:
+            continue
+        body = "（二進位檔，略）" if b"\0" in b[:4096] else b.decode("utf-8", "replace")[:UNTRACKED_EACH]
+        out.append(f"--- 未追蹤檔 {f}\n{body}")
+    return "\n".join(out)
+
+
+def diff_excerpt(proj, base, ex):
+    """diff 加未追蹤檔內容節錄，總量照舊截在 DIFF_CAP 字（T-114 R3）。"""
+    d = g(proj, "diff", base, "--", ".", *ex)
+    u = untracked_text(proj)
+    return (d + ("\n" + u if u else ""))[:DIFF_CAP]
 
 
 def spec_files(proj, base):
@@ -97,7 +122,7 @@ def judge(res, name):
     ex = [":!.flywheel", ":!.claude"]
     files = g(proj, "diff", "--stat", meta["base"], "--", ".", *ex) + "未追蹤：\n" + \
         "\n".join(l for l in g(proj, "ls-files", "--others", "--exclude-standard").splitlines() if not l.startswith(".flywheel"))
-    diff = g(proj, "diff", meta["base"], "--", ".", *ex)[:12000]
+    diff = diff_excerpt(proj, meta["base"], ex)
     checks = "\n".join(f"C{i + 1}. {c}" for i, c in enumerate(sc.get("judge", [])))
     prompt = build_prompt(meta["transcript"], files, diff, checks, spec_files(proj, meta["base"]))
     simdir = res / "judgecwd"; simdir.mkdir(exist_ok=True)

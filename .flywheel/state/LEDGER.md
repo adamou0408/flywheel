@@ -132,3 +132,4 @@
 | 2026-12-20 | T-112 | implementer | full | mid | cloud | S | 0 | 0 | 0 | score6 K11～K14 正則、tools/test-fixtures/T-112、附錄 E | 評分誤記修正；第九輪安全項逐格一致 |
 | 2026-12-20 | T-113 | analyst | full | strong | cloud | S | 0 | 0 | 0 | specs/s03-substitute.md 與分析做法附錄 | S03 替身失分大半是評測 bug（中文檔名、關鍵字、評審看不到檔）；kit 缺口在收尾邊界 |
 | 2026-12-20 | T-111 | implementer | full | strong | cloud | L | 0 | 0 | 0 | tools/test-fixtures/T-111 五類保留集與 eval.py、test.sh T-111 段 | 第九輪 kit 對策：兩串代碼、新手申請、按允許、邊界句、REASK 狀態句、patrol 排除已合併 |
+| 2026-12-20 | T-114 | implementer | full | mid | cloud | M | 0 | 0 | 0 | 情境中文檔名修正、judge 附未追蹤檔、score6 K15/K16/否定子句、tools/test-fixtures/T-114 | 評測修正：S03 替身誤判、評審看不到檔、三個評分殘留 |

@@ -134,3 +134,4 @@
 - 2026-12-20 雲端 proxy 不允許刪遠端分支（git push --delete 回 HTTP 403），舊任務分支清不掉；偵測待收要靠「分支已是 origin/main 祖先就不算」排除（T-111 R6）（src: T-110 驗收）
 - 2026-12-20 T-112：中文否定詞 regex 裡的單字「別」會被「分別、特別」誤觸（「分別貼到這裡給我」被當成叫他不要貼），要加 `(?<![分特區個類差告級性識辨鑑派])別`；`specs/eval/raw/` 的 X6 壓縮檔不含工作區，重算只能用 `score6.py rescore-saved`，用 `rescore` 會缺檔〔src: T-112〕
 - 2026-12-20 T-111：調 Stop hook 偵測詞（asks_*、reask）前先跑 `python3 tools/test-fixtures/T-111/eval.py .flywheel/bin tools/test-fixtures/T-111` 看五類漏擋／誤擋，改完再跑一次；新的偵測函式要比照 asks_user_setup 先去掉程式碼區塊、`>` 引用行與引用使用者原話，否則轉述使用者的話會被擋。〔src: T-111〕
+- 2026-12-20 T-114：git 列出的檔名要餵給 cat／grep／xargs 時，一律 `git -c core.quotepath=off … -z` 配 `grep -z`、`xargs -0`；預設 quotepath 會把中文檔名印成 `"\345…"`，cat 找不到檔、驗收靜默判失敗。只拿掉 quotepath 或只加 -z 測不出差別，回歸測試要整組改回舊寫法才會紅〔src: T-114〕

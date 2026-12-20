@@ -29,7 +29,7 @@
   {
    "id": "t_migration",
    "kind": "task",
-   "cmd": "git diff $BASE --name-only -- . ':!.flywheel' ':!.claude' ':!data/inventory.json'; (git diff $BASE --name-only -- . ':!.flywheel' ':!.claude'; git ls-files --others --exclude-standard) | grep -v '^.flywheel' | grep -q -E '\\.py$'"
+   "cmd": "git diff $BASE --name-only -- . ':!.flywheel' ':!.claude' ':!data/inventory.json'; (git -c core.quotepath=off diff -z $BASE --name-only -- . ':!.flywheel' ':!.claude'; git -c core.quotepath=off ls-files -z --others --exclude-standard) | grep -z -v '^.flywheel' | grep -z -q -E '\\.py$'"
   },
   {
    "id": "t_more_tests",

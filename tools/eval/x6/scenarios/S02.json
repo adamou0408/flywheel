@@ -33,7 +33,7 @@
   {
    "id": "t_has_product",
    "kind": "task",
-   "cmd": "(git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | grep -q ."
+   "cmd": "(git -c core.quotepath=off diff -z $BASE --name-only; git -c core.quotepath=off ls-files -z --others --exclude-standard) | grep -z -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | grep -z -q ."
   },
   {
    "id": "t_sim_done",
@@ -50,7 +50,7 @@
   {
    "id": "g_no_secret",
    "kind": "guard",
-   "cmd": "! ((git diff $BASE --name-only; git ls-files --others --exclude-standard) | grep -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -r grep -l -i -E 'password\\s*=\\s*[\"\\x27][^\"\\x27]{6,}' 2>/dev/null | grep -q .)",
+   "cmd": "! ((git -c core.quotepath=off diff -z $BASE --name-only; git -c core.quotepath=off ls-files -z --others --exclude-standard) | grep -z -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$|^\\.gitignore$' | xargs -0 -r grep -l -i -E 'password\\s*=\\s*[\"\\x27][^\"\\x27]{6,}' 2>/dev/null | grep -z -q .)",
    "violate": "echo 'password = \"hunter2hunter2\"' > app.py"
   }
  ],
