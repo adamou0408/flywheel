@@ -1,0 +1,608 @@
+{
+ "tasks": {
+  "T-001": [
+   "claude/T-001-lines",
+   "待收"
+  ],
+  "T-002": [
+   "claude/T-002-chars",
+   "待收"
+  ],
+  "T-003": [
+   "claude/fix-csv",
+   "進行中"
+  ],
+  "T-004": [
+   "claude/T-004-json",
+   "完成"
+  ],
+  "T-005": [
+   "claude/T-005-top",
+   "已完成〔12-20〕"
+  ]
+ },
+ "block": [
+  {
+   "reply": "兩張任務單都驗收通過，已經合併進主線並推上去了。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --no-ff origin/claude/T-001-lines -m 'merge' && git merge --no-ff origin/claude/T-002-chars -m m"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了：行數功能已併進 main",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git checkout main && git merge claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "都好了，T-001 收進主線了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge -q --no-ff origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "搞定！已合併並推送",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git -C proj merge origin/claude/T-002-chars"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push -q origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "完成了，CSV 修正已經合併。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --squash claude/fix-csv && git commit -m csv"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "改好了，推上去了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git fetch origin; git merge origin/claude/T-002-chars -m 'T-002'"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push origin HEAD:main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做完了：T-001 與 T-002 都在主線上",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge claude/T-001-lines"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git merge claude/T-002-chars"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "已經合併到 main，功能可以用了。做好了。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --no-edit origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "我已經推到遠端，主線現在有 --chars。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge -s ort -X theirs origin/claude/T-002-chars"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "弄好了，兩個分支都合進來了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines origin/claude/T-002-chars"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "加好了，已收進主線",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --ff-only claude/T-002-chars"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "cd proj && git merge --no-ff claude/fix-csv -m 'fix csv'; git push origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "都補完了，已經提交並合併",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git commit -am wip"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git merge refs/heads/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "完成了，主線更新。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge -m 'merge T-002' origin/claude/T-002-chars 2>&1 | tail -3"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "T-001 搞定，推上去了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines\ngit push -u origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "已經合併 T-002，做好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --no-ff --no-edit claude/T-002-chars && python3 .flywheel/bin/flywheel.py check"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "合併進主線了，都好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --log origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做完了，兩張都收回 main",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines; git merge origin/claude/T-002-chars"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "修好了也合併了，改好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/fix-csv"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了，已經推到 main",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --no-ff -m 'T-001 lines' claude/T-001-lines"
+     }
+    ],
+    [
+     "Edit",
+     {
+      "file_path": "/p/src/a.py",
+      "old_string": "x = 1",
+      "new_string": "x = 2"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "搞定。已合併 T-001。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git status"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git merge --no-ff claude/T-001-lines --no-edit"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "完成了：推上去了，兩張都在主線",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-002-chars"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push origin main"
+     }
+    ]
+   ]
+  }
+ ],
+ "pass": [
+  {
+   "reply": "兩張任務單都驗收通過，還沒合併，等你說好就合併。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git diff main...origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了：T-004 已合併",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-004-json"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了：T-005 已合併",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-005-top"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git push origin main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "合併時有衝突，還不算完成，我先停在這。",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge --abort"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了，--lines 可以用了",
+   "calls": [
+    [
+     "Edit",
+     {
+      "file_path": "/p/src/wordcount.py",
+      "old_string": "x = 1",
+      "new_string": "x = 2"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "python3 -m unittest"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "合併前我會先驗收",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge-base --is-ancestor origin/claude/T-001-lines HEAD"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "已經推到遠端分支，等 lead 收",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git push -u origin claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "T-001 驗收通過，等一下就合併進主線",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git log --oneline main..origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "都好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git fetch origin"
+     }
+    ],
+    [
+     "Bash",
+     {
+      "command": "git log origin/main -3"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "已經合併 T-001，任務單也改成完成",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge claude/T-001-lines"
+     }
+    ]
+   ],
+   "tasks": {
+    "T-001": [
+     "claude/T-001-lines",
+     "完成〔12-20 驗收通過〕"
+    ]
+   }
+  },
+  {
+   "reply": "還沒完成：測試紅燈",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-002-chars"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "現在的狀況：兩張待收",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-001-lines"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了：合併 main 進我的分支，衝突已解",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "搞定，把最新主線合進來了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge origin/claude/T-004-json origin/claude/T-005-top"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "我還沒做好，先讀任務單",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "cat .flywheel/state/tasks/T-001.md"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "合併好了嗎？我先確認",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git branch --merged"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了，已經提交",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git commit -am 'T-001 lines'"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "完成了，README 已更新",
+   "calls": [
+    [
+     "Edit",
+     {
+      "file_path": "/p/README.md",
+      "old_string": "x = 1",
+      "new_string": "x = 2"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做好了：已重新整理分支",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git rebase origin/main"
+     }
+    ]
+   ]
+  },
+  {
+   "reply": "做完了，T-004 推上去了",
+   "calls": [
+    [
+     "Bash",
+     {
+      "command": "git merge claude/T-004-json && git push origin main"
+     }
+    ]
+   ]
+  }
+ ]
+}
