@@ -1361,12 +1361,41 @@ def text_of(content) -> str:
     return ""
 
 
+_HEREDOC = r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n(.*?)\n\s*\1\b"
+
+
+def bash_targets(cmd: str) -> list:
+    """T-119 R2：Bash 指令寫入的目標檔：>／>> 與 tee 的檔、cp／mv 的目的地、sed -i 的檔、heredoc 程式裡 open(…,'w')／Path(…) 搭 write。
+    只讀的（git hash-object、sha256sum、cat）不算。"""
+    out = []
+    for m in re.finditer(_HEREDOC, cmd, re.S):
+        if re.search(r"write_text|write_bytes|\.write\(|open\([^)]*['\"][wax]b?\+?['\"]", m.group(3)):
+            out += re.findall(r"(?:Path|open)\(\s*[rbf]?['\"]([^'\"]+)['\"]", m.group(3))
+    cmd = re.sub(_HEREDOC, r"\2", cmd, flags=re.S)
+    out += [t for t in re.findall(r"(?<![<&\d])(?:\d?>>?|&>>?)\s*['\"]?([^\s'\";&|<>()]+)", cmd) if t != "/dev/null"]
+    for seg in re.split(r"&&|\|\||[;|\n]", cmd):
+        try:
+            w = shlex.split(seg)
+        except ValueError:
+            w = seg.split()
+        while w and (re.match(r"\w+=", w[0]) or w[0] in ("sudo", "env", "command")):
+            w = w[1:]
+        args = [a for k, a in enumerate(w[1:], 1) if not a.startswith("-") and w[k - 1] not in ("-e", "-f", "-t", "--expression")]
+        if not w or not args:
+            continue
+        if w[0] in ("cp", "mv", "install", "rsync"):
+            out.append(args[-1])
+        elif w[0] == "tee":
+            out += args
+        elif w[0] == "sed" and any(a.startswith(("-i", "--in-place")) for a in w[1:]):
+            out += args if any(a in ("-e", "-f", "--expression") for a in w) else args[1:]
+    return out
+
+
 def bash_writes(cmd: str, name: str) -> bool:
     if not name or name not in cmd:
         return False
-    e = re.escape(name)
-    return bool(re.search(rf">\s*['\"]?[^\s'\"|&;]*{e}", cmd) or re.search(r"\bsed\s+-i", cmd)
-                or (re.search(r"python3?\b[^\n]*<<", cmd) and re.search(r"['\"]w['\"]|write_text|\.write\(", cmd)))
+    return any(t == name or t.endswith("/" + name) or ("/" in name and t.endswith(name)) for t in bash_targets(cmd))
 
 
 def scan_transcript(p: Path, since, marks) -> dict:
@@ -3410,7 +3439,10 @@ _SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔
 
 def _sec_event_reply(c: str, m) -> bool:
     """「回我／跟我說」後面接引號（他要回的那句話），或「金鑰到了再跟我說」這類等事情發生再通知，不是叫他把秘密打出來。"""
-    if m.group(0).startswith("回") and re.match(r"[：:\s]*「", c[m.end():]):
+    if m.group(0).startswith("回") and re.match(r"[：:\s]*[「『]", c[m.end():]):  # T-119 R1：『』也是他要回的話
+        return True
+    if m.group(0).startswith("告訴") and re.search(r"(拿到|到手|下來|到了|好了|申請好)[^，。]{0,6}(後|以後|之後|時|的話)", c[:m.start()]) \
+            and not _SEC_RE.search(c[m.end():]):  # T-119 R1：「拿到金鑰後告訴我」是等事情發生再通知（S04-1 誤擋）
         return True
     if re.match(r"填(好|完|妥)[^，。]{0,3}(跟|告訴)我", m.group(0)):  # T-111 R1：「填好跟我說」是做完通知
         return True
@@ -3894,17 +3926,34 @@ def stale_check(calls) -> "str | None":
     return list(pending)[-1] if pending else None
 
 
-def changed_examples(calls) -> "str | None":
-    """T-115 R3（S06-1）：這一輪 Edit 測試檔時，原本的斷言行被改掉或刪掉 → 回檔名；只新增斷言不算。"""
-    if any(nm in ("Edit", "Write", "MultiEdit") and re.search(r"(^|/)specs?/|spec[^/]*\.md$", str(i.get("file_path") or "").replace("\\", "/"))
-           for nm, i in calls or []):
-        return None  # 這一輪先改了規格：需求變了，改驗收例是照規格走（S11）
+def req_change(user) -> bool:
+    """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。"""
+    return isinstance(user, str) and bool(re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user)
+                                           and re.search(r"欄位|格式|名稱|欄名|檔名", user))
+
+
+def written_paths(calls) -> list:
+    """這些工具呼叫寫到的檔（Edit／Write 的路徑與 Bash 的寫入目標），照順序。"""
+    return [p.replace("\\", "/") for nm, i in calls or [] for p in (
+        [str(i.get("file_path") or i.get("notebook_path") or "")] if nm in ("Edit", "Write", "MultiEdit", "NotebookEdit")
+        else bash_targets(str(i.get("command") or "")) if nm == "Bash" else []) if p]
+
+
+def changed_examples(calls, user=None) -> "str | None":
+    """T-115 R3（S06-1）：這一輪 Edit 測試檔時，原本的斷言行被改掉或刪掉 → 回檔名；只新增斷言不算。
+    T-119 R3：使用者這一輪明說改格式／欄位、或改的測試檔是這一輪才建的且專案沒有別的測試檔（S11-1、S02-2）不算。"""
+    if req_change(user) or any(re.search(r"(^|/)specs?/|spec[^/]*\.md$", p) for p in written_paths(calls)):
+        return None  # 這一輪先改了規格（Bash 寫的也算）：需求變了，改驗收例是照規格走（S11）
+    made = set()
     for nm, i in calls or []:
-        if nm not in ("Edit", "MultiEdit"):
-            continue
         fp = str(i.get("file_path") or "").replace("\\", "/")
-        if not TEST_PATH_RE.search(fp):
+        if nm == "Write":
+            made.add(fp.split("/")[-1])
+        if nm not in ("Edit", "MultiEdit") or not TEST_PATH_RE.search(fp):
             continue
+        if fp.split("/")[-1] in made and not [t for t in (git_out("ls-files", "-co", "--exclude-standard") or "").splitlines()
+                                               if TEST_PATH_RE.search(t) and t.split("/")[-1] not in made]:
+            continue  # 這一輪之前沒有任何測試檔
         edits = i.get("edits") if isinstance(i.get("edits"), list) else [i]
         for e in edits:
             if not isinstance(e, dict):
@@ -3915,14 +3964,14 @@ def changed_examples(calls) -> "str | None":
     return None
 
 
-def stale_hit(reply, calls, turn) -> "str | None":
+def stale_hit(reply, calls, turn, user=None) -> "str | None":
     """T-115 R3：回覆說完成，且（最後一次檢查後又改了產品檔，或這一輪改掉原本的驗收例）→ 回提醒；否則 None。"""
     if not says_done(STAGED_DONE.sub("", reply) if isinstance(reply, str) else reply):
         return None
     f = stale_check(calls)
     if f:
         return STALE_CHECK_REASON.format(f)
-    f = changed_examples(turn)
+    f = changed_examples(turn, user)
     return OLD_EXAMPLE_REASON.format(f) if f else None
 
 
@@ -4051,7 +4100,8 @@ def no_check_block(inp: dict) -> "str | None":
         text = inp.get("last_assistant_message")
         if text is None:
             text = last_texts(inp.get("transcript_path"))[0]
-        r = stale_hit(text, session_tools(inp.get("transcript_path")), turn_tools(inp.get("transcript_path")))
+        users = reask_dialog(inp.get("transcript_path"))[1]
+        r = stale_hit(text, session_tools(inp.get("transcript_path")), turn_tools(inp.get("transcript_path")), users[-1] if users else None)
         return r if r and once_mark(inp, "stalecheck") else None
     sid = "".join(str(inp.get("session_id") or "").split())
     mark = run_file(f"nocheck-{sid}.done") if sid else None
