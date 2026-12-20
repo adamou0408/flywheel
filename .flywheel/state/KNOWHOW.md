@@ -132,3 +132,4 @@
 - 2026-12-20 lead 掛了每小時「飛輪巡檢」排程（D-243），子 session 停住會被自動接回；換 lead（switch）時要用 update_trigger 或重建，把排程改綁到新 lead session，否則巡檢會叫醒已封存的舊 lead（src: D-243）
 - 2026-12-20 T-110：測試裡要造「N 小時沒動」的分支，用 `GIT_COMMITTER_DATE`／`GIT_AUTHOR_DATE` 提交後推到本機 bare origin（tools/test.sh 的 `b110`）；新裝的專案 `commands.check_fast` 是空的，`fly check --fast` 會紅，測 main 紅以外的情境前要先設成 `true`。
 - 2026-12-20 雲端 proxy 不允許刪遠端分支（git push --delete 回 HTTP 403），舊任務分支清不掉；偵測待收要靠「分支已是 origin/main 祖先就不算」排除（T-111 R6）（src: T-110 驗收）
+- 2026-12-20 T-112：中文否定詞 regex 裡的單字「別」會被「分別、特別」誤觸（「分別貼到這裡給我」被當成叫他不要貼），要加 `(?<![分特區個類差告級性識辨鑑派])別`；`specs/eval/raw/` 的 X6 壓縮檔不含工作區，重算只能用 `score6.py rescore-saved`，用 `rescore` 會缺檔〔src: T-112〕
