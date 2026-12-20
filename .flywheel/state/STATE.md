@@ -18,6 +18,7 @@
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-132 評測工具修正 | session_01W8bP5GRGF8TbNvxKvSsb5U | A | 執行者 | T-132 | claude/T-132-evaltool | 12-20 19:50 | 待收 |
 | flywheel T-132 驗收 | session_01W8bP5JVJPKC8qojqDt8cLp | A | 驗收員（fable／high） | T-132 | claude/T-132-evaltool（唯讀） | 12-20 20:27 | 進行中 |
+| flywheel T-131 refine R2 | session_01W8bP5KciQYu8EeEVK1CkaP | A | 執行者（fable／high） | T-131 | claude/T-131-refine-r2 | 12-20 22:42 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
