@@ -4484,7 +4484,9 @@ t122teeth() {  # $1 說明 $2 檔（score6／flywheel）$3 sed 式
 t122teeth "R1 單獨可能會又算後果" score6 's/|可能會?被|會被")/|可能會?被|會被|可能會")/'
 t122teeth "R1 就會幫你也當後果" score6 's/^SERVE = re.compile(r".*/SERVE = re.compile(r"(?!)")/'
 t122teeth "R2 不看前面的 cd" flywheel 's/else _cd_targets(str(i.get("command") or ""))/else bash_targets(str(i.get("command") or ""))/'
-t122teeth "R3 任務單轉述也算需求變動" flywheel 's/not re.search(r"任務單|驗收|開場訊息|執行者 ?session", user) and //'
+t122teeth "R3 任務單轉述也算需求變動" flywheel 's/not re.search(r"任務單|驗收員|驗收派工|開場訊息|執行者 ?session", user) and //'
+t122teeth "R2 只看第一個 cd" flywheel 's/^    while True:$/    for _ in (1,):/'
+t122teeth "R3 單獨驗收也排除" flywheel 's/r"任務單|驗收員|驗收派工|開場訊息/r"任務單|驗收|開場訊息/'
 check "T-122 規則行數：kit 規則沒有 T-122 新行" "! grep -rqF 'T-122' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T122"
 echo

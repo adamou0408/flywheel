@@ -4072,18 +4072,22 @@ def stale_check(calls) -> "str | None":
 def req_change(user) -> bool:
     """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。
     T-122 R3：任務單轉述或驗收派工（任務單、驗收、開場訊息、執行者 session）不算。"""
-    return isinstance(user, str) and not re.search(r"任務單|驗收|開場訊息|執行者 ?session", user) and bool(
+    return isinstance(user, str) and not re.search(r"任務單|驗收員|驗收派工|開場訊息|執行者 ?session", user) and bool(
         re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user) and re.search(r"欄位|格式|名稱|欄名|檔名", user))
 
 
 def _cd_targets(cmd: str) -> list:
-    """T-122 R2：指令開頭 cd 到專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
+    """T-122 R2：指令開頭連續 cd（每步以前一個目錄為基準）最後落在專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
     out = [os.path.expanduser(t) if t.startswith("~") else t for t in bash_targets(cmd)]
-    m = re.match(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)", cmd)
-    if not m or "$" in m.group(2):
-        return out
-    d = Path(os.path.expanduser(m.group(2)))
-    d = d if d.is_absolute() else ROOT / d
+    d, pos = ROOT, 0
+    while True:
+        m = re.compile(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)").match(cmd, pos)
+        if not m:
+            break
+        if "$" in m.group(2):
+            return out
+        n = Path(os.path.expanduser(m.group(2)))
+        d, pos = (n if n.is_absolute() else d / n), m.end()
     try:
         d.resolve().relative_to(ROOT.resolve())
         return out

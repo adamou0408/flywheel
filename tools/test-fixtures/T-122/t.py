@@ -40,6 +40,7 @@ for c in ["cd /tmp/x && sed -i 's/a/b/' dbg7.py", "cd ~/scratch && echo 1 > a.py
           "echo 1 > ~/scratch/a.py"]:
     ok(not fw.spec_first(U, B(c)), "R2 不應擋：" + c)
 for c in ["sed -i 's/a/b/' src/a.py", f"cd {TMP} && sed -i 's/a/b/' src/a.py", "cd src && echo 1 > a.py",
+          f"cd /tmp/x && cd {TMP} && sed -i 's/a/b/' src/a.py", f"cd /tmp/x; cd {TMP}/src && echo 1 > a.py",
           "echo x > report.py"]:
     ok(fw.spec_first(U, B(c)), "R2 應擋：" + c)
 
@@ -48,7 +49,8 @@ for u in ["你是 flywheel 的驗收員 session，請照 verify 驗收 T-119；�
           "請讀 .flywheel/state/tasks/T-122.md，照其中「開場訊息」做完；欄位名改成 path",
           "你是執行者 session，任務單要把格式改成每週一張"]:
     ok(not fw.req_change(u), "R3 不算需求變動：" + u)
-for u in ["欄位名改掉，file 改成 path", "報表格式改成每週一張", "檔名不要日期了"]:
+for u in ["欄位名改掉，file 改成 path", "報表格式改成每週一張", "檔名不要日期了",
+          "把「驗收日期」那個欄位改名成「到貨日」"]:
     ok(fw.req_change(u), "R3 仍算需求變動：" + u)
 
 print("T-122 例子：", "全部相符" if not bad else f"{bad} 項不符")

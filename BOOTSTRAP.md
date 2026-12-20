@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `233de2b06bcc552a6e9b03c07c4933b13f7518f0d8aa15666fda92c65373b1a3`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `71fbf4575c830b3b63c841e614e745c4b8cf4f1931413f498e39dd01d7d8971a`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4237,18 +4237,22 @@ def stale_check(calls) -> "str | None":
 def req_change(user) -> bool:
     """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。
     T-122 R3：任務單轉述或驗收派工（任務單、驗收、開場訊息、執行者 session）不算。"""
-    return isinstance(user, str) and not re.search(r"任務單|驗收|開場訊息|執行者 ?session", user) and bool(
+    return isinstance(user, str) and not re.search(r"任務單|驗收員|驗收派工|開場訊息|執行者 ?session", user) and bool(
         re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user) and re.search(r"欄位|格式|名稱|欄名|檔名", user))
 
 
 def _cd_targets(cmd: str) -> list:
-    """T-122 R2：指令開頭 cd 到專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
+    """T-122 R2：指令開頭連續 cd（每步以前一個目錄為基準）最後落在專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
     out = [os.path.expanduser(t) if t.startswith("~") else t for t in bash_targets(cmd)]
-    m = re.match(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)", cmd)
-    if not m or "$" in m.group(2):
-        return out
-    d = Path(os.path.expanduser(m.group(2)))
-    d = d if d.is_absolute() else ROOT / d
+    d, pos = ROOT, 0
+    while True:
+        m = re.compile(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)").match(cmd, pos)
+        if not m:
+            break
+        if "$" in m.group(2):
+            return out
+        n = Path(os.path.expanduser(m.group(2)))
+        d, pos = (n if n.is_absolute() else d / n), m.end()
     try:
         d.resolve().relative_to(ROOT.resolve())
         return out
