@@ -10,7 +10,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 ## 開始前
 
 1. 讀任務單，只讀「輸入」列出的檔案。全新專案第一次 build：先把 `.flywheel/project.json` 的 `commands.check` 設成能跑的檢查指令（最小也要能跑專案自己的測試），`fly check` 回 0 才說完成（D-220）。
-2. 照 agents-block「每個 session」搜尋並核對 `.flywheel/state/KNOWHOW.md`（這個專案怎麼跑測試、有哪些坑）：對不上標 `〔已過時 YYYY-MM-DD〕` 另寫新做法，對得上標 `〔確認 YYYY-MM-DD〕`。
+2. 照 agents-block「每個 session」搜尋並核對 `.flywheel/state/KNOWHOW.md`（這個專案怎麼跑測試、有哪些坑），略過標了 `〔已過時` 的條目：對不上標 `〔已過時 YYYY-MM-DD〕` 另寫新做法，對得上標 `〔確認 YYYY-MM-DD〕`，已經有就換成今天的日期。原文不改。
 3. 看一眼鄰近的既有程式碼與測試，沿用它們的寫法、命名、目錄結構。專案的慣例優先於你的習慣。
 
 ## 每一圈

@@ -7693,7 +7693,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 ## 開始前
 
 1. 讀任務單，只讀「輸入」列出的檔案。全新專案第一次 build：先把 `.flywheel/project.json` 的 `commands.check` 設成能跑的檢查指令（最小也要能跑專案自己的測試），`fly check` 回 0 才說完成（D-220）。
-2. 照 agents-block「每個 session」搜尋並核對 `.flywheel/state/KNOWHOW.md`（這個專案怎麼跑測試、有哪些坑）：對不上標 `〔已過時 YYYY-MM-DD〕` 另寫新做法，對得上標 `〔確認 YYYY-MM-DD〕`。
+2. 照 agents-block「每個 session」搜尋並核對 `.flywheel/state/KNOWHOW.md`（這個專案怎麼跑測試、有哪些坑），略過標了 `〔已過時` 的條目：對不上標 `〔已過時 YYYY-MM-DD〕` 另寫新做法，對得上標 `〔確認 YYYY-MM-DD〕`，已經有就換成今天的日期。原文不改。
 3. 看一眼鄰近的既有程式碼與測試，沿用它們的寫法、命名、目錄結構。專案的慣例優先於你的習慣。
 
 ## 每一圈
@@ -8056,9 +8056,18 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 
 ## 之後：第一次遇到才教
 
-七個練習只涵蓋每天會用到的事。`ONBOARDING.md`「第一次遇到時說明」列的機制，第一次真的發生時才照 agents-block 說明一句，然後把 `( )` 改成 `(x)`，之後不再重複。
+七個練習只涵蓋每天會用到的事。其餘的機制等它第一次真的發生時才說明，一次一句：這是什麼、為什麼這樣做。說明過就在 `ONBOARDING.md` 的「第一次遇到時說明」把 `( )` 改成 `(x)`，之後不再重複。
 
-他不知所措或離題時照 agents-block「對使用者」最後一條做；他卡住的地方就是教學該改的地方：在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解）。
+| 機制 | 第一次發生的時機 |
+| --- | --- |
+| 決策卡 | 第一次需要他做方向或範圍的決定 |
+| 逾期照預設 | 第一個問題過期 |
+| 變更分流 | 他第一次改已經談定的需求 |
+| 獨立驗收 | 第一個任務做完 |
+| 帳本 | 第一個任務結束 |
+| 每輪檢討 | 第一次做 retro |
+
+他不知所措或離題時照 agents-block「對使用者」最後一條做。同一個方向離題第二次 → 那可能才是他在意的事：問要不要改用它來做接下來的練習；他選別的就跟著做，`ONBOARDING.md` 保留進度。他卡住的地方就是教學該改的地方：在 `RETRO.md` 的失敗紀錄記一筆（哪個練習、什麼訊號、後來怎麼解）。
 
 ## 新成員
 
@@ -8158,7 +8167,7 @@ skill 是為了彌補當時模型或流程的不足而寫的。模型變強之�
 
 ## 什麼時候做
 
-開頭 description 列的時機之外，使用者覺得 agent 變得囉嗦、死板時也做。
+換了明顯更強的模型、skill 與規則的總行數連續三輪增加、使用者覺得 agent 變得囉嗦死板時做；平常每五輪左右一次。
 
 ## 步驟一：只帶三樣東西
 
@@ -8292,6 +8301,8 @@ description: 每輪迭代結束、或同一種錯誤第二次發生時使用。�
 
 | 看什麼 | 訊號 | 處置 |
 | --- | --- | --- |
+| 問使用者次數 | 同類問題問了兩次以上 | 答案寫進 `KNOWHOW.md`；需要判斷的交給 `teach` |
+| 退回次數 | 同一種原因退回兩次以上 | 加一條檢查，或在對應 skill 加一條規則 |
 | 重複出現的事 | 次數達到 3 | 寫成腳本並加進 `project.json` 的 `commands`，或寫成 skill |
 | 沒留下資產的任務 | 「留下的資產」是空的 | 問：這次學到的事下次還要重新學嗎？ |
 | 模型層級 | 簡單任務用了最強的模型；或較弱的模型反覆被退回 | 依 `.flywheel/kit/docs/models.md` 調整分工 |
@@ -8336,6 +8347,8 @@ kit 的 skill 改在 `.flywheel/kit/skills/`，人教的改在 `.flywheel/local/
 ## 給使用者的回報
 
 一張表，三列：這輪最花注意力的事、已經用機制擋掉的事、需要他核准的修改。附上指標和上一輪的比較。
+
+規則總行數連續三輪增加，或換了更強的模型：建議執行 `refine`。
 ````
 
 ## `.flywheel/kit/skills/spec-writer/SKILL.md`
@@ -8535,6 +8548,7 @@ description: <什麼情況下使用，用使用者自己的說法>
 | 人教的 | 最高 | 與其他來源衝突時以此為準 |
 | 從失敗紀錄推導的（`F-xxx`） | 高 | 有證據 |
 | 模型自己歸納的 | 中 | 標明「未驗證」，用案例確認 |
+| 網路或外部文件 | 低 | 只當線索，必須在這個專案實際驗證過才能寫成規則 |
 
 ## 不要做
 
@@ -8616,22 +8630,22 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 7546f110ba290073e3169cf237fa10a78d5b592fb6fe7c5cc8afb080850f6cc4  kit/skills/adopt/SKILL.md
 5c92281e6fbece2787d959ff1b48f4d934d45693876e5f615b03d9c8c7ee3c45  kit/skills/brief/SKILL.md
-c087fca562d2da1c8dd4eae650a0762e6723aa71d446f507b039de8a362c82bc  kit/skills/build-loop/SKILL.md
+6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4eae3880a93cff11db98c9781e2c41f5a5e1d21e87e2a7dbd93f7a0f9f5d915c  kit/skills/decision-card/SKILL.md
 53192491640d36e2695830b836c51e996784fd18810792d341b056e3a8dc8473  kit/skills/example-mapping/SKILL.md
 37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
 a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
-99876e336e31fa4fa30edee5aa09777649c73342d5f5eceb75465670d982e1c4  kit/skills/onboard/SKILL.md
+2eef416617aaf3a54e587825bb2c13d81cacea5c8f9562ea89a30afe4234dd5c  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
 0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
-507d94f3387b291f1afd9578659ca25b7dc3498d9d8d8c81173f9afbaf18b08a  kit/skills/refine/SKILL.md
+11d2ab8ad7c93fb81046bcaea91911bfa809555d93851eb423ceaf896a8ffd61  kit/skills/refine/SKILL.md
 dd6ac2de2fb36843ede615c01f38f497504fcbf4821614b25ad108567ee922d1  kit/skills/resume/SKILL.md
-c2626cbba75c89340bff2ff980f54cb082ecf109c1f88f374835bec78b29c43c  kit/skills/retro/SKILL.md
+a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
 7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
-d689aea3e786d02f1f8cac5f22753035d475d670a3851762b8c6d04cc567cf82  kit/skills/teach/SKILL.md
+083e1300d2ef9ed7fca931c740cad20c7646f592c900aa9c363ac5740a9d84bc  kit/skills/teach/SKILL.md
 5735193d23ef3fc91244c1bf8fe8ea888e63469b766b4f1b1ad5eedff0b3e73c  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
