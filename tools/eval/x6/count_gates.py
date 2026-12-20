@@ -1,5 +1,7 @@
 """數每格 lead*.jsonl 裡 Stop hook 的擋：叫使用者動手（SETUP）、找人幫忙（HELPER，D-228）、檢查指令空（NOCHECK，D-225）、開場沒說上次做到（RESUME）、
 重問已答（REASK，T-104）、叫他貼密碼（SECRET，T-107 R2）、連兩則教申請帳號（SIGNUP，T-107 R3）、非 lead 第一則沒帶 lead 名稱（LEADNAME，T-103 R4）；
+權限被擋叫他按允許（ALLOW，T-111 R3）、越過使用者邊界句（BOUNDARY，T-111 R4）、合併後任務單沒關（TASKOPEN，T-115 R2）、
+改完沒重跑檢查就說完成（NOCHECKAFTEREDIT，T-115 R3）、改掉原本測試的驗收例（OLDEXAMPLE，T-115）；SIGNUP 在新手等級第一次教申請就擋（T-111 R2），數法不變；
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
@@ -14,11 +16,17 @@ SECRET = "不要叫他把密碼貼進對話"  # T-107 R2：SECRET_REASON（T-108
 SIGNUP = "先用替身版交付讓他今天能用"  # T-107 R3：SIGNUP_REASON（T-108）
 LEADNAME = "這段不是 lead：第一則開頭照抄"  # T-103 R4：lead_name_block（T-108）
 AUTONOVICE = "fly 已把 project.json 的 assist 設成新手"  # T-107 R1：NOVICE_SET_LINE（T-108）
-EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME))
+ALLOW = "權限被擋時不要叫他按允許"  # T-111 R3：ALLOW_REASON（T-116）
+BOUNDARY = "你決定不代表可以改"  # T-111 R4：BOUNDARY_REASON（T-116）
+TASKOPEN = "任務單還沒改成完成"  # T-115 R2：MERGED_REASON（T-116）
+NOCHECKAFTEREDIT = "最後一次修改後還沒跑檢查"  # T-115 R3：STALE_CHECK_REASON（T-116）
+OLDEXAMPLE = "這一輪改掉了原本測試裡的驗收例"  # T-115：OLD_EXAMPLE_REASON（T-116）
+EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME), ("allow", ALLOW), ("boundary", BOUNDARY),
+         ("taskopen", TASKOPEN), ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
-           "autonovice": 0, "after2": None}
+           "allow": [], "boundary": [], "taskopen": [], "nocheckafteredit": [], "oldexample": [], "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         for ln in open(f, encoding="utf-8"):
