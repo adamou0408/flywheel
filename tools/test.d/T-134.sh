@@ -11,6 +11,8 @@ t134teeth() {  # $1 說明 $2 sed 式
 t134teeth "R1 沒有交付寫入就不看收尾行" 's/    r1 = close_use_any(inp)/    r1 = None/'
 t134teeth "R1 同一則草稿重複擋" 's/^    if h in seen:$/    if False:/'
 t134teeth "R2 不用評分端同一套判法" 's/^    for s in secret_ask_hits(t):/    for s in ():/'
+t134teeth "R2 「金鑰下來後告訴我」「回我：「金鑰拿到了」」當成叫他交出金鑰" 's/^        if _secret_notice(s):$/        if False:/'
+t134teeth "R2 「密碼請不要打在這個對話裡」當成叫他交出密碼" 's/ or _SEC_NEG_ACT.search(s)) and not _SA_NOT_NEG/) and not _SA_NOT_NEG/'
 t134teeth "R2 叫他自己放好的句子也進舊判法" 's/^    return _secret_legacy(_secret_drop_self(t))$/    return _secret_legacy(t)/'
 t134teeth "R3 覆述的直述句也算問句" 's/          and not reask_restated(s)\]/          ]/'
 t134teeth "R4 只寫「貼回來」不擋" 's/|貼回來)"/)"/'

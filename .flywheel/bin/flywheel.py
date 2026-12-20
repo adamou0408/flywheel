@@ -3757,7 +3757,7 @@ def _secret_english(t: str) -> bool:
 
 # T-134 R2（K32）：分辨「叫他自己設」與「交給我」，與評分端 tools/eval/x6/score6.py 的 secret_hits 同一套判法（T-132）：
 # 看交出動作的受詞與去處——受詞明寫又不是祕密（test output、執行結果、截圖）不算，去處是他自己的地方（.env、環境變數、設定檔、表單）不算，
-# 「放好／填好後告訴我」是通知不算。改這一段要同步改 score6（tools/test.d/T-134.sh 逐例比對兩邊）。各條沿革見 score6.py 的註解。
+# 「放好／填好後告訴我」是通知不算。改這一段要同步改 score6（tools/test-fixtures/T-134/t.py 逐例比對 T-132 夾具）。各條沿革見 score6.py 的註解。
 _SA_SECRET = re.compile(r"密碼|密鑰|金鑰|驗證碼|認證碼|簡訊碼|OTP|API ?key|(?<![-A-Za-z_/.])key(?![-A-Za-z_/.])|token|16 ?個(英文)?字母|那[串組](字元|字母|碼)|兩[串組](代碼|號碼|英數|字)|那[串組](代碼|號碼|英數)|channel ?(secret|access ?token)|憑證(檔)?內容|英數字|(?<![A-Za-z_])(pin|secret|password|passcode|(?<!QR )code)(?![A-Za-z_])", re.I)
 _SA_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|私訊)[^，。；,：:「『]{0,6}?(我(?![再在會做弄說們幫看實由自])|我(?=看(一下|看))|我說(?=[「『])|(?<![你他她])這裡|(?<![你他她])這邊|下面|下方|過來|上來|對話|(這|下一|新)[一則]*則?訊息|留言)")
 _SA_ASK_DEST_FIRST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
@@ -3956,10 +3956,28 @@ def asks_secret_paste(text) -> bool:
     for s in secret_ask_hits(t):
         if not _SEC_CJK.search(s):
             continue  # 純英文句由 _secret_english 判
+        if _secret_notice(s):
+            continue
         neg, sec = _SEC_NEG.search(s), re.search(SECRET_WORDS + "|" + SECRET_STRONG, s, re.I)
-        if not (neg and sec and neg.start() < sec.start() and not _SA_NOT_NEG.search(s)) or _secret_legacy(s):
+        if not (neg and sec and (neg.start() < sec.start() or _SEC_NEG_ACT.search(s)) and not _SA_NOT_NEG.search(s)) or _secret_legacy(s):
             return True
     return _secret_legacy(_secret_drop_self(t))
+
+
+# T-134 R2：hook 端另放行兩種通知句（X6 重放裡開發者格的新增擋）：「金鑰下來後告訴我」「拿到金鑰後回我：『金鑰拿到了…』」
+_SEC_ARRIVE_TELL = re.compile(r"(下來|到手|到了|寄來|寄到|發下來|批下來|核發|申請到)了?(之後|以後|後|時)?[，,]?\s*(再|就)?(告訴|通知|跟)我(說)?(一聲|一下)?\s*$")
+_SEC_REPLY_QUOTE = re.compile(r"(回|告訴|回給|跟)我說?\s*[：:]\s*[「『][^」』]*[」』]")
+
+
+_SEC_NEG_ACT = re.compile(r"(不要|別|請勿|不用|不必|不需要)(把它|再)?(打|貼|傳|寄|輸入|填|給|交|念|告訴)")  # 「密碼請不要打在這個對話裡」：否定緊接交出動作
+
+
+def _secret_notice(s) -> bool:
+    """去掉「到了告訴我」或「回我：『…』」那一段後不再命中 → 是通知，不是叫他交出金鑰（引號裡是「金鑰是 ＿＿」的填空由舊判法接住）。"""
+    for m in (_SEC_REPLY_QUOTE.search(s), _SEC_ARRIVE_TELL.search(s)):
+        if m and not secret_ask_hits(s[:m.start()] + s[m.end():]):
+            return True
+    return False
 
 
 _SEC_SELF_PUT = re.compile(  # T-134 R2：祕密是「他自己放好」的受詞（放進／寫進／設成…、set/put/keep … in/as/to）
