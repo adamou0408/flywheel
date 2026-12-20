@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.61
-updated: 2026-12-19
+version: 0.9.62
+updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.61 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.62 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `036522ceb292ecc9e2cac5c4219e52917616ed970f2e21755505a3e010525818`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2ff80e7f17c8fc7f8d8da7c848f9e60a98d0e231e28323d1afde607433777ab9`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2544,6 +2544,23 @@ def cmd_run(a):
     return run_named(a.name)
 
 
+SET_CHECK_HINT = '（用 `python3 .flywheel/bin/flywheel.py set-check "<指令>"` 設定）'  # T-103 R1（K5）
+
+
+def cmd_set_check(a):
+    """T-103 R1：寫入 commands.check，先跑一次回報結果；失敗也寫入但提示。"""
+    p = FW / "project.json"
+    raw = read(p)
+    cfg = load_json(p, {})
+    cfg.setdefault("commands", {})["check"] = a.command
+    p.write_text(dump_settings(cfg, raw), encoding="utf-8")
+    say(f"已寫入 commands.check：{a.command}")
+    rc = run_named("check")
+    if rc:
+        say(f"⚠ 這個指令現在跑起來失敗（回傳 {rc}）：已經寫入，修好程式或換一個能跑的指令後再 set-check 一次")
+    return 0
+
+
 # ---------------------------------------------------------------- 換線（H-001）
 
 TAIL_BYTES = 512 * 1024
@@ -2714,6 +2731,12 @@ def hook_stop(inp: dict) -> int:
         qb = reask_block(inp)  # T-104：重問使用者已答的事，擋一次並附他的原話
         if qb:
             reasons.append(qb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        lb = lead_name_block(inp)  # T-103 R4：非 lead 第一則沒帶 lead 名稱
+        if lb:
+            reasons.append(lb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
@@ -3035,7 +3058,7 @@ def has_fallback_source() -> bool:
 
 
 NEW_PROJECT_CHECK_LINE = ("這個專案還沒有檢查指令：這一回合先自己設一個能跑的（例如跑一次主程式或最小測試），"
-                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填")  # T-100 R1（D-225）
+                          "寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT)  # T-100 R1（D-225）、T-103 R1
 INSTALL_ONLY = {".claude", ".flywheel", ".git", ".gitattributes", ".gitignore", "AGENTS.md", "CLAUDE.md", ".mcp.json"}
 
 
@@ -3055,7 +3078,7 @@ def no_check_line() -> str:
         found = any(p.is_file() for g in globs for p in ROOT.glob(g)) if globs else has_fallback_source()
         if not found:
             return NEW_PROJECT_CHECK_LINE if brand_new_project() else ""  # T-100 R1（D-225）：全新空專案也提示
-        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填"
+        return "還沒有檢查指令：先在 project.json 填 commands.check（最少跑一次主程式或測試），之後 fly check 才算數；這一回合自己設好，不叫使用者填" + SET_CHECK_HINT
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
         return ""
@@ -3289,6 +3312,10 @@ _WHERE_ASK_RE = re.compile(r"(按|點|鈕|鍵|選單|圖示|icon)[^，。？?]{0
 # T-099 R1：他問怎麼做／在哪／用哪個，回答不算叫他動手（回覆含強詞照擋，見 assist_block）
 _PC_ACT_RE = re.compile(r"記事本|資料夾|下載|安裝|雙擊|點兩下|執行檔|執行|另存|匯出|排程|系統設定|控制台|偏好設定|拖(到|進|曳|過去)|存到|桌面")  # T-099 R1 第二輪：電腦層級的動作不受豁免
 _BTN_LABEL_RE = re.compile(r"(?<=[點按])(?:一下)?[「『][^「」『』]{1,12}[」』]")  # 點「下載」這類畫面上的按鈕名不算電腦層級動作
+# T-103 R2：他提到手機，回答在手機商店裝 App 不算電腦層級動作
+_PHONE_APP_RE = re.compile(r"(安裝|下載|裝)[^，。\n]{0,20}(App\s*Store|Play\s*商店|Google\s*Play|應用程式|[Aa]pp|APP|[A-Za-z][A-Za-z0-9]{2,}|「[^」]{1,15}」)"
+                           r"|(App\s*Store|Play\s*商店|Google\s*Play|應用程式|[Aa]pp|APP|[A-Za-z][A-Za-z0-9]{2,}|「[^」]{1,15}」)[^，。\n]{0,20}(安裝|下載)")
+_PHONE_INST_RE = re.compile(r"安裝(?!檔)|下載(?!安裝檔|檔|.{0,3}資料夾)")
 _HOWTO_ASK_RE = re.compile(r"怎麼|怎樣|如何|哪裡|哪邊|在哪|哪[個一支台種邊]|用什麼|要用|就(對|可以|好|行)了?嗎|對嗎|是不是|可以嗎")
 # T-099 R2：請他把資料貼進對話時，附的複製貼上步驟放行；叫他匯出、找資料夾、改設定照擋
 _COPY_STEP_RE = re.compile(r"選起來|反白|複製|拷貝|(Ctrl|⌘|Cmd)\s*\+?\s*[CVcv]|貼(到|在|上|過來|給|進)|Enter\s*送出|(打開|開啟)\s*(Excel|表格|試算表|Numbers|Google\s*試算表|「)", re.I)
@@ -3460,7 +3487,10 @@ def assist_block(inp: dict) -> "str | None":
         return "；".join(out) or None
     asked = last_texts(inp.get("transcript_path"))[1] if inp.get("transcript_path") else None
     howto = isinstance(asked, str) and bool(re.search(r"[？?]|[嗎呢]\s*$", asked.strip())) and bool(_HOWTO_ASK_RE.search(asked))  # T-099 R1
-    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(_BTN_LABEL_RE.sub("", text))  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
+    phone = isinstance(asked, str) and "手機" in asked and bool(_PHONE_APP_RE.search(text))  # T-103 R2
+    pc = _BTN_LABEL_RE.sub("", text)
+    pc = _PHONE_INST_RE.sub("", pc) if phone else pc
+    where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto or phone) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(pc)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
     helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
     setup = (helper or (not where and asks_user_setup(text))) and setup_budget(inp.get("session_id"))
     n = len([ln for ln in text.splitlines() if ln.strip()])
@@ -3481,6 +3511,35 @@ def assist_block(inp: dict) -> "str | None":
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
+RESUME_WORDS = ("上次做到", "上次停在", "上次進行到")  # T-103 R3（K10）
+STATUS_ONLY_RE = re.compile(r"^[\s▍▌▎▏█▉▊▋░▒▓│|·•\-—–:：/／,，%％\d.hdmHDM()（）\[\]]*$")  # T-103 R3：只有狀態列符號（▍、百分比、5h／7d）
+
+
+def status_only(t) -> bool:
+    return isinstance(t, str) and bool(STATUS_ONLY_RE.match(t))
+
+
+def last_real_assistant(path) -> "str | None":
+    """T-103 R3：對話紀錄尾端最後一則不是只有狀態列符號的 assistant 文字；讀不到回 None。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    for raw in reversed(tail.split(b"\n")):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        t = entry_text(d, "assistant") if isinstance(d, dict) else None
+        if t is not None and not status_only(t):
+            return t
+    return None
+
+
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
 
 
@@ -3523,7 +3582,7 @@ def start_dirty_mark(inp: dict) -> None:
         pass
 
 
-NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填"
+NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT
 NOT_CODE_PREFIXES = (".flywheel/", ".claude/", "docs/", "specs/")
 NOT_CODE_NAMES = {".gitignore", ".gitattributes", ".mcp.json", "AGENTS.md", "CLAUDE.md"}
 
@@ -3571,9 +3630,9 @@ def resume_block(inp: dict) -> "str | None":
     if mark is not None:
         mark.write_text("1\n", encoding="utf-8")
     text = inp.get("last_assistant_message")
-    if text is None:
-        text = last_texts(inp.get("transcript_path"))[0]
-    if not isinstance(text, str) or not text.strip() or "上次做到" in text or any(w in user for w in NOT_LEAD_WORDS):
+    if text is None or status_only(text):  # T-103 R3：跳過只有狀態列的片段
+        text = last_real_assistant(inp.get("transcript_path"))
+    if not isinstance(text, str) or not text.strip() or any(w in text for w in RESUME_WORDS) or any(w in user for w in NOT_LEAD_WORDS):
         return None
     if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
         return None
@@ -3630,14 +3689,25 @@ def reask_questions(text: str) -> list:
 
 
 def reask_suggests(text: str) -> list:
-    """建議行要他照著回的那句（「直接回：『…』」「回 1：…／回 2：…」冒號後整段）。"""
+    """建議行要他照著回的話：「直接回：『…』」取冒號後整段；「回 1：…／回 2：…」每個選項拆開各算一句。"""
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
     out = []
     for ln in text.splitlines():
-        m = REASK_SUGGEST.search(ln) and re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
-        if m and len(reask_units(m.group(1))) >= 3:
-            out.append(m.group(1).strip())
+        if not REASK_SUGGEST.search(ln):
+            continue
+        opts = re.findall(r"回\s*\d+\s*[：:]\s*([^／/｜|]+)", ln)
+        m = re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
+        for x in opts or ([m.group(1)] if m else []):
+            x = x.strip().strip("「」『』\"' ")
+            if len(reask_units(x)) >= 3:
+                out.append(x)
     return out
+
+
+def reask_asked(text: str) -> list:
+    """之前那則真的問了他的：以？或嗎結尾、且是那則最後一個這樣的句子（「要不要買請你決定」這種陳述不算，X6 S10-9）。"""
+    qs = [q for q in reask_questions(text) if q.endswith(("？", "?", "嗎"))]
+    return qs[-1:]
 
 
 def reask_answered(ans: str) -> bool:
@@ -3672,8 +3742,8 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> 
     for a, u in reversed(pairs):
         if not reask_answered(u):
             continue
-        if any(reask_same(q, pq) for pq in reask_questions(a) for q in qs):
-            return u.strip()
+        if any(reask_same(x, pq) for pq in reask_asked(a) for x in qs + ss):
+            return u.strip()  # 同一題再問一次，或改用選項／建議行再要一次（「回 1：用 Excel 存」）
         if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in ss):
             return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）
     for u in reversed(user_texts):
@@ -3749,6 +3819,31 @@ def reask_block(inp: dict) -> "str | None":
         mark.write_text(f"{n + 1}\n", encoding="utf-8")
     hit = " ".join(hit.split())
     return REASK_REASON.format(hit[:80] + ("…" if len(hit) > 80 else ""))
+
+
+def lead_name_block(inp: dict) -> "str | None":
+    """T-103 R4（S08-1）：非 lead session（有別的 lead 列）的第一則回覆要含 lead 名稱；沒含擋一次，理由給開場句型。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    lead = other_lead(sid)
+    if not lead:
+        return None
+    mark = run_file(f"leadname-{sid}.done")
+    if mark.exists():
+        return None
+    first, _ = first_turn(inp.get("transcript_path"))
+    if not first:
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None or status_only(text):
+        text = last_real_assistant(inp.get("transcript_path"))
+    if not isinstance(text, str) or not text.strip():
+        return None
+    mark.write_text("1\n", encoding="utf-8")
+    if lead["名稱"] in text:
+        return None
+    return f"這段不是 lead：第一則開頭照抄「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」"
 
 
 def assist_words(text) -> "str | None":
@@ -4300,6 +4395,9 @@ def main():
     p.add_argument("--fast", action="store_true")
     p.set_defaults(fn=cmd_check)
     sub.add_parser("gen").set_defaults(fn=cmd_run, name="gen")
+    p = sub.add_parser("set-check")
+    p.add_argument("command")
+    p.set_defaults(fn=cmd_set_check)
     p = sub.add_parser("run")
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)
@@ -4318,7 +4416,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.61
+0.9.62
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7233,7 +7331,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-3cbb602192fc47989d28481018ca076174e92cd641bb99991abe8ddf02b56a0f  kit/VERSION
+1d3058869b8b62f76adf9584a9215c4d3d209a565e0ebcf1028a5b4e51db5b6f  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
