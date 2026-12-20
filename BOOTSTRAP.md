@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.64
+version: 0.9.65
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.64 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.65 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `fa798fc1b351fb2c4d7a6828270142f3064acabfc95a33e1fa34a77169cf1dc9`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `6760b5039441d6e17f741992d591a21857df57214b4da9ba6d7f5d3d33b0a5a9`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -186,6 +186,7 @@ fly uninstall           移除（保留 .flywheel/）
   standin         列出替身中的環境類 OQ、標記位置與換真條件（H-017）
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
+  patrol [--apply] [--no-main] [--all]  列出飛輪所有停點與建議動作（T-110）；--apply 只把可照預設的逾期 OQ 改 assumed
   hook session-start | post-edit | stop | pre-compact | permission   （由 hook 呼叫）
 """
 import argparse
@@ -4172,10 +4173,10 @@ def watchdog_rows() -> list:
     return [r for r in parallel_rows() if r.get("角色", "").strip() == "看門狗" and not archived(r)]
 
 
-def pos_int(key: str, hi: int) -> int:
-    """budget 的正整數鍵（1～hi）；0、負數、字串、小數都當 3（H-014 不變式 11、12）。"""
+def pos_int(key: str, hi: int, default: int = 3) -> int:
+    """budget 的正整數鍵（1～hi）；0、負數、字串、小數都當 default（預設 3，H-014 不變式 11、12）。"""
     v = budget_dict().get(key)
-    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi else 3
+    return v if isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= hi else default
 
 
 def watchdog_hours() -> int:
@@ -4238,13 +4239,246 @@ def cmd_watchdog_queue(a):
 
 def cmd_watchdog_prompt(a):
     n = watchdog_max()
-    say(f"""你是看門狗（H-014）：排程開的新對話，只收件。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提）、不改授權。由上往下，第一條命中就照做：
-1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py watchdog-queue`。沒有待收 → 立即結束：不寫檔、不推送、不通知。
-2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送「看門狗：有 N 件待收：T-…、T-…；請收件」。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 件待收，main 叫不醒」後結束。
+    say(f"""你是看門狗（H-014）：排程開的新對話，只收件與疏通停點。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提；patrol 列的「開修 main 的任務單」「重派」除外）、不改授權。由上往下，第一條命中就照做：
+1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py patrol`（T-110：列出待收、卡住、退回待修、OQ 逾期、main 紅）。印「沒有停點」（沒有其他停點也沒有待收 → 立即結束：不寫檔、不推送、不通知）。
+2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送出 patrol 輸出整段。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 個停點，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
-4. 搶到：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併；推送 main。
+4. 搶到：照 patrol 每列的建議動作處理。待收：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併。卡住：send_message 叫執行者接著做，找不到執行者 session 就重派。退回待修：把退回原因轉給原執行者。「照預設，改 assumed」：跑 `python3 .flywheel/bin/flywheel.py patrol --apply` 後提交。main 紅：開修 main 的任務單排最前。「要 lead 縮範圍」「等使用者」：不動手，只寫進推播。最後推送 main。
 5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
-6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件）。""")
+6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件；其他停點的處理與「等使用者」「要 lead 縮範圍」各列一句）。""")
+    return 0
+
+
+# ---------------------------------------------------------------- patrol（T-110：飛輪停點清單，specs/stalls.md #1、#2、#4、#7、#9）
+PATROL_MAX_LINES = 40
+PATROL_RISKY = ("不可逆", "花錢", "付費")
+PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
+
+
+def short_ref(ref: str) -> str:
+    return git_out("rev-parse", "--short", ref) or "?"
+
+
+def key_line(text: str, key: str) -> int:
+    """`- key：` 在第幾行（找不到回 1）。"""
+    m = re.search(rf"(?m)^[-*]?[ \t]*{re.escape(key)}[：:]", text or "")
+    return text.count("\n", 0, m.start()) + 1 if m else 1
+
+
+def hours_ago(t: "dt.datetime | None") -> "float | None":
+    return (dt.datetime.now().astimezone() - t).total_seconds() / 3600 if t else None
+
+
+def patrol_ready() -> list:
+    """待收：沿用 watchdog_queue()。每件回 {t, key, row}。"""
+    out = []
+    for t, k, where in watchdog_queue():
+        if where == "本機":
+            p = STATE / "tasks" / f"{k}.md"
+            ev = f"{rel_path(p)}:{key_line(read(p), '狀態')}"
+        else:
+            ev = f"{where}@{short_ref('refs/remotes/' + where)}"
+        out.append({"t": t, "key": k, "row": f"待收｜{k}｜{ev}｜開驗收員（沒寫過該任務的）"})
+    return out
+
+
+def reject_info(text: str) -> "tuple | None":
+    """任務單「驗收」段最後一個結論是退回時回（次數, 行號）；否則 None。次數取「結論：退回」與「退回（第」出現次數較大者。"""
+    h = re.search(r"(?m)^##[^\n]*驗收", text)
+    if not h:
+        return None
+    last = None
+    for m in re.finditer(r"(?m)結論[：:][ \t]*(\S+)", text[h.start():]):
+        last = m
+    if not last or not last.group(1).startswith("退回"):
+        return None
+    n = max(len(re.findall(r"結論[：:][ \t]*退回", text)), text.count("退回（第"))
+    return n, text.count("\n", 0, h.start() + last.start()) + 1
+
+
+def patrol_rejected(skip: set) -> list:
+    """退回待修：最後結論退回，且退回之後任務分支沒有新提交；≥3 次改要 lead 縮範圍。"""
+    out = []
+    for t in items("tasks"):
+        k = t["path"].stem
+        info = None if k in skip or field(t["text"], "狀態") == "完成" else reject_info(t["text"])
+        if not info:
+            continue
+        rel = rel_path(t["path"])
+        when = parse_ts(git_out("log", "-1", "--format=%cI", "-G", "退回", "--", rel) or "")
+        if not when:
+            try:
+                when = dt.datetime.fromtimestamp(t["path"].stat().st_mtime).astimezone()
+            except OSError:
+                when = None
+        ref = remote_ref(task_branch(t["text"]))
+        tip = parse_ts(git_out("log", "-1", "--format=%cI", ref) or "") if ref else None
+        if tip and when and tip > when:
+            continue
+        n, ln = info
+        act = f"要 lead 縮範圍（已退回 {n} 次，不自動轉）" if n >= 3 else "把退回原因轉給原執行者"
+        out.append({"t": when, "key": k, "row": f"退回待修｜{k}｜{rel}:{ln}｜{act}"})
+    return out
+
+
+def patrol_stuck(skip: set) -> list:
+    """卡住：任務單「進行中」，其分支在 origin 上最後提交早於 budget.patrol_stuck_hours（預設 2）小時；分支不存在也算。"""
+    hours, out = pos_int("patrol_stuck_hours", 24 * 365, 2), []
+    for t in items("tasks"):
+        k = t["path"].stem
+        if k in skip or field(t["text"], "狀態") != "進行中":
+            continue
+        b = task_branch(t["text"])
+        if not b:  # 沒寫分支：看任務單本身多久沒動
+            when = task_updated(t["path"])
+            ev = f"{rel_path(t['path'])}:{key_line(t['text'], '分支')}（任務單沒寫分支）"
+        else:
+            if "origin" not in (git_out("remote") or "").split():
+                raise RuntimeError("沒有 origin 遠端")
+            ref = f"refs/remotes/origin/{b}"
+            if git_out("rev-parse", "--verify", "-q", ref) is None:
+                out.append({"t": None, "key": k, "row": f"卡住｜{k}｜{b}（分支不存在）｜send_message 叫執行者接著做；找不到執行者 session 就重派"})
+                continue
+            when = parse_ts(git_out("log", "-1", "--format=%cI", ref) or "")
+            ev = f"{b}@{short_ref(ref)}"
+        h = hours_ago(when)
+        if h is not None and h > hours:
+            out.append({"t": when, "key": k, "row": f"卡住｜{k}｜{ev}（{h:.0f} 小時沒新提交）｜send_message 叫執行者接著做；找不到執行者 session 就重派"})
+    return out
+
+
+def patrol_oq() -> list:
+    """OQ 逾期：open 且期限已過。業務類且預設或問題含不可逆／花錢／付費 → 等使用者；其餘照預設改 assumed。"""
+    lines, out = read(STATE / "OQ.md").splitlines(), []
+    for r in oq_summary()["late"]:
+        ln = next((i for i, s in enumerate(lines, 1) if re.match(rf"^\s*\|\s*{re.escape(r['ID'])}\s*\|", s)), 1)
+        risky = r.get("類型") == "業務" and any(w in r.get("預設假設", "") + r.get("問題", "") for w in PATROL_RISKY)
+        act = "等使用者（不可自動）" if risky else "照預設，改 assumed"
+        out.append({"t": oq_deadline(r.get("期限", "")), "key": r["ID"], "auto": not risky,
+                    "row": f"OQ 逾期｜{r['ID']}｜.flywheel/state/OQ.md:{ln}｜{act}"})
+    return out
+
+
+def fail_segment(out: str) -> str:
+    segs = re.findall(r"\[fly\] (\S+)：失敗", out)
+    if segs:
+        return segs[-1]
+    if "前置掃描紅燈" in out:
+        return "前置掃描"
+    if "沒有驗收通過的紀錄" in out:
+        return "驗收閘門"
+    tail = [s.strip() for s in out.splitlines() if s.strip()]
+    return tail[-1][:60] if tail else "不明"
+
+
+def patrol_main() -> list:
+    """main 紅：origin/main 放進暫存 worktree 跑 `fly check --fast`；worktree 用完一定移除。"""
+    ref = "refs/remotes/origin/main"
+    if git_out("rev-parse", "--verify", "-q", ref) is None:
+        raise RuntimeError("沒有 origin/main")
+    tmp = Path(tempfile.mkdtemp(prefix="fly-patrol-"))
+    wt = tmp / "wt"
+    try:
+        r = subprocess.run(["git", "worktree", "add", "--detach", str(wt), ref], cwd=ROOT, capture_output=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+        if r.returncode:
+            raise RuntimeError("暫存 worktree 建不起來：" + (r.stderr.strip().splitlines() or ["?"])[-1])
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_PROJECT_DIR"}
+        c = subprocess.run([sys.executable, str(wt / ".flywheel" / "bin" / "flywheel.py"), "check", "--fast"], cwd=wt,
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=600, env=env)
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", str(wt)], cwd=ROOT, capture_output=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=ROOT, capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+    if c.returncode == 0:
+        return []
+    seg = fail_segment((c.stdout or "") + "\n" + (c.stderr or ""))
+    return [{"t": None, "key": "main", "row": f"main 紅｜main｜origin/main@{short_ref(ref)}：{seg}｜開修 main 的任務單排最前"}]
+
+
+def patrol_collect(no_main: bool) -> tuple:
+    """回傳（{類別: [件]}, [偵測失敗行]）。任一類出錯只記一行，其他類照做（R5）。"""
+    found, fails = {}, []
+
+    def run(kind, fn, *args):
+        try:
+            found[kind] = fn(*args)
+        except Exception as e:  # noqa: BLE001 — R5：錯誤不擋
+            found[kind] = []
+            fails.append(f"{kind}：偵測失敗（{type(e).__name__}: {e}）")
+
+    run("待收", patrol_ready)
+    run("退回待修", patrol_rejected, {x["key"] for x in found["待收"]})
+    run("卡住", patrol_stuck, {x["key"] for x in found["待收"] + found["退回待修"]})
+    run("OQ 逾期", patrol_oq)
+    if not no_main:
+        run("main 紅", patrol_main)
+    far = dt.datetime.max.replace(tzinfo=dt.timezone.utc)
+    for kind in found:
+        found[kind].sort(key=lambda x: (x["t"] is not None, x["t"] or far, x["key"]))  # 時間不明（分支不存在）排最前，其餘由舊到新
+    return found, fails
+
+
+def patrol_lines(found: dict, fails: list, show_all: bool) -> list:
+    groups = [(k, found.get(k) or []) for k in PATROL_ORDER]
+    total = sum(len(v) for _, v in groups)
+    if not total and not fails:
+        return ["沒有停點"]
+    take = {k: len(v) for k, v in groups}
+    if not show_all and total + len(fails) > PATROL_MAX_LINES:  # R4：每類輪流分名額，只印最舊的幾件
+        room, take = max(PATROL_MAX_LINES - 1 - len(fails), 0), {k: 0 for k, _ in groups}
+        while room > 0 and any(take[k] < len(v) for k, v in groups):
+            for k, v in groups:
+                if room > 0 and take[k] < len(v):
+                    take[k], room = take[k] + 1, room - 1
+    out = [x["row"] for k, v in groups for x in v[:take[k]]]
+    for kind in PATROL_ORDER:  # 偵測失敗放在該類的位置之後也行；統一放最後，方便看
+        out += [f for f in fails if f.startswith(kind + "：")]
+    left = total - sum(take.values())
+    if left:
+        out.append(f"還有 {left} 件，`fly patrol --all` 看全部")
+    return out
+
+
+def patrol_apply(ids: list) -> list:
+    """R2：只把指定 OQ 列的狀態欄 open → assumed，並在行尾加〔patrol 自動照預設 <時間>〕；其他欄、其他列一字不動。"""
+    p, done = STATE / "OQ.md", []
+    if not ids or not p.exists():
+        return done
+    with open(p, encoding="utf-8", newline="") as f:
+        lines = f.read().splitlines(keepends=True)
+    stamp = dt.datetime.now().astimezone().isoformat(timespec="minutes")
+    head = None
+    for i, ln in enumerate(lines):
+        body = ln.rstrip("\r\n")
+        if not body.strip().startswith("|"):
+            head = None
+            continue
+        cells = body.split("|")
+        if head is None:
+            head = [c.strip() for c in cells]
+            continue
+        if "ID" not in head or "狀態" not in head or len(cells) != len(head):
+            continue
+        iid, ist = head.index("ID"), head.index("狀態")
+        if cells[iid].strip() in ids and cells[ist].strip() == "open" and cells[iid].strip() not in done:
+            cells[ist] = cells[ist].replace("open", "assumed", 1)
+            lines[i] = "|".join(cells) + f" 〔patrol 自動照預設 {stamp}〕" + ln[len(body):]
+            done.append(cells[iid].strip())
+    if done:
+        with open(p, "w", encoding="utf-8", newline="") as f:
+            f.write("".join(lines))
+    return done
+
+
+def cmd_patrol(a):
+    found, fails = patrol_collect(a.no_main)
+    for ln in patrol_lines(found, fails, a.all):
+        say(ln)
+    if a.apply:
+        done = patrol_apply([x["key"] for x in found.get("OQ 逾期", []) if x.get("auto")])
+        say(f"--apply：已把 {len(done)} 筆 OQ 改成 assumed：{'、'.join(done)}（沒有提交、沒有推送）" if done
+            else "--apply：沒有可以照預設的逾期 OQ，沒改檔")
     return 0
 
 
@@ -4645,6 +4879,11 @@ def main():
                      ("watchdog-queue", cmd_watchdog_queue), ("lead-check", cmd_lead_check),
                      ("standin", cmd_standin)]:
         sub.add_parser(name).set_defaults(fn=fn)
+    p = sub.add_parser("patrol")
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--no-main", action="store_true")
+    p.add_argument("--all", action="store_true")
+    p.set_defaults(fn=cmd_patrol)
     p = sub.add_parser("rules")
     p.add_argument("--months", type=int, default=12)
     p.set_defaults(fn=cmd_rules)
@@ -4685,7 +4924,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.64
+0.9.65
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7600,7 +7839,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-20c77661f737afed985d9f6eb06e00f9138dcd4c9c0f1306348408e4772217b4  kit/VERSION
+a54e5fb04a60fd5a6204b3a32a5291ea7354bdc7e20cb7c6246ae63db0fcee7a  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
