@@ -151,7 +151,10 @@
 - 2026-12-20 T-125：改 Stop hook 函式時，先 `grep -n` 既有改壞版 sed（tools/test.sh 裡 `sed -e 's/…/'`）對準的行，原行保留、新邏輯拆成輔助函式（例：novice_close_block 最後的 return 行不動，加 close_line_block），否則舊測試的改壞版會「改不到而不轉紅」。另外 `user_heads` 在 run/user-head.json 沒記時會退回讀當前對話，單句測試會被當成專案第一句；要看「專案第一句」的規則只讀已記下的檔（src: T-125）
 - 2026-12-20 T-125（退回後）：用 regex 認「路徑」時，日期（12/25、3/15）與 A/B 會被當成路徑；要排除斜線兩邊都是數字或都是單一大寫字母，並把這三種寫成不應擋例。抓「重問」時，使用者答「不知道」「看不懂」不能一律當成沒回答：前者是答過（照預設做寫 OQ），後者是要換說法。
 - 派工模型（D-262）：create_session 派驗收員、改 kit 規則的任務時帶 model="fable"、effort="high"；評測、一般實作不帶。〔lead 12-20〕
+- 2026-12-20 T-130：UserPromptSubmit hook 要擋一則訊息：stdout 印 `{"decision":"block","reason":…}`、exit 0，模型不會收到；但畫面預設會回印原訊息，要再加 `"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","suppressOriginalPrompt":true}`。被擋的訊息仍留在本機紀錄檔（`queue-operation` 列），擋下不等於沒落地。遮紀錄檔用等長原位覆寫（`r+b`），先取出要遮的字串、再配它的各種 JSON 跳脫寫法逐一取代，每列才仍是合法 JSON。測遮罩一律設 `CLAUDE_CONFIG_DIR` 到暫存目錄，不要對真的 `~/.claude/projects/` 跑（會遮到自己這段的紀錄）。測試裡的金鑰樣本在執行時組字串；任務單、文件要寫私鑰開頭這類字樣時，行尾加 `fly:allow-secret`，否則 `fly check` 前置掃描會紅。（src: T-130）
 - lead 寫任務單時，例子若含金鑰樣式（私鑰開頭、sk-…），行尾加 fly:allow-secret，否則前置掃描讓 main 變紅（T-130 卡 12-20 巡檢抓到）。〔lead 12-20〕
 - 2026-12-20 T-128：refine 刪 skill 前先 `grep -n "2c0e53c" tools/test.sh` 看哪些檔被「行數等於某 commit」鎖住（agents-block 60、verify 48 是等號不是上限），還有 `tools/test.d/T-081.sh` 的 `-eq` 行數；這些檔要刪就同時改測試，不然全量 check 才會紅。
 - 2026-12-20 T-129：X6 跑評測時，某格超過 30 分鐘沒結束，先 `ps -ef` 找 lead 在情境裡啟動的背景伺服器（例：`python3 -m shop.line_setup` 佔 127.0.0.1:8765），它會握住 run_one 的輸出管線；只結束那幾個程序，該格會自己收尾、評分照常。
 - 2026-12-20 T-129：等 run.sh 結束時用 `grep -q '^原始輸出'` 判斷，不要用不帶 `^` 的「原始輸出」：selftest 那行也含這幾個字，會提早誤判結束。
+- 2026-12-20 T-130 退回：金鑰樣式的「前一字不能是…」清單不要放 `=`（`API_KEY=值` 會整類漏掉）；補一類樣式時同時寫「應擋、不該認、改壞版」三組例子，驗收員就是拿等號、冒號、括號這些相鄰字元來試。遮紀錄檔只在 JSON 字串值裡取代、遮完逐列 `json.loads` 驗證，不能就還原那一列。單跑測試段會假紅的（T-107、T-110 的函式在 `tools/test.d/T-081.sh`）用 `bash tools/test.sh --only T-081,T-111,T-118,T-125`。〔src: T-130 驗收退回 8 點〕
+- 2026-12-20 T-130 第三輪退回：修誤擋（加放行規則）時，「不該擋」和「應擋」兩組例子要一起跑；放行條件要連前面的關鍵詞強弱一起看（`cache key = sess_<hex>` 放、`password=db_<hex>` 擋），只看值的形狀會把真密碼一起放掉。正規式整條掛 `re.I` 時，要分大小寫的那段用 `(?-i:…)` 包起來。（src: T-130 第三輪複驗）
