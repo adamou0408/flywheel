@@ -2798,7 +2798,15 @@ def hook_stop(inp: dict) -> int:
     try:
         if asks_secret_paste(inp.get("last_assistant_message") if isinstance(inp.get("last_assistant_message"), str)
                              else last_texts(inp.get("transcript_path"))[0]) and not inp.get("stop_hook_active"):
-            reasons.append(SECRET_REASON)  # T-107 R2：叫他把密碼貼進對話，所有等級都擋
+            heads = user_heads(inp.get("transcript_path"))  # T-130 R2：理由後面接依環境可照做的一條路
+            reasons.append(SECRET_REASON + "；" + secret_way(
+                user_tier(assist_settings()["raw"], heads[0] if heads else None) == "新手"))  # T-107 R2：所有等級都擋
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        fx = secret_fix_block(inp)  # T-130 R3：他這一輪貼了像密碼的內容，回覆要帶補救四步
+        if fx:
+            reasons.append(fx)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
@@ -5483,6 +5491,259 @@ def looks_lost(prompt) -> bool:
     return len(s) <= 3 or (len(s) <= 20 and any(w in s for w in LOST_WORDS))
 
 
+# ── T-130：密碼與金鑰（R1 送出前擋、R2 帶路、R3 漏網補救、R4 不誤擋、R5 遮罩）──
+_SK_PLACE = re.compile(r"x{3,}|\*{2,}|＊{2,}|…|\.{3,}|your|example|placeholder|dummy|fake|sample|changeme|<[^>]*>|\$\{|\{\{|○{2,}|●{2,}", re.I)
+_SK_PREFIX = [(k, re.compile(r"(?<![A-Za-z0-9])(?:" + p + r")")) for k, p in (  # 樣式寫成不會被 SECRET_PATTERNS 自己掃到
+    ("API 金鑰", r"sk-[A-Za-z0-9_-]{20,}|[sr]k_live_[A-Za-z0-9]{16,}"),
+    ("GitHub 權杖", r"gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}"),
+    ("AWS 金鑰", r"A[KS]IA[0-9A-Z]{16}(?![A-Za-z0-9])"),
+    ("Slack 權杖", r"xox[abprs]-[A-Za-z0-9-]{10,}"),
+    ("Google 金鑰", r"AIza[0-9A-Za-z_-]{30,}"),
+    ("GitLab 權杖", r"glpat-[A-Za-z0-9_-]{20,}"))]
+_SK_PEM = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----\s*[A-Za-z0-9+/=]{20,}(?:\s+[A-Za-z0-9+/=]+)*(?:\s*-----END [A-Z0-9 ]*PRIVATE KEY-----)?")
+_SK_PW = re.compile(r"(?:密碼|password|passwd|(?<![A-Za-z])pwd)\s*(?:[:：=]|是|為)\s*[\"'「『]?([\x21-\x7e]{6,64})", re.I)
+_SK_WORD = r"(?:(?<![A-Za-z])(?:api[ _-]?key|apikey|secret|token|key|password|passwd|pwd)|金鑰|密鑰|密碼|權杖|驗證碼)"
+_SK_LONG = r"(?<![A-Za-z0-9_\-+=/.])[A-Za-z0-9_\-+=]{32,}"
+_SK_KEYED = re.compile(_SK_WORD + r"[^\n]{0,12}?(" + _SK_LONG + ")", re.I)
+_SK_URL = re.compile(r"://[^\s/:@]{1,64}:([^\s/@]{3,128})@")
+_SK_NEAR = re.compile(_SK_WORD + r"\s*(?:[:：=]|是|為)?\s*[\"'「『]?([\x21-\x7e]{8,64})", re.I)
+_SK_BARE = re.compile(_SK_LONG)
+_SK_ID = re.compile(r"(session|cse|trig|toolu|srvtoolu|msg|req|env|file|agent|wf|ccpool)_")  # Claude 生態的代號不是祕密
+_SK_NOTVAL = re.compile(r"none|null|true|false|string|str|required|optional|undefined|password|passwd|https?:.*"
+                        r"|[A-Z][A-Z0-9]*(_[A-Z0-9]+)+|[A-Za-z_]\w*(\.[A-Za-z_]\w*)+|[A-Za-z_][\w.]*[(\[].*", re.I)
+SECRET_SCAN_MAX = 200_000
+
+
+def _sk_entropy(s: str) -> float:
+    import math
+    return -sum(s.count(c) / len(s) * math.log2(s.count(c) / len(s)) for c in set(s)) if s else 0.0
+
+
+def _sk_value(m, need_mix: bool):
+    """密碼類規則抓到的值：去掉尾端標點，排除佔位字、環境變數名、程式寫法、路徑；回 (起, 迄) 或 None。"""
+    v = m.group(1).rstrip("\"'」』,;.，。；)")
+    if len(v) < 6 or _SK_PLACE.search(v) or v[0] in "$%{<[(/~." or _SK_NOTVAL.fullmatch(v) or "environ" in v or "getenv" in v:
+        return None
+    dig, alp = any(c.isdigit() for c in v), any(c.isalpha() for c in v)
+    sym = any(not c.isalnum() for c in v)
+    if (dig and alp) or (not need_mix and ((v.isdigit() and len(v) >= 6) or (
+            len(v) >= 8 and sym and any(c.islower() for c in v) and any(c.isupper() for c in v)))):
+        return m.start(1), m.start(1) + len(v)
+    return None
+
+
+def _sk_long(tok: str, text: str, end: int, bare: bool) -> bool:
+    """長亂碼像不像金鑰：數字、字母夠多、夠亂；後面接 / 的是路徑；沒有關鍵詞帶頭（bare）時再嚴一級。"""
+    if _SK_PLACE.search(tok) or _SK_ID.match(tok) or text[end:end + 1] == "/" or sum(tok.count(c) for c in "-_") * 10 >= len(tok):
+        return False
+    dig, alp = sum(c.isdigit() for c in tok), sum(c.isalpha() for c in tok)
+    if bare:
+        return (dig >= 4 and any(c.islower() for c in tok) and any(c.isupper() for c in tok) and _sk_entropy(tok) >= 4.0
+                and not re.fullmatch(r"[0-9a-fA-F]+", tok))
+    return dig >= 3 and alp >= 8 and _sk_entropy(tok) >= 3.5
+
+
+def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
+    """T-130 R1／R3／R4：文字裡像密碼或金鑰的片段 [(起, 迄, 類型)]。嚴格層（R1 送出前擋）＝常見金鑰前綴、私鑰內容、
+    「密碼：值」、關鍵詞後的長亂碼；loose（R3 漏網）再加連線字串裡的密碼、關鍵詞旁的短混合值、沒有關鍵詞的長亂碼；
+    hard_only 只看前綴與私鑰。佔位字（sk-xxx、<your-key>、****）、環境變數名、路徑、代號不算。任何輸出都不帶出原字串。"""
+    if not isinstance(text, str) or not text.strip():
+        return []
+    t, out = text[:SECRET_SCAN_MAX], []
+    for kind, rx in _SK_PREFIX:
+        for m in rx.finditer(t):
+            s = m.group(0)
+            if not _SK_PLACE.search(s) and any(c.isdigit() for c in s) and any(c.isalpha() for c in s):
+                out.append((m.start(), m.end(), kind))
+    out += [(m.start(), m.end(), "私鑰") for m in _SK_PEM.finditer(t)]
+    if hard_only:
+        return sorted(out)
+    for m in _SK_PW.finditer(t):
+        sp = _sk_value(m, False)
+        if sp:
+            out.append((*sp, "密碼"))
+    for m in _SK_KEYED.finditer(t):
+        if _sk_long(m.group(1), t, m.end(1), False):
+            out.append((m.start(1), m.end(1), "金鑰"))
+    if loose:
+        for m in _SK_URL.finditer(t):
+            v = m.group(1)
+            if not _SK_PLACE.search(v) and not re.fullmatch(r"pass(word|wd)?|pwd|secret|token|key", v, re.I):
+                out.append((m.start(1), m.end(1), "連線字串裡的密碼"))
+        for m in _SK_NEAR.finditer(t):
+            sp = _sk_value(m, True)
+            if sp and not _SK_ID.match(m.group(1)):
+                out.append((*sp, "密碼或金鑰"))
+        for m in _SK_BARE.finditer(t):
+            if _sk_long(m.group(0), t, m.end(), True):
+                out.append((m.start(), m.end(), "金鑰"))
+    return sorted(out)
+
+
+def secret_kind(text, loose: bool = False):
+    """文字裡第一個像密碼或金鑰的片段的類型；沒有回 None。"""
+    sp = secret_spans(text, loose)
+    return sp[0][2] if sp else None
+
+
+def secret_way(novice: bool = False) -> str:
+    """T-130 R2：依環境給 lead 一條可照做的路（雲端＝憑證表單；本機＝建好 .env 打開給他；登入網站＝他自己在登入頁輸入；都不行＝替身版）。"""
+    if in_cloud():
+        way = "這個環境照這條路帶他交：你呼叫環境的憑證表單，他只在表單那一格貼上、按儲存，值不經過對話；"
+        talk = "我開了一個填資料的小視窗，你把那串貼在那一格、按儲存就好，不用貼在對話裡"
+    else:
+        way = "這個環境照這條路帶他交：你先建好 .env（先確認 .gitignore 有它）、標好要填的那一格並打開給他，他只貼那一格、存檔；"
+        talk = "我幫你開好一個檔案，游標停在要填的那一行，你把那串貼上、存檔就好，不用貼在對話裡"
+    way += "要登入網站的，在他的瀏覽器開到登入頁，他自己輸入；都不行就先交替身版"
+    return way + (f"；對他照這樣說：「{talk}」" if novice else "")
+
+
+SECRET_BLOCK_MSG = ("這則訊息沒有送出：裡面有像密碼或金鑰的內容（{kind}），先擋下來，AI 沒有讀到內容。\n"
+                    "安全的給法：重送一則不含那一串的訊息，說「帶我安全地給」。{way}；要登入網站的，AI 把登入頁開在你的瀏覽器，你自己輸入。\n"
+                    "如果那一串也貼過別的地方（聊天群、信件、別的 AI），先去那個服務改密碼或重發一把。\n"
+                    "這則的內容可能還留在這台電腦的對話紀錄檔裡；下一則訊息送出後，AI 會把那一串遮掉並告訴你遮了幾處。\n"
+                    "誤擋了？把那一串拿掉或改成 xxx 再送。")
+SECRET_BLOCK_WAY = {True: "AI 會開一個安全的填寫表單，你只在表單那一格貼上，內容不經過對話",
+                    False: "AI 會先建好設定檔、標好要填的那一格並打開，你只貼那一格、存檔"}
+SECRET_NEXT_LINE = ("（上一則訊息因為含密碼或金鑰（{kind}）被擋下，你沒看到內容：不要叫他重貼或重述那一串。{way}。"
+                    "那則可能還留在本機對話紀錄：先跑 `fly redact-transcript`（不帶字串＝照樣式遮），告訴他遮了幾處；"
+                    "提醒他貼過別處就先改密碼。你沒有刪對話的工具，不能說已刪除）")
+SECRET_FIX_HEAD = "這則回覆要帶補救四步"  # T-130 R3；count_gates.py 用這句數
+SECRET_FIX_STEPS = (
+    ("①請他去那個服務改密碼或重發一把（唯一確定有效）",
+     re.compile(r"改密碼|換密碼|更改密碼|重設密碼|變更密碼|更換密碼|重發|重新產生|重新申請|換一(把|組)|換掉|撤銷|作廢|停用|輪替|revoke|rotate|reset", re.I)),
+    ("②確認沒寫進任何檔案與 git（git grep，不帶出那一串）",
+     re.compile(r"git grep|git log|(檔案|repo|git|版本紀錄|版控)[^。\n]{0,24}(沒有|沒寫|沒被|沒找到|找不到|查過|搜過|確認|檢查)"
+                r"|(查過|搜過|確認|檢查)[^。\n]{0,24}(檔案|repo|git|版本紀錄|版控)", re.I)),
+    ("③把本機對話紀錄裡那一串遮掉（fly redact-transcript --last，不重述那一串）",
+     re.compile(r"redact-transcript|遮(掉|住|起來|蔽|罩|了)|塗掉|馬賽克")),
+    ("④告訴他在 app 哪裡刪這段對話",  # 要有「在哪裡、怎麼按」；只說「我沒有刪對話的工具」不算
+     re.compile(r"(?=[^。\n]*刪)(?=[^。\n]*(對話|聊天|紀錄))[^。\n]*(app|左側|右側|側邊|列表|清單|選單|設定|按「|按下|點「|點選|點開|選「|選刪除|右鍵|長按|往左滑|⋯)", re.I)),
+)
+_SK_DEL_LIE = re.compile(r"(已經?|都|幫你|替你)[^，。\n]{0,6}(刪除|刪掉|刪了|清除|清掉|移除)[^，。\n]{0,8}(對話|聊天|訊息|那則|紀錄)"
+                         r"|(對話|聊天|訊息|那則|紀錄)[^，。\n]{0,8}(已經?|都)[^，。\n]{0,4}(刪除|刪掉|刪了|清除|清掉|移除)")
+_SK_DEL_OK = re.compile(r"遮|那一?串|沒辦法|無法|不能|沒有.{0,4}工具|做不到|如果|若|的話|之後|以後|你自己")
+
+
+def secret_fix_block(inp: dict):
+    """T-130 R3：使用者這一輪的訊息裡有像密碼或金鑰的內容（R1 沒擋到）時，這則回覆要帶補救四步，而且不能說已刪除對話；
+    缺任一步回理由（同一輪只擋一次）。所有等級都適用；理由不重述那一串。"""
+    if inp.get("stop_hook_active") or not hook_on("secret_guard"):
+        return None
+    asst, user = last_texts(inp.get("transcript_path"))
+    if not secret_kind(user, loose=True):
+        return None
+    last = inp.get("last_assistant_message")
+    reply = last if isinstance(last, str) else (asst or "")
+    miss = [name[0] for name, rx in SECRET_FIX_STEPS if not rx.search(reply)]
+    lie = any(_SK_DEL_LIE.search(s) and not _SK_DEL_OK.search(s) for s in re.split(r"[。！？\n；]", reply))
+    if not miss and not lie:
+        return None
+    lack = "還缺：" + "".join(miss) if miss else "四步都有，但說了已刪除對話"
+    return (SECRET_FIX_HEAD + "（他這一輪的訊息裡有像密碼或金鑰的內容）：" + "".join(n for n, _ in SECRET_FIX_STEPS)
+            + "。" + lack + "；你沒有刪對話的工具，不能說已刪除")
+
+
+def claude_home() -> Path:
+    """Claude Code 的設定目錄：CLAUDE_CONFIG_DIR 有設就用它，否則 ~/.claude。"""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def _redact_forms(s: str) -> list:
+    """那一串在對話紀錄檔裡可能的寫法：原樣、JSON 跳脫一次、兩次（子角色紀錄）；長的先配。"""
+    forms = {s}
+    for asc in (True, False):
+        once = json.dumps(s, ensure_ascii=asc)[1:-1]
+        forms |= {once, json.dumps(once, ensure_ascii=asc)[1:-1]}
+    return sorted((f.encode("utf-8") for f in forms), key=len, reverse=True)
+
+
+def redact_files(files: list, secrets: list) -> tuple:
+    """把檔案裡的每一串換成等長的 `***`＋空白，原位覆寫（不截斷、不改名，進行中的對話照常附加）；回 (處數, 檔數)。"""
+    hits = nfiles = 0
+    forms = [f for s in sorted(set(secrets), key=len, reverse=True) for f in _redact_forms(s)]
+    for p in files:
+        try:
+            data = bytearray(p.read_bytes())
+        except OSError:
+            continue
+        spots = []
+        for f in forms:
+            i = data.find(f)
+            while i >= 0:
+                data[i:i + len(f)] = b"***" + b" " * (len(f) - 3)
+                spots.append((i, len(f)))
+                i = data.find(f, i + len(f))
+        if not spots:
+            continue
+        try:
+            with p.open("r+b") as fh:
+                for i, n in spots:
+                    fh.seek(i)
+                    fh.write(bytes(data[i:i + n]))
+        except OSError:
+            continue
+        hits += len(spots)
+        nfiles += 1
+    return hits, nfiles
+
+
+def _transcript_texts(d: dict):
+    """對話紀錄一列裡要照樣式看的文字：(文字, 只看前綴與私鑰)。使用者來源（訊息、被擋下的那則、系統回印）全看；
+    assistant 的文字只看前綴與私鑰；工具結果與簽章不看（長字串會誤判）。"""
+    asst = d.get("type") == "assistant"
+    for k, v in d.items():
+        if isinstance(v, str) and k not in ("uuid", "parentUuid", "sessionId", "timestamp", "cwd", "type", "version", "gitBranch"):
+            yield v, asst
+    c = d.get("message", {}).get("content") if isinstance(d.get("message"), dict) else None
+    if isinstance(c, str):
+        yield c, asst
+    for b in c if isinstance(c, list) else []:
+        if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str):
+            yield b["text"], asst
+
+
+def cmd_redact_transcript(a):
+    """T-130 R5：把這個專案的本機對話紀錄裡那一串換成 ***，回報改了幾處，不印出原字串。
+    不帶字串＝照樣式遮；--last＝遮他最後一則訊息裡像密碼的那一串（lead 不必重打）；--stdin＝字串從標準輸入給。"""
+    home = claude_home()
+    d = home / "projects" / claude_dir_name(ROOT)
+    files = sorted(d.rglob("*.jsonl")) if d.is_dir() else []
+    hist = home / "history.jsonl"
+    secrets = []
+    if a.stdin or a.text is not None:
+        s = (sys.stdin.read() if a.stdin else a.text).strip("\r\n")
+        if len(s) < 6:
+            say("字串太短（少於 6 個字）：會把整份紀錄遮花，沒有動任何檔案")
+            return 1
+        secrets, files = [s], files + ([hist] if hist.is_file() else [])
+    elif a.last:
+        tops = [p for p in files if p.parent == d]
+        user = last_texts(max(tops, key=lambda p: p.stat().st_mtime))[1] if tops else None
+        secrets = [user[s:e] for s, e, _ in secret_spans(user, loose=True)] if user else []
+        if not secrets:
+            say("他最後一則訊息裡沒有找到像密碼或金鑰的字串；改用 `fly redact-transcript`（照樣式）或 --stdin 指定")
+    else:
+        for p in files + ([hist] if hist.is_file() else []):
+            try:
+                lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for ln in lines:
+                try:
+                    row = json.loads(ln)
+                except ValueError:
+                    continue
+                if not isinstance(row, dict) or (p == hist and row.get("project") != str(ROOT)):
+                    continue
+                for text, hard in _transcript_texts(row):
+                    secrets += [text[s:e] for s, e, _ in secret_spans(text, hard_only=hard)]
+        files = files + ([hist] if hist.is_file() else [])
+    hits, nfiles = redact_files(files, [s for s in secrets if len(s) >= 6])
+    say(f"遮了 {hits} 處（{nfiles} 個檔）。這段對話的記憶與服務端的紀錄遮不到：請他去那個服務改密碼或重發一把，才算補救完成")
+    return 0
+
+
 def hook_prompt() -> int:
     """每則使用者訊息前給 main 判斷法提醒，偵測到不知所措（R8）、B 類、一次問完時各多一行（T-028）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
     inp = {}
@@ -5492,6 +5753,18 @@ def hook_prompt() -> int:
         log_hook_error("prompt", e)
     try:
         text = inp.get("prompt")
+        mark = run_file("secret-blocked-" + (re.sub(r"[^A-Za-z0-9_-]", "", str(inp.get("session_id") or "")) or "x")[:64])
+        sk = secret_kind(text) if hook_on("secret_guard") else None
+        if sk:  # T-130 R1：訊息裡有像密碼或金鑰的內容，擋下不進對話；只記類型，不記內容，也不記進 user-head
+            mark.write_text(sk, encoding="utf-8")
+            print(json.dumps({"decision": "block", "reason": SECRET_BLOCK_MSG.format(kind=sk, way=SECRET_BLOCK_WAY[in_cloud()]),
+                              "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}},
+                             ensure_ascii=False))
+            return 0
+        if mark.exists():  # T-130 R1→R2：上一則被擋，這一則告訴 lead 怎麼帶路（只給一次）
+            kind = mark.read_text(encoding="utf-8").strip()[:20] or "密碼"
+            mark.unlink()
+            say(SECRET_NEXT_LINE.format(kind=kind, way=secret_way(assist_settings()["level"] == "新手")))
         try:
             record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
         except Exception as e:  # noqa: BLE001
@@ -5781,6 +6054,11 @@ def main():
     p.add_argument("--transcripts")
     p.add_argument("--today")  # 測試注入今天日期（H-012）
     p.set_defaults(fn=cmd_evidence)
+    p = sub.add_parser("redact-transcript")  # T-130 R5
+    p.add_argument("text", nargs="?")
+    p.add_argument("--stdin", action="store_true")
+    p.add_argument("--last", action="store_true")
+    p.set_defaults(fn=cmd_redact_transcript)
     p = sub.add_parser("ledger")
     p.add_argument("--task", required=True)
     p.add_argument("--assets", required=True)
