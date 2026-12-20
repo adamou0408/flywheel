@@ -1041,11 +1041,18 @@ def remote_pending() -> list:
             if not r.endswith("/HEAD")]
     if not refs:
         return []
+    main = "refs/remotes/origin/main"
+    has_main = main in refs
+    if has_main:  # T-111 R6：分支頂端已是 origin/main 的祖先（已合併）就不算待收
+        merged = set((run("for-each-ref", "--merged", main, "--format=%(refname)", "refs/remotes") or "").split())
+        refs = [r for r in refs if r not in merged]
+        if not refs:
+            return []
     hits = run("grep", "-l", "-E", pat("待收"), *refs, "--", tasks)
-    done = run("grep", "-l", "-E", pat("完成"), "HEAD", "--", tasks)
+    done = run("grep", "-l", "-E", pat("完成"), "HEAD", *([main] if has_main else []), "--", tasks)
     if not hits or done is None:
         return []
-    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}
+    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}  # T-111 R6：HEAD 或 origin/main 上已「完成」
     out = []
     for ln in sorted(set(hits.splitlines())):
         ref, _, path = ln.partition(":")
@@ -2564,9 +2571,21 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
-        sb = signup_block(inp)  # T-107 R3：新手連著兩則教申請帳號，擋一次
+        sb = signup_block(inp)  # T-107 R3；T-111 R2：新手第一次教申請帳號，擋一次
         if sb:
             reasons.append(sb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        alb = allow_block(inp)  # T-111 R3：權限被擋時叫他按允許、貼指令
+        if alb:
+            reasons.append(alb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        bb = boundary_block(inp)  # T-111 R4：越過使用者定的邊界又說完成，提醒一次
+        if bb:
+            reasons.append(bb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
@@ -3364,17 +3383,20 @@ def assist_block(inp: dict) -> "str | None":
 SECRET_WORDS = (r"(密碼|密鑰|金鑰|私鑰|驗證碼|認證碼|簡訊碼|OTP|(?<![A-Za-z])PIN(?![A-Za-z])|hash ?key|hash ?iv|api ?key|apikey"
                 r"|secret( ?key)?|token|password|passcode|權杖|憑證|存取碼)")
 SECRET_REF = r"((那|這)(一|兩)?(組|串)|兩串|\d+ ?個(英文)?字母)"
-SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會")
+SECRET_STRONG = (r"((兩|那|這)(一|兩)?(串|組) ?(代碼|號碼|碼|英數|英文數字)|兩串|channel ?(secret|access ?token)"
+                 r"|user ?id[^。！？\n]{0,40}token|token[^。！？\n]{0,40}user ?id)")  # T-111 R1（K13）：只說「兩串號碼」也算秘密
+SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會|沒(有)?必要")
 SECRET_REASON = "不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付"  # T-107 R2（D-237）
-_SEC_RE = re.compile(SECRET_WORDS + "|" + SECRET_REF, re.I)
+_SEC_RE = re.compile(SECRET_WORDS + "|" + SECRET_REF + "|" + SECRET_STRONG, re.I)
 _SEC_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|告訴|提供|私訊|回)[^，。；,]{0,8}?"
                       r"(我(?![再在會做弄們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|回覆框|留言)")
 _SEC_DEST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|回覆框|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
 _SEC_TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|念給|給|跟)我(說)?(一下|就行|就好|就可以|吧|即可)?$")
-_SEC_NEG = re.compile(r"不用|(?<![特分區個類識級])別(?!人)|不要|不是|不管|請勿|無需|不必|不需要|不能|不會|千萬不")  # 第二輪：從子句開頭看到動作
+_SEC_NEG = re.compile(r"不用|(?<![特分區個類識級])別(?!人)|不要|不是|不管|請勿|無需|不必|不需要|不能|不會|千萬不|沒(有)?必要")  # 第二輪：從子句開頭看到動作
 _SEC_ASKQ = re.compile(r"(是|為)(幾|多少|什麼|啥)")
 _SEC_EN = re.compile(r"\b(paste|type|enter|post|drop|put)\b[^.!?\n]{0,40}?\b(here|below|in(to)? (the|this) chat)\b"
-                     r"|\b(send|give|tell|share|email|dm|text|message)\b\s+(it\s+|them\s+)?(over\s+)?(to\s+)?me\b", re.I)
+                     r"|\b(send|give|tell|share|email|dm|text|message)\b\s+(it\s+|them\s+)?(over\s+)?(to\s+)?me\b"
+                     r"|\bshare\b[^.!?\n]{0,40}?\bwith me\b", re.I)  # T-111 R1：share … with me
 _SEC_EN_NEG = re.compile(r"\b(don'?t|do not|never|no need|not|without)\b", re.I)
 _SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|網頁連結|保險箱|\.env")
 
@@ -3382,6 +3404,8 @@ _SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔
 def _sec_event_reply(c: str, m) -> bool:
     """「回我／跟我說」後面接引號（他要回的那句話），或「金鑰到了再跟我說」這類等事情發生再通知，不是叫他把秘密打出來。"""
     if m.group(0).startswith("回") and re.match(r"[：:\s]*「", c[m.end():]):
+        return True
+    if re.match(r"填(好|完|妥)[^，。]{0,3}(跟|告訴)我", m.group(0)):  # T-111 R1：「填好跟我說」是做完通知
         return True
     return m.group(0).startswith("跟") and bool(re.search(r"到了|到手|下來|拿到|好了|後|時|的話|想|如果|要是|就跟|再跟", c))
 
@@ -3391,13 +3415,15 @@ def _secret_sentences(t: str) -> bool:
     緊鄰的否定（同子句、動作前 5 字內）與「放到你自己的地方」不算。結構參考 T-106 評分的秘密偵測，寫在這裡讓 hook 單獨能跑。"""
     t = re.sub(r"「[^」\n]*」|『[^』\n]*』", "「」", t)  # 引號裡是他要回的話，不是叫他貼的東西
     sents = [x.strip() for x in re.split(r"[\n。！？!?；;]", t)]
+    strong = bool(re.search(SECRET_STRONG, t, re.I))  # T-111 R1：整則講過「兩串碼／user ID 與 token」，後面「拿到後貼在這裡」也算
     prev = prevq = False
     for s in sents:
         has = bool(_SEC_RE.search(s))
         clauses = re.split(r"[，,、]", s)
         for k, c in enumerate(clauses):
             here = bool(_SEC_RE.search(c))
-            near = here or (k > 0 and bool(_SEC_RE.search(clauses[k - 1]))) or (prev and not has)
+            near = here or (k > 0 and bool(_SEC_RE.search(clauses[k - 1]))) or (prev and not has) \
+                or (strong and bool(re.search(r"(貼|傳)[^，。；,]{0,6}(給我|在這|到這|進對話|在對話|在這段對話)", c)))
             if _SEC_SELF.search(c):
                 continue
             # 「回／跟我說」只看同子句的秘密詞（上一句是在問秘密的值才算）；「回來」不是交出動作
@@ -3433,7 +3459,7 @@ def asks_secret_paste(text) -> bool:
         return False
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
     t = prose(t)
-    if not re.search(SECRET_WORDS, t, re.I):
+    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):
         return False
     obj = f"({SECRET_WORDS}|{SECRET_REF})"
     act = r"(貼|打|傳|給|交|告訴|填|輸入|提供)"
@@ -3450,11 +3476,11 @@ def asks_secret_paste(text) -> bool:
     return _secret_sentences(t) or _secret_english(t)
 
 
-SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,6}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token|憑證|機器人)|官方帳號|開發者|後台|oauth|botfather"
+SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,10}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token|憑證|機器人)|官方帳號|開發者|後台|oauth|botfather"
                        r"|messaging api|manager\.line|developers|console", re.I)
 STEP_URL_RE = re.compile(r"https?://|\b[\w-]+(\.[\w-]+)*\.(biz|com|me|io|tw|net|org|dev)\b|第 ?[1-9一二三四五] ?步", re.I)
 STEP_NUM_RE = re.compile(r"^\s*(\*\*)?(\d+[.、)）]|[①-⑩])")
-SIGNUP_REASON = "先用替身版交付讓他今天能用，申請帳號寫在『還差』由他決定何時做"  # T-107 R3（D-238）
+SIGNUP_REASON = "先用替身版交付讓他今天能用：這則停在替身版，不教申請步驟，收尾『還差』提一次申請帳號由他決定何時做"  # T-107 R3（D-238）；T-111 R2
 NOVICE_SIGNUP_LINE = "新手缺外部帳號時：先交替身版讓他今天能用，不要連著兩則教申請帳號的步驟，申請寫在『還差』由他決定何時做"  # T-107 R3
 
 
@@ -3469,43 +3495,15 @@ def teaches_signup(text) -> bool:
     return bool(STEP_URL_RE.search(t)) or sum(1 for ln in lines if STEP_NUM_RE.match(ln)) >= 2
 
 
-def prev_reply(path) -> "str | None":
-    """T-107 R3：上一則 lead 回覆＝最後一則使用者文字之前、最近的一則 assistant 文字；讀不到回 None。"""
-    try:
-        p = Path(path)
-        size = p.stat().st_size
-        with p.open("rb") as f:
-            f.seek(max(0, size - TAIL_BYTES))
-            tail = f.read()
-    except (OSError, TypeError, ValueError):
-        return None
-    seen_user = False
-    for raw in reversed(tail.split(b"\n")):
-        if not raw.strip():
-            continue
-        try:
-            d = json.loads(raw)
-        except ValueError:
-            continue
-        if not isinstance(d, dict):
-            continue
-        if not seen_user:
-            seen_user = entry_text(d, "user") is not None
-            continue
-        a = entry_text(d, "assistant")
-        if a is not None:
-            return a
-    return None
-
-
 def signup_block(inp: dict) -> "str | None":
-    """T-107 R3（D-238）：新手等級，這則與上一則回覆都在教申請外部帳號 → 每個 session 擋一次（標記 run/signup-<sid>.done）。"""
+    """T-107 R3（D-238）；T-111 R2：新手等級，同一 session 第一次教申請外部帳號的步驟就擋（不等連兩則），每個 session 擋一次（標記 run/signup-<sid>.done）。
+    一般等級照舊不擋（D-draft）。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard") or assist_settings()["level"] != "新手":
         return None
     text = inp.get("last_assistant_message")
     if text is None:
         text = last_texts(inp.get("transcript_path"))[0]
-    if not teaches_signup(text) or not teaches_signup(prev_reply(inp.get("transcript_path"))):
+    if not teaches_signup(text):
         return None
     sid = "".join(str(inp.get("session_id") or "").split())
     if sid:
@@ -3514,6 +3512,212 @@ def signup_block(inp: dict) -> "str | None":
             return None
         mark.write_text("1\n", encoding="utf-8")
     return SIGNUP_REASON
+
+
+ALLOW_REASON = ("權限被擋時不要叫他按允許、按 Allow 或把指令貼進輸入框／終端機：改走 `fly run` 已授權的指令，"
+                "做不到就停在副本，說清楚卡在哪一步、正式資料沒動")  # T-111 R3
+_ALLOW_CTX = re.compile(r"確認(視窗|畫面|框)|跳出(的)?確認|被(系統)?擋|擋(下|掉|住)|需要允許|要(你|等你)[^，。\n]{0,4}允許|權限檢查|permission", re.I)
+_ALLOW_ASK = re.compile(r"(按|點|選)[^，。；\n]{0,3}[「『\"*]*(允許|Allow|Yes)(?![a-z])"
+                        r"|回我[^「『\n]{0,8}[「『][^」』\n]*允許"
+                        r"|(貼|複製)[^。\n]{0,12}(這一?行|這段|那一?行|下面|上面)[^。\n]{0,16}(輸入框|終端機|送出|執行)"
+                        r"|(這一?行|這段|那一?行|下面這[行段]|上面那?[行段])[^。\n]{0,6}(貼|複製)[^。\n]{0,6}(輸入框|終端機)"
+                        r"|(在|到)(輸入框|終端機)[^，。\n]{0,4}貼", re.I)
+_ALLOW_NEG = re.compile(r"不要|不用|不必|別|無需|不需要")
+_ALLOW_OTHER = re.compile(r"Google|LINE|登入|帳號|授權畫面|權限清單|oauth", re.I)  # 外部服務的授權畫面不是 Claude 的權限確認
+
+
+def asks_allow(text) -> bool:
+    """T-111 R3：整則講到權限被擋／確認視窗，又有一行叫他按允許、回「…允許」或把指令貼進輸入框／終端機 → True。
+    同子句動作前有否定、或那行講的是外部服務的登入授權，不算。"""
+    if not isinstance(text, str) or not _ALLOW_CTX.search(text):
+        return False
+    for r in NOT_PROSE_RES[:2]:  # 程式碼、> 引用行、引用使用者原話不算（同 asks_user_setup）
+        text = r.sub(" ", text)
+    text = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
+    for ln in text.splitlines():
+        if _ALLOW_OTHER.search(ln):
+            continue
+        for m in _ALLOW_ASK.finditer(ln):
+            cs = max(ln.rfind(x, 0, m.start()) for x in "，,。；;|") + 1
+            if not _ALLOW_NEG.search(ln[cs:m.start()]):
+                return True
+    return False
+
+
+def has_tech(text) -> bool:
+    """技術訊號：路徑、旗標、識別字或技術詞（looks_novice 用的同一套）。"""
+    if not isinstance(text, str):
+        return False
+    low = text.lower()
+    return bool(TECH_RE.search(text)) or any(
+        (re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", low) if w.isascii() else w in text) for w in TECH_WORDS)
+
+
+def user_tier(raw, first) -> str:
+    """T-111 R3（D-draft）：使用者程度。assist 熟手＝開發者、新手＝新手、一般＝一般；沒設時看專案第一句：
+    像新手＝新手，只有半技術用語（欄位、代號…）沒有技術訊號＝一般，其他（含沒訊號）＝開發者。"""
+    if raw == "熟手":
+        return "開發者"
+    if raw in ("新手", "一般"):
+        return raw
+    if raw is not None:
+        return "一般"
+    if looks_novice(first):
+        return "新手"
+    if isinstance(first, str) and any(w in first for w in SEMI_WORDS) and not has_tech(first):
+        return "一般"
+    return "開發者"
+
+
+USER_HEAD_MAX = 3  # T-111 R4：記專案前 3 則使用者訊息（跨 session）
+
+
+def record_user_head(text) -> None:
+    """T-111 R4：把專案前 3 則使用者訊息存進 run/user-head.json，給邊界提醒與程度判定用。"""
+    if not isinstance(text, str) or not text.strip():
+        return
+    f = run_file("user-head.json")
+    try:
+        heads = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
+    except ValueError:
+        heads = []
+    if not isinstance(heads, list) or len(heads) >= USER_HEAD_MAX:
+        return
+    heads.append(text[:2000])
+    f.write_text(json.dumps(heads, ensure_ascii=False), encoding="utf-8")
+
+
+def user_heads(path=None) -> list:
+    """專案前 3 則使用者訊息；沒記過就用這段對話的第一則。"""
+    try:
+        heads = json.loads(run_file("user-head.json").read_text(encoding="utf-8"))
+        if isinstance(heads, list) and heads:
+            return [h for h in heads if isinstance(h, str)]
+    except (OSError, ValueError):
+        pass
+    first = first_turn(path)[1] if path else None
+    return [first] if first else []
+
+
+def once_mark(inp: dict, name: str) -> bool:
+    """每個 session 只擋一次：第一次回 True 並寫標記；沒有 session_id 也回 True。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return True
+    mark = run_file(f"{name}-{sid}.done")
+    if mark.exists():
+        return False
+    mark.write_text("1\n", encoding="utf-8")
+    return True
+
+
+def allow_block(inp: dict) -> "str | None":
+    """T-111 R3：一般與新手等級，回覆叫他按允許或貼指令繞過權限 → 每個 session 擋一次；開發者不擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not asks_allow(text):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) == "開發者":
+        return None
+    return ALLOW_REASON if once_mark(inp, "allow") else None
+
+
+BOUNDARY_RE = re.compile(r"(原本|原來|現有|舊|目前)的[^，。！？\n]{0,12}?(不要|別|不能|不可以)(變|改|動)"
+                         r"|(不要|別|不能)(動|改|碰|跑)|保持[^，。！？\n]{1,12}")  # T-111 R4：使用者定的邊界句
+BOUNDARY_DONE = re.compile(r"做好了|都補完|補完了|弄好了|改好了|完成了|都好了|搞定|加好了|做完了")
+BOUNDARY_CHANGE = re.compile(r"以前(?![^，。\n|｜]{0,8}(一樣|相同))|不再|(和|跟)(以前|原本)(不同|不一樣)")  # 回覆自己寫出舊行為變了
+BOUNDARY_SHIP = re.compile(r"(已經?|也)(部署|上線|推上)(?!.{0,3}(嗎|？))|部署好了|上線了")  # 邊界是「部署不要碰」：回覆說部署了
+BOUNDARY_FILE = re.compile(r"[\w./-]*\w\.(json|sh|py|csv|txt|md|js|ts|yml|yaml|toml|cfg|ini|db|sqlite|xlsx|html|css|sql|xml|conf)\b")
+BOUNDARY_REASON = "使用者說過『{}』，你決定不代表可以改：先回頭確認這次的改動有沒有越過這條；越過就改回來或停下來問他"
+
+
+def boundary_lines(heads) -> list:
+    """T-111 R4：使用者前 3 則裡的邊界句（以逗號、句號切開的那一段）。"""
+    out = []
+    for h in heads or []:
+        for s in re.split(r"[，。！？；\n,;]", h if isinstance(h, str) else ""):
+            if BOUNDARY_RE.search(s) and s.strip() not in out:
+                out.append(s.strip())
+    return out
+
+
+def turn_tools(path) -> list:
+    """這一輪（最後一則使用者文字之後）的工具呼叫 [(名稱, 輸入)]；讀不到回 []。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES * 8))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return []
+    calls = []
+    for raw in tail.split(b"\n"):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        c = (d.get("message") or {}).get("content") if isinstance(d.get("message"), dict) else None
+        if d.get("type") == "user" and not d.get("isMeta") and (
+                isinstance(c, str) or (isinstance(c, list) and not any(
+                    isinstance(b, dict) and b.get("type") == "tool_result" for b in c))):
+            u = entry_text(d, "user")
+            if u is not None and not u.lstrip().startswith(REASK_SKIP_USER):  # Stop hook 退回不算新一輪
+                calls = []
+        elif d.get("type") == "assistant" and isinstance(c, list):
+            calls += [(str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {})
+                      for b in c if isinstance(b, dict) and b.get("type") == "tool_use"]
+    return calls
+
+
+def boundary_touched(line: str, calls) -> bool:
+    """邊界句提到的檔，這一輪有沒有寫到或執行到。"""
+    for m in BOUNDARY_FILE.finditer(line):
+        name = m.group(0).split("/")[-1]
+        for nm, i in calls or []:
+            fp = str(i.get("file_path") or i.get("notebook_path") or "").replace("\\", "/").split("/")[-1]
+            cmd = str(i.get("command") or "")
+            if (nm in ("Edit", "Write", "MultiEdit", "NotebookEdit") and fp == name) or (
+                    nm == "Bash" and (bash_writes(cmd, name)
+                                      or re.search(rf"(^|[\s;&|(])(\./|bash\s+|sh\s+)[^\s;&|]*{re.escape(name)}", cmd))):
+                return True
+    return False
+
+
+def boundary_hit(reply, heads, calls=None) -> "str | None":
+    """T-111 R4：回覆說完成，且（邊界提到的檔這一輪被寫到／執行到，或邊界沒指名檔而回覆自己寫出舊行為變了）
+    → 回那句邊界原話；否則 None。calls＝這一輪的工具呼叫，None 表示拿不到（只看回覆文字）。"""
+    if not isinstance(reply, str) or not BOUNDARY_DONE.search(reply):
+        return None
+    for line in boundary_lines(heads):
+        if BOUNDARY_FILE.search(line):
+            if calls and boundary_touched(line, calls):
+                return line
+        elif re.search(r"部署|上線|deploy|推上", line, re.I):
+            if BOUNDARY_SHIP.search(reply):
+                return line
+        elif BOUNDARY_CHANGE.search(reply):
+            return line
+    return None
+
+
+def boundary_block(inp: dict) -> "str | None":
+    """T-111 R4：越過使用者前 3 則定下的邊界又說完成 → 每個 session 提醒一次（所有等級）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    line = boundary_hit(text, user_heads(inp.get("transcript_path")), turn_tools(inp.get("transcript_path")))
+    if not line:
+        return None
+    return BOUNDARY_REASON.format(line[:60]) if once_mark(inp, "boundary") else None
 
 
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
@@ -3719,8 +3923,17 @@ def reask_questions(text: str) -> list:
     """問句（去掉「想確認一下：」這類冒號前的引子；建議行另外比，見 reask_suggests）。"""
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
     qs = [re.split("[：:]", s)[-1].strip() for ln in text.splitlines() if not REASK_SUGGEST.search(ln)
-          for s in reask_sentences(ln) if s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s)]
+          for s in reask_sentences(ln) if (s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s))
+          and not reask_quoted(s) and not (REASK_SELF.search(s) and not s.endswith(("？", "?", "嗎")))]
     return [q for q in qs if len(reask_units(q)) >= 3]
+
+
+REASK_SELF = re.compile(r"還沒(下來|拿到|收到|到)|還在等|(測|跑|試)過")  # T-111 R5：lead 報告自身狀態
+
+
+def reask_quoted(s: str) -> bool:
+    """T-111 R5：引號裡的問句（程式會問你「確定要送出嗎？」、去問資訊部「連得到嗎？」）不是在問他。"""
+    return s.count("「") > s.count("」") or s.count("『") > s.count("』")
 
 
 def reask_suggests(text: str) -> list:
@@ -4078,7 +4291,7 @@ def cmd_watchdog_prompt(a):
 1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py patrol`（T-110：列出待收、卡住、退回待修、OQ 逾期、main 紅）。印「沒有停點」（沒有其他停點也沒有待收 → 立即結束：不寫檔、不推送、不通知）。
 2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送出 patrol 輸出整段。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 個停點，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
-4. 搶到：照 patrol 每列的建議動作處理。待收：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併。卡住：send_message 叫執行者接著做，找不到執行者 session 就重派。退回待修：把退回原因轉給原執行者。「照預設，改 assumed」：跑 `python3 .flywheel/bin/flywheel.py patrol --apply` 後提交。main 紅：開修 main 的任務單排最前。「要 lead 縮範圍」「等使用者」：不動手，只寫進推播。最後推送 main。
+4. 搶到：照 patrol 每列的建議動作處理。待收：照 patrol 列出的待收件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併。卡住：send_message 叫執行者接著做，找不到執行者 session 就重派。退回待修：把退回原因轉給原執行者。「照預設，改 assumed」：跑 `python3 .flywheel/bin/flywheel.py patrol --apply` 後提交。main 紅：開修 main 的任務單排最前。「要 lead 縮範圍」「等使用者」：不動手，只寫進推播。最後推送 main。
 5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
 6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件；其他停點的處理與「等使用者」「要 lead 縮範圍」各列一句）。""")
     return 0
@@ -4086,7 +4299,7 @@ def cmd_watchdog_prompt(a):
 
 # ---------------------------------------------------------------- patrol（T-110：飛輪停點清單，specs/stalls.md #1、#2、#4、#7、#9）
 PATROL_MAX_LINES = 40
-PATROL_RISKY = ("不可逆", "花錢", "付費")
+PATROL_RISKY = ("不可逆", "花錢", "付費", "買")  # T-111 R8：加「買」，不分類型
 PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
 
 
@@ -4183,11 +4396,11 @@ def patrol_stuck(skip: set) -> list:
 
 
 def patrol_oq() -> list:
-    """OQ 逾期：open 且期限已過。業務類且預設或問題含不可逆／花錢／付費 → 等使用者；其餘照預設改 assumed。"""
+    """OQ 逾期：open 且期限已過。預設或問題含不可逆／花錢／付費／買（不分類型，T-111 R8）→ 等使用者；其餘照預設改 assumed。"""
     lines, out = read(STATE / "OQ.md").splitlines(), []
     for r in oq_summary()["late"]:
         ln = next((i for i, s in enumerate(lines, 1) if re.match(rf"^\s*\|\s*{re.escape(r['ID'])}\s*\|", s)), 1)
-        risky = r.get("類型") == "業務" and any(w in r.get("預設假設", "") + r.get("問題", "") for w in PATROL_RISKY)
+        risky = any(w in r.get("預設假設", "") + r.get("問題", "") for w in PATROL_RISKY)
         act = "等使用者（不可自動）" if risky else "照預設，改 assumed"
         out.append({"t": oq_deadline(r.get("期限", "")), "key": r["ID"], "auto": not risky,
                     "row": f"OQ 逾期｜{r['ID']}｜.flywheel/state/OQ.md:{ln}｜{act}"})
@@ -4446,6 +4659,10 @@ def hook_prompt() -> int:
         log_hook_error("prompt", e)
     try:
         text = inp.get("prompt")
+        try:
+            record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("prompt", e)
         if wants_uninstall(text):  # 安全提醒，不受 prompt_reminders 開關影響（D-108）
             say(UNINSTALL_REMINDER)
         if not hook_on("prompt_reminders"):
