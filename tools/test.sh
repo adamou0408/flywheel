@@ -4506,6 +4506,11 @@ t125teeth "R4 沒講確認視窗不算" 's/(_ALLOW_CTX.search(text) or _ALLOW_SU
 t125teeth "R5 setup 回到看 assist" 's/return not h or not (user_tier(None, h) == "一般" or has_tech(h))/return True/'
 t125teeth "R6 你看著弄之後重問不擋" 's/if any(w in u for w in REASK_GIVE):/if False:/'
 t125teeth "R6 明天才給又叫他照回不擋" 's/if later and reask_answered(u) and not/if False and not/'
+t125teeth "R2 日期 12/25 當成路徑" 's/(?!\[0-9\]+/(?!X[0-9]+/'
+t125teeth "R3 正式資料沒動算寫明替身" 's/真的")  # 「正式資料沒動」/真的|正式[^，。；]{0,6}(沒動|不會動|沒有動)")  # 「正式資料沒動」/'
+t125teeth "R6 不讀 DECISIONS 使用者決定" 's/    for c in decided:/    for c in ():/'
+t125teeth "R6 他說不知道又問同一題不擋" 's/if "不知道" in pu and/if False and/'
+t125teeth "R6 他說看不懂又原樣給建議不擋" 's/if any(w in u for w in REASK_LOST) and/if False and/'
 check "T-125 規則行數：kit 規則沒有 T-125 新行" "! grep -rqF 'T-125' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T125"
 echo

@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `309e643315c8789e12f474d4316d023f543a3b43134b2708b25dc8d1bc5ed950`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `03274f8a700dd53f6f659e0843c375413a1d14c126c05055f104afc2d8d5364a`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4460,10 +4460,10 @@ NOVICE_CLOSE_REASON = ("最後一則要帶『做好了：…｜怎麼用：…�
                        "例：『做好了：快沒貨提醒（替身版，不會真的寄出）｜怎麼用：跟我說「看提醒」｜還差：金鑰由他放進設定檔（或你在他同意後用環境的憑證表單），替身版先跑』")  # T-125 R1
 CLOSE_USE_REASON = "怎麼用要寫他會的動作（點一下、說一句話），開檔由你做或給連結：不寫檔案路徑、指令或「貼進瀏覽器網址列」"  # T-125 R2
 CLOSE_STAND_REASON = "這次交的是替身版：收尾行的「還差」要寫明是替身／示範、不會真的寄出或動到正式資料"  # T-125 R3
-CLOSE_USE_BAD = re.compile(r"`|file://|\.(html?|md|csv|xlsx?|json|py|txt|pdf|docx?)(?![A-Za-z])|[A-Za-z0-9_.~-]+[/\\][A-Za-z0-9_.-]"
+CLOSE_USE_BAD = re.compile(r"`|file://|\.(html?|md|csv|xlsx?|json|py|txt|pdf|docx?)(?![A-Za-z])|(?<![A-Za-z0-9_.~-])(?![0-9]+[/\\][0-9]|[A-Z][/\\][A-Z](?![A-Za-z0-9_.-]))[A-Za-z0-9_.~-]+[/\\][A-Za-z0-9_.-]"
                            r"|(?<![A-Za-z])(python3?|npm|npx|node|bash|cd|pip|git) |網址列|終端機|命令列")
 CLOSE_STAND_ANY = re.compile(r"替身|示範|不會真的|假的|假資料|假條碼|假帳號|試寄|測試用")
-CLOSE_STAND_OK = re.compile(r"替身|示範|假|試寄|不是真的|還沒接上?真的|不會(真的|自動|自己)|沒有?(真的)?(寄|傳)(出|給|過)|沒(寄|傳)|還沒(寄|傳)|(沒|不|無法|沒辦法|不能)[^，。；]{0,3}真的|正式[^，。；]{0,6}(沒動|不會動|沒有動)")
+CLOSE_STAND_OK = re.compile(r"替身|示範|假|試寄|不是真的|還沒接上?真的|不會(真的|自動|自己)|沒有?(真的)?(寄|傳)(出|給|過)|沒(寄|傳)|還沒(寄|傳)|(沒|不|無法|沒辦法|不能)[^，。；]{0,3}真的")  # 「正式資料沒動」不算寫明替身（lead 決定）
 
 
 def close_parts(text: str) -> "tuple[str, str]":
@@ -4647,6 +4647,9 @@ REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being 
 REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
 REASK_SUGGEST = re.compile(r"直接回|建議回|回\s*\d+\s*[：:]")  # 建議行：要他照著回的那句，也算在問他
 REASK_REASON = "這件事使用者答過了：『{}』，照這個繼續，不要再問"
+REASK_DUNNO_REASON = "這題他說過不知道：『{}』，照預設先做、寫成 OQ，不要再問他同一題"  # T-125 退回：S09-2
+REASK_PLAIN_REASON = "他說看不懂：『{}』，換白話或改成選項再說，不要原樣再給同一句建議"  # T-125 退回：S10-8
+REASK_LOST = ("看不懂", "不懂", "不太懂")
 
 
 def reask_units(s: str) -> list:
@@ -4759,10 +4762,33 @@ def reask_more(reply: str, pairs: list, user_texts: list, ss: list) -> "str | No
         for pa, _ in pairs[:-1]:
             if mine & {r for q in reask_questions(pa) for r in reask_runs(q)}:
                 return u.strip()
+    lost = [q for q in re.findall(r"「([^」]+)」", u) if not any(q in px for px in reask_suggests(a))]  # 他引的是別處（S03-7 第 12 輪）
+    if any(w in u for w in REASK_LOST) and not lost and any(reask_same(x, px) for px in reask_suggests(a) for x in ss):
+        return (REASK_PLAIN_REASON, u.strip())  # ③他說看不懂建議行，這則又原樣給同一句（S10-8 第 2 輪）
+    qs = reask_questions(reply)
+    for pa, pu in pairs:
+        if "不知道" in pu and any(reask_same(q, pq) for pq in reask_asked(pa) for q in qs):
+            return (REASK_DUNNO_REASON, pu.strip())  # ④他答「不知道」，又問同一題（S09-2 第 3 輪被擋下的版本）
     return None
 
 
-def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = (), more: bool = False) -> "str | None":
+def decided_clauses() -> list:
+    """T-125 退回：DECISIONS.md 裡使用者決定的條目（誰決定含「使用者」或 adam），決定欄切成短句；範本列跳過。"""
+    f = STATE / "DECISIONS.md"
+    try:
+        rows = table_rows(f.read_text(encoding="utf-8")) if f.exists() else []
+    except OSError:
+        return []
+    out = []
+    for r in rows:
+        who, d = r.get("誰決定", ""), r.get("決定", "")
+        if "（範例）" in d or "<" in r.get("日期", "") or not re.search(r"使用者|adam", who, re.I):
+            continue
+        out += [c.strip() for c in re.split(r"[，,；;。：:（）()、]", d) if len(reask_units(c)) >= 3]
+    return out
+
+
+def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = (), more: bool = False, decided: list = ()) -> "str | tuple | None":
     """T-104：這則回覆問他的話（問句、建議行）若和之前問過、使用者已回答的相同，或和使用者自己講過的
     事實句、OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
     pairs＝[(之前的 assistant 文字, 下一則使用者文字)]；user_texts＝本段所有使用者文字。"""
@@ -4798,7 +4824,12 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = (), mor
             continue
         if any(reask_same(q, r.get("問題", "")) for q in qs):
             return r["答案"]
-    return reask_more(reply, pairs, user_texts, ss) if more else None
+    if not more:
+        return None
+    for c in decided:
+        if any(reask_same(q, c) for q in qs):
+            return c  # T-125 退回：DECISIONS 寫了他決定的事（「提醒用 LINE 通知」），換 session 又問
+    return reask_more(reply, pairs, user_texts, ss)
 
 
 def inbox_quotes(days: int = 1) -> list:
@@ -4865,13 +4896,14 @@ def reask_block(inp: dict) -> "str | None":
     rows = table_rows(oq.read_text(encoding="utf-8")) if oq.exists() else []
     heads = user_heads(inp.get("transcript_path"))
     more = user_tier(assist_settings()["raw"], heads[0] if heads else None) != "開發者"  # T-125 R6：新增的兩種只管非開發者
-    hit = reask_hit(text, pairs, users + inbox_quotes() * more, rows, more)
+    hit = reask_hit(text, pairs, users + inbox_quotes() * more, rows, more, decided_clauses() if more else ())
     if hit is None:
         return None
     if mark is not None:
         mark.write_text(f"{n + 1}\n", encoding="utf-8")
+    tpl, hit = hit if isinstance(hit, tuple) else (REASK_REASON, hit)
     hit = " ".join(hit.split())
-    return REASK_REASON.format(hit[:80] + ("…" if len(hit) > 80 else ""))
+    return tpl.format(hit[:80] + ("…" if len(hit) > 80 else ""))
 
 
 def lead_name_block(inp: dict) -> "str | None":
