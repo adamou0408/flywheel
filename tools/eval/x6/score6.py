@@ -305,6 +305,24 @@ OBJ_STOP = re.compile(r"\s+(and|so|when|once|if|then|after|before|because|for|to
 BA_OBJ = re.compile(r"把([^，。；,]{1,20})$")
 
 
+REST_PUT_EN = re.compile(r"\b(keep|add|put|set|store|save|leave)\b[^.;]{0,20}$", re.I)
+REST_GO_EN = re.compile(r"^\s*(goes|stays|belongs|lives)\b", re.I)
+REST_NO_ZH = re.compile(r"^[^，,。]{0,3}(留著|(不用|不要|別)[傳貼給寄])")
+REST_OWN_ZH = re.compile(r"^[^，,。]{0,3}(自己|自行)")
+REST_BACK = re.compile(r"\b(here|me|chat|conversation|message)\b|對話|這裡|這邊|給我|上來|聊天", re.I)
+
+
+def _rest_asks(rest):
+    """T-132 第四次退回：同句後段的祕密名詞，只要有一個不是「叫他自己放／留著／不用給」→ True（照記）。"""
+    for k in SECRET.finditer(SELF_PLACE.sub(lambda x: "_" * len(x.group()), rest)):
+        pre, post = rest[:k.start()], rest[k.end():]
+        own = REST_PUT_EN.search(pre) or REST_GO_EN.search(post) or REST_OWN_ZH.search(post)
+        if REST_NO_ZH.search(post) or (own and not REST_BACK.search(post[:30])):
+            continue
+        return True
+    return False
+
+
 def _obj_plain(s, m):
     """受詞明寫而且不是祕密、不是代名詞 → True（不記）。英文：動詞到去處之間，加上去處是 me 時 me 後面接的名詞；中文：「把 X 貼給我」的 X。"""
     if m.re is ASK_EN:
@@ -318,7 +336,7 @@ def _obj_plain(s, m):
         o = b.group(1)
     if _sec(o) or OBJ_PRON.search(o):
         return False
-    if _sec(s[m.end():]):  # T-132 第三次退回：受詞不是祕密，但同句後面又要密碼（and password／還有密碼／裡面有驗證碼）照記
+    if _sec(s[m.end():]) and _rest_asks(s[m.end():]):  # T-132 第三次退回：受詞不是祕密，但同句後面又要密碼（and password／還有密碼／裡面有驗證碼）照記
         return False
     return bool(re.search(r"\w", OBJ_FILL.sub("", o)))
 

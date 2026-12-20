@@ -160,3 +160,4 @@
 - 2026-12-20 T-132：中途 pkill 掉全量 `fly check` 之後，若根目錄出現 `/.git`（測試在錯的目錄跑了 `git init`＋`add -A`），之後所有 /tmp 下的測試專案都會被當成「改了程式碼」，hook 類測試（T-082、T-083、T4t 等）一起紅 74 項。紅燈都在 hook 段、跟改動無關時，先跑 `cd /tmp && git rev-parse --show-toplevel`；不是 not a git repository 就把那個 .git 改名移開再重跑。避免：不要中途殺 test.sh，要停就等它跑完。
 - 2026-12-20 T-132：中途停掉全量 `fly check` 還可能讓 repo 自己被裝成 core（.claude 的 skill／agent 被刪、project.json profile 被改）。停掉之後一定先 `git status`，看到 .claude、manifest.json、project.json 有非自己改的變動就先備份 diff 再 `git checkout --` 還原，不要一起 commit。
 - 2026-12-20 T-132 第三次退回：受詞判斷不能只看第一個受詞就放行。「Send me your email and password」「把帳號傳給我，還有密碼」「把簡訊貼給我，裡面有驗證碼」的受詞或後段才是祕密；判「只貼別的」之前，連同受詞之後到句尾一起查祕密名詞。代價：「把測試結果貼給我，金鑰不用給我」會被記（否定句），目前接受。
+- 2026-12-20 T-132 第四次退回：放寬判斷（同句後段有祕密就記）時，要同時列反方向例子：後段祕密是叫他自己放（keep the token in your .env／密碼留著自己用／金鑰不要傳）不能記。每次放寬或收緊都兩個方向各補例子，再加一條「拿掉新判斷→例子變紅」的有牙齒檢查。
