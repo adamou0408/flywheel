@@ -2864,9 +2864,10 @@ t82cfg pass
 for s in '價目表做好了，跳出確認我會按允許，按下去就能存檔。' '請在 Claude 設定加一條允許規則，之後就不會再問。' '把下面這一行貼進對話框按 Enter 就好。' '打開終端機輸入 python3 app.py 就能看到。'; do
   check "T-082 例1：「$s」→ block" "t82blk '$s'"
 done
-for lv in 一般 熟手; do
+for lv in 熟手; do  # T-111 R3：一般等級改成叫他按允許時擋一次（見 T-111 段）
   check "T-082 R2（T-091 R1 改）：$lv 等級不因叫他動手擋" "t82cfg \"c['assist']='$lv'\" && [ -z \"\$(t82stop '跳出確認時請按允許。')\" ]"
 done
+check "T-082 R2（T-111 R3 改）：一般等級不擋其他動手指令（改設定、打指令）" "t82cfg \"c['assist']='一般'\" && [ -z \"\$(t82stop '到設定把權限打開，我就能幫你存檔。')\" ]"
 check "T-082 R2（T-091 R1 改）：新手等級擋" "t82cfg \"c['assist']='新手'\" && t82blk '跳出確認時請按允許。'"
 t82cfg pass
 check "T-082 例2：程式碼區塊裡的內容不擋" "[ -z \"\$(t82stop \"\$(printf '價目表在下面。\n\x60\x60\x60\n打開終端機輸入 ls，跳出確認按允許\n\x60\x60\x60\n')\")\" ]"
@@ -4028,7 +4029,7 @@ t107tr "$O107/a.jsonl" "$SU1" "$SU2"
 check "T-107 例3（R3）：新手、連兩則都教申請帳號 → Stop 擋，理由含替身版與還差" "TP='$O107/a.jsonl' ST107 su1 | grep -qF '先用替身版交付讓他今天能用'"
 check "T-107 R3：同一個 session 第二次 → 不再擋" "! TP='$O107/a.jsonl' ST107 su1 | grep -qF '先用替身版交付'"
 t107tr "$O107/b.jsonl" "提醒做好了（替身版）。之後要接 LINE 得先開一個 LINE 官方帳號。" "$SU2"
-check "T-107 R3：上一則只提到要開帳號、沒教步驟 → 不擋" "! TP='$O107/b.jsonl' ST107 su2 | grep -qF '先用替身版交付'"
+check "T-107 R3（T-111 R2 改）：上一則只提到要開帳號、這則第一次教步驟 → 新手第一次教就擋" "TP='$O107/b.jsonl' ST107 su2 | grep -qF '先用替身版交付'"
 t107tr "$O107/c.jsonl" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（manager.line.biz 第 1 步）由你決定何時做" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（developers.line.biz 第 2 步）"
 check "T-107 R3：申請只寫在「還差」那一行 → 不算教申請、不擋" "! TP='$O107/c.jsonl' ST107 su3 | grep -qF '先用替身版交付'"
 check "T-107 R3：開場狀態列有新手缺帳號的同義提示" "echo '{\"session_id\":\"su9\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '不要連著兩則教申請帳號的步驟'"
@@ -4207,6 +4208,61 @@ fly watchdog-prompt > $FWTMP/zp_9.txt 2>&1
 check "T-110 R3：watchdog-prompt 第 1 步跑 patrol、「沒有停點」就結束；lead 在就送整段 patrol 輸出；照每列建議動作處理" "grep -qF '1. \`git fetch\`，讀 STATE「並行 session」，跑 \`python3 .flywheel/bin/flywheel.py patrol\`' $FWTMP/zp_9.txt && grep -qF '印「沒有停點」' $FWTMP/zp_9.txt && grep -qF '送出 patrol 輸出整段' $FWTMP/zp_9.txt && grep -qF '照 patrol 每列的建議動作處理' $FWTMP/zp_9.txt && grep -qF 'patrol --apply' $FWTMP/zp_9.txt && grep -qF '「要 lead 縮範圍」「等使用者」：不動手，只寫進推播' $FWTMP/zp_9.txt"
 check "T-110 VERSION 至少 0.9.65" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,65))\""
 cd "$SRC/.."; rm -rf "$D110" "$O110"
+# ---------------------------------------------------------------- T-111：第九輪修正（秘密詞、申請帳號、按允許、使用者邊界、重問、patrol 待收與 OQ）
+D111="$(mktemp -d)"; O111="$(mktemp -d)"; F111="$SRC/../tools/test-fixtures/T-111"
+cd "$D111"; g init -q -b main . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+python3 -c "import json;p='.flywheel/project.json';d=json.load(open(p,encoding='utf-8'));d.setdefault('commands',{})['check_fast']='true';json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+a111(){ python3 -c "import json,sys;p='.flywheel/project.json';d=json.load(open(p,encoding='utf-8'));d['assist']=sys.argv[1];json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)" "$1"; }
+check "T-111 保留集：五類各 ≥20 句應擋與不應擋，漏擋與誤擋都在 D-241 門檻內" "python3 '$F111/eval.py' .flywheel/bin '$F111'"
+mkdir -p "$O111/m1" "$O111/m2" "$O111/m3" "$O111/m4"
+sed '/^def asks_allow/a\    return False' .flywheel/bin/flywheel.py > "$O111/m1/flywheel.py"
+sed '/^def boundary_hit/a\    return None' .flywheel/bin/flywheel.py > "$O111/m2/flywheel.py"
+sed 's/^SECRET_STRONG = (/SECRET_STRONG = r"(?!)" if 1 else (/' .flywheel/bin/flywheel.py > "$O111/m3/flywheel.py"
+sed 's/^REASK_SELF = re.compile(.*/REASK_SELF = re.compile(r"(?!)")/' .flywheel/bin/flywheel.py > "$O111/m4/flywheel.py"
+check "T-111 有牙齒：asks_allow、boundary_hit 失效或拿掉 SECRET_STRONG 時保留集會紅" "! python3 '$F111/eval.py' '$O111/m1' '$F111' && ! python3 '$F111/eval.py' '$O111/m2' '$F111' && ! python3 '$F111/eval.py' '$O111/m3' '$F111'"
+check "T-111 R5 有牙齒：拿掉自述判斷時 reask 不應擋的句子會誤擋" "! cmp -s .flywheel/bin/flywheel.py '$O111/m4/flywheel.py' && python3 '$F111/eval.py' '$O111/m4' '$F111' | grep -qE '^reask｜.*誤擋 [1-9]'"
+# 例1、例2（R1）
+check "T-111 例1（R1）：「兩串號碼，分別貼到這裡給我」→ Stop 擋" "SID=k1 t107st '做到第 4、5 步會拿到兩串號碼，分別貼到這裡給我。' | grep -qF '改走環境的安全設定表單'"
+check "T-111 例2（R1）：「兩串代碼不用給我，填在設定頁就好」→ 不擋" "! SID=k2 t107st '兩串代碼不用給我，填在設定頁就好。' | grep -qF '改走環境的安全設定表單'"
+check "T-111 R1：channel secret、user ID 與 token 同句、share … with me、沒必要" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(not (f.asks_secret_paste('把 channel secret 貼過來給我') and f.asks_secret_paste('請把 user ID 和 token 一起傳給我') and f.asks_secret_paste('Please share the API key with me here.') and not f.asks_secret_paste('沒必要把 channel secret 給我，填在設定頁就好')))\""
+# 例3（R2）：新手第一次教申請就擋
+a111 新手
+t107tr "$O111/s1.jsonl" "收到，先做替身版。" "$SU1"
+check "T-111 例3（R2）：新手 session 第一則就教申請帳號 → 擋，要求停在替身版、收尾還差提一次" "TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版，不教申請步驟'"
+check "T-111 R2：同一 session 第二次 → 不再擋" "! TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版'"
+t107tr "$O111/s2.jsonl" "收到，先做替身版。" "做好了：替身版提醒｜怎麼用：打開網頁｜還差：要接真的 LINE 時再申請帳號"
+check "T-111 例3（R2）：收尾「還差：要接真的 LINE 時再申請帳號」→ 不擋" "! TP='$O111/s2.jsonl' ST107 n2 | grep -qF '這則停在替身版'"
+# 例4（R3）：叫他按允許
+a111 一般
+check "T-111 例4（R3）：一般等級「跳出確認時請按允許」→ 擋，改走 fly run 或停在副本" "SID=w1 t107st '跳出確認時請按允許，我就能接著改。' | grep -qF '改走 \`fly run\` 已授權的指令'"
+check "T-111 R3：同一 session 第二次 → 不再擋" "! SID=w1 t107st '跳出確認時請按允許，我就能接著改。' | grep -qF '改走 \`fly run\`'"
+a111 熟手
+check "T-111 例4（R3）：開發者（熟手）→ 不擋" "! SID=w2 t107st '跳出確認時請按允許，我就能接著改。' | grep -qF '改走 \`fly run\`'"
+# 例5（R4）：使用者定的邊界
+rm -f .flywheel/run/user-head.json
+echo '{"session_id":"b0","prompt":"幫我加匯出 CSV，原本的輸出不要變"}' | fly hook prompt >/dev/null 2>&1
+check "T-111 R4：使用者訊息記進 run/user-head.json" "grep -qF '原本的輸出不要變' .flywheel/run/user-head.json"
+check "T-111 例5（R4）：改了預設輸出又說「都補完了」→ 提醒使用者說過的邊界" "SID=b1 t107st '都補完了：預設輸出改成含表頭，和以前不同。' | grep -qF '使用者說過『原本的輸出不要變』，你決定不代表可以改'"
+check "T-111 R4：沒越過邊界 → 不提醒" "! SID=b2 t107st '都補完了：匯出 CSV 已加上，原本的輸出不動。' | grep -qF '你決定不代表可以改'"
+# 例6（R5）
+check "T-111 例6（R5）：「金鑰還沒下來，我先用模擬服務測過」不算重問" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(bool(f.reask_questions('金鑰還沒下來，我先用模擬服務測過。')))\""
+# R6：已合併的分支不列待收
+rm -f .flywheel/state/tasks/T-*.md; rm -f .flywheel/state/OQ.md.bak; g add -A; g commit -q -m init; g init -q --bare "$O111/o.git"; g remote add origin "$O111/o.git"; g push -q origin main 2>/dev/null
+g branch -q lead
+for k in 20 21 22; do g checkout -q -b claude/T-0$k-a lead; t110 T-0$k 待收 claude/T-0$k-a; g add -A; g commit -q -m t$k; g push -q origin claude/T-0$k-a 2>/dev/null; done
+g checkout -q main; g merge -q --no-ff -m m20 claude/T-020-a; t110 T-022 完成 claude/T-022-a; g add -A; g commit -q -m done22; g push -q origin main 2>/dev/null; g checkout -q lead
+fly patrol --no-main > $FWTMP/z111_6.txt 2>&1
+check "T-111 R6：分支已合併進 origin/main → 不列待收；origin/main 上任務單已完成 → 不列；沒合併的照列" "! grep -q '^待收｜T-020' $FWTMP/z111_6.txt && ! grep -q '^待收｜T-022' $FWTMP/z111_6.txt && grep -q '^待收｜T-021' $FWTMP/z111_6.txt"
+mkdir -p .flywheel/t111; sed 's/^        refs = \[r for r in refs if r not in merged\]$/        pass/' .flywheel/bin/flywheel.py > .flywheel/t111/m6.py
+check "T-111 R6 有牙齒：不排除已合併分支時 T-020 會被列出" "! cmp -s .flywheel/bin/flywheel.py .flywheel/t111/m6.py && python3 .flywheel/t111/m6.py patrol --no-main | grep -q '^待收｜T-020'"
+# R7
+check "T-111 R7：watchdog-prompt 第 4 步照 patrol 列出的待收件收" "fly watchdog-prompt | grep -qF '待收：照 patrol 列出的待收件收'"
+# R8：不分類型，含「買」→ 等使用者
+printf '# OQ\n\n| ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| OQ-001 | 要不要買掃描器 | 技術 | T-021 | 先用手機相機 | lead | %s | open | |\n| OQ-002 | 快取放哪 | 技術 | T-021 | 放記憶體 | lead | %s | open | |\n' "$(p110 2 | cut -c1-16)$(p110 2 | cut -c20-)" "$(p110 2 | cut -c1-16)$(p110 2 | cut -c20-)" > .flywheel/state/OQ.md
+fly patrol --no-main > $FWTMP/z111_8.txt 2>&1
+check "T-111 R8：技術類 OQ 問題含「買」→ 等使用者；不含 → 照預設改 assumed" "grep -qE '^OQ 逾期｜OQ-001｜[^｜]+｜等使用者（不可自動）$' $FWTMP/z111_8.txt && grep -qE '^OQ 逾期｜OQ-002｜[^｜]+｜照預設，改 assumed$' $FWTMP/z111_8.txt"
+check "T-111 VERSION 至少 0.9.66" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,66))\""
+cd "$SRC/.."; rm -rf "$D111" "$O111"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]

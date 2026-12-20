@@ -128,6 +128,7 @@
 - 2026-12-19 T-104：判斷「使用者答過了」別要求他的回話和問句有共同字（「員工有幾位？」答「五個人」零共同字）；改看他那則是不是問句、有沒有「不知道」類字。lead 建議行「直接回：『…』」重複出現不一定是重問，只有他說過「明天才有／還沒有」才算。sed 改多行 tuple 用 `/^X = (/,/)/c\` 範圍取代。
 - 2026-12-19 T-102：X6 新手格看把關次數前先看每格 `proj/.flywheel/project.json` 的 `assist`；沒設成「新手」時 SETUP／HELPER 不會擋，次數 0 不代表 lead 守規矩（第八輪 21 個新手格有 6 格沒設）。`count_gates.py` 要跟著 Stop hook 的新擋下理由字串一起更新，否則新把關數不到。
 - 2026-12-20 週用量上限（12-19 13:21 起）會讓所有子 session 同時以 usage_limit_reached 失敗、不會發通知；額度重置後要用 list_sessions 找 failed 的子 session，逐一 send_message 叫它從中斷處接著做
-- 2026-12-20 T-107：test.sh「有牙齒」檢查若用 `python3 <還原版 flywheel.py> hook …`，還原版要放在測試專案 `.flywheel/<子目錄>/` 底下；flywheel.py 以 `__file__` 上兩層當專案根，放 mktemp 會跑到別處，「不擋」型的檢查會空過。〔src: T-107〕
+- 2026-12-20 T-107：test.sh「有牙齒」檢查若用 `python3 <還原版 flywheel.py> hook …`，還原版要放在測試專案 `.flywheel/<子目錄>/` 底下；flywheel.py 以 `__file__` 上兩層當專案根，放 mktemp 會跑到別處，「不擋」型的檢查會空過。〔src: T-107〕〔確認 2026-12-20 T-111：R6 突變放 mktemp 一樣空過，搬進 .flywheel/t111/ 才有效〕
 - 2026-12-20 lead 掛了每小時「飛輪巡檢」排程（D-243），子 session 停住會被自動接回；換 lead（switch）時要用 update_trigger 或重建，把排程改綁到新 lead session，否則巡檢會叫醒已封存的舊 lead（src: D-243）
 - 2026-12-20 T-110：測試裡要造「N 小時沒動」的分支，用 `GIT_COMMITTER_DATE`／`GIT_AUTHOR_DATE` 提交後推到本機 bare origin（tools/test.sh 的 `b110`）；新裝的專案 `commands.check_fast` 是空的，`fly check --fast` 會紅，測 main 紅以外的情境前要先設成 `true`。
+- 2026-12-20 T-111：調 Stop hook 偵測詞（asks_*、reask）前先跑 `python3 tools/test-fixtures/T-111/eval.py .flywheel/bin tools/test-fixtures/T-111` 看五類漏擋／誤擋，改完再跑一次；新的偵測函式要比照 asks_user_setup 先去掉程式碼區塊、`>` 引用行與引用使用者原話，否則轉述使用者的話會被擋。〔src: T-111〕
