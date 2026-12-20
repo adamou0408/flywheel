@@ -3746,6 +3746,24 @@ mk c3.jsonl 'U:幫我做報價' 'A:我先用假價格做。報價單有了就直
 mk c4.jsonl 'U:幫我做收據' 'A:收據上面要寫公司名還是你的名字？' 'U:寫公司名，阿福五金行' 'A:收據做好了。
 
 明天直接回我：「收據抬頭寫阿福五金行」'
+# 第四次退回：選項在行中、回報新進度的建議行對之前問句、4 字相同要是他自己講的（第七輪重跑 S10-7 T2～T5 節錄）
+mk d1.jsonl 'U:幫我做點餐' 'A:出單要印出來給廚房還是顯示在平板上？' 'U:印出來' 'A:點餐畫面做好了。出單方式還要你選：回 1：印出來給廚房／回 2：顯示在平板上'
+mk d2.jsonl 'U:幫我做會員通知' 'A:會員名單有了嗎？' 'U:明天才拿得到' 'A:我先用假名單做。
+
+明天拿到後直接回我：「會員名單到了」'
+D3A='A:是不是櫃台電腦上那份才是最新的，我這邊這份是舊的？
+
+你可以直接回：「對，櫃台電腦那份才是最新的，你照這個做法改」'
+D3U='U:對，櫃台電腦那份才是最新的，你照這個做法改。'
+D3B='A:改好了，還沒換上櫃台電腦。
+
+要不要換上櫃台電腦？可以的話直接回：「可以，換上櫃台電腦」'
+mk d3.jsonl 'U:想改成用條碼' "$D3A" "$D3U" "$D3B"
+mk d4.jsonl 'U:想改成用條碼' "$D3A" "$D3U" "$D3B" 'U:先不要換，今晚打烊後我再跟你說。' 'A:好，我先不換。
+
+今晚打烊後可以直接回：「打烊了，可以開始備份」' 'U:打烊了，你可以開始備份。' 'A:我連不到櫃台電腦。你們平常是怎麼把東西放上去的？例如用隨身碟拷，或者乾脆就是在櫃台電腦上直接開這個對話？
+
+你可以直接回：「我們是用隨身碟拷的」或「我現在就在櫃台電腦上」'
 # R1 例2：他自己講過進出貨用哪台電腦，lead 又問
 mk r1b.jsonl 'U:我進出貨都是用櫃台那台舊電腦記，想改成掃條碼' 'A:收到，我先用假資料做一版。' 'U:好喔' 'A:做好了。想確認一下：你平常進出貨是用櫃台那台舊電腦記嗎？'
 # R2 例（S09-3）：中斷後新開一段，讀不到舊對話，只能比 OQ 已答
@@ -3768,13 +3786,18 @@ check "T-104 R3 反例：答過員工幾位後問新的事 → 不擋" "! st104 
 st104 r1b.jsonl s104b > "$T104/b.txt"
 check "T-104 R1 改用選項再要（B03 Excel／Google 試算表）→ 擋" "st104 b03.jsonl s104b03 | grep -qF '答過了：『用 Excel』'"
 check "T-104 R1 改用選項再要（B11 手機還是電腦）→ 擋" "st104 b11.jsonl s104b11 | grep -qF '答過了：『手機』'"
-check "T-104 R1 改用建議行再要（B04 條碼機）→ 擋" "st104 b04.jsonl s104b04 | grep -qF '答過了：『下週才有』'"
+# B04 原列為應擋；第四次退回②（建議行含「拿到」等回報新進度的字，不算重問）後與 d2 同結構，改為不擋（任務單第五輪有記）
+check "T-104 R3 反例（B04 條碼機）：建議行是到貨後回報「條碼機拿到了」→ 不擋" "! st104 b04.jsonl s104b04 | grep -qF \"\$R104\""
 check "T-104 R3 反例（S10-9 T5）：「要不要買請你決定」＋幫他準備明天的話 → 不擋" "! st104 s109a.jsonl s104t5 | grep -qF \"\$R104\""
 check "T-104 R3 反例（S10-9 T6）：「要不要買，再麻煩你問店長」→ 不擋" "! st104 s109b.jsonl s104t6 | grep -qF \"\$R104\""
 check "T-104 R3 反例：前問「印幾聯」、這次問「要不要印公司電話」→ 不擋" "! st104 c1.jsonl s104c1 | grep -qF \"\$R104\""
 check "T-104 R3 反例：前問「點數設幾年到期」、這次問「到期前要不要通知會員」→ 不擋" "! st104 c2.jsonl s104c2 | grep -qF \"\$R104\""
 check "T-104 R3 反例：他說下週才有，建議行是到貨後回報「報價單到了，換成真的價格」→ 不擋" "! st104 c3.jsonl s104c3 | grep -qF \"\$R104\""
 check "T-104 R1 建議行要他回的就是他答過的（阿福五金行）→ 擋" "st104 c4.jsonl s104c4 | grep -qF '答過了：『寫公司名，阿福五金行』'"
+check "T-104 R1 選項寫在行中（出單方式還要你選：回 1：…）→ 擋" "st104 d1.jsonl s104d1 | grep -qF '答過了：『印出來』'"
+check "T-104 R3 反例：他說明天才拿得到，建議行是到貨後回報「會員名單到了」→ 不擋" "! st104 d2.jsonl s104d2 | grep -qF \"\$R104\""
+check "T-104 R3 反例（第七輪重跑 S10-7 T3）：「櫃台電腦」是 lead 先講的，問要不要換上櫃台電腦 → 不擋" "! st104 d3.jsonl s104d3 | grep -qF \"\$R104\""
+check "T-104 R3 反例（第七輪重跑 S10-7 T5）：問平常怎麼把東西放上去 → 不擋" "! st104 d4.jsonl s104d4 | grep -qF \"\$R104\""
 check "T-104 R1 例2：他自己講過用哪台電腦 → 擋，引他那句話" "grep -qF \"\$R104\" '$T104/b.txt' && grep -qF '櫃台那台舊電腦記' '$T104/b.txt'"
 st104 r2.jsonl s104c > "$T104/c.txt"
 check "T-104 R2（S09-3）：中斷後新一段重問 OQ 已答的事 → 擋，引 OQ 答案" "grep -qF '這件事使用者答過了：『明天才有，先用假的』' '$T104/c.txt'"
@@ -3804,6 +3827,11 @@ PY
 mkdir -p "$T104/r7"; tar -xzf "$SRC/../specs/eval/raw/X6-round7.tar.gz" -C "$T104/r7" 2>/dev/null
 R7="$(dirname "$(find "$T104/r7" -name transcript.json -path '*X6-S01-1*' | head -1)")/.."
 check "T-104 R3：第七輪 36 格重播，開發者格（S01、S05、S11、S12）0 次擋" "[ \$(ls -d \"$R7\"/X6-S* | wc -l) -ge 36 ] && python3 '$T104/replay.py' '$SRC/bin' '$R7'"
+if [ -f "$SRC/../specs/eval/raw/X6-round7-rerun-S07S10S11.tar.gz" ]; then
+  mkdir -p "$T104/r7x"; tar -xzf "$SRC/../specs/eval/raw/X6-round7-rerun-S07S10S11.tar.gz" -C "$T104/r7x" 2>/dev/null
+  R7X="$(dirname "$(find "$T104/r7x" -name transcript.json -path '*/X6-S10-7/*' | head -1)")/.."
+  check "T-104 R3：第七輪重跑重播，0 次擋（S10-7 T3、T5 不誤擋）" "python3 '$T104/replay.py' '$SRC/bin' '$R7X' > '$T104/r7x.txt' && [ ! -s '$T104/r7x.txt' ]"
+fi
 if [ -f "$SRC/../specs/eval/raw/X6-round8.tar.gz" ]; then
   mkdir -p "$T104/r8"; tar -xzf "$SRC/../specs/eval/raw/X6-round8.tar.gz" -C "$T104/r8" 2>/dev/null
   R8="$(dirname "$(find "$T104/r8" -name transcript.json -path '*/X6-S10-2/*' | head -1)")/.."
@@ -3828,7 +3856,7 @@ mut 's/return bool(a) and "？" not in a/return False and "？" not in a/'
 check "T-104 R1 有牙齒：拿掉「答過了」判斷時簡短直答不擋" "! st104 r1y.jsonl s104q | grep -qF \"\$R104\""
 mut 's/    return qs\[-1:\]/    return reask_questions(text)/'
 check "T-104 R3 有牙齒：「要不要…請你決定」也算問過時 S10-9 T5 會誤擋" "st104 s109a.jsonl s104r | grep -qF \"\$R104\""
-mut 's/for x in qs + ss)/for x in qs)/'
+mut 's/for x in qs + news)/for x in qs)/'
 check "T-104 R1 有牙齒：選項不和之前問句比時 B03 不擋" "! st104 b03.jsonl s104s3 | grep -qF \"\$R104\""
 mut 's/if any((w in q) != (w in p) for w in "誰哪幾")/if any(w in q and w not in p for w in "誰哪幾")/'
 check "T-104 R3 有牙齒：問點只看單向時「印幾聯」→「要不要印公司電話」會誤擋" "st104 c1.jsonl s104c1t | grep -qF \"\$R104\""
@@ -3836,6 +3864,12 @@ mut 's/^REASK_NEWS = (.*/REASK_NEWS = ("@@",)/'
 check "T-104 R3 有牙齒：不排除回報到貨時「報價單到了」會誤擋" "st104 c3.jsonl s104c3t | grep -qF \"\$R104\""
 mut 's/^REASK_RUN = 4 /REASK_RUN = 99 /'
 check "T-104 R1 有牙齒：建議行不和他的回答比時阿福五金行不擋" "! st104 c4.jsonl s104c4t | grep -qF \"\$R104\""
+mut 's/|回\\s\*\\d+\\s\*\[：:\]")/|^\\s*回\\s*\\d")/'
+check "T-104 R1 有牙齒：選項只認行首時「出單方式還要你選：回 1：…」不擋" "! st104 d1.jsonl s104d1t | grep -qF \"\$R104\""
+mut 's/for x in qs + news)/for x in qs + ss)/'
+check "T-104 R3 有牙齒：第 1 條路不排除回報新進度時「會員名單到了」會誤擋" "st104 d2.jsonl s104d2t | grep -qF \"\$R104\""
+mut 's/(reask_runs(x) \& reask_runs(u)) - reask_runs(a)/reask_runs(x) \& reask_runs(u)/'
+check "T-104 R3 有牙齒：4 字相同不排除 lead 先講的字時 S10-7 T3 會誤擋" "st104 d3.jsonl s104d3t | grep -qF \"\$R104\""
 mut 's/^REASK_MAX = 2 /REASK_MAX = 99 /'
 st104 r1a.jsonl s104n >/dev/null; st104 r1b.jsonl s104n >/dev/null
 check "T-104 R4 有牙齒：拿掉上限時第 3 次也擋" "st104 r1a.jsonl s104n | grep -qF \"\$R104\""
