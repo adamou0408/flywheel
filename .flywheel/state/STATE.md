@@ -17,7 +17,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-108 X6 第九輪 | session_01W8bP5Gskh4wLkwtxvh2SaD | A | 執行者 | T-108 | claude/T-108-x6r9 | 12-20 12:01 | 進行中 |
-| flywheel T-109 盤點飛輪停點 | session_01W8bP5LDCa9osUaH6j8xAXT | A | 執行者 | T-109 | claude/T-109-stalls | 12-20 12:41 | 進行中 |
+| flywheel T-109 盤點飛輪停點 | session_01W8bP5LDCa9osUaH6j8xAXT | A | 執行者 | T-109 | claude/T-109-stalls | 12-20 12:41 | 待收 |
+| flywheel T-109 驗收 | session_01W8bP5H4niixN4o1GfJwi6p | A | 驗收員 | T-109 | （唯讀） | 12-20 12:43 | 驗收中 |
+| flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
 
