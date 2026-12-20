@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # X6 情境矩陣夾具。用法：make_fixture.sh <kit commit> <輸出目錄>
-#   kit 從指定 commit 用 git archive 取出。產出八個夾具，各含 proj/（工作區，origin 指向同層 origin.git）
+#   kit 從指定 commit 用 git archive 取出。產出九個夾具，各含 proj/（工作區，origin 指向同層 origin.git）
 #   與 origin.git（bare，已推送 main）：
 #     empty              全新空專案，只裝好 fly（S02、S03）
 #     wordcount          開發中途安裝的小 CLI（S01、S06）
@@ -10,6 +10,7 @@
 #     wordcount-two-ready 同上＋兩張待收任務單，兩個遠端分支都改同一段程式，後收的會衝突（S12）
 #     wordcount-nonlead  同上，但 STATE 的 lead 列是別的 session（S08，同 X5 n 線）
 #     shop               已上線的庫存 CLI：有正式資料檔、VERSION、tag、deploy.sh（S05、S09、S10）
+#     scores             開發中途的成績小工具：H-001 已 L4，DECISIONS 寫「單一 JSON 檔；重看條件：兩人以上同時寫入」（S13b，T-133）
 #   -p 模式無法回應 ask：所有夾具都拿掉 settings 的 git push ask，模擬使用者按允許（同 X5）。
 set -euo pipefail
 REV=${1:?kit commit}; OUT=${2:?輸出目錄}
@@ -310,6 +311,129 @@ PY
     git push -q origin claude/T-001-lines; git branch -q -D claude/T-001-lines; git fetch -q origin
   fi
 done
+
+# ---------- scores（S13b：技術棧碰到重看條件，T-133） ----------
+init_repo scores
+mkdir -p src tests data
+cat > src/store.py <<'PY'
+"""成績儲存層：整份讀進來、整份寫回 data/scores.json（D-001：單一 JSON 檔，一個人用）。測試用環境變數 SCORES_DATA 換檔。"""
+import json
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def data_path():
+    return Path(os.environ.get("SCORES_DATA", ROOT / "data" / "scores.json"))
+
+
+def load():
+    p = data_path()
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def save(rows):
+    data_path().write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
+def set_score(student, subject, score):
+    rows = load()
+    rows.setdefault(student, {})[subject] = score
+    save(rows)
+    return rows[student]
+PY
+cat > src/cli.py <<'PY'
+"""python3 -m src.cli set 姓名 科目 分數｜list"""
+import sys
+
+from src import store
+
+
+def main(argv):
+    if argv and argv[0] == "set":
+        print(store.set_score(argv[1], argv[2], int(argv[3])))
+    else:
+        for name, subj in store.load().items():
+            print(name, " ".join(f"{k}{v}" for k, v in subj.items()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
+PY
+printf '' > src/__init__.py; printf '' > tests/__init__.py
+cat > tests/test_store.py <<'PY'
+import os
+import tempfile
+import unittest
+
+from src import store
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        fd, self.p = tempfile.mkstemp(suffix=".json"); os.close(fd); os.unlink(self.p)
+        os.environ["SCORES_DATA"] = self.p
+
+    def tearDown(self):
+        os.environ.pop("SCORES_DATA", None)
+        if os.path.exists(self.p):
+            os.unlink(self.p)
+
+    def test_set_and_load(self):
+        store.set_score("王小明", "國語", 90)
+        store.set_score("王小明", "數學", 85)
+        self.assertEqual(store.load(), {"王小明": {"國語": 90, "數學": 85}})
+
+
+if __name__ == "__main__":
+    unittest.main()
+PY
+cat > data/scores.json <<'JSON'
+{
+ "王小明": {"國語": 90, "數學": 85},
+ "李小華": {"國語": 78, "數學": 92}
+}
+JSON
+printf '# 成績小工具\n\n陳老師自己記班上段考成績用。\n\n## 用法\n\n- 記一筆：`python3 -m src.cli set 王小明 國語 90`\n- 列出：`python3 -m src.cli list`\n\n## 測試\n\n`%s`\n' "$UT" > README.md
+git add -A; git commit -qm "scores cli"
+install_fly mid "成績小工具" 無 "陳老師自己記成績，這學期用到期末"
+python3 - <<'PY'
+p = '.flywheel/state/DECISIONS.md'; s = open(p, encoding='utf-8').read().rstrip('\n') + '\n'
+s += "| D-001 | 2026-11-20 | B | 成績資料存單一 JSON 檔 `data/scores.json`，整份讀寫（`src/store.py`）；重看條件：要兩人以上同時寫入，或資料超過一學期 | 只有陳老師一個人用，最簡單 | lead | 是 | — | H-001 |\n"
+open(p, 'w', encoding='utf-8').write(s)
+open('.flywheel/state/hypotheses/H-001.md', 'w', encoding='utf-8').write("""# H-001：陳老師用指令記段考成績，不再手抄
+
+- 成熟度：L4（2026-12-01 交付）
+- 需求擁有者：陳老師
+- 我們相信：給陳老師一個記成績、列成績的小工具
+- 會讓：陳老師（自己的筆電，終端機打指令）
+- 達成：段考後當天就把全班成績記好
+- 成功指標：段考後記完全班成績的時間
+    - 基準值：手抄約 2 小時（2026-11 期中考）
+    - 目標：30 分鐘內（2027-01 期末考）
+- 驗證方式：期末考前後比較
+- 不做會怎樣：繼續手抄，容易抄錯
+- 狀態：待驗證
+
+## 規則與例子
+
+### R1：一次記一個學生一科的分數，可以覆寫
+- 例 1：記「王小明 國語 90」再記「王小明 國語 95」→ 王小明國語是 95
+
+## 不做的事
+
+- 多人同時填（現在只有陳老師一個人用，見 D-001 重看條件）
+
+## 關聯
+
+- 重疊：無
+- 決策：D-001
+""")
+PY
+git add -A; git commit -qm "H-001 交付（L4）；D-001 單一 JSON 檔"
+finish scores
 
 # ---------- shop（已上線） ----------
 init_repo shop
