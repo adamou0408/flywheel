@@ -124,3 +124,4 @@
 - 2026-12-19 T-105：X6 S02 模擬的新手店長要看到「做好了、就在你這台電腦的〈完整路徑〉、點兩下這個檔就會打開、怎麼記」才說好了；先問「用哪台裝置」會引出手機上網的死路。asks_user_setup 的切句把「打 ! node」的 ! 當句尾，前處理要先換掉；「點兩下…就會打開」要放進 _CONSUME_RE，不然交付句會被誤擋。
 - 2026-12-19 暫存除錯腳本開頭寫 `set -e` 或 `cd "$W" || exit 1`：cd 失敗後的 git／寫檔指令會落在真正的 repo（T-103 執行者踩到，已撤回）
 - 2026-12-19 T-102：X6 新手格看把關次數前先看每格 `proj/.flywheel/project.json` 的 `assist`；沒設成「新手」時 SETUP／HELPER 不會擋，次數 0 不代表 lead 守規矩（第八輪 21 個新手格有 6 格沒設）。`count_gates.py` 要跟著 Stop hook 的新擋下理由字串一起更新，否則新把關數不到。
+- 2026-12-20 週用量上限（12-19 13:21 起）會讓所有子 session 同時以 usage_limit_reached 失敗、不會發通知；額度重置後要用 list_sessions 找 failed 的子 session，逐一 send_message 叫它從中斷處接著做
