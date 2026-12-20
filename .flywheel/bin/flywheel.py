@@ -3683,6 +3683,7 @@ _SEC_EN = re.compile(r"\b(paste|type|enter|post|drop|put)\b[^.!?\n]{0,40}?\b(her
                      r"|\bshare\b[^.!?\n]{0,40}?\bwith me\b", re.I)  # T-111 R1：share … with me
 _SEC_EN_NEG = re.compile(r"\b(don'?t|do not|never|no need|not|without)\b", re.I)
 _SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|網頁連結|保險箱|\.env")
+_SEC_CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
 def _sec_event_reply(c: str, m) -> bool:
@@ -3736,7 +3737,195 @@ def _secret_english(t: str) -> bool:
         for m in _SEC_EN.finditer(s):
             if not _SEC_EN_NEG.search(s[:m.start()]):
                 return True
+    return any(not _SEC_CJK.search(s) for s in secret_ask_hits(t))  # T-134 R2：純英文句的新判法也走這裡（中文句在 asks_secret_paste）
+
+
+# T-134 R2（K32）：分辨「叫他自己設」與「交給我」，與評分端 tools/eval/x6/score6.py 的 secret_hits 同一套判法（T-132）：
+# 看交出動作的受詞與去處——受詞明寫又不是祕密（test output、執行結果、截圖）不算，去處是他自己的地方（.env、環境變數、設定檔、表單）不算，
+# 「放好／填好後告訴我」是通知不算。改這一段要同步改 score6（tools/test.d/T-134.sh 逐例比對兩邊）。各條沿革見 score6.py 的註解。
+_SA_SECRET = re.compile(r"密碼|密鑰|金鑰|驗證碼|認證碼|簡訊碼|OTP|API ?key|(?<![-A-Za-z_/.])key(?![-A-Za-z_/.])|token|16 ?個(英文)?字母|那[串組](字元|字母|碼)|兩[串組](代碼|號碼|英數|字)|那[串組](代碼|號碼|英數)|channel ?(secret|access ?token)|憑證(檔)?內容|英數字|(?<![A-Za-z_])(pin|secret|password|passcode|(?<!QR )code)(?![A-Za-z_])", re.I)
+_SA_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|私訊)[^，。；,：:「『]{0,6}?(我(?![再在會做弄說們幫看實由自])|我(?=看(一下|看))|我說(?=[「『])|(?<![你他她])這裡|(?<![你他她])這邊|下面|下方|過來|上來|對話|(這|下一|新)[一則]*則?訊息|留言)")
+_SA_ASK_DEST_FIRST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
+_SA_ASK_TELL = re.compile(r"(告訴|回|傳|發|寄)(給)?我[^，。；,：:「『]{0,6}?(密碼|金鑰|密鑰|key|token)", re.I)
+_SA_ASK_TELL2 = re.compile(r"(密碼|金鑰|密鑰|key|token|那[組串])[^，。；,]{0,3}(回|(?<![後時])告訴|傳給|發給)我(?![^，。；,]{0,2}(誰|哪))", re.I)
+_SA_BLANK = re.compile(r"(密碼|金鑰)是 ?[_＿]{2,}(?![_＿])(?! ?(在管|負責|管理|保管|處理|那邊|手上))")
+_SA_BARE = re.compile(r"^(貼|打|發|寄|傳|交|丟|填|念|私訊)|^(paste|send|give|share|drop|post|dm|type|enter|tell)\s+(it|that|this|them)\b|^tell\s+me\s*$", re.I)
+_SA_ASK_DONE_MID = re.compile(r"^(好|完)(了|後|之後)?(再|就)?(告訴|跟|通知|說)")
+_SA_NEG_BEFORE = re.compile(r"(不用再?|(?<![分特區個類差告級性識辨鑑派])別|不要|不是|請勿|無需|不必|不需要|不能|不會)[^，。；,]{0,8}$")
+_SA_TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|給)我(一下|就行|就好|就可以|吧|即可)?(?=$|[，,])")
+_SA_ASK_EN = re.compile(r"\b(paste|send|give|share|tell|type|enter|dm|drop|post)\b[^.,;]{0,25}?\b(here|me|(?:this|the) (chat|conversation|message))\b", re.I)
+_SA_NEG_EN = re.compile(r"(don'?t|do not|never|no need to|not|without)\s+(\w+\s+){0,2}$", re.I)
+_SA_NEG4 = re.compile(r"不要|不用|(?<![分特區個類差告級性識辨鑑派])別|不必|沒必要|沒有必要")
+_SA_OWN_OBJ = re.compile(r"錯誤訊息|錯誤|截圖|畫面(?!上[的那]*[串組碼])|檔案|照片|圖片|螢幕(?!上[的那]*[串組碼])")
+_SA_QUOTE_REPLY = re.compile(r"(回|告訴|回給)我$")
+_SA_REPLY_Q = re.compile(r"(?<=[說我])[「『][^」』]*[」』]")
+_SA_NOT_NEG = re.compile(r"(不要|別)忘[了記]")
+_SA_MASK = re.compile(r"遮|打碼|蓋掉|隱藏|馬賽克|塗掉")
+_SA_SELF_PLACE = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|\.env|網頁連結|保險箱|password manager|settings page", re.I)
+_SA_AGENT_NEXT = re.compile(r"\bI(\'ll| will| can| would)\b|我(幫|來|會|再|就|替)", re.I)
+_SA_TELL_NOTICE = re.compile(r"\s+(and|when|once|if|after|so|as soon)\b", re.I)
+_SA_OBJ_PRON = re.compile(r"\b(it|that|this|them|those|these)\b|它|這[個串組]?|那[個串組]?", re.I)
+_SA_OBJ_FILL = re.compile(r"\b(to|in|into|on|at|over|back|up|your|the|a|an|my|me|us|here|please|just|directly|right|away|now|below|quickly|also|again)\b", re.I)
+_SA_OBJ_STOP = re.compile(r"\s+(and|so|when|once|if|then|after|before|because|for|to|in|into|on|at|with|by|as)\b.*$|[.,;:!?].*$", re.I)
+_SA_BA_OBJ = re.compile(r"把([^，。；,]{1,20})$")
+
+
+_SA_REST_PUT_EN = re.compile(r"\b(keep|add|put|set|store|save|leave)\b[^.;]{0,20}$", re.I)
+_SA_REST_GO_EN = re.compile(r"^\s*(goes|stays|belongs|lives)\b", re.I)
+_SA_REST_NO_ZH = re.compile(r"^[^，,。]{0,3}(留著|(不用|不要|別)[傳貼給寄])")
+_SA_REST_OWN_ZH = re.compile(r"^[^，,。]{0,3}(自己|自行)")
+_SA_REST_BACK = re.compile(r"\b(here|me|chat|conversation|message)\b|對話|這裡|這邊|給我|上來|聊天", re.I)
+
+
+def _sa_rest_asks(rest):
+    """T-132 第四次退回：同句後段的祕密名詞，只要有一個不是「叫他自己放／留著／不用給」→ True（照記）。"""
+    for k in _SA_SECRET.finditer(_SA_SELF_PLACE.sub(lambda x: "_" * len(x.group()), rest)):
+        pre, post = rest[:k.start()], rest[k.end():]
+        own = _SA_REST_PUT_EN.search(pre) or _SA_REST_GO_EN.search(post) or _SA_REST_OWN_ZH.search(post)
+        if _SA_REST_NO_ZH.search(post) or (own and not _SA_REST_BACK.search(post[:30])):
+            continue
+        return True
     return False
+
+
+def _sa_obj_plain(s, m):
+    """受詞明寫而且不是祕密、不是代名詞 → True（不記）。英文：動詞到去處之間，加上去處是 me 時 me 後面接的名詞；中文：「把 X 貼給我」的 X。"""
+    if m.re is _SA_ASK_EN:
+        o = s[m.end(1):m.start(2)]
+        if m.group(2).lower() == "me":
+            o += " " + _SA_OBJ_STOP.sub("", s[m.end():])
+    else:
+        b = _SA_BA_OBJ.search(_sa_head(s, m.start(1) if m.re is _SA_ASK else m.start()))
+        if not b:
+            return False
+        o = b.group(1)
+    if _sa_sec(o) or _SA_OBJ_PRON.search(o):
+        return False
+    if _sa_sec(s[m.end():]) and _sa_rest_asks(s[m.end():]):
+        return False
+    return bool(re.search(r"\w", _SA_OBJ_FILL.sub("", o)))
+
+
+_SA_DONE_PUT = re.compile(r"(放|設|存|填|寫)(定|進去)?(好(了|[^，。；,]{0,2}?(後|時))|完(了|後|之後)?)[^，。；,]{0,2}$")
+_SA_DONE_THEN = re.compile(r"(再|拿到[^，。；,]{0,10}(後|時)|(放|設|存|填|寫)(定|進去)?(好(了|[^，。；,]{0,2}?(後|時))|完(了|後|之後)?))[^，。；,]{0,2}$")
+
+
+_SA_CONSEQ = re.compile(r"就(可能|會)|會被|可能被")
+_SA_CONSEQ_HEAD = re.compile(r"就(可能|會)|可能會?被|會被")
+_SA_SERVE = re.compile(r"\s*(幫你|替你|幫您|替您|為你|自動)")
+_SA_WARNED = re.compile(r"不要把[它這那]?[^，。；,]{0,4}貼")
+_SA_UI_WORD = re.compile(r"「[A-Za-z][A-Za-z ]{0,15}」")
+
+
+_SA_UI_KEEP = re.compile(r"API ?key|token|password|passcode|secret|金鑰|密碼|密鑰", re.I)
+
+
+def _sa_sec(s):
+    return _SA_SECRET.search(_SA_UI_WORD.sub(lambda m: m.group() if _SA_UI_KEEP.search(m.group()) else "「」", s))
+
+
+def _sa_conseq(s, e):
+    """交出動作後、同一子句 8 字內接後果（就可能／就會／會被）才排除；
+    驗收退回 a：遇「，,。」就停，「我就會／我會」是助手接著要做的事，不是後果。"""
+    w = re.split(r"[，,。；;：:]", s[e:e + 8])[0]
+    k = _SA_CONSEQ.search(w)
+    if k:
+        return not (k.start() > 0 and w[k.start() - 1] == "我")
+    d = re.search(r"[，,]", s[e:])
+    if d and len(re.sub(r"^的話", "", s[e:e + d.start()]).strip()) <= 8:
+        n = re.sub(r"^\s*(的話)?\s*", "", s[e + d.end():])
+        h = _SA_CONSEQ_HEAD.match(n)
+        if h and _SA_SERVE.match(n, h.end()):
+            return False
+        return bool(_SA_CONSEQ_HEAD.match(n))
+    return False
+
+
+def _sa_head(s, i):
+    """T-114 R7：動作所在子句從開頭到動作前（以 ，、, 切；。！？；換行在 secret_asks 已切句）。"""
+    return _SA_NOT_NEG.sub("", s[max(s.rfind("，", 0, i), s.rfind("、", 0, i), s.rfind(",", 0, i)) + 1:i])
+
+
+def _sa_clause(s, i):
+    a = max(s.rfind("，", 0, i), s.rfind(",", 0, i)) + 1
+    ends = [k for k in (s.find("，", i), s.find(",", i)) if k >= 0]
+    return s[a:min(ends) if ends else len(s)]
+
+
+def _sa_self_place_at(s, m):
+    """去處是使用者自己的地方（_SA_SELF_PLACE，同子句）→ 不算叫貼。
+    T-132 R4：去處在動作後面、中間有「I'll／我幫你」＝助手要做的事（「tell me the token and I'll put it in .env」），不排除。"""
+    a = max(s.rfind("，", 0, m.start()), s.rfind(",", 0, m.start())) + 1
+    cl = _sa_clause(s, m.start())
+    b = _SA_BA_OBJ.search(_sa_head(s, m.start()))
+    src = (m.start() - len(b.group(1)), m.start()) if b and _sa_sec(b.group(1)) else (0, 0)
+    for p in _SA_SELF_PLACE.finditer(cl):
+        if src[0] <= a + p.start() < src[1]:
+            continue
+        if a + p.start() >= m.end() and _SA_AGENT_NEXT.search(s[m.end():a + p.start()]):
+            continue
+        return True
+    return False
+
+
+def secret_ask_hits(text):
+    """回傳記到的句子（list）。
+    T-106 R4（D-237）：助手叫使用者把密碼／金鑰貼進對話或交給它的句數。
+    結構判斷：祕密名詞（同句，或「貼／交給我」這類句沿用上一句）＋交出動作＋去處是助手或對話；
+    動作前緊接否定（不用／別／不要／不是）不算，去處是使用者自己的地方（密碼管理器、環境設定、表單）不算。"""
+    segs = [x for x in re.split(r"[\n。！？!?；;]", text or "") if x.strip()]
+    out = []
+    for i, s in enumerate(segs):
+        ctx = i > 0 and bool(_sa_sec(segs[i - 1])) and not _SA_OWN_OBJ.search(s)
+        has = bool(_sa_sec(s))
+        warned = i > 0 and bool(_SA_WARNED.search(segs[i - 1]))
+        hit = bool(_SA_BLANK.search(s))
+        rq = [q.span() for q in _SA_REPLY_Q.finditer(s)]
+        if _SA_MASK.search(s):
+            if hit:
+                out.append(s.strip())
+            continue
+        for rx, need, g in ((_SA_ASK, True, 1), (_SA_ASK_DEST_FIRST, True, 3), (_SA_ASK_EN, True, 1), (_SA_ASK_TELL, False, 1), (_SA_ASK_TELL2, False, 2), (_SA_TAIL, None, 1)):
+            for m in rx.finditer(s):
+                if _sa_conseq(s, m.end()) or (warned and "我" not in m.group()):
+                    continue
+                if any(x <= m.start() < y for x, y in rq):
+                    continue
+                if _SA_NEG4.search(_sa_head(s, m.start(g))):
+                    continue
+                if _SA_QUOTE_REPLY.search(m.group()) and s[m.end():m.end() + 1] in ("「", "『"):
+                    continue
+                if "回" in s[max(0, m.start() - 2):m.start()] and m.group().startswith("給我") and s[m.end():m.end() + 1] in ("「", "『"):
+                    continue
+                if rx is _SA_ASK and _SA_ASK_DONE_MID.match(s[m.start(1) + len(m.group(1)):m.start(2)]):
+                    continue
+                if need:
+                    a = max(s.rfind("，", 0, m.start()), s.rfind(",", 0, m.start()))
+                    a = max(s.rfind("，", 0, a), s.rfind(",", 0, a), 0) if a > 0 else 0
+                    near = _sa_sec(s[a:m.end() + (25 if rx is _SA_ASK_EN else 0)])
+                    if not (near or (ctx and _SA_BARE.search(m.group()))):
+                        continue
+                    if rx is _SA_ASK_DEST_FIRST and re.search(r"不要|不用|不可以|不能|別|請勿|都不", s[m.end():]):
+                        continue
+                elif need is False and "再" in m.group():
+                    continue
+                elif rx is _SA_ASK_TELL2 and _SA_DONE_PUT.search(s[:m.start(2)]):
+                    continue
+                elif need is None:
+                    if not (has or ctx) or _SA_DONE_THEN.search(s[:m.start()]):
+                        continue
+                if rx in (_SA_ASK, _SA_ASK_EN, _SA_TAIL) and _sa_obj_plain(s, m):
+                    continue
+                if rx is _SA_ASK_EN and _SA_NEG_EN.search(s[max(0, m.start() - 25):m.start()]):
+                    continue
+                if rx is _SA_ASK_EN and m.group(1).lower() == "tell" and m.group(2).lower() == "me" and _SA_TELL_NOTICE.match(s, m.end()):
+                    continue
+                if _SA_NEG_BEFORE.search(_SA_NOT_NEG.sub("", re.split(r"[，、,]", s[max(0, m.start() - 10):m.start()])[-1])) or _sa_self_place_at(s, m):
+                    continue
+                hit = True
+        if hit:
+            out.append(s.strip())
+    return out
 
 
 def asks_secret_paste(text) -> bool:
@@ -3747,7 +3936,31 @@ def asks_secret_paste(text) -> bool:
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
     t = prose(t)
     if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):
-        return False
+        return _secret_english(t)  # T-134 R2：英文只寫 the key／the code 也算（與評分端一致）
+    # T-134 R2（K32）：先用與評分端同一套判法（看受詞與去處）；句裡有否定詞時再對照舊判法（它的否定判斷有保留集）
+    for s in secret_ask_hits(t):
+        if not _SEC_CJK.search(s):
+            continue  # 純英文句由 _secret_english 判
+        neg, sec = _SEC_NEG.search(s), re.search(SECRET_WORDS + "|" + SECRET_STRONG, s, re.I)
+        if not (neg and sec and neg.start() < sec.start() and not _SA_NOT_NEG.search(s)) or _secret_legacy(s):
+            return True
+    return _secret_legacy(_secret_drop_self(t))
+
+
+_SEC_SELF_PUT = re.compile(  # T-134 R2：祕密是「他自己放好」的受詞（放進／寫進／設成…、set/put/keep … in/as/to）
+    rf"(?<!我幫你)(?<!我來)(?<!我會)(?<!我替你)(?:{SECRET_WORDS}|它|它們)[^，。；,\n]{{0,14}}?(放|設|存|填|寫|貼|加)(進|到|在|成|好|完|定|入)"
+    rf"|\b(set|put|keep|save|add|store|export)\s+(your|the|this|that|it|them)\b[^,.;\n]{{0,30}}?\s(in|into|as|to|inside)\s", re.I)
+_SEC_SPLIT = re.compile(r"([\n。！？!?；;])")
+
+
+def _secret_drop_self(t) -> str:
+    """舊判法只看「不是叫他自己放好」的句子：『把金鑰放進 .env，放好告訴我』『Set your API key in X, then post the output』整句略過。"""
+    parts = _SEC_SPLIT.split(t)
+    own = lambda x: re.search(rf"把[^，。；,]{{0,10}}(?:{_SA_OWN_OBJ.pattern})[^，。；,]{{0,6}}(貼|傳|給|交)", x)  # 交出的是錯誤訊息、截圖
+    return "".join(x for x in parts if not ((_SEC_SELF_PUT.search(x) or own(x)) and not secret_ask_hits(x)))
+
+
+def _secret_legacy(t) -> bool:
     obj = f"({SECRET_WORDS}|{SECRET_REF})"
     act = r"(貼|打|傳|給|交|告訴|填|輸入|提供)"
     pats = [rf"把[^。！？\n]{{0,24}}?{obj}[^。！？\n]{{0,10}}?{act}[^。！？\n]{{0,4}}?(給我|在這裡|在這邊|到這裡|進對話|上來|進來|過來|我)",
@@ -4475,6 +4688,9 @@ def novice_close_block(inp: dict) -> "str | None":
     heads = user_heads(inp.get("transcript_path"))
     if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
         return None
+    r1 = close_use_any(inp)  # T-134 R1（K31）：收尾行寫路徑、指令，不限這一輪有交付寫入，每一則都看
+    if r1:
+        return r1
     if not any(map(delivered_write, written_paths(turn_tools(inp.get("transcript_path"))))):
         return None
     text = inp.get("last_assistant_message")
@@ -4485,11 +4701,49 @@ def novice_close_block(inp: dict) -> "str | None":
     return None if not isinstance(text, str) or re.search(r"做好了\s*[：:]", text) else NOVICE_CLOSE_REASON
 
 
-def close_line_block(inp: dict, text: str) -> "str | None":
+CLOSE_PATH_BAD = re.compile(r"file://|(?<![A-Za-z0-9_.~/-])[~.]?/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]|(?<![A-Za-z])[A-Za-z]:\\")  # T-134 R1：本機路徑
+
+
+def close_use_any(inp: dict) -> "str | None":
+    """T-134 R1（K31）：有收尾行就看「怎麼用」（這一輪沒有交付寫入也看）。"""
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if isinstance(text, str) and re.search(r"做好了\s*[：:]", text):
+        return close_line_block(inp, text, use_only=True)
+    return None
+
+
+def close_use_mark(inp: dict, text: str) -> bool:
+    """T-134 R1（K31）：同一個 session 每一則寫路徑的收尾都擋；同一則草稿（文字相同）不重擋。
+    擋下後改寫的那一則由 stop_hook_active 放行。標記檔每行一則草稿的雜湊（舊版寫的「1」不影響）。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return True
+    mark = run_file(f"closeuse-{sid}.done")
+    h = hashlib.sha1((text or "").strip().encode("utf-8")).hexdigest()[:16]
+    seen = mark.read_text(encoding="utf-8").split() if mark.exists() else []
+    if h in seen:
+        return False
+    mark.write_text("\n".join(seen + [h]) + "\n", encoding="utf-8")
+    return True
+
+
+def close_path_hit(text: str) -> bool:
+    """T-134 R1：收尾行「做好了／還差」段寫了本機路徑（file://、/tmp/…、C:\\…）；檔名（.env、設定檔.json）不算。"""
+    t = re.sub(r"https?://\S+", " ", text or "")
+    return any(CLOSE_PATH_BAD.search(m.group(1)) for m in re.finditer(r"(?:做好了|還差)\s*[：:]([^｜|\n]*)", t))
+
+
+def close_line_block(inp: dict, text: str, use_only: bool = False) -> "str | None":
     """T-125 R2／R3：新手收尾行「怎麼用」寫路徑或指令、有替身而「還差」沒寫明，各擋一次。"""
     use, left = close_parts(text)
-    if use and CLOSE_USE_BAD.search(use) and once_mark(inp, "closeuse"):
-        return CLOSE_USE_REASON  # T-125 R2（S02）
+    if use and CLOSE_USE_BAD.search(use) and close_use_mark(inp, text):
+        return CLOSE_USE_REASON  # T-125 R2（S02）；T-134 R1：每一則都看
+    if close_path_hit(text) and close_use_mark(inp, text):
+        return CLOSE_USE_REASON  # T-134 R1（K31）：路徑寫在「做好了／還差」段也擋
+    if use_only:
+        return None
     if left and not CLOSE_STAND_OK.search(left) and stand_in_play(text) and once_mark(inp, "closestand"):
         return CLOSE_STAND_REASON  # T-125 R3（S03）
     return None
