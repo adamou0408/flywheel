@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 12:46 雲端（main＝kit 0.9.64；T-109 停點盤點已合併；T-108 第九輪、T-110 fly patrol 進行中；看門狗與巡檢排程已建）
+- 最後更新：2026-12-20 13:00 雲端（T-108 第九輪 8/12 未達標、驗收中；T-110 進行中；T-111 等 T-110、T-112 等 T-108）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,7 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-108 X6 第九輪 | session_01W8bP5Gskh4wLkwtxvh2SaD | A | 執行者 | T-108 | claude/T-108-x6r9 | 12-20 12:01 | 進行中 |
+| flywheel T-108 X6 第九輪 | session_01W8bP5Gskh4wLkwtxvh2SaD | A | 執行者 | T-108 | claude/T-108-x6r9 | 12-20 12:01 | 待收 |
+| flywheel T-108 驗收 | session_01W8bP5LQLnULqCGCbqGPgC6 | A | 驗收員 | T-108 | （唯讀） | 12-20 12:52 | 驗收中 |
 | flywheel T-110 fly patrol | session_01W8bP5JecyVDCFV6XQbujAf | A | 執行者 | T-110 | claude/T-110-patrol | 12-20 12:45 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
