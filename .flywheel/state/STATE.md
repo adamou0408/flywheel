@@ -18,8 +18,8 @@
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 待收（第二輪） |
 | flywheel T-104 複驗 | session_01W8bP5L1YpxFQnBHpu1cWai | A | 驗收員 | T-104 | （唯讀） | 12-19 13:20 | 驗收中 |
-| flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 退回修 R4 |
-| flywheel T-106 驗收 | session_01W8bP5Kg2abKSVpM1bp85nZ | A | 驗收員 | T-106 | （唯讀） | 12-19 13:12 | 退回，待複驗 |
+| flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 待收（第二輪） |
+| flywheel T-106 複驗 | session_01W8bP5Krvfv366YRkz2Gu2B | A | 驗收員 | T-106 | （唯讀） | 12-20 10:53 | 驗收中 |
 | flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 進行中 |
 
 ## 下一步（依序）
