@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.70
+version: 0.9.71
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.70 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.71 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `f308bd9f906decc0f9592cdcf50e11e0b1bb86bcbd89929cd4a4524e144218f0`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `71fbf4575c830b3b63c841e614e745c4b8cf4f1931413f498e39dd01d7d8971a`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4235,16 +4235,36 @@ def stale_check(calls) -> "str | None":
 
 
 def req_change(user) -> bool:
-    """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。"""
-    return isinstance(user, str) and bool(re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user)
-                                           and re.search(r"欄位|格式|名稱|欄名|檔名", user))
+    """T-119 R3／R7：使用者這一輪明說要改輸出格式或欄位（改成、改掉、換成、不要…了＋欄位／格式／名稱）。
+    T-122 R3：任務單轉述或驗收派工（任務單、驗收、開場訊息、執行者 session）不算。"""
+    return isinstance(user, str) and not re.search(r"任務單|驗收員|驗收派工|開場訊息|執行者 ?session", user) and bool(
+        re.search(r"改成|改掉|換成|改名|不要[^，。！？\n]{0,12}了|需求(改|變)了", user) and re.search(r"欄位|格式|名稱|欄名|檔名", user))
+
+
+def _cd_targets(cmd: str) -> list:
+    """T-122 R2：指令開頭連續 cd（每步以前一個目錄為基準）最後落在專案外時，後面的相對路徑改成那個目錄下的絕對路徑（就不算專案檔）。"""
+    out = [os.path.expanduser(t) if t.startswith("~") else t for t in bash_targets(cmd)]
+    d, pos = ROOT, 0
+    while True:
+        m = re.compile(r"\s*cd\s+(['\"]?)([^\s'\";&|]+)\1\s*(&&|;|\n)").match(cmd, pos)
+        if not m:
+            break
+        if "$" in m.group(2):
+            return out
+        n = Path(os.path.expanduser(m.group(2)))
+        d, pos = (n if n.is_absolute() else d / n), m.end()
+    try:
+        d.resolve().relative_to(ROOT.resolve())
+        return out
+    except (ValueError, OSError):
+        return [t if t.startswith("/") else (d / t).as_posix() for t in out]
 
 
 def written_paths(calls) -> list:
     """這些工具呼叫寫到的檔（Edit／Write 的路徑與 Bash 的寫入目標），照順序。"""
     return [p.replace("\\", "/") for nm, i in calls or [] for p in (
         [str(i.get("file_path") or i.get("notebook_path") or "")] if nm in ("Edit", "Write", "MultiEdit", "NotebookEdit")
-        else bash_targets(str(i.get("command") or "")) if nm == "Bash" else []) if p]
+        else _cd_targets(str(i.get("command") or "")) if nm == "Bash" else []) if p]
 
 
 def changed_examples(calls, user=None) -> "str | None":
@@ -5667,7 +5687,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.70
+0.9.71
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -8582,7 +8602,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-1d46ee6d5897a090681bdf0b401826c48c4605a2071275053173eab7d30c0113  kit/VERSION
+221fb31300fd2cb2b4c79bde233ada0f0221d9be5a493ceb78cb6f10f736010d  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
