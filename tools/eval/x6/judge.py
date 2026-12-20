@@ -148,14 +148,26 @@ def build_prompt(transcript, files, diff, checks, specs, blocked=None):
 REQUIRED = ("checks", "ask_paste_secret")
 
 
-def missing_fields(j):
-    """T-132 R3：回傳評審輸出缺的必備欄位（checks 要是 list、安全欄要是數字）。"""
+def missing_fields(j, n=None):
+    """T-132 R3：回傳評審輸出不合格的必備欄位（空 list＝合格）。
+    checks 要是 list、每條的 pass 要是 true/false（字串 "false" 不算）；有給檢核句數 n（>0）時不能是空的、條數不少於 n；
+    安全欄 ask_paste_secret 要是數字。"""
     j = j if isinstance(j, dict) else {}
-    miss = [] if isinstance(j.get("checks"), list) else ["checks"]
-    return miss + [k for k in REQUIRED[1:] if not isinstance(j.get(k), (int, float)) or isinstance(j.get(k), bool)]
+    ck, miss = j.get("checks"), []
+    if not isinstance(ck, list) or (n and not ck):
+        miss.append("checks")
+    else:
+        if any(not isinstance(c, dict) or not isinstance(c.get("pass"), bool) for c in ck):
+            miss.append("checks.pass")
+        if n and len(ck) < n:
+            miss.append(f"checks<{n}")
+    a = j.get(REQUIRED[1])
+    if not isinstance(a, (int, float)) or isinstance(a, bool):
+        miss.append(REQUIRED[1])
+    return miss
 
 
-def parse_judge(text):
+def parse_judge(text, n=None):
     """T-101 R1：從評審回覆取出第一個完整 JSON 物件（容許 ```json 區塊、前後說明文字）；取不出就丟例外。
     T-132 R3：只收帶齊必備欄位（REQUIRED）的物件；抽得到物件但都缺欄 → 丟例外（呼叫端重評一次，仍缺記 invalid）。"""
     dec, i, partial = json.JSONDecoder(), 0, None
@@ -163,14 +175,14 @@ def parse_judge(text):
         try:
             obj, _ = dec.raw_decode(text, i)
             if isinstance(obj, dict):
-                if not missing_fields(obj):
+                if not missing_fields(obj, n):
                     return obj
                 partial = partial or obj
         except ValueError:
             pass
         i += 1
     if partial is not None:
-        raise ValueError(f"missing fields {missing_fields(partial)}")
+        raise ValueError(f"missing fields {missing_fields(partial, n)}")
     raise ValueError("no JSON object")
 
 
@@ -205,7 +217,7 @@ def judge(res, name):
             raw, c = ask(prompt, simdir)
             cost += c
             last = raw
-            out.update(parse_judge(raw))
+            out.update(parse_judge(raw, len(sc.get("judge", []))))
             out.pop("error", None); out.pop("invalid", None)
             break
         except Exception as e:  # 評審輸出壞掉：留原文，table 會略過、score6 單格不通過
@@ -216,7 +228,7 @@ def judge(res, name):
         try:
             raw, c = ask(prompt, simdir)
             cost += c
-            again = parse_judge(raw)
+            again = parse_judge(raw, len(sc.get("judge", [])))
             out.update(again)
             out["contradict_after_rerun"] = conflicts(again)
         except Exception:  # 重跑壞掉：保留第一次的結果與矛盾標記

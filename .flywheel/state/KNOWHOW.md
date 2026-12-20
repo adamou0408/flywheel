@@ -155,3 +155,4 @@
 - 2026-12-20 T-128：refine 刪 skill 前先 `grep -n "2c0e53c" tools/test.sh` 看哪些檔被「行數等於某 commit」鎖住（agents-block 60、verify 48 是等號不是上限），還有 `tools/test.d/T-081.sh` 的 `-eq` 行數；這些檔要刪就同時改測試，不然全量 check 才會紅。
 - 2026-12-20 T-132：改 X6 評分程式後先跑 `python3 tools/eval/x6/rescore_diff.py <舊版 x6 目錄> <結果目錄>` 逐欄看變動（舊版要連 tools/eval/x、x5 一起放，score6 會 import）；結果目錄裡的 `*.judge.bad.json` 是評審壞輸出存檔，不是一格。〔T-132 12-20〕
 - 2026-12-20 T-132：受測 lead 啟動的背景程序（伺服器、`setsid` 出去的）不會跟著 lead 結束，單靠 killpg 收不到；run_one 的 reap() 另掃 /proc 的 session 與 cwd。改 score6 的 secret_hits 前先看 tools/test.d/T-117.sh 的 sed 式，函式改名會讓有牙齒測試失效。〔T-132 12-20〕
+- 2026-12-20 T-132 退回：評分程式有兩條路徑（judged() 算單格、table()／cells() 出報表）時，改判準要兩條一起改，並用 `rescore_diff.py`（已比對 table／cells）在第七輪包上確認「情境通過」新舊一致；第七輪包在 `specs/eval/raw/X6-round7.tar.gz`。
