@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2b8c5f7ffe05aadd4ae3c981a45ab6d67cba43c336dc5947d5176df21406817a`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0c5d476c2a5eaa02aaf3e9be07cbaba64e0b00513ca936dc9a19e94b47808d3d`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6611,6 +6611,8 @@ ARCH_PENDING_LINE = ("前面碰到的 {ids} 那一題（方向與範圍，A 類�
                      "最後一行不放這一題的回法；這句在說別的事就照常做，只是不為那一題改程式")
 ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
+# 提到選項但是在問、在比（第七次評測 S13b-2 第 3 輪「選②或③的話…會不會壞？」被當成選了，待定提前結束）：不算選了
+ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:或|還是|跟|和|、|的話|嗎|[?？])")
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
 
 
@@ -6708,7 +6710,7 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
-    if ARCH_CHOICE.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
+    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
         pend.unlink()
         return None
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)

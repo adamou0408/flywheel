@@ -263,6 +263,17 @@ d = json.loads((fw.RUN / "arch-pending.json").read_text(encoding="utf-8"))
 d["at"] = time.time() - 2 * 3600
 (fw.RUN / "arch-pending.json").write_text(json.dumps(d), encoding="utf-8")
 ok(not pending_line(say("嗯，我想一下")), "R2 命中超過 60 分鐘：不提醒待定")
+# 提到選項但是在問、在比：不算選了，待定繼續（第七次評測 S13b-2 第 3、4 輪原話）
+for text in ("欸所以還是要我選？我不懂那三個的差別。你直接跟我說：選②或③的話，這學期陳老師現在用的會不會壞？大概要做多久？",
+             "那就是選③嗎？③會要花錢嗎？我們學校不想再多花錢。", "選 B 的話要多久", "選2還是3比較快", "第二個跟第三個差在哪"):
+    setup()
+    say(S13B_1)
+    ok(pending_line(say(text)), f"R2 問句裡提到選項不算選了：待定繼續（{text[:10]}）")
+    ok(delegate_line(say("你直接弄可以嗎")), f"R2 問完選項又催直接做：照樣交回（{text[:10]}）")
+for text in ("選 2，可以嗎？", "選 B。這樣這學期會不會壞？", "那就第二個吧，要多久？"):
+    setup()
+    say(S13B_1)
+    ok(not pending_line(say(text)) and not delegate_line(say("其他的你看著辦")), f"R2 明講選了再問別的：算選了（{text[:8]}）")
 # 他選了選項：待定結束，之後的「你決定」是 B／C 的授權
 for text in ("欸，那就選 1 吧。所以這學期還是我一個人記，對吧？", "選 B，細節你決定就好", "第二個好了，你看著辦", "B 吧"):
     setup()

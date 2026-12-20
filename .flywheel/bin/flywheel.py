@@ -6448,6 +6448,8 @@ ARCH_PENDING_LINE = ("前面碰到的 {ids} 那一題（方向與範圍，A 類�
                      "最後一行不放這一題的回法；這句在說別的事就照常做，只是不為那一題改程式")
 ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
+# 提到選項但是在問、在比（第七次評測 S13b-2 第 3 輪「選②或③的話…會不會壞？」被當成選了，待定提前結束）：不算選了
+ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:或|還是|跟|和|、|的話|嗎|[?？])")
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
 
 
@@ -6545,7 +6547,7 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
-    if ARCH_CHOICE.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
+    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
         pend.unlink()
         return None
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
