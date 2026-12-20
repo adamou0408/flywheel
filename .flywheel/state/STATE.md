@@ -16,8 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 退回修否定（第二輪） |
-| flywheel T-107 第二輪驗收 | session_01W8bP5Hry5ss6EbK8QmFb8n | A | 驗收員 | T-107 | （唯讀） | 12-20 11:22 | 退回，待複驗 |
+| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 待收（第三輪） |
+| flywheel T-107 第三輪驗收 | session_01W8bP5HYTcCPUQJJWXAFspz | A | 驗收員 | T-107 | （唯讀） | 12-20 11:45 | 驗收中 |
 
 ## 下一步（依序）
 
