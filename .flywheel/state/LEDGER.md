@@ -150,3 +150,4 @@
 | 2026-12-20 | T-130 | implementer | full | strong | cloud | L | 4 | 0 | 0 | secret guard hook R1/R3/R5、t.py、replay.py、T-130.sh 45 改壞版 | 五輪驗收；fable/high |
 | 2026-12-20 | T-132 | implementer | full | strong | cloud | L | 4 | 0 | 1 | score6 叫貼祕密判法＋secret_env.json 76 例、T-132.sh 13 項、R6 逐欄比對工具 | 五輪驗收；D-271 收斂上限 |
 | 2026-12-20 | T-131 | implementer | full | strong | cloud | L | 1 | 0 | 5 | T-131.sh 38 項（真實舊版升級 full/core）、R1 對照表、KNOWHOW | refine R2：994→970；≤915 未達（D-272） |
+| 2026-12-20 | T-133 | implementer | full | strong | cloud | M | 0 | 0 | 0 | S13b 情境＋scores 夾具、T-133.sh、results-X6-S13b.md | S13b 0/3；USD 2.79 |

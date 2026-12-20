@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-21 00:30 雲端（main＝kit 0.9.77；T-130、T-131、T-132 已合併；T-133 進行中；T-134 可派）
+- 最後更新：2026-12-21 01:00 雲端（main＝kit 0.9.77；T-130～T-133 已合併；T-134 進行中；T-135 等 T-134；之後 X6 第十三輪）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,9 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-133 架構檢討情境 | session_01W8bP5LohELaaGAE5DoPS2f | A | 執行者 | T-133 | claude/T-133-arch | 12-20 23:59 | 進行中 |
 | flywheel T-134 kit 把關修正 | session_01W8bP5Kcp6XjnoczDV3LwBw | A | 執行者（fable／high） | T-134 | claude/T-134-kitgates | 12-21 00:33 | 進行中 |
-| flywheel T-133 驗收 | session_01W8bP5L9Axz7ENdV6A12bRo | A | 驗收員（fable／high） | T-133 | claude/T-133-arch（唯讀） | 12-21 00:38 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
