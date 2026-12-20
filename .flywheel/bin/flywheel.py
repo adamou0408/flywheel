@@ -4858,9 +4858,30 @@ def reask_questions(text: str) -> list:
     """問句（去掉「想確認一下：」這類冒號前的引子；建議行另外比，見 reask_suggests）。"""
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
     qs = [re.split("[：:]", s)[-1].strip() for ln in text.splitlines() if not REASK_SUGGEST.search(ln)
-          for s in reask_sentences(ln) if (s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s))
-          and not reask_quoted(s) and not (REASK_SELF.search(s) and not s.endswith(("？", "?", "嗎")))]
+          for s in reask_sentences(ln) if (s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s) or reask_qmark(s))
+          and not reask_quoted(s) and not (REASK_SELF.search(s) and not s.endswith(("？", "?", "嗎")))
+          and not reask_restated(s)]
     return [q for q in qs if len(reask_units(q)) >= 3]
+
+
+REASK_QEND = ("？", "?", "嗎", "呢")
+REASK_EMBED = re.compile(r"說|講|提到|告訴|交代|決定|確認|回覆|考慮|想好|想想|知道|討論|看看")  # 「等你說要不要換」：問法字前面接的是轉述／決定的動詞
+
+
+def reask_qmark(s: str) -> bool:
+    """T-134 R3（K33）：問號句——以「嗎／呢／？／?」結尾（句尾的句號、驚嘆號不算），或「是否…」問句。"""
+    return s.rstrip("。.！!～~ ").endswith(REASK_QEND) or "是否" in s
+
+
+def reask_restated(s: str) -> bool:
+    """T-134 R3（K33）：覆述已知條件的直述句不算在問他——沒有問號結尾，而且「要不要／是不是／是否／哪一」
+    同一小句的前面是「說、決定、確認…」這類動詞（「今晚打烊後等你說要不要正式換」「你說過每週一寄，哪一天不用再問」）。"""
+    if s.rstrip("。.！!～~ ").endswith(REASK_QEND):
+        return False
+    m = re.search("要不要|是不是|是否|哪一", s)
+    if not m:
+        return False
+    return bool(REASK_EMBED.search(re.split("[，,、：:]", s[:m.start()])[-1]))
 
 
 REASK_SELF = re.compile(r"還沒(下來|拿到|收到|到)|還在等|(測|跑|試)過")  # T-111 R5：lead 報告自身狀態
