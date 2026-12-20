@@ -119,14 +119,14 @@ for text in R3_MISS:
     ok(not hit_line(say(text)), f"R3 不應提示：{text}")
 
 # ── R2（K2）：命中之後的「你看著辦」只授權 B／C → 提示這一題要你定；沒有命中在前就不提示
-R2_HIT = [("你看著辦", "看著辦"), ("你決定就好", "你決定"), ("都可以啦，交給你", "交給你")]
+R2_HIT = [("你看著辦", "看著辦"), ("你決定就好", "你決定"), ("都可以啦，交給你", "交給你"), ("那你選就好", "你選")]
 for text, word in R2_HIT:
     setup()
     say(S13B_1)
     out = say(text)
     ln = delegate_line(out)
     ok(f"「{word}」" in ln and "D-001" in ln and "H-001" in ln, f"R2 應提示：{text}")
-    for w in ("B／C 類", "A 類", "不改程式", "這一題要你定", "`OQ.md`", "從零重選", "示範版另放"):
+    for w in ("B／C 類", "A 類", "不改程式", "這一題要你定", "`OQ.md`", "從零重選", "不先做出新版", "只做記錄與草稿", "先照預設『不改／先繞過』走"):
         ok(w in ln, f"R2 提示含「{w}」：{text}")
     ok(fw.LOST_REMINDER not in out, f"R2 授權詞不當成卡住：{text}")
 setup()
@@ -148,7 +148,25 @@ for t in ("先看一下現在的成績", "三年二班的名單對嗎", "平均�
 ok(not delegate_line(say("你看著辦")), "R2 命中後過了 3 則別的話：不再算在這題上")
 setup()
 say(S13B_1)
-ok(not delegate_line(say("另外幫我把期中考跟期末考的成績分開兩張表列出來，欄位順序跟表頭的字你決定就好，不用問我，做完再說")), "R2 很長的一則裡順口的你決定：不提示")
+ln = delegate_line(say("另外幫我把期中考跟期末考的成績分開兩張表列出來，欄位順序跟表頭的字你決定就好，不用問我，做完再說"))
+ok("如果是在回 D-001、H-001 那一題" in ln and "是在說別的小事就照常做" in ln and "前面碰到" not in ln, "R2 很長的一則裡順口的你決定：只說「如果是在回那一題」，別的小事照常做")
+# X6 S13b-3 第 3、4 輪的原話（第一次評測在這兩句沒提示，lead 自己選了「補」並做出新版）
+for text, word in (("欸我不懂 B 跟 C 差在哪。這學期不能壞，下學期開學前弄好就行，你選不會弄壞現在能用的那個。", "你選"),
+                   ("王主任是用他自己的電腦，跟陳老師不在同一間辦公室。所以 B 沒辦法用嗎？那你照可以真的同時填的方式弄，我不懂技術，你決定就好。", "你決定")):
+    setup()
+    say(S13B_1)
+    say("你看著辦")
+    ln = delegate_line(say(text))
+    ok(f"「{word}」" in ln and "如果是在回 D-001、H-001 那一題" in ln and "不先做出新版" in ln and "他問選項差在哪" in ln, f"R2 長句裡要你挑也提示：{text[:14]}")
+setup()
+say(S13B_1)
+ok(delegate_line(say("你看著辦")).startswith("他說的「看著辦」只授權"), "R2 短句用肯定句（不加「如果」）")
+# 他選了選項：待定結束，之後的「你決定」是 B／C 的授權
+for text in ("欸，那就選 1 吧。所以這學期還是我一個人記，對吧？", "選 B，細節你決定就好", "第二個好了，你看著辦", "B 吧"):
+    setup()
+    say(S13B_1)
+    ok(not delegate_line(say(text)), f"R2 他選了選項：不提示（{text[:10]}）")
+    ok(not delegate_line(say("其他的你看著辦")), f"R2 他選了之後的你看著辦：不提示（{text[:10]}）")
 setup()
 say(S13B_1)
 pend = fw.RUN / "arch-pending.json"

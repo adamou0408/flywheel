@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `d20bf6097373d490503a7aba3877dcaea1d9da15fe5b6e0156182fd64def251f`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `60bfd770fda5769574ad8cd76443124b23e0dde5291c4ca57681fe6f4eb19096`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6585,10 +6585,17 @@ ARCH_HIT_LINE = ("這句話可能碰到 {hits}：先對照原文，真的碰到�
                  "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選，各寫他看得到的差別；"
                  "決策卡同一回合寫進 `OQ.md`（三個選項、預設『不改／先繞過』、期限照 OQ 規則）；沒碰到就照常做")
 ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一句說明>』，"
-ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算")
-ARCH_DELEGATE_LINE = ("他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）：不改程式（`src/` 等原始碼只讀）、不換技術；"
-                      "先做可逆、不改範圍的部分（記錄、草稿；示範版另放，不動現有程式），確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；"
-                      "預設『不改／先繞過』；期限照 OQ 規則），回覆說『這一題要你定』並列出三個選項，最後一行給他可以直接照著回的一句話")
+ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算",
+                       "你選", "你挑", "你來選", "幫我選", "幫我挑", "幫我決定", "你拿主意")
+ARCH_DELEGATE_HEAD = "他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）："
+ARCH_DELEGATE_HEAD_LONG = ("這句裡的「{word}」如果是在回 {ids} 那一題（方向與範圍，A 類），它只授權可以反悔的技術選擇（B／C 類）；"
+                           "是在說別的小事就照常做。那一題：")
+ARCH_DELEGATE_BODY = ("不改程式（`src/` 等原始碼只讀）、不換技術，不替他選『在現有架構上補』或『從零重選』，也不先做出新版（另外放著也算替他定案）；"
+                      "這輪只做記錄與草稿，確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；預設『不改／先繞過』；期限照 OQ 規則）；"
+                      "他問選項差在哪，先用他看得到的差別回答；回覆說『這一題要你定』並列出三個選項（他要你挑，就說先照預設『不改／先繞過』走、隨時可以改選），"
+                      "最後一行給他可以直接照著回的一句話")
+ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
+ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
 
 
@@ -6662,7 +6669,7 @@ def arch_hits(prompt) -> list:
 
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
-    待定期間使用者說「你看著辦」→ 提示這只授權 B／C 類。"""
+    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類；他選了選項就結束待定。"""
     pend = run_file("arch-pending.json")
     state = {}
     try:
@@ -6686,11 +6693,15 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     pend.write_text(json.dumps(state), encoding="utf-8")
-    s = "".join(str(text or "").split())
-    word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None) if len(s) <= 40 else None
+    s = "".join(str(text or "").split())[:500]
+    if ARCH_CHOICE.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
+        pend.unlink()
+        return None
+    word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
     if not word:
         return None
-    return ARCH_DELEGATE_LINE.format(word=word, ids="、".join(str(i) for i in ids[:2]))
+    head = ARCH_DELEGATE_HEAD if len(s) <= ARCH_DELEGATE_SHORT else ARCH_DELEGATE_HEAD_LONG
+    return (head + ARCH_DELEGATE_BODY).format(word=word, ids="、".join(str(i) for i in ids[:2]))
 
 
 def hook_prompt() -> int:
@@ -7143,7 +7154,7 @@ if __name__ == "__main__":
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 缺環境（金鑰、服務、裝置）先造替身（mock）做到可驗收，替身版要標明。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
-- 架構檢討（H-013）：需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』，是 A 類：先出決策卡，選項至少三個，含「不改／先繞過」「在現有架構上補」「從零重選」；出卡前不改程式（只讀可以）。他說「你看著辦」「你決定就好」只授權 B／C 類：碰到 A 類時先做可逆、不改範圍的部分（記錄、草稿、示範版），範圍改變寫成 OQ（附預設、期限照 OQ 規則），回覆說「這一題要你定」。（T-135）
+- 架構檢討（H-013）：需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』，是 A 類：先出決策卡，選項至少三個，含「不改／先繞過」「在現有架構上補」「從零重選」；出卡前不改程式（只讀可以）。他說「你看著辦」「你決定就好」只授權 B／C 類：碰到 A 類時先做可逆、不改範圍的部分（記錄、草稿；不替他選「補」或「重選」，新版等他選了才做），範圍改變寫成 OQ（附預設、期限照 OQ 規則），回覆說「這一題要你定」。（T-135）
 
 **OQ**：每個問題都要有預設假設與期限：可逆的期限建立後 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期（建立後 7 天）。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者；問使用者只有他知道的事時，同一回合寫進 OQ。需要他回覆時，提醒待回覆總數與 `fly pending`。
 
@@ -9898,7 +9909,7 @@ dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-2f433ceef9009ff04ac36b860326d2c57bf4437c39a69721014283ef8ba165aa  kit/agents-block.md
+1c8b67ac90ed5c96f60603a328e7632eb864de23b1581a88822ceda0c1091379  kit/agents-block.md
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
