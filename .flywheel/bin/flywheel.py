@@ -4731,7 +4731,34 @@ USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|�
                          r"(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|貼給(?:你|妳|您)|我就貼|拍照傳給我|拍(?:一)?張[^，。｜\n]{0,16}傳給我|"
                          r"不用[^，。｜\n]{0,6}也(?:可以|能)用|先(?:記|寫|存)在|先給(?:你|妳|您)[^，。｜：\n]{0,10}用[：:，。]")  # 後兩行：已經在對話裡給他看、拍照傳來就能用、先記在檔案裡、這則就先給他今天能用的
 USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)"
-                          r"|(?:明天|下次|晚點|改天|之後)再(?:說|弄|做)|到這裡就好|先這樣(?!用|做|弄|試)|我沒空|要下班")  # 他自己叫停（第二行：T-136 R3）
+                          r"|(?:明天|下次|晚點|改天|之後|回頭)再(?:說|弄|做)|到這裡就好|先這樣(?=$|[吧啦了喔哦子，,。！!\s]|就好|好了)|先不(?:弄|做)了"
+                          r"|我(?:現在|今天|最近|真的)*沒空(?=$|[了吧啦，,。！!\s])|我(?:要|得|該)(?:先)?下班(?!前|時|的時候|後|以前|之前|以後)|我(?:要|得)(?:先)?去忙")  # 他自己叫停（後兩行：T-136 R3）
+_PAUSE_Q = re.compile(r"嗎|[?？]|的話|如果|要是|萬一|會不會|是不是|能不能|怎麼|怎樣|什麼|多久")  # 小句在問、在假設：不是叫停
+_PAUSE_TAG = re.compile(r"(?:一下|一會兒?)?(?:了|吧|啦)?(?:好嗎|可以嗎|行嗎|好不好|可不可以)")  # 「先停一下好嗎」是客氣的叫停
+_PAUSE_NO = re.compile(r"(?:不要|不想|不用|不能|不可以|不是|別(?![的人]))[^，,。！!？?；;\n]{0,2}$")  # 「不要明天再弄」
+_PAUSE_SAID = re.compile(r"(?<![跟和對給])(?:你|妳|您|他|她)(?:剛剛?|剛才|上次|之前|不是)?(?:說|講|提到)|(?:店長|老闆娘?|主管|組長|老師|客人)(?:說|講)")  # 轉述別人的話
+_PAUSE_SEND = re.compile(r"[寄傳送發放存貼]$")  # 「寄到這裡就好」說的是寄到哪
+
+
+def usable_paused(user: "str | None") -> bool:
+    """T-136 R3：他上一則是不是自己叫停。叫停詞逐處看它所在的小句：在問（嗎、？）、在假設（的話、如果）、
+    在否定（不要…再弄）、在轉述（你剛說…之後再說）、或說的是別的事（寄到這裡就好）都不算；「先停一下好嗎」這種客氣問法算。"""
+    u = user or ""
+    for m in USABLE_PAUSE.finditer(u):
+        a = max(u.rfind(c, 0, m.start()) for c in "，,。！!？?；;\n") + 1
+        e = next((i for i in range(m.end(), len(u)) if u[i] in "，,。！!？?；;\n"), len(u))
+        head, tail = u[a:m.start()], u[m.end():e]
+        asked = u[e:e + 1] in ("?", "？") or _PAUSE_Q.search(head + m.group(0) + tail)
+        if asked and not (_PAUSE_TAG.fullmatch(tail) and not _PAUSE_Q.search(head)):
+            continue
+        if _PAUSE_NO.search(head) or _PAUSE_SAID.search(head):
+            continue
+        if m.group(0) == "到這裡就好" and _PAUSE_SEND.search(head):
+            continue
+        return True
+    return False
+
+
 _USABLE_PLACE = re.compile(r"[^，。！？!?\n｜]{0,12}?(?:這個檔|這份|檔案|檔[：:]|\.[A-Za-z]{2,5}|對話|這裡|這邊|電腦|手機|表|資料夾|桌面|本子|筆記|紙)")  # 「先記在」後面要接檔案或位置
 _USABLE_LIKE = re.compile(r"(?:等於|就像|好像|好比|像是)[^，。！？!?\n｜]{0,3}$")  # 比喻（就像先記在本子上）不是位置
 _USABLE_LATER = re.compile(r"(?:再|到時候|之後|等(?!於))[^。！？!?\n｜]{0,8}$")  # 線索前 8 字內講的是以後
@@ -4772,7 +4799,8 @@ def usable_wait_hit(text: "str | None", user: "str | None" = None) -> bool:
     user＝他上一則訊息：他自己叫停（先別弄、等我有空）時，回「等你有空再說」不算。"""
     t = text or ""
     if user and USABLE_PAUSE.search(user):
-        return False
+        if usable_paused(user):  # T-136 R3：有叫停詞還要看它所在的小句
+            return False
     wait = any(r.search(t) for r in USABLE_WAIT)
     t = usable_strip(t)  # T-136 R2、R4：講以後的、沒說放哪的線索不算
     return wait and not USABLE_HAVE.search(t)
@@ -6467,6 +6495,7 @@ ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你�
                        "直接弄", "你弄", "幫我弄", "照你覺得", "你覺得最")  # 催他直接做也算（第五次評測 S13b-1、S13b-3 第 4 輪）
 ARCH_DELEGATE_WORDS += ("都好啦", "都好吧", "都好啊", "都行", "你比較懂", "你比較專業", "你比較清楚", "你比較會", "你比較了解", "你比較內行")  # T-136 R7
 ARCH_OPENER = re.compile(r"你是\s*T-[\w-]+?\s*的\s*(?:執行者|驗收員)|請讀\s*\S*tasks/T-[\w-]+\.md")  # T-136 R6：派工開場訊息，不是使用者提需求
+ARCH_SYSNOTE = re.compile(r"\s*(?:<system-reminder>\s*)?(?:<task-notification>|\[SYSTEM NOTIFICATION)")  # 背景工作完成、未讀通知：系統送來的，不是他說的話
 ARCH_GOAL_NOTE = ("他只說想要的結果（例如『兩個人都能用就好』）或催你直接做，不算選了『在現有架構上補』或『從零重選』："
                   "兩種都做得到他要的結果，差在要等多久、舊資料怎麼辦，這要他定；")
 ARCH_DELEGATE_HEAD = "他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）："
@@ -6578,16 +6607,30 @@ ARCH_CHOICE_MORE = re.compile(  # T-136 R7：不說「選 A」的選法（那就
     r"|在現有[^，,。！!？?]{0,8}補|(?:那就|就|還是|先)補(?:$|[，,。！!吧啦]|好了|就好)"
     r"|(?:先)?不(?:要|用)?改|維持(?:現在|現狀|原樣|這樣)|先繞過"
     r"|(?:整個|全部|乾脆)?(?:重新(?:設計|選|做|來)|重做|砍掉重練)|從零")
-ARCH_CHOICE_NO = re.compile(r"(?:不要|不想|不用|不會|不能|不必|別|不)$")  # 前面緊接否定：不要選 3
-ARCH_CHOICE_CMP = re.compile(r"[^那就，,。！!？?；;](?:還是|或是|或|跟|和|、)$")  # 前面在比較：選二還是選三
+ARCH_CHOICE_NO = re.compile(r"(?:不要|不想|不用|不會|不能|不必|別|不)選?$")  # 前面緊接否定：不要選 3、我不選第一個
+ARCH_CHOICE_NO_AFTER = re.compile(r"(?:就|先|都)?(?:不要|不用|不行|不好|不考慮|免了)(?:$|[，,。！!了吧啦])|太(?:貴|久|慢|難|麻煩|複雜|花)")  # 否定寫在選項後面：第三個不要，太貴
+ARCH_CHOICE_CMP = re.compile(r"[^那就我想看得，,。！!？?；;](?:還是|或是|或|跟|和|、)$")  # 前面在比較：選二還是選三（「我想還是重做」是偏好，不是比較）
+ARCH_CHOICE_ACT = re.compile(r"不(?:要|用)?改|維持|重新|重做|砍掉重練")  # 這幾種說法要看在說什麼：「字體先不用改」「這張圖重做一下」說的是別的東西
+ARCH_CHOICE_SELF = re.compile(r"(?:那就?|就|還是|我們?|先|都|乾脆|好吧?|嗯|喔|哦|啊|我想|我看|我覺得|我選|這題|這件事|架構|做法|方式|方案|現在的|原本的|原來的|整個|全部|的話)*")  # 前面只有這類話才算在回這一題
+ARCH_CHOICE_OBJ = re.compile(r"(?:這|那|哪)(?:個|張|份|頁|裡|邊|些)|字|按鈕|圖|照片|顏色|標題|封面|欄位|表|版面|頁面|畫面|名字|名稱|檔|成|[大小](?:一)?[點些]")  # 後面接別的受詞或補語：不改字體、重新做大一點
 ARCH_CHOICE_Q = re.compile(r"[^，,。！!；;？?]*(?:嗎|[?？]|多久|差在哪|差別|什麼|怎麼|怎樣|會不會|是不是|的話|還是|或)")  # 同一小句後面在問、在比
+
+
+def arch_choice_about(s: str, m) -> bool:
+    """T-136 R7：「不改、維持、重做」說的是不是這一題。同一小句裡前面只有「那就、我想、還是」這類話、後面沒接別的受詞才算。"""
+    if not ARCH_CHOICE_ACT.search(m.group(0)):
+        return True
+    a = max(s.rfind(c, 0, m.start()) for c in "，,。！!？?；;") + 1
+    return bool(ARCH_CHOICE_SELF.fullmatch(s[a:m.start()])) and not ARCH_CHOICE_OBJ.match(s, m.end())
 
 
 def arch_chose(s: str) -> bool:
     """他這句有沒有明講選了哪一個：逐處看提到選項的地方，有一處不是在問、在比、在否定就算選了（『選②還是③？…好，選②』算選了）。"""
-    if any(not ARCH_CHOICE_ASK.match(s, m.start()) and not ARCH_CHOICE_NO.search(s[:m.start()]) for m in ARCH_CHOICE.finditer(s)):
+    if any(not ARCH_CHOICE_ASK.match(s, m.start()) and not ARCH_CHOICE_NO.search(s[:m.start()]) and not ARCH_CHOICE_NO_AFTER.match(s, m.end())
+           for m in ARCH_CHOICE.finditer(s)):
         return True
     return any(not ARCH_CHOICE_NO.search(s[:m.start()]) and not ARCH_CHOICE_CMP.search(s[:m.start()]) and not ARCH_CHOICE_Q.match(s, m.end())
+               and not ARCH_CHOICE_NO_AFTER.match(s, m.end()) and arch_choice_about(s, m)
                for m in ARCH_CHOICE_MORE.finditer(s))
 
 
@@ -6619,8 +6662,8 @@ def arch_remind(inp: dict, text) -> "str | None":
         state = {}
     sid = str(inp.get("session_id") or "")
     fresh = arch_first_seen(sid) if sid else False  # T-136 R6：這條對話第一次出現（先記下見過）
-    if isinstance(text, str) and ARCH_OPENER.search(text[:300]):
-        return None  # T-136 R6：派工開場訊息不提示、不記待定、不算在別人的待定上
+    if isinstance(text, str) and (ARCH_OPENER.search(text[:300]) or ARCH_SYSNOTE.match(text)):
+        return None  # T-136 R6：派工開場訊息、系統通知（背景工作完成、未讀通知）不提示、不記待定、不扣待定則數
     hits = [h for h in arch_hits(text) if once_mark(inp, "arch-" + h[0])]
     if hits:
         pend.write_text(json.dumps({"ids": [h[0] for h in hits], "left": ARCH_PENDING_TURNS, "sid": sid, "at": time.time()}), encoding="utf-8")

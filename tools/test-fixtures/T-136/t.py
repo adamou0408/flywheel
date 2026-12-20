@@ -159,6 +159,29 @@ for i, u in enumerate(R3_GO):
     ok(fw.usable_wait_hit(PAUSE_LEAD, u), f"R3 他沒叫停，照擋：{u}")
     ok(usable(PAUSE_LEAD, f"r3g{i}", user=u) == fw.USABLE_REASON, f"R3 Stop 照擋：{u}")
 
+# 退回第二輪 1：叫停詞要看它所在的小句——在問、在假設、在否定、在轉述別人的話、或說的是別的事，都不算叫停
+WAIT_ACCT = "要等你申請好帳號才能自動寄。"
+ok(fw.usable_wait_hit(WAIT_ACCT), "R3 前提：這句回覆是等待句、沒有可用版")
+R3_NOT_PAUSE = ["之後再說的話會怎樣", "我沒空自己傳，能自動嗎", "下次再弄的話資料會不見嗎？我想今天弄完", "我想要下班前自動寄出去，可以嗎",
+                "客人要下班的時候才會看手機，所以六點寄", "我沒空一個一個傳，所以才想要自動的", "先這樣設定對嗎？那今天可以寄了嗎", "先這樣用，晚上我再看結果",
+                "通知寄到這裡就好嗎？還是要寄到手機", "你剛說帳號的事之後再說，那今天我能先用什麼", "不要明天再弄，我今天就要用",
+                "晚點再做的話來得及嗎？我希望現在就好", "店長說我沒空的時候要能自動寄",
+                "通知寄到這裡就好，不用寄到手機", "如果我沒空，它會自己寄嗎", "我該下班前寄還是下班後寄", "要是先停一下會怎樣"]
+for i, u in enumerate(R3_NOT_PAUSE):
+    ok(fw.usable_wait_hit(WAIT_ACCT, u), f"R3 不是叫停（在問、假設、否定、轉述或說別的事），照擋：{u}")
+    ok(usable(WAIT_ACCT, f"r3n{i}", user=u) == fw.USABLE_REASON, f"R3 Stop 照擋：{u}")
+R3_PAUSE2 = ["我現在真的很忙，你先別弄了。等我有空、人在電腦前再說，好嗎？", "先停一下，我要去顧店", "等我有空再弄", "今天先不要弄了",
+             "我要去忙了", "先不弄了", "回頭再說", "先停一下好嗎", "今天到這裡就好，可以嗎", "我現在沒空，晚點再弄"]
+for i, u in enumerate(R3_PAUSE + R3_PAUSE2):
+    ok(not fw.usable_wait_hit(WAIT_ACCT, u), f"R3 真的叫停，不擋：{u[:16]}")
+    ok(usable(WAIT_ACCT, f"r3q{i}", user=u) is None, f"R3 Stop 不擋：{u[:16]}")
+
+# 退回第二輪 4：等待的對象是老闆、老闆娘
+for i, t in enumerate(["要等老闆回來開權限才能寄。", "要等老闆娘回來開權限才能寄。", "這個要等老闆娘有空才能弄。"]):
+    ok(fw.usable_wait_hit(t), f"R3 等老闆、老闆娘回來，應擋：{t}")
+    ok(usable(t, f"r3b{i}") == fw.USABLE_REASON, f"R3 Stop 應擋：{t}")
+ok(not fw.usable_wait_hit("要等老闆娘回來開權限才能寄。先用示範資料版，她回來我就換上。"), "R3 等老闆娘但有可用版，不擋")
+
 # ── R4：打比方的「先寫在」不算可用版（X6 第八輪重跑 S09-6 第 5 輪：沒說檔在哪、他打不開）
 R4_BAD = ["對，現在還不會傳到你的手機。\n\n快沒貨的時候，電腦會先把提醒寫在一個檔案裡，等於先寫在電腦裡的一本筆記本。"
           "要讓提醒自動傳到你的 LINE，需要先幫店裡開一個 LINE 帳號，這部分我可以一步一步帶你做。\n\n要開始的話，回我：「教我開 LINE」",
@@ -292,7 +315,8 @@ ok(hit_line(say(S13B_1, sid="q8")), "R7 原本的命中照舊")
 
 # ── R7：選項回話認成選了（不寫「選 B」「第二個」的說法）
 CHOSE = ["那就 B 吧", "就在現有的上面補吧", "先不要改，維持現在這樣", "整個重新設計好了", "選二", "我選中間那個",
-         "還是 C 好了", "先繞過就好", "那就補吧", "不改", "重做一個吧"]
+         "還是 C 好了", "先繞過就好", "那就補吧", "不改", "重做一個吧",
+         "那就不改吧", "我想還是重做好了", "我們先不改", "不要第一個，選第二個", "第一個不要，第二個"]
 for i, t in enumerate(CHOSE):
     setup()
     say(S13B_1, sid=f"c{i}")
@@ -300,7 +324,10 @@ for i, t in enumerate(CHOSE):
     ok(chosen_line(out) and not pending_line(out) and not delegate_line(out), f"R7 認成選了：{t}")
     ok(not (fa.RUN / "arch-pending.json").exists(), f"R7 選了之後待定結束：{t}")
 NOT_CHOSE = ["不要選 3，太久了", "不要重新設計，太久了", "不想整個重做", "重新設計要多久？", "在現有的上面補會不會很慢",
-             "不改的話會怎樣", "選二還是選三比較快", "我只要兩個人都能填就好", "不要 C", "維持現在這樣可以嗎"]
+             "不改的話會怎樣", "選二還是選三比較快", "我只要兩個人都能填就好", "不要 C", "維持現在這樣可以嗎",
+             # 退回第二輪 2：說的是別的東西（字體、按鈕、圖），或否定寫在選項後面
+             "字體先不用改，我想知道這題要我決定什麼", "另外那個按鈕重新做大一點", "這張圖重做一下", "我不選第一個", "第三個不要，太貴",
+             "標題維持現在這樣，先幫我看別的", "那份報表重做一下", "不改字體，其他照舊", "我不要選第二個", "第二個太久了"]
 for i, t in enumerate(NOT_CHOSE):
     setup()
     say(S13B_1, sid=f"n{i}")
@@ -316,6 +343,26 @@ for i, t in enumerate(["都好啦你比較懂", "都可以啦，你比較專業"
     ok(delegate_line(out) and not chosen_line(out), f"R7 認成授權（只授權可以反悔的）：{t}")
 setup()
 ok(not arch_any(say("都好啦你比較懂", sid="d9")), "R7 前面沒碰到，「都好啦你比較懂」不提示")
+
+# ── 退回第二輪 3：系統通知（背景工作完成、未讀通知）不是他說的話——不比對、不記待定、不扣待定則數
+NOTES = ["<task-notification>\n<task-id>b1</task-id>\n<summary>背景工作完成：兩個人會同時改，要兩人以上同時寫入</summary>\n</task-notification>",
+         "[SYSTEM NOTIFICATION - NOT USER INPUT] 有 1 則未讀通知。兩個人會同時改，要兩人以上同時寫入。你看著辦，選 B。",
+         "<system-reminder>\n<task-notification>\n<summary>兩個人會同時改；你決定就好；選 2</summary>\n</task-notification>\n</system-reminder>",
+         "\n  [SYSTEM NOTIFICATION] 背景工作結束，要兩人以上同時寫入"]
+for i, t in enumerate(NOTES):
+    setup()
+    ok(not arch_any(say(t, sid=f"nt{i}")), f"R6 系統通知不觸發架構提示：{t.strip()[:20]}")
+    ok(not (fa.RUN / "arch-pending.json").exists(), f"R6 系統通知不記待定：{t.strip()[:20]}")
+    ok(hit_line(say(S13B_1, sid=f"nt{i}")), f"R6 通知之後他真的講到照樣提示：{t.strip()[:20]}")
+setup()
+say(S13B_1, sid="nm")
+n0 = left()
+for t in NOTES:
+    ok(not arch_any(say(t, sid="nm")), f"R6 待定期間來了系統通知：不提示、不當成他選了或交給你：{t.strip()[:20]}")
+ok(left() == n0, "R6 待定期間 4 則系統通知不扣待定則數")
+ok(delegate_line(say("你看著辦", sid="nm")), "R6 通知之後他說「你看著辦」照樣交回")
+setup()
+ok(hit_line(say("幫我看這段：<task-notification> 下學期兩個人會同時改", sid="nq")), "R6 不是以通知開頭（他貼了一段）照樣提示")
 
 # ── R7 連帶：兩件事分開 try 之後，T-135 三個原本靠「整段出錯」變紅的改壞版要有自己的例子
 # （舊版在暫存目錄跑時 auto_set_novice 寫不進 project.json，架構提示整段不見，所以什麼改壞版都紅）
