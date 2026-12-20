@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 13:10 雲端（main＝kit 0.9.65；T-110 fly patrol 已合併；T-111、T-112 進行中）
+- 最後更新：2026-12-20 13:21 雲端（main＝kit 0.9.65；T-110、T-112 已合併；T-111 第九輪對策、T-113 S03 替身根因進行中）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -17,6 +17,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-111 第九輪對策 | session_01W8bP5M6Gcq6fQ41Cg7Kwzg | A | 執行者 | T-111 | claude/T-111-r9fix | 12-20 13:09 | 進行中 |
+| flywheel T-113 S03 替身根因 | session_01W8bP5GZYKiLoJKWuMSM3NW | A | 執行者 | T-113 | claude/T-113-s03 | 12-20 13:20 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
