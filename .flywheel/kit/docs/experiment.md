@@ -23,7 +23,7 @@ flowchart LR
 
 | 階段 | agent | 綁定的 skill | 把關什麼 | 能寫入 | 過關條件 |
 | --- | --- | --- | --- | --- | --- |
-| 探索與需求 | analyst | inbox-triage、example-mapping、oq | 每條規則都有例子；有具名的需求擁有者 | 假設卡、驗收情境 | 成熟度到 L2 |
+| 探索與需求 | analyst | oq（含 INBOX 分類）、example-mapping | 每條規則都有例子；有具名的需求擁有者 | 假設卡、驗收情境 | 成熟度到 L2 |
 | 設計 | architect | spec-writer、oq | 規格只含規則需要的東西；每條不變式對得上規則 | 規格、契約 | 成熟度到 L3 |
 | 開發 | implementer | build-loop | 先有失敗的測試；不改受保護的檔案 | 任務單列出的路徑 | 檢查全部通過 |
 | 驗收 | verifier | verify | 完成條件、修改範圍、追溯 | 無（唯讀） | 結論為通過 |

@@ -45,10 +45,9 @@
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
 | 開發者第一次使用（上手練習還沒做完） | onboard |
-| session 開始／結束；要換線（你說或 hook 提醒） | resume／handoff；switch |
+| session 開始／結束；要換線（你說或 hook 提醒） | resume／handoff；handoff「換線」 |
 | 回報進度 | brief |
-| 新想法、新需求 | inbox-triage |
-| 待確認問題 | oq |
+| 新想法、新需求；待確認問題 | oq |
 | 需要使用者決定 | decision-card |
 | 把需求磨成例子 | example-mapping |
 | 寫規格 | spec-writer |

@@ -51,7 +51,7 @@ flowchart LR
 | profile | 裝什麼 | 適合 |
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
-| `core` | 再加 8 個 skill：onboard、adopt、resume、handoff、switch、brief、inbox-triage、oq | 多數情況的起點 |
+| `core` | 再加 6 個 skill：onboard、adopt、resume、handoff、brief、oq | 多數情況的起點 |
 | `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
@@ -61,7 +61,7 @@ flowchart LR
 
 | 階段 | 建議 profile | 從哪裡開始 | 不要做 |
 | --- | --- | --- | --- |
-| 剛開始 | `core`，第一個功能時升到 `full` | `inbox-triage` | 一開始就把所有流程跑滿 |
+| 剛開始 | `core`，第一個功能時升到 `full` | `oq`（INBOX 分類） | 一開始就把所有流程跑滿 |
 | 開發中 | `core` 或 `full` | 新需求走完整流程；進行中的工作各建一張任務單 | 替既有程式碼回頭補假設卡與規格 |
 | 收尾 | `core` | `resume`、`handoff`、`oq`、`change-triage` | 引入新的流程關卡 |
 | 維運 | `bare` 或 `core` | 每個修正先補一個會失敗的測試 | 大規模整理 |
