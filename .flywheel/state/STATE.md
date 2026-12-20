@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 16:20 雲端（main＝kit 0.9.70；T-118～T-120 已合併；第十輪新評分主跑 10/12、穩定 9/12；T-121 第十一輪開跑）
+- 最後更新：2026-12-20 17:05 雲端（main＝kit 0.9.71；T-118～T-120、T-122、T-123 已合併；T-121 第十一輪進行中；之後派 refine 四批）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -17,8 +17,6 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-121 X6 第十一輪 | session_01W8bP5KJbEvh8uNz85Xuk2T | A | 執行者 | T-121 | claude/T-121-x6r11 | 12-20 16:21 | 進行中 |
-| flywheel T-122 驗收觀察 | session_01W8bP5HLod55QLCTBoJYVhK | A | 執行者 | T-122 | claude/T-122-nits | 12-20 16:21 | 退回修正中 |
-| flywheel T-122 驗收 | session_01W8bP5LGTHB6mhwwF4xZpMp | A | 驗收員 | T-122 | claude/T-122-nits（唯讀） | 12-20 16:43 | 退回，等修正後複驗 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
