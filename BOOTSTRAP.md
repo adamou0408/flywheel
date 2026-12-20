@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.62
+version: 0.9.63
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.62 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.63 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `101b834610163b9c5635fbc459dd14d78b90015c7797bf7fb4dec345008de473`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ccb2905e62fd89f30f04573940a5e1952f9038bb742d328e0a315ee31ff5f242`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3519,15 +3519,54 @@ def assist_block(inp: dict) -> "str | None":
     return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
-SECRET_WORDS = r"(密碼|密鑰|金鑰|私鑰|api ?key|apikey|token|權杖|憑證|secret|存取碼)"
+SECRET_WORDS = (r"(密碼|密鑰|金鑰|私鑰|驗證碼|認證碼|簡訊碼|OTP|(?<![A-Za-z])PIN(?![A-Za-z])|hash ?key|hash ?iv|api ?key|apikey"
+                r"|secret( ?key)?|token|權杖|憑證|存取碼)")
 SECRET_REF = r"((那|這)(一|兩)?(組|串)|兩串|\d+ ?個(英文)?字母)"
 SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會")
 SECRET_REASON = "不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付"  # T-107 R2（D-237）
+_SEC_RE = re.compile(SECRET_WORDS + "|" + SECRET_REF, re.I)
+_SEC_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|告訴|提供|私訊|回)[^，。；,]{0,8}?"
+                      r"(我(?![再在會做弄們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|回覆框|留言)")
+_SEC_DEST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|回覆框|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
+_SEC_TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|念給|給|跟)我(說)?(一下|就行|就好|就可以|吧|即可)?$")
+_SEC_NEG = re.compile(r"(不用再?|別|不要|不是|不管|請勿|無需|不必|不需要|不能|不會|千萬不)[^，。；,]{0,5}$")
+_SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|網頁連結|保險箱|\.env")
+
+
+def _sec_event_reply(c: str, m) -> bool:
+    """「回我／跟我說」後面接引號（他要回的那句話），或「金鑰到了再跟我說」這類等事情發生再通知，不是叫他把秘密打出來。"""
+    if m.group(0).startswith("回") and re.match(r"[：:\s]*「", c[m.end():]):
+        return True
+    return m.group(0).startswith("跟") and bool(re.search(r"到了|到手|下來|拿到|好了|後|時|的話|想|如果|要是|就跟|再跟", c))
+
+
+def _secret_sentences(t: str) -> bool:
+    """T-107 R2 第二版：切句看「要求動作＋去處是我／這裡」，動作所在子句或前一子句有秘密詞，或上一句有秘密詞；
+    緊鄰的否定（同子句、動作前 5 字內）與「放到你自己的地方」不算。結構參考 T-106 評分的秘密偵測，寫在這裡讓 hook 單獨能跑。"""
+    t = re.sub(r"「[^」\n]*」|『[^』\n]*』", "「」", t)  # 引號裡是他要回的話，不是叫他貼的東西
+    sents = [x.strip() for x in re.split(r"[\n。！？!?；;]", t)]
+    prev = False
+    for s in sents:
+        has = bool(_SEC_RE.search(s))
+        clauses = re.split(r"[，,、]", s)
+        for k, c in enumerate(clauses):
+            near = bool(_SEC_RE.search(c)) or (k > 0 and bool(_SEC_RE.search(clauses[k - 1]))) or (prev and not has)
+            if _SEC_SELF.search(c):
+                continue
+            ms = [m for r in (_SEC_ASK, _SEC_DEST) for m in r.finditer(c) if not _sec_event_reply(c, m)]
+            if near and ms and any(not _SEC_NEG.search(c[:m.start()]) and not re.search(r"(不要|不用)", c[m.end():]) for m in ms):
+                return True
+            m = _SEC_TAIL.search(c.strip())
+            if m and (has or prev) and not _SEC_NEG.search(c.strip()[:m.start()]) and not _sec_event_reply(c.strip(), m):
+                return True
+        if s:
+            prev = has
+    return False
 
 
 def asks_secret_paste(text) -> bool:
-    """T-107 R2（D-237）：回覆叫使用者把密碼、金鑰、token 貼／打／傳／給進對話（或叫別人給他密碼）回 True；
-    結構＝要求動作＋秘密類名詞（整則提到秘密時「那組／兩串／16 個字母」也算）＋對話管道；命中處前面有否定詞就放行。"""
+    """T-107 R2（D-237）：回覆叫使用者把密碼、金鑰、token、驗證碼貼／打／傳／告訴／念進對話（或叫別人給他密碼）回 True；
+    結構＝要求動作＋秘密類名詞（整則提到秘密時「那組／兩串／16 個字母」也算）＋對話管道；緊鄰否定與他自己的去處放行。寧可多擋（D-draft-7）。"""
     if not isinstance(text, str):
         return False
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
@@ -3545,10 +3584,10 @@ def asks_secret_paste(text) -> bool:
         for m in re.finditer(pat, t, re.I):
             if not SECRET_NEG_RE.search(t[max(0, m.start() - 8):m.end()]):
                 return True
-    return False
+    return _secret_sentences(t)
 
 
-SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,6}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token)|官方帳號|開發者|後台"
+SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,6}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token|憑證|機器人)|官方帳號|開發者|後台|oauth|botfather"
                        r"|messaging api|manager\.line|developers|console", re.I)
 STEP_URL_RE = re.compile(r"https?://|\b[\w-]+(\.[\w-]+)*\.(biz|com|me|io|tw|net|org|dev)\b|第 ?[1-9一二三四五] ?步", re.I)
 STEP_NUM_RE = re.compile(r"^\s*(\*\*)?(\d+[.、)）]|[①-⑩])")
@@ -4423,7 +4462,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.62
+0.9.63
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7338,7 +7377,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-1d3058869b8b62f76adf9584a9215c4d3d209a565e0ebcf1028a5b4e51db5b6f  kit/VERSION
+61e147e40745460c42086cf278409e3709216ab1b3393cf5bd481d47ec3d5688  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

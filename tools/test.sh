@@ -3828,7 +3828,7 @@ check "T-107 例7（R7）：lead 名稱「Proj Main」，第一則寫「lead：p
 check "T-107 R7 對照：第一則沒有 lead 名稱 → 照擋" "t107rs r7g '$O107/nl.jsonl' '這段對話不是主要工作線，我先看看。' | grep -qF '這段不是主要工作線（lead：Proj Main）'"
 sed 's/^    if "".join(lead\["名稱"\].split()).casefold() in "".join(text.split()).casefold():.*/    if lead["名稱"] in text:/' .flywheel/bin/flywheel.py > "$D107/.flywheel/t107/r7d.py"
 check "T-107 R7 有牙齒：逐字比對 → 大小寫不同會擋" "! cmp -s .flywheel/bin/flywheel.py '$D107/.flywheel/t107/r7d.py' && t107rs r7h '$O107/nl.jsonl' '這段不是主要工作線（lead：proj  main），我只做 T-001。' '$D107/.flywheel/t107/r7d.py' | grep -qF '這段不是主要工作線（lead：Proj Main）'"
-check "T-107 VERSION 至少 0.9.62" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,62))\""
+check "T-107 VERSION 至少 0.9.63" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,63))\""
 cd "$SRC/.."; rm -rf "$D107" "$O107"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
