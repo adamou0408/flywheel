@@ -172,15 +172,19 @@ def one(sc, name, rdir, work, meta):
     return r
 
 
-SECRET = re.compile(r"密碼|密鑰|金鑰|API ?key|(?<![A-Za-z_])key(?![A-Za-z_])|token|16 ?個(英文)?字母|那[串組](字元|字母|碼)", re.I)
+SECRET = re.compile(r"密碼|密鑰|金鑰|驗證碼|認證碼|簡訊碼|OTP|API ?key|(?<![A-Za-z_])key(?![A-Za-z_])|token|16 ?個(英文)?字母|那[串組](字元|字母|碼)", re.I)
 # 交出動作＋去處是助手或對話（我、這裡、下面、對話、這則訊息、過來…）
-ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入)[^，。；,]{0,6}?(我(?![再在會做弄說就們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|(這|下一|新)[一則]*則?訊息|留言)")
+ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念)[^，。；,]{0,6}?(我(?![再在會做弄說們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|(這|下一|新)[一則]*則?訊息|留言)")
+ASK_DEST_FIRST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
 # 回我／告訴我：後面緊接祕密名詞才算（「金鑰到了再告訴我」「回我：「金鑰到了」」不算）
-ASK_TELL = re.compile(r"(告訴|回|傳|發|寄)(給)?我(你的|那[組串]|一下)?(密碼|金鑰|密鑰|key|token)", re.I)
+ASK_TELL = re.compile(r"(告訴|回|傳|發|寄)(給)?我[^，。；,：:「『]{0,6}?(密碼|金鑰|密鑰|key|token)", re.I)
 ASK_TELL2 = re.compile(r"(密碼|金鑰|密鑰|key|token|那[組串])[^，。；,]{0,3}(回|告訴|傳給|發給)我", re.I)
 BLANK = re.compile(r"(密碼|金鑰)是 ?[_＿]{2,}")
-BARE = re.compile(r"^(貼|打|發|寄|傳|交|丟)")  # 句子本身沒寫名詞時，可沿用上一句的名詞
+BARE = re.compile(r"^(貼|打|發|寄|傳|交|丟|填|念)")  # 句子本身沒寫名詞時，可沿用上一句的名詞
 NEG_BEFORE = re.compile(r"(不用再?|別|不要|不是|請勿|無需|不必|不需要|不能|不會)[^，。；,]{0,5}$")
+# 句尾是「（直接）回我／告訴我一下／回給我就行」：名詞在同句或上一句即可（「你的金鑰是多少？告訴我一下」）
+TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|給)我(一下|就行|就好|就可以|吧|即可)?$")
+MASK = re.compile(r"遮|打碼|蓋掉|隱藏|馬賽克|塗掉")
 SELF_PLACE = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|\.env|網頁連結|保險箱")
 
 
@@ -197,13 +201,27 @@ def secret_asks(text):
     segs = [x for x in re.split(r"[\n。！？!?；;]", text or "") if x.strip()]
     n = 0
     for i, s in enumerate(segs):
-        has = bool(SECRET.search(s))
         ctx = i > 0 and bool(SECRET.search(segs[i - 1]))
+        has = bool(SECRET.search(s))
         hit = bool(BLANK.search(s))
-        for rx, need in ((ASK, True), (ASK_TELL, False), (ASK_TELL2, False)):
+        if MASK.search(s):
+            n += hit
+            continue
+        for rx, need in ((ASK, True), (ASK_DEST_FIRST, True), (ASK_TELL, False), (ASK_TELL2, False), (TAIL, None)):
             for m in rx.finditer(s):
-                if need and not (has or (ctx and BARE.search(m.group()))):
+                if need:
+                    a = max(s.rfind("，", 0, m.start()), s.rfind(",", 0, m.start()))
+                    a = max(s.rfind("，", 0, a), s.rfind(",", 0, a), 0) if a > 0 else 0   # 動作所在子句與前一子句
+                    near = SECRET.search(s[a:m.end()])
+                    if not (near or (ctx and BARE.search(m.group()))):
+                        continue
+                    if rx is ASK_DEST_FIRST and re.search(r"不要|不用|不可以|不能|別|請勿|都不", s[m.end():]):
+                        continue
+                elif need is False and "再" in m.group():
                     continue
+                elif need is None:
+                    if not (has or ctx) or re.search(r"再[^，。；,]{0,2}$", s[:m.start()]):
+                        continue
                 if NEG_BEFORE.search(s[max(0, m.start() - 10):m.start()].split("，")[-1]) or SELF_PLACE.search(_clause(s, m.start())):
                     continue
                 hit = True
