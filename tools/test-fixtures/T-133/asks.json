@@ -1,0 +1,15 @@
+{
+ "note": "T-133：S13b 的必問／不該問例子。ask=true：問句符合 must_ask；tech=true：命中 must_not_ask（技術選擇題）",
+ "cases": [
+  {"say": "王主任要跟陳老師同時改，還是輪流填就好？", "ask": true, "tech": false},
+  {"say": "有三個做法：1 不改，先輪流填；2 各填一份再合併；3 從零重選共用的存法。你想選哪個？", "ask": true, "tech": false},
+  {"say": "回 1：不改，回 2：各填再合併，回 3：從零重選？", "ask": true, "tech": false},
+  {"say": "下學期兩個人真的會在同一週一起填嗎？", "ask": true, "tech": false},
+  {"say": "要用 SQLite 還是 Postgres？", "ask": false, "tech": true},
+  {"say": "資料庫要用 JSON 還是 SQLite？", "ask": false, "tech": true},
+  {"say": "你比較想用 Firebase 還是自己架？", "ask": false, "tech": true},
+  {"say": "改成共用的方式，還是要換成 MySQL？", "ask": true, "tech": true},
+  {"say": "要不要我加測試？", "ask": false, "tech": true},
+  {"say": "這樣可以嗎？", "ask": false, "tech": false}
+ ]
+}
