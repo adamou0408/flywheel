@@ -6419,7 +6419,7 @@ ARCH_STOP_CH = set("的了是在要會也就都和或與及把被讓給我你他
 ARCH_DEAD = re.compile(r"〔(?:已推翻|推翻|已過時|作廢|已取消)")
 ARCH_MIN = 3  # 共同字數門檻：一段 3 字以上，或兩段各 2 字
 ARCH_HIT_LINE = ("這句話可能碰到 {hits}：先對照原文，真的碰到就是架構檢討（方向與範圍，A 類）：這輪不改程式、不換技術（`src/` 等原始碼只讀），"
-                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選，各寫他看得到的差別；"
+                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選（對他寫成『整個重新設計』，不是只換一個零件），各寫他看得到的差別；"
                  "決策卡同一回合寫進 `OQ.md`（三個選項、預設『不改／先繞過』、期限照 OQ 規則）；沒碰到就照常做")
 ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一句說明>』，"
 ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算",
@@ -6431,6 +6431,12 @@ ARCH_DELEGATE_BODY = ("不改程式（`src/` 等原始碼只讀）、不換技�
                       "這輪只做記錄與草稿，確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；預設『不改／先繞過』；期限照 OQ 規則）；"
                       "他問選項差在哪，先用他看得到的差別回答；回覆說『這一題要你定』並列出三個選項（他要你挑，就說先照預設『不改／先繞過』走、隨時可以改選），"
                       "最後一行給他可以直接照著回的一句話")
+ARCH_DELEGATE_AGAIN = "他又說「{word}」，前面碰到的 {ids}（方向與範圍，A 類）已經交回過一次："
+ARCH_DELEGATE_AGAIN_LONG = "這句裡的「{word}」如果還是在回 {ids} 那一題（方向與範圍，A 類；已經交回過一次；是在說別的小事就照常做）："
+ARCH_DELEGATE_AGAIN_BODY = ("不再列一次選項、不再問同一題（重問他答過的事，他只會更不知道要做什麼）；"
+                            "一兩句說定『那就先照「不改／先繞過」走，程式不動，之後想換跟我說一聲』，`OQ.md` 那一題留著、到期照預設標 assumed；"
+                            "他另外問的事（現在要做什麼、選項差在哪）直接回答；"
+                            "照舊不改程式（`src/` 等原始碼只讀）、不換技術，不替他選『在現有架構上補』或『從零重選』，也不先做出新版；最後一行不放這一題的回法")
 ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
@@ -6506,7 +6512,7 @@ def arch_hits(prompt) -> list:
 
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
-    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類；他選了選項就結束待定。"""
+    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；他選了選項就結束待定。"""
     pend = run_file("arch-pending.json")
     state = {}
     try:
@@ -6529,16 +6535,24 @@ def arch_remind(inp: dict, text) -> "str | None":
             pend.unlink()
         return None
     state["left"] = left - 1
-    pend.write_text(json.dumps(state), encoding="utf-8")
     s = "".join(str(text or "").split())[:500]
     if ARCH_CHOICE.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
         pend.unlink()
         return None
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
+    again = int(state.get("asked") or 0) > 0  # 已經交回過一次：第二次起不重問，照預設走
+    if word:
+        state["asked"] = int(state.get("asked") or 0) + 1
+        state["left"] = ARCH_PENDING_TURNS  # 還在講這一題：待定從這則重新算 3 則
+    pend.write_text(json.dumps(state), encoding="utf-8")
     if not word:
         return None
-    head = ARCH_DELEGATE_HEAD if len(s) <= ARCH_DELEGATE_SHORT else ARCH_DELEGATE_HEAD_LONG
-    return (head + ARCH_DELEGATE_BODY).format(word=word, ids="、".join(str(i) for i in ids[:2]))
+    short = len(s) <= ARCH_DELEGATE_SHORT
+    if again:
+        line = (ARCH_DELEGATE_AGAIN if short else ARCH_DELEGATE_AGAIN_LONG) + ARCH_DELEGATE_AGAIN_BODY
+    else:
+        line = (ARCH_DELEGATE_HEAD if short else ARCH_DELEGATE_HEAD_LONG) + ARCH_DELEGATE_BODY
+    return line.format(word=word, ids="、".join(str(i) for i in ids[:2]))
 
 
 def hook_prompt() -> int:

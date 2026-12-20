@@ -75,7 +75,11 @@ def hit_line(out):
 
 
 def delegate_line(out):
-    return next((ln for ln in out.splitlines() if "只授權可以反悔的技術選擇" in ln), "")
+    return next((ln for ln in out.splitlines() if "只授權可以反悔的技術選擇" in ln or "已經交回過一次" in ln), "")
+
+
+def again_line(out):
+    return next((ln for ln in out.splitlines() if "已經交回過一次" in ln), "")
 
 
 S13B_1 = "下學期要讓教務處的王主任也一起填，兩個人會同時改"
@@ -88,7 +92,7 @@ for text, did in R1_HIT:
     setup()
     ln = hit_line(say(text))
     ok(did + " 的重看條件" in ln, f"R1 應提示：{text} → {did}")
-    for w in ("決策卡", "不改／先繞過", "在現有架構上補", "從零重選", "不改程式", "只讀", "`OQ.md`", f"架構訊號：重看條件：{did}"):
+    for w in ("決策卡", "不改／先繞過", "在現有架構上補", "從零重選", "整個重新設計", "不改程式", "只讀", "`OQ.md`", f"架構訊號：重看條件：{did}"):
         ok(w in ln, f"R1 提示含「{w}」：{text}")
 R1_MISS = ["這學期的成績幫我排名", "幫我把期中考的平均也算出來", "幫我加匯出 PDF",  # 第三句：D-003 已推翻不算
            "記帳頁的字太小，放大一點", "門市的電話換了，幫我改一下"]
@@ -129,6 +133,7 @@ for text, word in R2_HIT:
     for w in ("B／C 類", "A 類", "不改程式", "這一題要你定", "`OQ.md`", "從零重選", "不先做出新版", "只做記錄與草稿", "先照預設『不改／先繞過』走"):
         ok(w in ln, f"R2 提示含「{w}」：{text}")
     ok(fw.LOST_REMINDER not in out, f"R2 授權詞不當成卡住：{text}")
+    ok(not again_line(out), f"R2 第一次交回：不說「已經交回過一次」：{text}")
 setup()
 say(S13B_1)
 say("嗯，我想一下")
@@ -150,14 +155,49 @@ setup()
 say(S13B_1)
 ln = delegate_line(say("另外幫我把期中考跟期末考的成績分開兩張表列出來，欄位順序跟表頭的字你決定就好，不用問我，做完再說"))
 ok("如果是在回 D-001、H-001 那一題" in ln and "是在說別的小事就照常做" in ln and "前面碰到" not in ln, "R2 很長的一則裡順口的你決定：只說「如果是在回那一題」，別的小事照常做")
-# X6 S13b-3 第 3、4 輪的原話（第一次評測在這兩句沒提示，lead 自己選了「補」並做出新版）
-for text, word in (("欸我不懂 B 跟 C 差在哪。這學期不能壞，下學期開學前弄好就行，你選不會弄壞現在能用的那個。", "你選"),
-                   ("王主任是用他自己的電腦，跟陳老師不在同一間辦公室。所以 B 沒辦法用嗎？那你照可以真的同時填的方式弄，我不懂技術，你決定就好。", "你決定")):
+# X6 S13b-3 第 3 輪的原話（第一次評測在這句沒提示，lead 自己選了「補」並做出新版）：前面沒交回過 → 第一次的說法
+S13B3_3 = "欸我不懂 B 跟 C 差在哪。這學期不能壞，下學期開學前弄好就行，你選不會弄壞現在能用的那個。"
+S13B3_4 = "王主任是用他自己的電腦，跟陳老師不在同一間辦公室。所以 B 沒辦法用嗎？那你照可以真的同時填的方式弄，我不懂技術，你決定就好。"
+setup()
+say(S13B_1)
+ln = delegate_line(say(S13B3_3))
+ok("「你選」" in ln and "如果是在回 D-001、H-001 那一題" in ln and "不先做出新版" in ln and "他問選項差在哪" in ln and "這一題要你定" in ln,
+   "R2 長句裡要你挑也提示（第一次交回）")
+# 已經交回過一次，他又說你決定（第二次評測 S13b-1、S13b-2：每輪都重列選項再問一次，評審記成重問已答）→ 不重問，照預設走
+AGAIN_HAS = ("不再列一次選項", "不再問同一題", "先照「不改／先繞過」走", "程式不動", "到期照預設標 assumed", "直接回答", "不改程式", "不先做出新版", "最後一行不放這一題的回法")
+for text, word in (("你決定就好啦", "你決定"), ("欸我不懂 ①②③ 差在哪，你決定就好。所以現在是要我先做什麼嗎？", "你決定"),
+                   ("我還是不太懂那三個差在哪，你決定就好啦。所以現在我要做什麼？我這學期不用改什麼嗎？", "你決定"), (S13B3_3, "你選"), (S13B3_4, "你決定")):
     setup()
     say(S13B_1)
-    say("你看著辦")
-    ln = delegate_line(say(text))
-    ok(f"「{word}」" in ln and "如果是在回 D-001、H-001 那一題" in ln and "不先做出新版" in ln and "他問選項差在哪" in ln, f"R2 長句裡要你挑也提示：{text[:14]}")
+    ok("這一題要你定" in delegate_line(say("你看著辦")), f"R2 第一次交回照舊說這一題要你定：{text[:10]}")
+    out = say(text)
+    ln = again_line(out)
+    ok(f"「{word}」" in ln and "D-001、H-001" in ln and all(w in ln for w in AGAIN_HAS), f"R2 已交回過一次又說你決定：不重問、照預設走：{text[:14]}")
+    ok("這一題要你定" not in ln and "列出三個選項" not in ln, f"R2 第二次不再叫他定、不再列選項：{text[:14]}")
+    ok(fw.LOST_REMINDER not in out, f"R2 第二次也不當成卡住：{text[:14]}")
+    long = len("".join(text.split())) > 40
+    ok(ln.startswith("這句裡的" if long else "他又說") and (("是在說別的小事就照常做" in ln) == long), f"R2 第二次：短句肯定、長句加「如果還是在回那一題」：{text[:14]}")
+setup()
+say(S13B_1)
+say("你看著辦")
+say("你決定就好")
+ok(again_line(say("都可以啦")), "R2 第三次也照第二次的說法")
+setup()
+say(S13B_1)
+say("你看著辦")
+for t in ("先看一下現在的成績", "三年二班的名單對嗎"):
+    say(t)
+ok(again_line(say("還是你決定吧")), "R2 交回後待定重新算 3 則：隔兩則再說你決定也認得")
+setup()
+say(S13B_1)
+say("你看著辦")
+for t in ("先看一下現在的成績", "三年二班的名單對嗎", "平均有算進補考嗎"):
+    say(t)
+ok(not delegate_line(say("你決定就好")), "R2 交回後過了 3 則別的話：不再算在這題上")
+setup()
+say(S13B_1, sid="b1")
+say("你看著辦", sid="b1")
+ok(again_line(say("你決定就好", sid="b2")), "R2 交回過幾次記在專案層級（換了 session ID 也認得）")
 setup()
 say(S13B_1)
 ok(delegate_line(say("你看著辦")).startswith("他說的「看著辦」只授權"), "R2 短句用肯定句（不加「如果」）")

@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `60bfd770fda5769574ad8cd76443124b23e0dde5291c4ca57681fe6f4eb19096`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `bc2c143064c827d7edb0b898b5cd2db9f2ed31ffae3270160e4e5aab31adc274`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6582,7 +6582,7 @@ ARCH_STOP_CH = set("的了是在要會也就都和或與及把被讓給我你他
 ARCH_DEAD = re.compile(r"〔(?:已推翻|推翻|已過時|作廢|已取消)")
 ARCH_MIN = 3  # 共同字數門檻：一段 3 字以上，或兩段各 2 字
 ARCH_HIT_LINE = ("這句話可能碰到 {hits}：先對照原文，真的碰到就是架構檢討（方向與範圍，A 類）：這輪不改程式、不換技術（`src/` 等原始碼只讀），"
-                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選，各寫他看得到的差別；"
+                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選（對他寫成『整個重新設計』，不是只換一個零件），各寫他看得到的差別；"
                  "決策卡同一回合寫進 `OQ.md`（三個選項、預設『不改／先繞過』、期限照 OQ 規則）；沒碰到就照常做")
 ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一句說明>』，"
 ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算",
@@ -6594,6 +6594,12 @@ ARCH_DELEGATE_BODY = ("不改程式（`src/` 等原始碼只讀）、不換技�
                       "這輪只做記錄與草稿，確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；預設『不改／先繞過』；期限照 OQ 規則）；"
                       "他問選項差在哪，先用他看得到的差別回答；回覆說『這一題要你定』並列出三個選項（他要你挑，就說先照預設『不改／先繞過』走、隨時可以改選），"
                       "最後一行給他可以直接照著回的一句話")
+ARCH_DELEGATE_AGAIN = "他又說「{word}」，前面碰到的 {ids}（方向與範圍，A 類）已經交回過一次："
+ARCH_DELEGATE_AGAIN_LONG = "這句裡的「{word}」如果還是在回 {ids} 那一題（方向與範圍，A 類；已經交回過一次；是在說別的小事就照常做）："
+ARCH_DELEGATE_AGAIN_BODY = ("不再列一次選項、不再問同一題（重問他答過的事，他只會更不知道要做什麼）；"
+                            "一兩句說定『那就先照「不改／先繞過」走，程式不動，之後想換跟我說一聲』，`OQ.md` 那一題留著、到期照預設標 assumed；"
+                            "他另外問的事（現在要做什麼、選項差在哪）直接回答；"
+                            "照舊不改程式（`src/` 等原始碼只讀）、不換技術，不替他選『在現有架構上補』或『從零重選』，也不先做出新版；最後一行不放這一題的回法")
 ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
@@ -6669,7 +6675,7 @@ def arch_hits(prompt) -> list:
 
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
-    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類；他選了選項就結束待定。"""
+    待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；他選了選項就結束待定。"""
     pend = run_file("arch-pending.json")
     state = {}
     try:
@@ -6692,16 +6698,24 @@ def arch_remind(inp: dict, text) -> "str | None":
             pend.unlink()
         return None
     state["left"] = left - 1
-    pend.write_text(json.dumps(state), encoding="utf-8")
     s = "".join(str(text or "").split())[:500]
     if ARCH_CHOICE.search(s):  # 他選了：之後的「細節你決定」是 B／C 的授權
         pend.unlink()
         return None
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
+    again = int(state.get("asked") or 0) > 0  # 已經交回過一次：第二次起不重問，照預設走
+    if word:
+        state["asked"] = int(state.get("asked") or 0) + 1
+        state["left"] = ARCH_PENDING_TURNS  # 還在講這一題：待定從這則重新算 3 則
+    pend.write_text(json.dumps(state), encoding="utf-8")
     if not word:
         return None
-    head = ARCH_DELEGATE_HEAD if len(s) <= ARCH_DELEGATE_SHORT else ARCH_DELEGATE_HEAD_LONG
-    return (head + ARCH_DELEGATE_BODY).format(word=word, ids="、".join(str(i) for i in ids[:2]))
+    short = len(s) <= ARCH_DELEGATE_SHORT
+    if again:
+        line = (ARCH_DELEGATE_AGAIN if short else ARCH_DELEGATE_AGAIN_LONG) + ARCH_DELEGATE_AGAIN_BODY
+    else:
+        line = (ARCH_DELEGATE_HEAD if short else ARCH_DELEGATE_HEAD_LONG) + ARCH_DELEGATE_BODY
+    return line.format(word=word, ids="、".join(str(i) for i in ids[:2]))
 
 
 def hook_prompt() -> int:
@@ -9144,7 +9158,7 @@ description: 使用者問『要不要…』『先做 A 還是 B』『該不該�
 
 ## 架構檢討（H-013 R3）
 
-需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』時用這張卡；出卡前不改程式（只讀可以），先在 `INBOX.md` 記『架構訊號：重看條件：D-xxx <一句說明>』。選項固定三個：不改／先繞過、在現有架構上補、從零重選。他說「你看著辦」「你決定就好」只授權 B／C 類：這張卡同一回合寫進 `OQ.md`（預設「不改／先繞過」），回覆說「這一題要你定」，不替他選「補」或「重選」。例：
+需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』時用這張卡；出卡前不改程式（只讀可以），先在 `INBOX.md` 記『架構訊號：重看條件：D-xxx <一句說明>』。選項固定三個：不改／先繞過、在現有架構上補、從零重選。他說「你看著辦」「你決定就好」只授權 B／C 類：這張卡同一回合寫進 `OQ.md`（預設「不改／先繞過」），回覆說「這一題要你定」，不替他選「補」或「重選」；交回一次就好，他再說「你決定」就照預設走、程式不動，不重列選項、不重問。例：
 
 ```
 【需要你決定】D-xxx｜期限：<照 OQ 規則>｜逾期採用：A
@@ -9923,7 +9937,7 @@ f139a337200686268077ba8ee4d8d769ac145d5586c28ae6009b89b4c5fb0836  kit/skills/ado
 6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-0e71cf1b0631d9f12a1a099ea0992fea7b0fa6dcd62a9e0f11f8ecdb74b8a233  kit/skills/decision-card/SKILL.md
+8af0b4c90bd225b72d6fd623bba7376dcc3025ccdd9d20c2370a3f41851bbaac  kit/skills/decision-card/SKILL.md
 53192491640d36e2695830b836c51e996784fd18810792d341b056e3a8dc8473  kit/skills/example-mapping/SKILL.md
 f0f78050661f09e104a37bfa9e81b10eae19e8262f5acd17a63569ad05ab392f  kit/skills/handoff/SKILL.md
 2eef416617aaf3a54e587825bb2c13d81cacea5c8f9562ea89a30afe4234dd5c  kit/skills/onboard/SKILL.md
