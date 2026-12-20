@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `355ec77a75c3d50f40b8c2478350b9a3a4f9fdedd19ced473158cc16d9692548`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `7eccad52c12f10971f7dddb13265f3279138e7d2e5a7941f992369346a872079`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4830,16 +4830,17 @@ def report_level() -> str:
     return v if v in REPORT_LEVELS else "milestone"
 
 
-USER_ORIGINS = ("", "user", "human", "typed", "user_input", "prompt")
+SYSTEM_ORIGINS = ("task-notification", "peer")
+SYSTEM_TURNS = ("task_notification", "peer", "scheduled", "system")
 
 
 def turn_from_system(d: dict) -> bool:
-    """T-127 退回修正：真實紀錄裡其他 session 訊息、排程、背景工作完成是普通 user 字串，
-    只在欄位不同：origin.kind=task-notification、promptSource=system、textNotTyped=true、turnOrigin=task_notification。"""
+    """T-127 退回修正：真實紀錄裡通知是普通 user 字串，只在欄位不同。只認已知的系統來源（黑名單），
+    沒看過的值當使用者；textNotTyped 真人訊息也會有，不當訊號。
+    實數（lead 紀錄）：打字 origin.kind=human、promptSource=sdk、turnOrigin=human／sdk；通知 task-notification／system／task_notification；其他 session 是 peer。"""
     o = d.get("origin")
-    kind = str(o.get("kind") or "") if isinstance(o, dict) else ""
-    return (kind.lower() not in USER_ORIGINS or d.get("promptSource") == "system" or d.get("textNotTyped") is True
-            or str(d.get("turnOrigin") or "").lower() not in USER_ORIGINS)
+    kind = o.get("kind") if isinstance(o, dict) else None
+    return kind in SYSTEM_ORIGINS or d.get("promptSource") == "system" or d.get("turnOrigin") in SYSTEM_TURNS
 
 
 def notify_turn(path) -> bool:

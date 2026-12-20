@@ -4500,6 +4500,8 @@ t127teeth() {  # $1 說明 $2 sed 式
 }
 t127teeth "R2 不看觸發來源" 's/    if not notify_turn(inp.get("transcript_path")):/    if False:/'
 t127teeth "R2 不看真實紀錄的 origin 欄位" 's/ or turn_from_system(d):/:/'
+t127teeth "改回白名單（沒看過的值當通知）" 's/return kind in SYSTEM_ORIGINS or/return kind not in (None, "human") or/'
+t127teeth "把 textNotTyped 當通知" 's/return kind in SYSTEM_ORIGINS or/return d.get("textNotTyped") is True or kind in SYSTEM_ORIGINS or/'
 t127teeth "R3 里程碑也擋" 's/or MILESTONE_RE.search(text)//'
 t127teeth "R2 只看字樣不看短回覆" 's/return len(lines) <= 1 or any/return any/'
 t127teeth "verbose 也擋" 's/or report_level() != "milestone"//'

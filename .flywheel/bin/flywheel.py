@@ -4665,16 +4665,17 @@ def report_level() -> str:
     return v if v in REPORT_LEVELS else "milestone"
 
 
-USER_ORIGINS = ("", "user", "human", "typed", "user_input", "prompt")
+SYSTEM_ORIGINS = ("task-notification", "peer")
+SYSTEM_TURNS = ("task_notification", "peer", "scheduled", "system")
 
 
 def turn_from_system(d: dict) -> bool:
-    """T-127 退回修正：真實紀錄裡其他 session 訊息、排程、背景工作完成是普通 user 字串，
-    只在欄位不同：origin.kind=task-notification、promptSource=system、textNotTyped=true、turnOrigin=task_notification。"""
+    """T-127 退回修正：真實紀錄裡通知是普通 user 字串，只在欄位不同。只認已知的系統來源（黑名單），
+    沒看過的值當使用者；textNotTyped 真人訊息也會有，不當訊號。
+    實數（lead 紀錄）：打字 origin.kind=human、promptSource=sdk、turnOrigin=human／sdk；通知 task-notification／system／task_notification；其他 session 是 peer。"""
     o = d.get("origin")
-    kind = str(o.get("kind") or "") if isinstance(o, dict) else ""
-    return (kind.lower() not in USER_ORIGINS or d.get("promptSource") == "system" or d.get("textNotTyped") is True
-            or str(d.get("turnOrigin") or "").lower() not in USER_ORIGINS)
+    kind = o.get("kind") if isinstance(o, dict) else None
+    return kind in SYSTEM_ORIGINS or d.get("promptSource") == "system" or d.get("turnOrigin") in SYSTEM_TURNS
 
 
 def notify_turn(path) -> bool:

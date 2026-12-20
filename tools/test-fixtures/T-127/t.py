@@ -53,17 +53,22 @@ for i, r in enumerate(["T-124 已派驗收員。", "T-122 修好了，請同一�
     ok(run(NOTE[i % len(NOTE)], r) == fw.REPORT_REASON, "R2 應擋：" + r)
 ok(run("T-124 待收", "已派驗收員", meta=True) == fw.REPORT_REASON, "R2 應擋：isMeta 的通知")
 
-# 真實紀錄格式（2026-12-20 取自本段 session 的 .jsonl）：通知是普通字串，只差欄位
-REAL = {"origin": {"kind": "task-notification"}, "promptSource": "system", "textNotTyped": True,
-        "turnOrigin": "task_notification", "userType": "external", "entrypoint": "remote"}
-ok(run("T-9 待收", "T-9 已派驗收員。", fields=REAL) == fw.REPORT_REASON, "R2 應擋：真實格式的 session 訊息")
-for k in ("origin", "promptSource", "textNotTyped", "turnOrigin"):
-    ok(run("T-9 待收", "T-9 已派驗收員。", fields={k: REAL[k]}) == fw.REPORT_REASON, "R2 應擋：只有欄位 " + k)
+# 真實紀錄格式（lead 紀錄實數，2026-12-20）：通知是普通字串，只差欄位；黑名單，沒看過的值當使用者
+REAL = {"origin": {"kind": "task-notification"}, "promptSource": "system", "turnOrigin": "task_notification"}
+ok(run("T-9 待收", "T-9 已派驗收員。", fields=REAL) == fw.REPORT_REASON, "R2 應擋：真實格式的背景通知")
+ok(run("T-9 待收", "T-9 已派驗收員。", fields={"origin": {"kind": "task-notification"}, "promptSource": "system"}) == fw.REPORT_REASON,
+   "R2 應擋：task-notification 沒有 turnOrigin")
+ok(run("T-9 待收", "T-9 已派驗收員。", fields={"origin": {"kind": "peer"}, "promptSource": "system", "turnOrigin": "peer"}) == fw.REPORT_REASON,
+   "R2 應擋：其他 session 的 send_message（peer）")
+for k, v in (("origin", {"kind": "peer"}), ("promptSource", "system"), ("turnOrigin", "scheduled"), ("turnOrigin", "task_notification")):
+    ok(run("T-9 待收", "T-9 已派驗收員。", fields={k: v}) == fw.REPORT_REASON, f"R2 應擋：只有 {k}={v}")
 ok(run("T-9 待收", "第十一輪：主跑 9/12。", fields=REAL) is None, "R3 不應擋：真實格式＋里程碑")
-ok(run("T-9 怎樣了", "T-9 已派驗收員。", fields={"userType": "external", "entrypoint": "remote"}) is None,
-   "R4 不應擋：真實格式的使用者打字（沒有通知欄位）")
-ok(run("T-9 怎樣了", "T-9 已派驗收員。", fields={"origin": {"kind": "user"}, "turnOrigin": "user", "promptSource": "user"}) is None,
-   "R4 不應擋：欄位標明使用者")
+HUMAN = {"origin": {"kind": "human"}, "promptSource": "sdk", "turnOrigin": "human"}
+ok(run("現在狀況？", "T-9 已派驗收員。", fields=HUMAN) is None, "R4 不應擋：human／sdk 打字")
+ok(run("做進標準", "T-9 已派驗收員。", fields=dict(HUMAN, textNotTyped=True)) is None, "R4 不應擋：human＋textNotTyped=True 真人訊息")
+ok(run("現在狀況", "T-9 已派驗收員。", fields={"promptSource": "sdk", "turnOrigin": "sdk"}) is None, "R4 不應擋：claude -p 的 sdk／sdk")
+ok(run("現在狀況", "T-9 已派驗收員。", fields={"turnOrigin": "human"}) is None, "R4 不應擋：壓縮後接續（使用者那一輪）")
+ok(run("現在狀況", "T-9 已派驗收員。", fields={"origin": {"kind": "newkind"}, "turnOrigin": "whatever"}) is None, "R4 不應擋：沒看過的值當使用者")
 
 # R3：里程碑不擋
 for r in ["第十一輪跑完：主跑 9/12、穩定 8/12。", "要做進標準嗎？", "T-124 驗收退回兩次，卡住了：測試一直紅燈。",
