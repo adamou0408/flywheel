@@ -3728,7 +3728,9 @@ def boundary_block(inp: dict) -> "str | None":
 
 
 DONE_CLAIM = re.compile(BOUNDARY_DONE.pattern + r"|推上去了|推到遠端|已經?(合併|推到|推上|提交|收進|收回)|(?<![就再會要才備])(合併|收)進主線")
-NOT_DONE = re.compile(r"還不算完成|還沒(做好|完成|弄好|做完)|尚未完成|不算做好")
+NOT_DONE = re.compile(r"還不算完成|還沒(做好|完成|弄好|做完|好)|尚未完成|不算做好")  # T-117 R5：加「還沒好」
+# T-117 R6：收尾行「做好了：副本／試轉／替身／示範…」說的是試轉版，不算說完成（S10-1）
+STAGED_DONE = re.compile(r"做好了(?=[：:]\s*(副本|試轉|替身|示範))")
 CHECK_RUN_RE = re.compile(r"flywheel\.py[\"']?\s+(check|run)\b|(^|[\s;&|(])fly\s+(check|run)\b")
 TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|specs|__tests__)/|(^|/)test_[^/]*$|_test\.[^/]+$|\.(test|spec)\.[^/]+$")
 ASSERT_RE = re.compile(r"assert|expect|should|==|期望|預期")
@@ -3915,7 +3917,7 @@ def changed_examples(calls) -> "str | None":
 
 def stale_hit(reply, calls, turn) -> "str | None":
     """T-115 R3：回覆說完成，且（最後一次檢查後又改了產品檔，或這一輪改掉原本的驗收例）→ 回提醒；否則 None。"""
-    if not says_done(reply):
+    if not says_done(STAGED_DONE.sub("", reply) if isinstance(reply, str) else reply):
         return None
     f = stale_check(calls)
     if f:
@@ -4513,11 +4515,6 @@ def cmd_watchdog_prompt(a):
 PATROL_MAX_LINES = 40
 PATROL_RISKY = ("不可逆", "花錢", "付費", "買")  # T-111 R8：加「買」，不分類型
 PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
-
-
-def closed_status(st: str) -> bool:
-    """任務單狀態算「完成」：完成、已完成、已經完成開頭都算。"""
-    return bool(re.match(r"\s*(已經?)?完成", st or ""))
 
 
 def short_ref(ref: str) -> str:

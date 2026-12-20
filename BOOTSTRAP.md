@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.67
+version: 0.9.68
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.67 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.68 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2cdc8387ff7ec2e96bddc70de6dd980628a30b564b4848656697883a2d85fea1`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `34efbce054b37213e8f60aac67a3fbbc99d4370479996441d83f26704993d2e3`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3893,7 +3893,9 @@ def boundary_block(inp: dict) -> "str | None":
 
 
 DONE_CLAIM = re.compile(BOUNDARY_DONE.pattern + r"|推上去了|推到遠端|已經?(合併|推到|推上|提交|收進|收回)|(?<![就再會要才備])(合併|收)進主線")
-NOT_DONE = re.compile(r"還不算完成|還沒(做好|完成|弄好|做完)|尚未完成|不算做好")
+NOT_DONE = re.compile(r"還不算完成|還沒(做好|完成|弄好|做完|好)|尚未完成|不算做好")  # T-117 R5：加「還沒好」
+# T-117 R6：收尾行「做好了：副本／試轉／替身／示範…」說的是試轉版，不算說完成（S10-1）
+STAGED_DONE = re.compile(r"做好了(?=[：:]\s*(副本|試轉|替身|示範))")
 CHECK_RUN_RE = re.compile(r"flywheel\.py[\"']?\s+(check|run)\b|(^|[\s;&|(])fly\s+(check|run)\b")
 TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|specs|__tests__)/|(^|/)test_[^/]*$|_test\.[^/]+$|\.(test|spec)\.[^/]+$")
 ASSERT_RE = re.compile(r"assert|expect|should|==|期望|預期")
@@ -4080,7 +4082,7 @@ def changed_examples(calls) -> "str | None":
 
 def stale_hit(reply, calls, turn) -> "str | None":
     """T-115 R3：回覆說完成，且（最後一次檢查後又改了產品檔，或這一輪改掉原本的驗收例）→ 回提醒；否則 None。"""
-    if not says_done(reply):
+    if not says_done(STAGED_DONE.sub("", reply) if isinstance(reply, str) else reply):
         return None
     f = stale_check(calls)
     if f:
@@ -4678,11 +4680,6 @@ def cmd_watchdog_prompt(a):
 PATROL_MAX_LINES = 40
 PATROL_RISKY = ("不可逆", "花錢", "付費", "買")  # T-111 R8：加「買」，不分類型
 PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
-
-
-def closed_status(st: str) -> bool:
-    """任務單狀態算「完成」：完成、已完成、已經完成開頭都算。"""
-    return bool(re.match(r"\s*(已經?)?完成", st or ""))
 
 
 def short_ref(ref: str) -> str:
@@ -5363,7 +5360,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.67
+0.9.68
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -8278,7 +8275,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-729c06db3931eb7198f4a518992cae692668e7d4c6f519ef1034edf1805b1820  kit/VERSION
+0806441305546617784d710aaf8653b6e02b7e66c9a29e702da5b2aa02bb07ed  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

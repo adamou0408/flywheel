@@ -2,7 +2,7 @@
   "files": {
     ".claude/skills/fly-adopt/SKILL.md": "c866103790c23dbcb735255a6780ec8721c9e928392479292a46734c1c762cac",
     ".claude/skills/fly-brief/SKILL.md": "0cd613be9c061536e601dfce29653eb86d5e137a4800010835369d4377464f63",
-    ".claude/skills/fly-build-loop/SKILL.md": "1502d086d505ec8f3531283c5f9271eb2e2631bda405b39329bbf104e80442fa",
+    ".claude/skills/fly-build-loop/SKILL.md": "438e0c7100878085f39829a3eafc384fda40c5219713d3592fac341b4bd5b6d6",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "c353389a790b76eb21ef5ccdd9feb8526ec82ee8bb1a062ebe48eda6e0661d0d",
     ".claude/skills/fly-decision-card/SKILL.md": "7e8146b1ce4179af6b3fcf28ab4ab8c10413508d0da31faa92a05990e5f631d0",
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.57",
+  "version": "0.9.68",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",
