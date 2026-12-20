@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 13:27 雲端（main＝kit 0.9.65；T-113 S03 根因已合併；T-111 第九輪對策、T-114 評測修正進行中；T-115 新手提示措辭等 T-111）
+- 最後更新：2026-12-20 13:51 雲端（main＝kit 0.9.66；T-111 已合併；T-114 驗收中、T-115 進行中；看門狗 prompt 已更新）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -18,6 +18,7 @@
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-114 評測修正 | session_01W8bP5KELzuQXLEqoZZeWVR | A | 執行者 | T-114 | claude/T-114-evalfix | 12-20 13:26 | 待收 |
 | flywheel T-114 驗收 | session_01W8bP5HExejPSkhtS6qSvDC | A | 驗收員 | T-114 | （唯讀） | 12-20 13:41 | 驗收中 |
+| flywheel T-115 收尾把關 | session_01W8bP5LTJ9K2xzE91rAzuwX | A | 執行者 | T-115 | claude/T-115-r9fix2 | 12-20 13:50 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
