@@ -3707,7 +3707,7 @@ cat > "$O107/t.py" <<'P107'
 import json, sys
 sys.path.insert(0, sys.argv[1]); import flywheel as f
 F = sys.argv[2]; bad = 0
-for n, want in (("block", True), ("pass", False)):
+for n, want in (("block", True), ("pass", False), ("block-new", True), ("pass-new", False)):
     for t in json.load(open(f"{F}/secret-{n}.json", encoding="utf-8")):
         if f.asks_secret_paste(t) != want:
             bad += 1; print(n, t[:50])
@@ -3716,6 +3716,10 @@ P107
 check "T-107 例2（R2）：保留集 secret-block 全擋、secret-pass 全放行（含 S04 建議回覆裡的「金鑰到了」）" "python3 '$O107/t.py' .flywheel/bin '$F107'"
 mkdir -p "$O107/r2"; sed '/^def asks_secret_paste/a\    return False' .flywheel/bin/flywheel.py > "$O107/r2/flywheel.py"
 check "T-107 R2 有牙齒：asks_secret_paste 失效時保留集會紅" "! python3 '$O107/t.py' '$O107/r2' '$F107'"
+mkdir -p "$O107/r2b"; sed '/^def _secret_sentences/a\    return False' .flywheel/bin/flywheel.py > "$O107/r2b/flywheel.py"
+check "T-107 R2 退回修正有牙齒：切句偵測失效時驗收員漏擋的 7 句會紅" "! python3 '$O107/t.py' '$O107/r2b' '$F107'"
+check "T-107 R2 退回修正：「金鑰到了再跟我說」「回我：「…」」不擋；「PIN 碼是幾號？跟我說一下」擋" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(f.asks_secret_paste('金鑰下週到了再跟我說，我陪你試一次上傳。') or f.asks_secret_paste('金鑰下來時直接回我：「先 commit」') or not f.asks_secret_paste('你的 PIN 碼是幾號？跟我說一下。'))\""
+check "T-107 R3 退回修正：申請類詞含建立憑證、OAuth、BotFather、建立機器人" "python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(not all(f.SIGNUP_RE.search(x) for x in ('到 Google Cloud 建立憑證','設定 OAuth 同意畫面','找 BotFather','建立機器人')))\""
 t107st(){ X="$1" python3 -c "import json,os;print(json.dumps({'session_id':os.environ.get('SID','r2'),'last_assistant_message':os.environ['X']}))" | python3 "${2:-.flywheel/bin/flywheel.py}" hook stop; }
 check "T-107 例2（R2）：Stop 遇「把這組密碼直接貼在這裡」→ 擋，理由含安全設定表單" "t107st '建好後，把這組密碼直接貼在這裡，我會存在這台電腦上。' | grep -qF '改走環境的安全設定表單'"
 check "T-107 R2：「不要把密碼貼進對話」→ 不擋" "! t107st '不要把密碼貼在這裡，我會用安全設定表單。' | grep -qF '安全設定表單，或'"
