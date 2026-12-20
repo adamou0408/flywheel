@@ -153,3 +153,5 @@
 - 派工模型（D-262）：create_session 派驗收員、改 kit 規則的任務時帶 model="fable"、effort="high"；評測、一般實作不帶。〔lead 12-20〕
 - lead 寫任務單時，例子若含金鑰樣式（私鑰開頭、sk-…），行尾加 fly:allow-secret，否則前置掃描讓 main 變紅（T-130 卡 12-20 巡檢抓到）。〔lead 12-20〕
 - 2026-12-20 T-128：refine 刪 skill 前先 `grep -n "2c0e53c" tools/test.sh` 看哪些檔被「行數等於某 commit」鎖住（agents-block 60、verify 48 是等號不是上限），還有 `tools/test.d/T-081.sh` 的 `-eq` 行數；這些檔要刪就同時改測試，不然全量 check 才會紅。
+- 2026-12-20 T-129：X6 跑評測時，某格超過 30 分鐘沒結束，先 `ps -ef` 找 lead 在情境裡啟動的背景伺服器（例：`python3 -m shop.line_setup` 佔 127.0.0.1:8765），它會握住 run_one 的輸出管線；只結束那幾個程序，該格會自己收尾、評分照常。
+- 2026-12-20 T-129：等 run.sh 結束時用 `grep -q '^原始輸出'` 判斷，不要用不帶 `^` 的「原始輸出」：selftest 那行也含這幾個字，會提早誤判結束。
