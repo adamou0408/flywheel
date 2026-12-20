@@ -20,6 +20,7 @@
 | flywheel T-119 第十輪把關 | session_01W8bP5HhAEtaa7egY2Apwfp | A | 執行者 | T-119 | claude/T-119-gates | 12-20 15:10 | 待收 |
 | flywheel T-118 驗收 | session_01W8bP5Ho4CLwS7Ni9RNsoo3 | A | 驗收員 | T-118 | claude/T-118-score（唯讀） | 12-20 15:30 | 退回，等修正後複驗 |
 | flywheel T-119 驗收 | session_01W8bP5Lt9cGn7cEGQMvqCFB | A | 驗收員 | T-119 | claude/T-119-gates（唯讀） | 12-20 15:41 | 進行中 |
+| flywheel T-120 停頓對策 | session_01W8bP5JsHiC1eSnLZ68CXt4 | A | 執行者 | T-120 | claude/T-120-stalls | 12-20 15:42 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
