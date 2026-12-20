@@ -6939,7 +6939,7 @@ flowchart LR
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
 | `core` | 再加 6 個 skill：onboard、adopt、resume、handoff、brief、oq | 多數情況的起點 |
-| `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+| `full` | 全部 15 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
@@ -6989,6 +6989,8 @@ flowchart LR
 ## 升級
 
 從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。kit 內有檔案和原版不同時，`bootstrap` 會停下並列出它們：先把要保留的修改搬到 `.flywheel/local/skills/`，並把原名加進 `project.json` 的 `disabled`（否則 kit 版與 local 版會同時出現），再重新升級；確定不要這些修改才加 `--force`。
+
+從 0.9.76 以前升上來：0.9.77 合併了兩組 skill（換線併進 `handoff`，INBOX 分類併進 `oq`），而狀態檔只在第一次安裝時建立、升級不會改，所以有三處還寫著合併前的 skill 名，要對照新範本手改（或請 agent 代改）：`.flywheel/state/tasks/_TEMPLATE.md` 的「<repo> 取法同…第 4 步」與開場訊息裡「不做…」那一句（照 `.flywheel/kit/templates/tasks/_TEMPLATE.md` 的同一行改），`.flywheel/state/INBOX.md` 開頭說明的「…分類後在行尾標記去向」（照 `.flywheel/kit/templates/INBOX.md` 的同一行改）。
 
 ## 卸載
 
@@ -9317,7 +9319,7 @@ e3749f93f3dc84aa2aee8c49ccb92bbaa63471c4d35539662842c99d7a6cbcc3  kit/agents-blo
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
-a76e04b07b3ddbb199c5559ae6145270b588b13d27f36f943e4e8057ed7c0368  kit/docs/install.md
+5b2b37ed0afa5ca3530bc00462a662f06189474a3533b41de329697ea88f7bdc  kit/docs/install.md
 f65a387dd6d433865c0a07f1c7eabd2eafeb195b3b3b5035b706f7663a10f4e5  kit/docs/models.md
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md

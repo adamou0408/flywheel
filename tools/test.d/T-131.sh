@@ -26,30 +26,31 @@ check "T-131 R2：CORE 六個 skill 都存在" "python3 -c \"import re,os;s=open
 check "T-131 R3：任務單範本 <repo> 取法指向 handoff「換線」第 4 步，那一步確實在講 <repo> 取法" "grep -qF '<repo> 取法同 handoff「換線」第 4 步' $T131K/templates/tasks/_TEMPLATE.md && t131sec $T131H 換線 | grep -E '^4\. ' | grep -qF '<repo>' && grep -qF '取法同 \`handoff\`「換線」第 4 步' $T131K/skills/resume/SKILL.md"
 check "T-131 R5：kit 規則總行數 ≤970（合併前 994）、agents-block ≤59 行（合併前 60）" "[ \$(cat $T131K/skills/*/SKILL.md $T131K/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < $T131K/agents-block.md) -le 59 ]"
 check "T-131：BOOTSTRAP.md 與 SHA256SUMS 已重建（15 個 skill、沒有舊檔）" "grep -qF '15 個 skill' BOOTSTRAP.md && ! grep -qE 'skills/(switch|inbox-triage)/' BOOTSTRAP.md $T131K/SHA256SUMS"
-# R4：已裝舊版（kit 還有 switch、inbox-triage）的專案，bootstrap 升級再 sync 後，舊投影不見、沒有引用指向不存在的 skill
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
-for s in switch inbox-triage; do mkdir -p .flywheel/kit/skills/$s; printf -- '---\nname: %s\ndescription: 舊版 skill（升級測試用）\n---\n# %s\n\n舊版內容。\n' $s $s > .flywheel/kit/skills/$s/SKILL.md; done
-sed -i.bak 's/^  - oq$/  - oq\n  - inbox-triage/' .flywheel/kit/agents/analyst.md; rm -f .flywheel/kit/agents/analyst.md.bak
-echo 0.9.76 > .flywheel/kit/VERSION
-python3 - <<'P'
-import hashlib, pathlib
-fw = pathlib.Path(".flywheel")
-rows = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(fw).as_posix()}" for p in sorted((fw / "kit").rglob("*")) if p.is_file() and p.name != "SHA256SUMS" and "__pycache__" not in p.parts]
-(fw / "kit/SHA256SUMS").write_text("\n".join(rows) + "\n", encoding="utf-8")
-P
-fly install --target claude --profile full > $FWTMP/t131_old.txt 2>&1
-check "T-131 R4 前置：舊版裝好後有 fly-switch、fly-inbox-triage 投影，analyst 列了 fly-inbox-triage" "[ -f .claude/skills/fly-switch/SKILL.md ] && [ -f .claude/skills/fly-inbox-triage/SKILL.md ] && grep -qx '  - fly-inbox-triage' .claude/agents/fly-analyst.md && grep -q 'fly-switch/SKILL.md' .flywheel/manifest.json"
-python3 "$SRC/bin/flywheel.py" bootstrap . > $FWTMP/t131_bs.txt 2>&1; T131RC=$?
-check "T-131 R4：bootstrap 升級取代整個 kit，舊 skill 目錄不留" "[ $T131RC -eq 0 ] && grep -q '已升級.*0.9.76' $FWTMP/t131_bs.txt && [ ! -e .flywheel/kit/skills/switch ] && [ ! -e .flywheel/kit/skills/inbox-triage ]"
-fly sync > $FWTMP/t131_sync.txt 2>&1; T131RC=$?
-check "T-131 R4：sync 移除 fly-switch、fly-inbox-triage 投影與空目錄，manifest 不再列" "[ $T131RC -eq 0 ] && grep -q '移除.*fly-switch/SKILL.md' $FWTMP/t131_sync.txt && grep -q '移除.*fly-inbox-triage/SKILL.md' $FWTMP/t131_sync.txt && [ ! -e .claude/skills/fly-switch ] && [ ! -e .claude/skills/fly-inbox-triage ] && ! grep -qE 'fly-switch|fly-inbox-triage' .flywheel/manifest.json"
-check "T-131 R4：升級後投影共 15 個 skill，.claude、AGENTS.md、CLAUDE.md 沒有舊名" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq 15 ] && ! grep -rnE 'inbox-triage|fly-switch' .claude AGENTS.md CLAUDE.md"
-check "T-131 R4：升級後投影裡引用的 fly-<名稱> skill 都有檔案（analyst 的 skills 清單、索引表）" "( for s in \$(sed -n '/^skills:/,/^[a-z]*:/p' .claude/agents/*.md | grep -E '^  - ' | sed 's/^  - //'); do [ -f .claude/skills/\$s/SKILL.md ] || exit 1; done; [ -f .claude/skills/fly-handoff/SKILL.md ] && grep -qx '## 換線' .claude/skills/fly-handoff/SKILL.md && grep -q '^## 新想法、新需求' .claude/skills/fly-oq/SKILL.md )"
+# R4：真實 0.9.76 舊專案（git archive 取 81c2ac9 的舊 kit 與工具）→ 舊版 bootstrap、install → 新版 bootstrap＋sync
+# 淺層 clone 抓不到 81c2ac9 時前置會紅：先 git fetch --unshallow（同「5 不變式 9」）
+T131OLD="$FWTMP/t131_oldkit"; rm -rf "$T131OLD"; mkdir -p "$T131OLD"
+git -C "$SRC/.." archive 81c2ac9 .flywheel/kit .flywheel/bin .flywheel/README.md .flywheel/local/skills/README.md 2>/dev/null | tar -x -C "$T131OLD" 2>/dev/null
+check "T-131 R4 前置：取得 0.9.76 的舊 kit（有 switch、inbox-triage 兩個 skill；淺層 clone 先 git fetch --unshallow）" "[ \"\$(cat '$T131OLD/.flywheel/kit/VERSION' 2>/dev/null)\" = 0.9.76 ] && [ -f '$T131OLD/.flywheel/kit/skills/switch/SKILL.md' ] && [ -f '$T131OLD/.flywheel/kit/skills/inbox-triage/SKILL.md' ]"
+t131old(){ rm -rf "$W"; mkdir -p "$W"; cd "$W"; python3 "$T131OLD/.flywheel/bin/flywheel.py" bootstrap . > "$FWTMP/t131_old_$1.txt" 2>&1; fly install --target claude --profile "$1" >> "$FWTMP/t131_old_$1.txt" 2>&1; }  # 用舊版工具裝出舊專案
+T131STALE='inbox-triage|fly-switch|switch／|／switch|\bswitch\b'  # 舊名（同 R2 的 grep）
+for T131P in full:17:15 core:8:6; do
+  T131N0=${T131P#*:}; T131N1=${T131N0#*:}; T131N0=${T131N0%:*}; T131P=${T131P%%:*}
+  t131old $T131P
+  check "T-131 R4 前置（$T131P）：0.9.76 裝好後有 $T131N0 個 skill 投影，含 fly-switch、fly-inbox-triage，manifest 有列" "[ \$(ls -d .claude/skills/fly-* | wc -l) -eq $T131N0 ] && [ -f .claude/skills/fly-switch/SKILL.md ] && [ -f .claude/skills/fly-inbox-triage/SKILL.md ] && grep -q 'fly-switch/SKILL.md' .flywheel/manifest.json && grep -q 'fly-inbox-triage/SKILL.md' .flywheel/manifest.json"
+  python3 "$SRC/bin/flywheel.py" bootstrap . > $FWTMP/t131_bs.txt 2>&1; T131RC=$?
+  check "T-131 R4（$T131P）：bootstrap 升級取代整個 kit，舊 skill 目錄不留" "[ $T131RC -eq 0 ] && grep -q '已升級.*0.9.76' $FWTMP/t131_bs.txt && [ ! -e .flywheel/kit/skills/switch ] && [ ! -e .flywheel/kit/skills/inbox-triage ]"
+  fly sync > $FWTMP/t131_sync.txt 2>&1; T131RC=$?
+  check "T-131 R4（$T131P）：sync 移除 fly-switch、fly-inbox-triage 投影與空目錄，manifest 不再列，剩 $T131N1 個 skill" "[ $T131RC -eq 0 ] && grep -q '移除.*fly-switch/SKILL.md' $FWTMP/t131_sync.txt && grep -q '移除.*fly-inbox-triage/SKILL.md' $FWTMP/t131_sync.txt && [ ! -e .claude/skills/fly-switch ] && [ ! -e .claude/skills/fly-inbox-triage ] && ! grep -qE 'fly-switch|fly-inbox-triage' .flywheel/manifest.json && [ \$(ls -d .claude/skills/fly-* | wc -l) -eq $T131N1 ]"
+  check "T-131 R4（$T131P）：升級後投影與規則檔（.claude、AGENTS.md、CLAUDE.md）沒有舊名，只剩規格檔名" "! grep -rnE '$T131STALE' .claude AGENTS.md CLAUDE.md | grep -vE 'H-001-switch\\.md'"
+  check "T-131 R4（$T131P）：升級後狀態檔的舊名只剩已知要手改的三處（範本兩行、INBOX 說明一行）；project.json、manifest、local 沒有" "[ \"\$(grep -rnE '$T131STALE' .flywheel/state .flywheel/local .flywheel/project.json .flywheel/manifest.json | cut -d: -f1,2 | sort | tr '\\n' ' ')\" = '.flywheel/state/INBOX.md:4 .flywheel/state/tasks/_TEMPLATE.md:42 .flywheel/state/tasks/_TEMPLATE.md:47 ' ]"
+  check "T-131 R4（$T131P）：照 install.md 對照新範本改掉這三處後，整個專案（kit 以外）沒有舊名" "( cp .flywheel/kit/templates/tasks/_TEMPLATE.md .flywheel/state/tasks/_TEMPLATE.md && sed -n 4p .flywheel/kit/templates/INBOX.md > $FWTMP/t131_l4.txt && awk -v f=$FWTMP/t131_l4.txt 'NR==4{getline l < f; print l; next}{print}' .flywheel/state/INBOX.md > $FWTMP/t131_inbox.txt && cp $FWTMP/t131_inbox.txt .flywheel/state/INBOX.md && ! grep -rnE '$T131STALE' .flywheel/state .flywheel/local .flywheel/project.json .flywheel/manifest.json .claude AGENTS.md CLAUDE.md | grep -vE 'H-001-switch\\.md' )"
+done
+t131old full; python3 "$SRC/bin/flywheel.py" bootstrap . > /dev/null 2>&1; fly sync > /dev/null 2>&1
+check "T-131 R4（full）：升級後投影裡引用的 fly-<名稱> skill 都有檔案（analyst 的 skills 清單、合併後的兩節）" "( for s in \$(sed -n '/^skills:/,/^[a-z]*:/p' .claude/agents/*.md | grep -E '^  - ' | sed 's/^  - //'); do [ -f .claude/skills/\$s/SKILL.md ] || exit 1; done; grep -qx '## 換線' .claude/skills/fly-handoff/SKILL.md && grep -q '^## 新想法、新需求' .claude/skills/fly-oq/SKILL.md )"
 check "T-131 R4：升級後 doctor 說 kit 檔案完整，hook 提示指到存在的 fly-handoff" "fly doctor | grep -q 'kit 檔案完整' && echo '{}' | fly hook pre-compact | grep -qF 'fly-handoff「換線」'"
+check "T-131 R4：install.md「升級」段寫明從 0.9.76 以前升上來要手改的三處與對照的新範本；full 列寫 15 個 skill" "sed -n '/^## 升級/,/^## 卸載/p' '$SRC/kit/docs/install.md' | grep -F '從 0.9.76 以前升上來' | grep -F '.flywheel/state/tasks/_TEMPLATE.md' | grep -F '.flywheel/state/INBOX.md' | grep -F '.flywheel/kit/templates/tasks/_TEMPLATE.md' | grep -qF '.flywheel/kit/templates/INBOX.md' && grep -qF '全部 15 個 skill' '$SRC/kit/docs/install.md'"
 # R4：使用者改過的舊投影不刪（既有行為），sync 明說保留
-rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
-mkdir -p .flywheel/kit/skills/switch; printf -- '---\nname: switch\ndescription: 舊版 skill（升級測試用）\n---\n舊版內容。\n' > .flywheel/kit/skills/switch/SKILL.md
-fly install --target claude --profile full > /dev/null 2>&1; echo '我自己加的一行' >> .claude/skills/fly-switch/SKILL.md
-python3 "$SRC/bin/flywheel.py" bootstrap . --force > /dev/null 2>&1; fly sync > $FWTMP/t131_keep.txt 2>&1
+t131old full; echo '我自己加的一行' >> .claude/skills/fly-switch/SKILL.md
+python3 "$SRC/bin/flywheel.py" bootstrap . > /dev/null 2>&1; fly sync > $FWTMP/t131_keep.txt 2>&1
 check "T-131 R4：改過的舊投影保留並明說「被改過，未移除」，kit 裡的舊 skill 目錄照樣不留" "grep -q '保留.*fly-switch/SKILL.md 被改過，未移除' $FWTMP/t131_keep.txt && grep -q '我自己加的一行' .claude/skills/fly-switch/SKILL.md && [ ! -e .flywheel/kit/skills/switch ] && fly sync | grep -q '保留.*fly-switch/SKILL.md 被改過，未移除'"
 cd "$SRC/.."
