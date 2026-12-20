@@ -20,7 +20,8 @@
 | flywheel T-104 第三輪驗收 | session_01W8bP5HVGNjj2CCDEEocRQz | A | 驗收員 | T-104 | （唯讀） | 12-20 11:01 | 驗收中 |
 | flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 退回修正（第二輪） |
 | flywheel T-106 複驗 | session_01W8bP5Krvfv366YRkz2Gu2B | A | 驗收員 | T-106 | （唯讀） | 12-20 10:53 | 退回，待複驗 |
-| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 進行中 |
+| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 待收 |
+| flywheel T-107 驗收 | session_01W8bP5GS9KF9bgjULauwhVQ | A | 驗收員 | T-107 | （唯讀） | 12-20 11:04 | 驗收中 |
 
 ## 下一步（依序）
 
