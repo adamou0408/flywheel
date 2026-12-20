@@ -4,7 +4,6 @@ description: 需求分析。把 INBOX 的原話磨成假設卡、規則與例子
 tools: Read, Grep, Glob, Write, Edit
 model: inherit
 skills:
-  - inbox-triage
   - example-mapping
   - oq
 ---

@@ -51,8 +51,8 @@ flowchart LR
 | profile | 裝什麼 | 適合 |
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
-| `core` | 再加 8 個 skill：onboard、adopt、resume、handoff、switch、brief、inbox-triage、oq | 多數情況的起點 |
-| `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+| `core` | 再加 6 個 skill：onboard、adopt、resume、handoff、brief、oq | 多數情況的起點 |
+| `full` | 全部 15 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
@@ -61,7 +61,7 @@ flowchart LR
 
 | 階段 | 建議 profile | 從哪裡開始 | 不要做 |
 | --- | --- | --- | --- |
-| 剛開始 | `core`，第一個功能時升到 `full` | `inbox-triage` | 一開始就把所有流程跑滿 |
+| 剛開始 | `core`，第一個功能時升到 `full` | `oq`（INBOX 分類） | 一開始就把所有流程跑滿 |
 | 開發中 | `core` 或 `full` | 新需求走完整流程；進行中的工作各建一張任務單 | 替既有程式碼回頭補假設卡與規格 |
 | 收尾 | `core` | `resume`、`handoff`、`oq`、`change-triage` | 引入新的流程關卡 |
 | 維運 | `bare` 或 `core` | 每個修正先補一個會失敗的測試 | 大規模整理 |
@@ -102,6 +102,8 @@ flowchart LR
 ## 升級
 
 從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。kit 內有檔案和原版不同時，`bootstrap` 會停下並列出它們：先把要保留的修改搬到 `.flywheel/local/skills/`，並把原名加進 `project.json` 的 `disabled`（否則 kit 版與 local 版會同時出現），再重新升級；確定不要這些修改才加 `--force`。
+
+從 0.9.76 以前升上來：0.9.77 合併了兩組 skill（換線併進 `handoff`，INBOX 分類併進 `oq`），而狀態檔只在第一次安裝時建立、升級不會改，所以有三處還寫著合併前的 skill 名，要對照新範本手改（或請 agent 代改）：`.flywheel/state/tasks/_TEMPLATE.md` 的「<repo> 取法同…第 4 步」與開場訊息裡「不做…」那一句（照 `.flywheel/kit/templates/tasks/_TEMPLATE.md` 的同一行改），`.flywheel/state/INBOX.md` 開頭說明的「…分類後在行尾標記去向」（照 `.flywheel/kit/templates/INBOX.md` 的同一行改）。
 
 ## 卸載
 

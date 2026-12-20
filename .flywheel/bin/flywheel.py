@@ -45,7 +45,7 @@ END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
 AT_AGENTS = re.compile(r"(?m)^@AGENTS\.md[ \t]*$")  # CLAUDE.md 真的引用了 AGENTS.md（只提到字樣不算，T-033 D7）
 HOOK_MARK = "flywheel.py"  # settings 裡指令含這個字樣的 hook／權限是 fly 的（新舊兩種 hook 指令都含）
-CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
+CORE = ["resume", "handoff", "brief", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
                "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md", "GLOSSARY.md"]
 PERMS = {
@@ -2998,10 +2998,10 @@ def switch_reminder(inp: dict) -> str:
     n = compact_count(inp.get("transcript_path"))
     if n < k:
         return ""
-    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
+    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-handoff 交接並換線。"
 
 
-OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-switch 做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
+OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-handoff「換線」做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
 SAVE_BEFORE_LINE = "快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接區與 STATE，再繼續。"
 SAVE_AFTER_LINE = "上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。"
 SAVE_AT = 0.85  # 用量到壓縮窗的 85% 提醒先寫檔（compact-switch B-1）
@@ -3068,7 +3068,7 @@ def context_advice(inp: dict, event: str) -> tuple:
         used = used if is_int(used) else None
         if t and t < w and used is not None and used >= t:  # 優先 4
             return "switch", (f"用量約 {wan(used)} 萬，已到本 repo 的換線門檻 {wan(t)} 萬。"
-                              "做完手上這一步後依 fly-switch 交接並換線。") if event == "prompt" else ""
+                              "做完手上這一步後依 fly-handoff 交接並換線。") if event == "prompt" else ""
         path = inp.get("transcript_path")
         if event == "prompt" and used is not None and used >= SAVE_AT * w:  # 優先 5
             starts = cycle_starts(path)
@@ -6050,7 +6050,7 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在做 fly-switch，做到第幾步。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在換線（fly-handoff「換線」），做到第幾步。")
         return 0
     if a.event == "session-start":
         inp = hook_input()

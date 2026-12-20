@@ -1,8 +1,8 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.76
+version: 0.9.77
 updated: 2026-12-20
-files: 50
+files: 48
 requires: Python 3.8 以上（不需要任何套件）
 ---
 
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.76 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.77 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0a74bd930fe3d9e85a870ba4bd64eb08c024ba9898f10e91ef0c9b28bd46cf32`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `70d3fcab1a381e4e8ae93dcb045ff64b12b703b3d19014dea8058a0ba6554e35`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -90,7 +90,6 @@ flowchart LR
 - `.flywheel/kit/skills/decision-card/SKILL.md`
 - `.flywheel/kit/skills/example-mapping/SKILL.md`
 - `.flywheel/kit/skills/handoff/SKILL.md`
-- `.flywheel/kit/skills/inbox-triage/SKILL.md`
 - `.flywheel/kit/skills/onboard/SKILL.md`
 - `.flywheel/kit/skills/onboard/cases.md`
 - `.flywheel/kit/skills/oq/SKILL.md`
@@ -98,7 +97,6 @@ flowchart LR
 - `.flywheel/kit/skills/resume/SKILL.md`
 - `.flywheel/kit/skills/retro/SKILL.md`
 - `.flywheel/kit/skills/spec-writer/SKILL.md`
-- `.flywheel/kit/skills/switch/SKILL.md`
 - `.flywheel/kit/skills/teach/SKILL.md`
 - `.flywheel/kit/skills/verify/SKILL.md`
 - `.flywheel/kit/SHA256SUMS`
@@ -210,7 +208,7 @@ END = "<!-- flywheel:end -->"
 BLOCK_RE = re.compile(r"\n*<!-- flywheel:begin.*?<!-- flywheel:end -->\n?", re.S)
 AT_AGENTS = re.compile(r"(?m)^@AGENTS\.md[ \t]*$")  # CLAUDE.md 真的引用了 AGENTS.md（只提到字樣不算，T-033 D7）
 HOOK_MARK = "flywheel.py"  # settings 裡指令含這個字樣的 hook／權限是 fly 的（新舊兩種 hook 指令都含）
-CORE = ["resume", "handoff", "switch", "brief", "inbox-triage", "oq", "adopt", "onboard"]
+CORE = ["resume", "handoff", "brief", "oq", "adopt", "onboard"]
 STATE_FILES = ["STATE.md", "INBOX.md", "OQ.md", "DECISIONS.md", "RETRO.md", "LEDGER.md", "KNOWHOW.md",
                "tasks/_TEMPLATE.md", "hypotheses/_TEMPLATE.md", "ONBOARDING.md", "GLOSSARY.md"]
 PERMS = {
@@ -3163,10 +3161,10 @@ def switch_reminder(inp: dict) -> str:
     n = compact_count(inp.get("transcript_path"))
     if n < k:
         return ""
-    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-switch 交接並換線。"
+    return f"這段對話已壓縮 {n} 次。做完手上這一步後依 fly-handoff 交接並換線。"
 
 
-OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-switch 做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
+OLD_SELF_LINE = "換線進行中，你是舊對話：照 fly-handoff「換線」做完第 5～7 步，不要接手、不要把換線待接改回（無）。"
 SAVE_BEFORE_LINE = "快要自動壓縮，這段還沒寫檔：先把進度寫進任務單交接區與 STATE，再繼續。"
 SAVE_AFTER_LINE = "上一段壓縮前沒有寫檔：先照 resume 核對檔案，摘要裡有、檔案裡沒有的進度先寫回檔案，再繼續。"
 SAVE_AT = 0.85  # 用量到壓縮窗的 85% 提醒先寫檔（compact-switch B-1）
@@ -3233,7 +3231,7 @@ def context_advice(inp: dict, event: str) -> tuple:
         used = used if is_int(used) else None
         if t and t < w and used is not None and used >= t:  # 優先 4
             return "switch", (f"用量約 {wan(used)} 萬，已到本 repo 的換線門檻 {wan(t)} 萬。"
-                              "做完手上這一步後依 fly-switch 交接並換線。") if event == "prompt" else ""
+                              "做完手上這一步後依 fly-handoff 交接並換線。") if event == "prompt" else ""
         path = inp.get("transcript_path")
         if event == "prompt" and used is not None and used >= SAVE_AT * w:  # 優先 5
             starts = cycle_starts(path)
@@ -6215,7 +6213,7 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在做 fly-switch，做到第幾步。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在換線（fly-handoff「換線」），做到第幾步。")
         return 0
     if a.event == "session-start":
         inp = hook_input()
@@ -6498,7 +6496,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.76
+0.9.77
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -6598,10 +6596,9 @@ if __name__ == "__main__":
 | --- | --- |
 | 第一次裝進這個專案 | adopt |
 | 開發者第一次使用（上手練習還沒做完） | onboard |
-| session 開始／結束；要換線（你說或 hook 提醒） | resume／handoff；switch |
+| session 開始／結束；要換線（你說或 hook 提醒） | resume／handoff；handoff「換線」 |
 | 回報進度 | brief |
-| 新想法、新需求 | inbox-triage |
-| 待確認問題 | oq |
+| 新想法、新需求；待確認問題 | oq |
 | 需要使用者決定 | decision-card |
 | 把需求磨成例子 | example-mapping |
 | 寫規格 | spec-writer |
@@ -6678,8 +6675,8 @@ flowchart TD
 
 | 等級 | 名稱 | 長在哪裡 | 進入條件 | 誰改 |
 | --- | --- | --- | --- | --- |
-| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（inbox-triage 步驟一） |
-| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（inbox-triage） |
+| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（oq「先記原話」） |
+| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（oq 的 INBOX 分類） |
 | L2 | 例子齊全 | 同上 | DoR 全部成立 | analyst（example-mapping） |
 | L3 | 規格完成 | 同上＋`specs/` | 規格與契約寫好 | architect（spec-writer） |
 | L4 | 已交付 | 同上 | 追溯到它的任務全部完成，並確認交付 | lead（`fly next` 提示） |
@@ -6687,7 +6684,7 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> L0: inbox-triage 步驟一\n原話寫進 INBOX「未分類」
+    [*] --> L0: oq 先記原話\n原話寫進 INBOX「未分類」
     L0 --> L1: 分類成「新的目的或想要的結果」\n建立 H-xxx，INBOX 行尾標 → H-xxx
     L0 --> [*]: 分類到其他去向\n（併入既有卡、OQ、DECISIONS、change-triage、暫不處理）
     L1 --> L2: example-mapping DoR 全部成立
@@ -6705,10 +6702,9 @@ stateDiagram-v2
 | skill | 質疑 | 刪除 | 簡化 | 加速 | 自動化 | 說明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | adopt | ● | ● | | | | 先看已有什麼，重疊的停用 |
-| inbox-triage | ● | ● | | | | 誰要的、為了什麼；無關的先不處理 |
 | example-mapping | ● | ● | | | | 沒有例子的規則不算數；太多就拆 |
 | decision-card | ● | | ● | | | 問結果不問手段；最多 3 個選項 |
-| oq | ● | ● | | | | 真的要問人嗎；問過的不再問 |
+| oq | ● | ● | | | | 真的要問人嗎；問過的不再問；新想法是誰要的、為了什麼，無關的先不處理 |
 | change-triage | ● | ● | | | | 選項一定包含「不改」 |
 | spec-writer | | ● | ● | | | 只寫規則需要的 |
 | build-loop | | | ● | ● | | 最少的程式；每步都檢查。不質疑需求 |
@@ -6846,7 +6842,7 @@ flowchart LR
 
 | 階段 | agent | 綁定的 skill | 把關什麼 | 能寫入 | 過關條件 |
 | --- | --- | --- | --- | --- | --- |
-| 探索與需求 | analyst | inbox-triage、example-mapping、oq | 每條規則都有例子；有具名的需求擁有者 | 假設卡、驗收情境 | 成熟度到 L2 |
+| 探索與需求 | analyst | oq（含 INBOX 分類）、example-mapping | 每條規則都有例子；有具名的需求擁有者 | 假設卡、驗收情境 | 成熟度到 L2 |
 | 設計 | architect | spec-writer、oq | 規格只含規則需要的東西；每條不變式對得上規則 | 規格、契約 | 成熟度到 L3 |
 | 開發 | implementer | build-loop | 先有失敗的測試；不改受保護的檔案 | 任務單列出的路徑 | 檢查全部通過 |
 | 驗收 | verifier | verify | 完成條件、修改範圍、追溯 | 無（唯讀） | 結論為通過 |
@@ -6942,8 +6938,8 @@ flowchart LR
 | profile | 裝什麼 | 適合 |
 | --- | --- | --- |
 | `bare` | 規則區塊、狀態檔、hook、權限 | 模型很強；專案已有完整規範；想先試水溫 |
-| `core` | 再加 8 個 skill：onboard、adopt、resume、handoff、switch、brief、inbox-triage、oq | 多數情況的起點 |
-| `full` | 全部 17 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
+| `core` | 再加 6 個 skill：onboard、adopt、resume、handoff、brief、oq | 多數情況的起點 |
+| `full` | 全部 15 個 skill 與 4 個 agent | 需要多角色分工與獨立驗收 |
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
@@ -6952,7 +6948,7 @@ flowchart LR
 
 | 階段 | 建議 profile | 從哪裡開始 | 不要做 |
 | --- | --- | --- | --- |
-| 剛開始 | `core`，第一個功能時升到 `full` | `inbox-triage` | 一開始就把所有流程跑滿 |
+| 剛開始 | `core`，第一個功能時升到 `full` | `oq`（INBOX 分類） | 一開始就把所有流程跑滿 |
 | 開發中 | `core` 或 `full` | 新需求走完整流程；進行中的工作各建一張任務單 | 替既有程式碼回頭補假設卡與規格 |
 | 收尾 | `core` | `resume`、`handoff`、`oq`、`change-triage` | 引入新的流程關卡 |
 | 維運 | `bare` 或 `core` | 每個修正先補一個會失敗的測試 | 大規模整理 |
@@ -6993,6 +6989,8 @@ flowchart LR
 ## 升級
 
 從新版的 repo 執行 `python3 <repo>/.flywheel/bin/flywheel.py bootstrap <專案目錄>`（只取代 `.flywheel/kit/` 與 `.flywheel/bin/`），再執行 `fly sync`。`.flywheel/state/`、`.flywheel/local/`、`.flywheel/project.json` 不會被動到。kit 內有檔案和原版不同時，`bootstrap` 會停下並列出它們：先把要保留的修改搬到 `.flywheel/local/skills/`，並把原名加進 `project.json` 的 `disabled`（否則 kit 版與 local 版會同時出現），再重新升級；確定不要這些修改才加 `--force`。
+
+從 0.9.76 以前升上來：0.9.77 合併了兩組 skill（換線併進 `handoff`，INBOX 分類併進 `oq`），而狀態檔只在第一次安裝時建立、升級不會改，所以有三處還寫著合併前的 skill 名，要對照新範本手改（或請 agent 代改）：`.flywheel/state/tasks/_TEMPLATE.md` 的「<repo> 取法同…第 4 步」與開場訊息裡「不做…」那一句（照 `.flywheel/kit/templates/tasks/_TEMPLATE.md` 的同一行改），`.flywheel/state/INBOX.md` 開頭說明的「…分類後在行尾標記去向」（照 `.flywheel/kit/templates/INBOX.md` 的同一行改）。
 
 ## 卸載
 
@@ -7035,7 +7033,7 @@ flowchart LR
 | 層級 | 做什麼 | 需要的能力 | 用在哪些工作 |
 | --- | --- | --- | --- |
 | strong | 判斷與取捨 | 能發現資訊不足並停下來；能把技術問題翻成結果差異 | adopt、example-mapping、spec-writer、decision-card、change-triage、teach、retro、refine |
-| standard | 照規格做事 | 能穩定地改檔案、跑指令、依錯誤訊息修正 | build-loop、verify、inbox-triage、oq、onboard |
+| standard | 照規格做事 | 能穩定地改檔案、跑指令、依錯誤訊息修正 | build-loop、verify、oq、onboard |
 | light | 整理與搬運 | 能照固定格式輸出 | resume、handoff、brief |
 
 只有一個模型時，三層都用它。只有兩個時，較強的做 strong，另一個做 standard 與 light。
@@ -7790,7 +7788,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 # INBOX
 
 > 使用者的原話與零散想法先放這裡，不必整理、不必完整。
-> 只增不改。`inbox-triage` 分類後在行尾標記去向，例如 `→ H-003`、`→ OQ-012`、`→ 併入 H-001 規則 R2`、`→ 不做（D-009）`。
+> 只增不改。照 `oq` 的「新想法、新需求（INBOX）」分類後在行尾標記去向，例如 `→ H-003`、`→ OQ-012`、`→ 併入 H-001 規則 R2`、`→ 不做（D-009）`。
 
 ## 未分類
 
@@ -8089,12 +8087,12 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
 ## 開場訊息（另開執行者 session 時，lead 存下給它的開場訊息；可空）
 
 <!-- lead 填單時照抄下面範本、換掉 <repo>／T-xxx／<分支>，再刪掉這段說明；不另開 session 就寫（無）。
-- 命名：執行者 session「<repo> T-xxx <8 字內短題>」；lead 是「<repo> main」。<repo> 取法同 switch 第 4 步。
+- 命名：執行者 session「<repo> T-xxx <8 字內短題>」；lead 是「<repo> main」。<repo> 取法同 handoff「換線」第 4 步。
 - 派工順序：寫好本任務單並推送 → create_session（帶名稱與下面的開場訊息）→ 在 STATE.md「並行 session」填 ID、提交 STATE。
 - 退化：沒有 create_session → 開場訊息交給使用者，一句話請他開新 session、命名、貼上；ID 寫「無」。別的帳號：開場訊息交給使用者，請他到 <帳號> 開 session 並貼上，ID 由他回報或寫「無」。沒有 get_session → 看分支與任務單狀態。沒有 archive／改名工具 → 一句話請使用者做，只提一次。
 -->
 
-你是 <repo> 的執行者 session，不是 lead。只做 .flywheel/state/tasks/T-xxx.md，在分支 <分支> 工作。不向使用者提問：缺資訊寫在任務單附預設，照預設繼續。不改 STATE.md，不命名、封存或開新 session，不做 switch。做完把結果與交接寫回任務單，狀態寫『待收』，推送分支，最後一行寫『T-xxx 待收』。
+你是 <repo> 的執行者 session，不是 lead。只做 .flywheel/state/tasks/T-xxx.md，在分支 <分支> 工作。不向使用者提問：缺資訊寫在任務單附預設，照預設繼續。不改 STATE.md，不命名、封存或開新 session，不換線。做完把結果與交接寫回任務單，狀態寫『待收』，推送分支，最後一行寫『T-xxx 待收』。
 
 ---
 
@@ -8129,7 +8127,6 @@ description: 需求分析。把 INBOX 的原話磨成假設卡、規則與例子
 tools: Read, Grep, Glob, Write, Edit
 model: inherit
 skills:
-  - inbox-triage
   - example-mapping
   - oq
 ---
@@ -8317,7 +8314,7 @@ description: fly 第一次裝進一個專案時使用，不論專案是剛開始
 
 | 階段 | 特徵 | 接上方式 |
 | --- | --- | --- |
-| early | 還沒有可執行的東西，需求還在談 | 完整流程，從 `inbox-triage` 開始 |
+| early | 還沒有可執行的東西，需求還在談 | 完整流程，從 `oq` 的「新想法、新需求（INBOX）」開始 |
 | mid | 有程式、有部分測試，功能持續增加 | 新需求走完整流程；既有程式碼不回頭補文件，**碰到哪裡才補哪裡** |
 | late | 功能大致完成，在收尾與修正 | 只用 `resume`、`handoff`、`oq`、`change-triage`、`verify`；新功能才寫假設卡 |
 | maintenance | 已上線，以修問題與小改為主 | 同 late；每個修正先補一個會失敗的測試 |
@@ -8634,12 +8631,12 @@ description: 要把 L1 的假設卡磨成規則與具體例子、準備通過 Do
 ````markdown
 ---
 name: handoff
-description: Session 即將結束、要切換任務、或使用者說要離開時使用。把現況寫進檔案，讓下一個 session 能直接接手。
+description: Session 即將結束、要切換任務、或使用者說要離開時使用；要換線時也用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」，或用量到 `budget.switch_at_tokens`（預設都是 0，不提醒）。把現況寫進檔案，讓下一個 session（換線時是新的「<repo> main」）能從檔案直接接手。
 ---
 
-# handoff：把現況寫進檔案
+# handoff：把現況寫進檔案；交接並換線
 
-> 模型層級：light｜五步驟：簡化
+> 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
 
 原則：寫給一個完全沒看過這段對話的接手者。他只會讀檔案。
 
@@ -8647,7 +8644,7 @@ description: Session 即將結束、要切換任務、或使用者說要離開�
 
 - 一個任務告一段落（完成、待驗收、擱置）。
 - 要切換到另一個任務之前。
-- hook 提醒先寫檔（save）時；換線時由 `switch` 呼叫本 skill。
+- hook 提醒先寫檔（save）時；要換線時做完「步驟」1～5，接著做下面「換線」一節。
 - 使用者表示要離開或換裝置。
 
 不要等到最後一刻。寧可多做幾次，每次只花一分鐘。
@@ -8673,48 +8670,52 @@ description: Session 即將結束、要切換任務、或使用者說要離開�
 ## 自我檢查
 
 問自己：如果這段對話現在消失，只剩檔案，接手者能不能不問任何人就做出下一個動作？不能就補寫。
-````
 
-## `.flywheel/kit/skills/inbox-triage/SKILL.md`
+## 換線
 
-````markdown
----
-name: inbox-triage
-description: 使用者丟出新想法、新需求、順口提到的事，或 INBOX.md 有未分類項目時使用。先記下原話，再分類到正確的位置，不打斷進行中的工作。
----
+原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線，或用量到 `budget.switch_at_tokens`（預設 0）時提醒；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
 
-# inbox-triage：接住零散的需求
+1. **先做完手上這一步**：檔案不改到一半、測試不跑到一半；有改程式就跑 `fly check --fast`。紅燈時不修了，把紅燈和錯誤訊息寫進交接，照樣換線。
+2. **交接**：照上面「步驟」1～5 做完整的交接（任務單、散落資訊、STATE、帳本、提交）；第 6 步的回報併到下面第 7 步。
+3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列五項（沒有這一節就在「等使用者」前面加上）：
+    ```
+    - 第一句：<新對話開頭要先對使用者說的話>
+    - 換線時間：<YYYY-MM-DD HH:MM>
+    - 舊對話：<改名後的名稱>
+    - 舊對話 ID：<目前這段對話的 session ID，可用 get_session 取得；取不到寫「無」>
+    - 舊帳號：<STATE lead 列的帳號欄；空白寫「無」>
+    ```
+    - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
+    - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
+4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
+    - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
+    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID；新 lead 接手時把 lead 列的 ID 與帳號改成自己的。
+5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
+    - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
+    - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
+6. **記帳**：在 `LEDGER.md` 這一列的備註寫「換線」。
+7. 用 `brief` 格式告訴使用者已換線、新對話叫什麼名稱，在「下一步」之前一句說「新對話接手後會封存舊的『<舊名>』，內容都在檔案」。這段對話不封存自己（D-078），之後也不再開始新的工作。
 
-> 模型層級：standard｜五步驟：質疑（誰要的、為了什麼）、刪除（和目標無關的先不處理）
+## 新對話接手時
 
-需求是慢慢磨出來的。使用者不需要一次講清楚，也不需要知道流程。你的工作是接住、歸位。
+session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
 
-## 步驟一：先記原話
+1. 照 `resume` skill 接手。
+2. **封存舊對話**：檔案接得上、「換線待接」有「舊對話 ID」時，用 `archive_session` 封存舊對話；舊帳號和本段帳號不同時工具封存不了，改請使用者到 <舊帳號> 封存『<舊名>』（工具沒直接列出時同樣先用 ToolSearch 找）。（H-001 R8）
+3. 先對使用者說「第一句」；在「下一步」之前一句回報「舊對話已封存」；沒有工具或沒有 ID 時，改用一句話請使用者自己封存舊的『<舊名>』。（D-053）
+4. 把「換線待接」改回（無）。
+5. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
 
-使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」（這就是成熟度 L0：只有原話、還沒有假設卡），然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
+## 不要做
 
-## 步驟二：分類（在任務空檔或使用者要求時）
+- 舊對話不要封存自己：封存會收掉它的機器，交接可能還沒推送完；由新對話封存。
+- 壓縮後看到「你是舊對話」：只做完「換線」第 5～7 步，不接手、不把換線待接改回（無）。
 
-逐項判斷，移到「已分類」並在行尾標記去向：
+## 規則來源
 
-| 這句話是 | 去向 |
-| --- | --- |
-| 一個新的目的或想要的結果 | 先比對 `hypotheses/` 各卡的會讓／達成：重疊就併入舊卡；仍要另開就開 `H-xxx`（L0→L1：需求擁有者具名、「我們相信」照原話寫、INBOX 行尾標 → H-xxx；可先缺基準值），『關聯』寫重疊哪張、為什麼另開（H-012） |
-| 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
-| 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
-| 一個問題或不確定的事 | `OQ.md`（依 `oq` skill） |
-| 一個已經做出的決定 | `DECISIONS.md` |
-| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』（H-013） |
-| 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
-
-## 規則
-
-- 使用者說的是解法時，不要直接照做，也不要否定。問一句：「這是為了讓誰可以做到什麼？」
-- 一次分類最多向使用者追問 3 個問題。其餘寫成 OQ。
-- 不要替使用者補完需求。他沒說的，不寫進假設卡。
-- 建立新假設卡時，在備註寫一句「換個問法」：這件事會不會根本不用做，或該做別的。只寫備註，不追問使用者。（src: 人：使用者，試行）
-- 進行中出現的新想法只記不打斷；這段工作收尾、handoff 前才問要不要分類。（H-006 R7a）
-- A 級（方向、範圍、不可逆、花錢）不等門檻，記下後就用 `decision-card`。（H-006 R7c）
+- H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
+- D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
+- H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。D-117～D-120（T-039）：換線待接記舊帳號，跨帳號由使用者封存。
 ````
 
 ## `.flywheel/kit/skills/onboard/SKILL.md`
@@ -8834,12 +8835,12 @@ description: 開發者第一次在裝了 flywheel 的專案開口說話、說「
 ````markdown
 ---
 name: oq
-description: 使用者說『不確定』『要問一下別人』『還沒想好』，或問『還有哪些問題沒回答、快到期』『待回覆』時使用；你遇到只有使用者能答的問題也用。記成待確認問題（OQ），附預設答案與期限，工作照預設繼續。
+description: 使用者說『不確定』『要問一下別人』『還沒想好』，或問『還有哪些問題沒回答、快到期』『待回覆』時使用；你遇到只有使用者能答的問題也用。記成待確認問題（OQ），附預設答案與期限，工作照預設繼續。使用者丟出新想法、新需求、順口提到的事，或 INBOX.md 有未分類項目時也用：先記下原話，再分類到正確的位置，不打斷進行中的工作。
 ---
 
-# oq：管理待確認問題
+# oq：管理待確認問題；接住零散的需求
 
-> 模型層級：standard｜五步驟：質疑（這個問題真的需要問人嗎）、刪除（問過的不再問）
+> 模型層級：standard｜五步驟：質疑（這個問題真的需要問人嗎；新想法是誰要的、為了什麼）、刪除（問過的不再問；和目標無關的先不處理）
 
 OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、不遺失、不騷擾使用者。
 
@@ -8881,6 +8882,30 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 - 同一個問題不要問第二次。提問前先搜尋 `OQ.md` 和 `fly decisions` 的輸出（只有現行的決定）。
 - 用例子提問，不要用抽象問題。「主管張三能不能看到李四負責的客戶 A 的訂單？」比「權限模型要多細？」好回答。
 - 接受「不知道」。那就用預設假設，並把期限往後訂。
+
+## 新想法、新需求（INBOX）
+
+需求是慢慢磨出來的。使用者不需要一次講清楚，也不需要知道流程。你的工作是接住、歸位。
+
+**先記原話**：使用者在任何時候提到新東西，先把他的原話加進 `.flywheel/state/INBOX.md` 的「未分類」（這就是成熟度 L0：只有原話、還沒有假設卡），然後繼續原本的工作。不要當場展開討論，除非他明確要求現在處理。
+
+**分類**（在任務空檔或使用者要求時）：逐項判斷，移到「已分類」並在行尾標記去向：
+
+| 這句話是 | 去向 |
+| --- | --- |
+| 一個新的目的或想要的結果 | 先比對 `hypotheses/` 各卡的會讓／達成：重疊就併入舊卡；仍要另開就開 `H-xxx`（L0→L1：需求擁有者具名、「我們相信」照原話寫、INBOX 行尾標 → H-xxx；可先缺基準值），『關聯』寫重疊哪張、為什麼另開（H-012） |
+| 既有假設的補充規則或例子 | 併入該假設卡的「規則與例子」 |
+| 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
+| 一個問題或不確定的事 | `OQ.md`（照上面「新增」） |
+| 一個已經做出的決定 | `DECISIONS.md` |
+| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』（H-013） |
+| 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
+
+- 使用者說的是解法時，不要直接照做，也不要否定。問一句：「這是為了讓誰可以做到什麼？」
+- 不要替使用者補完需求。他沒說的，不寫進假設卡。
+- 建立新假設卡時，在備註寫一句「換個問法」：這件事會不會根本不用做，或該做別的。只寫備註，不追問使用者。（src: 人：使用者，試行）
+- 進行中出現的新想法只記不打斷；這段工作收尾、handoff 前才問要不要分類。（H-006 R7a）
+- A 級（方向、範圍、不可逆、花錢）不等門檻，記下後就用 `decision-card`。（H-006 R7c）
 ````
 
 ## `.flywheel/kit/skills/refine/SKILL.md`
@@ -8966,10 +8991,10 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 ## 步驟
 
 SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
-1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `switch` skill 的「新對話接手時」做。
+1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `handoff` skill 的「新對話接手時」做。
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。重派接手的：先 fetch 任務分支、讀進度行，從下一步做；標待收時 lead 不在又沒有看門狗，就推播通知使用者「T-… 待收，main 不在；開一段對話說『接手』就好」（沒有推播工具就寫成回覆最後一行）。
    SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。
-   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `switch` 第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
+   **開場命名**（lead）：「換線待接」是（無）、STATE「並行 session」沒有其他未封存的 lead 列時，用 get_session 看名稱，不是「<repo> main」（`<repo>` 取法同 `handoff`「換線」第 4 步）就用 set_session_title 改名，並在「並行 session」登記 lead 列（填本段 session ID 與帳號）。工具沒列出先 ToolSearch；仍沒有就在回報加一句「請把這段對話命名為『<repo> main』」，只提一次。
 2. 讀「進行中」每個任務的任務單，重點看最下面的「交接」區。「並行 session」的進行中列用 get_session 查（沒有就看分支與任務單狀態）並 fetch 分支；任務單「待收」就照 `verify` 逐張驗收（兩張以上每張各開一位驗收員、一張一列結論，不合併，T-092）：通過就合併、archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 `fly gc --apply`，退回用 send_message（沒有就另開執行者 session）。判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態（例：「執行者 3 小時沒更新，分支停在 abc123」）（T-087）。收下 `T-draft`／`D-draft`／`OQ-draft` 草稿時改成正式編號，草稿行尾標 `〔→ T-045〕`。
 3. 讀 `.flywheel/state/OQ.md` 中狀態為 `open`、`assumed` 的列。找出已過期限但仍是 `open` 的，依 `oq` skill 改為 `assumed`。也讀 `answered` 的列與 `GLOSSARY.md`：已答的不重問，用詞照程度表；回給使用者的話不夾任務單或假設卡編號（T-…、H-…），改說那件事的白話名稱（GLOSSARY 標「懂」的除外，T-096）。
 4. 執行 `fly decisions`，讀現行的決定（被取代的不列，原檔不必讀）。
@@ -9150,67 +9175,6 @@ description: 需求已經有規則與例子（L2），要寫成規格與介面�
 - [ ] 假設卡成熟度改為 L3
 ````
 
-## `.flywheel/kit/skills/switch/SKILL.md`
-
-````markdown
----
-name: switch
-description: 要換線時使用：使用者說要換線、開新對話；或 `budget.switch_after_compacts` 設成 N 時，自動壓縮後 session-start 提醒「這段對話已壓縮 N 次」，或用量到 `budget.switch_at_tokens`（預設都是 0，不提醒）。寫好交接，讓新的「<repo> main」從檔案接著做。
----
-
-# switch：交接並換線
-
-> 模型層級：light｜五步驟：簡化（換線只做交接與開新對話，不在這裡做別的事）
-
-原則：主對話靠自動壓縮延續；`budget.switch_after_compacts` 預設不提醒（0），設 N 才在第 N 次壓縮起提醒換線，或用量到 `budget.switch_at_tokens`（預設 0）時提醒；說「換線」隨時可換。換線不先問使用者（H-001 R2、R6、R7）。新對話只靠檔案接手，使用者不必補充說明。
-
-## 步驟
-
-1. **先做完手上這一步**：檔案不改到一半；有改程式就跑 `fly check --fast`。紅燈時不修了，把紅燈和錯誤訊息寫進交接，照樣換線。
-2. **交接**：照 `handoff` skill 做完整的交接（任務單、散落資訊、STATE、帳本、提交）。
-3. **換線待接**：在 `STATE.md` 的「換線待接」一節寫下下列五項（沒有這一節就在「等使用者」前面加上）：
-    ```
-    - 第一句：<新對話開頭要先對使用者說的話>
-    - 換線時間：<YYYY-MM-DD HH:MM>
-    - 舊對話：<改名後的名稱>
-    - 舊對話 ID：<目前這段對話的 session ID，可用 get_session 取得；取不到寫「無」>
-    - 舊帳號：<STATE lead 列的帳號欄；空白寫「無」>
-    ```
-    - 還在等使用者回答時，第一句就是那個問題的原文，問題也照 `oq` skill 寫進 `OQ.md`。
-    - 沒有等回答時，第一句寫「已換線，接著做：<下一個動作>」。
-4. **名稱**：`<repo>` 優先用 `git remote get-url origin` 最後一段的 repo 名稱（去掉 `.git`）；沒有 remote 才用 git 根目錄的資料夾名稱。（src: F-016）
-    - 舊名：「<repo> main（YYYY-MM-DD）」，同一天已經有這個名稱就加「-2」「-3」。
-    - 新名：「<repo> main」。STATE 的「並行 session」照原樣留著，新 lead 一起接手；只改 lead 列的名稱與 ID；新 lead 接手時把 lead 列的 ID 與帳號改成自己的。
-5. **開新對話**：新對話的工作目錄一定是 git 根目錄，不是它的上層，否則 `.claude/` 的 hook 與 agent 不會載入。（src: F-019）看環境有沒有改名與開新對話的工具：工具清單沒直接列出 `create_session`、`set_session_title`、`archive_session` 時，先用 ToolSearch 搜尋，搜過仍沒有才算沒有。不要停在「沒有工具換線」。（H-001 R8）
-    - 有：先把目前這段對話改成舊名，再開一段新對話命名為新名，開場訊息寫「依 .flywheel/state/STATE.md 的換線待接接手」。
-    - 沒有：用一句話請使用者自己開新對話，並命名為新名；目前這段對話的名稱也請他改成舊名。
-6. **記帳**：在 `LEDGER.md` 這一列的備註寫「換線」。
-7. 用 `brief` 格式告訴使用者已換線、新對話叫什麼名稱，在「下一步」之前一句說「新對話接手後會封存舊的『<舊名>』，內容都在檔案」。這段對話不封存自己（D-078），之後也不再開始新的工作。
-
-## 新對話接手時
-
-session-start hook 會把「換線待接」放在「fly 現況」之前（H-008 的 ⚠ 提醒在更前面）。對話開頭沒有看到 hook 輸出的「fly 現況」：工作目錄可能不是 git 根目錄，先告訴使用者，請他在 git 根目錄重開，再手動讀 STATE 接手。（src: F-019）
-
-1. 照 `resume` skill 接手。
-2. **封存舊對話**：檔案接得上、「換線待接」有「舊對話 ID」時，用 `archive_session` 封存舊對話；舊帳號和本段帳號不同時工具封存不了，改請使用者到 <舊帳號> 封存『<舊名>』（工具沒直接列出時同樣先用 ToolSearch 找）。（H-001 R8）
-3. 先對使用者說「第一句」；在「下一步」之前一句回報「舊對話已封存」；沒有工具或沒有 ID 時，改用一句話請使用者自己封存舊的『<舊名>』。（D-053）
-4. 把「換線待接」改回（無）。
-5. 這個任務結束時，在 LEDGER 的備註加「補充 N／1 次」。N 是使用者重講了檔案裡沒有的事的次數；沒有就寫 0。
-
-## 不要做
-
-- 不要在檔案改到一半、測試跑到一半時換線，也不要為了換線再問使用者要不要換。
-- 舊對話不要封存自己：封存會收掉它的機器，交接可能還沒推送完；由新對話封存。
-- 壓縮後看到「你是舊對話」：只做完第 5～7 步，不接手、不把換線待接改回（無）。
-
-## 規則來源
-
-- H-001 R1～R4（adam，2026-12-06）；規格 `specs/H-001-switch.md`。
-- D-033（2026-12-10）：改以壓縮為主，Stop hook 不再因用量擋下；第 3 次壓縮後才提醒換線（H-001 R5、R6）。
-- F-016：repo 放在子資料夾時名稱變成「repo main」；F-019：新對話開在 repo 上層，hook 與 agent 都沒載入。
-- H-001 R8、D-077、D-078（2026-12-12）：沒列出工具就先搜尋、換線走到底；由新對話封存舊對話，取代 H-006 R2a。D-117～D-120（T-039）：換線待接記舊帳號，跨帳號由使用者封存。
-````
-
 ## `.flywheel/kit/skills/teach/SKILL.md`
 
 ````markdown
@@ -9346,42 +9310,40 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-93fde16e53a59e05436db00e028d92b9da8cbe292f8ebd5fddc78cd741b441c0  kit/VERSION
-015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
+f6e9ce7ad2e0ce223fc1e612a89daff3d82f63602ce892c2dd9cb37c2e585ba6  kit/VERSION
+0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-95abcb5e9350b0d842ba7fd4d3bc21230aa30932439d204b5cff9d0f00c4d78c  kit/agents-block.md
-6946596fb45162fe05fb2d3cd66c580f71cbdf6d9ba7331a344479f687644b01  kit/docs/design.md
+e3749f93f3dc84aa2aee8c49ccb92bbaa63471c4d35539662842c99d7a6cbcc3  kit/agents-block.md
+3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
-c00d18cbc92378a8493217111f4259d4698ce51d6bc508a7b73b6d95d1198d39  kit/docs/experiment.md
-dc49f6c88b36f3da4d67c990158f2f302bc148c2be7fb4f28f447dd4ba6c23bc  kit/docs/install.md
-1039249739a3d1a1216ae4038e46b42e5fde3be26f582216a0f088fed488f6f1  kit/docs/models.md
+3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
+5b2b37ed0afa5ca3530bc00462a662f06189474a3533b41de329697ea88f7bdc  kit/docs/install.md
+f65a387dd6d433865c0a07f1c7eabd2eafeb195b3b3b5035b706f7663a10f4e5  kit/docs/models.md
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
-7546f110ba290073e3169cf237fa10a78d5b592fb6fe7c5cc8afb080850f6cc4  kit/skills/adopt/SKILL.md
+f139a337200686268077ba8ee4d8d769ac145d5586c28ae6009b89b4c5fb0836  kit/skills/adopt/SKILL.md
 5c92281e6fbece2787d959ff1b48f4d934d45693876e5f615b03d9c8c7ee3c45  kit/skills/brief/SKILL.md
 6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 4eae3880a93cff11db98c9781e2c41f5a5e1d21e87e2a7dbd93f7a0f9f5d915c  kit/skills/decision-card/SKILL.md
 53192491640d36e2695830b836c51e996784fd18810792d341b056e3a8dc8473  kit/skills/example-mapping/SKILL.md
-37bdb8e7fee441e50572ff6707f677b6d551b89b201352687fbac910add5ded8  kit/skills/handoff/SKILL.md
-a4a4582103a0cc23ff03cacac3801c84e86704ba0cfdcb59fed965f3a67d906f  kit/skills/inbox-triage/SKILL.md
+f0f78050661f09e104a37bfa9e81b10eae19e8262f5acd17a63569ad05ab392f  kit/skills/handoff/SKILL.md
 2eef416617aaf3a54e587825bb2c13d81cacea5c8f9562ea89a30afe4234dd5c  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-0dff695ed0f876dfd16bc89b215a1423826686ec3ca35668b8adab0bd60c675c  kit/skills/oq/SKILL.md
+d835e28963fb0ace3404bcf6b33f63fe11e167c9a9500dd86bedc61b3b9993f8  kit/skills/oq/SKILL.md
 11d2ab8ad7c93fb81046bcaea91911bfa809555d93851eb423ceaf896a8ffd61  kit/skills/refine/SKILL.md
-dd6ac2de2fb36843ede615c01f38f497504fcbf4821614b25ad108567ee922d1  kit/skills/resume/SKILL.md
+cc6aedc39e7f83de6e9958a7500774b8c1b7418c6e90741c03222027f66313bb  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md
 60c3c466b9aaf9083440f048fa94bd3bbc24d4ba380a1571fef711f67cd80472  kit/skills/spec-writer/SKILL.md
-7b510da4be745d8739bb3a8e6d7d925d65d4d5bc1824747169dcdf2e96e0798a  kit/skills/switch/SKILL.md
 083e1300d2ef9ed7fca931c740cad20c7646f592c900aa9c363ac5740a9d84bc  kit/skills/teach/SKILL.md
 5735193d23ef3fc91244c1bf8fe8ea888e63469b766b4f1b1ad5eedff0b3e73c  kit/skills/verify/SKILL.md
 f96f24fb565e563bd4828d0251e4f8d87185585a3a494e095eed37791fbc7747  kit/templates/DECISIONS.md
 d595222c12946b9ab7e504878ee59d0d06e0dfef1cd27510753f488a2acb2804  kit/templates/GLOSSARY.md
-df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/INBOX.md
+36082a997bb3c70d5332939ab91592ad49e00025f140f73f14ce6dca196d87ac  kit/templates/INBOX.md
 3166319e3424e658b78264000f2ce71a65bf465aad7d85b01cec8fa82bdd8ef6  kit/templates/KNOWHOW.md
 8372f12c98ec1e00b6beeec69a15b53962afa3fbfac61366b0c1ec40e2c5a6a2  kit/templates/LEDGER.md
 27258455ac06d7d0fa42959264ceecf8391c7dde9f760540b44e28c7c0a94641  kit/templates/ONBOARDING.md
@@ -9390,7 +9352,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 078cd2edba78ba236871058bedbbcbfd58ed3d1cd8ce37bf0bc794aed464018d  kit/templates/hypotheses/_TEMPLATE.md
 16fe48cbb75f1b49c17e3241991a3d944bff63caddc5519da017e45008addc45  kit/templates/project.json
-aa257383245750093ef1ca787beecf254e3550de70c71c843e4fa10b4af4f9df  kit/templates/tasks/_TEMPLATE.md
+5930ec46e5195df368c4a937acdf7bf0f113e900b13d4ba1e2edaf95923555e7  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````
 

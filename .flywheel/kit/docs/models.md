@@ -9,7 +9,7 @@
 | 層級 | 做什麼 | 需要的能力 | 用在哪些工作 |
 | --- | --- | --- | --- |
 | strong | 判斷與取捨 | 能發現資訊不足並停下來；能把技術問題翻成結果差異 | adopt、example-mapping、spec-writer、decision-card、change-triage、teach、retro、refine |
-| standard | 照規格做事 | 能穩定地改檔案、跑指令、依錯誤訊息修正 | build-loop、verify、inbox-triage、oq、onboard |
+| standard | 照規格做事 | 能穩定地改檔案、跑指令、依錯誤訊息修正 | build-loop、verify、oq、onboard |
 | light | 整理與搬運 | 能照固定格式輸出 | resume、handoff、brief |
 
 只有一個模型時，三層都用它。只有兩個時，較強的做 strong，另一個做 standard 與 light。

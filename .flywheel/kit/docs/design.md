@@ -60,8 +60,8 @@ flowchart TD
 
 | 等級 | 名稱 | 長在哪裡 | 進入條件 | 誰改 |
 | --- | --- | --- | --- | --- |
-| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（inbox-triage 步驟一） |
-| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（inbox-triage） |
+| L0 | 原話 | `INBOX.md`「未分類」的一行 | 使用者提到新東西，原話記下來 | 任何角色（oq「先記原話」） |
+| L1 | 假設草稿 | `hypotheses/H-xxx.md` | 從 L0 分類成「新的目的或想要的結果」並建卡：需求擁有者寫具名的人、「我們相信」照原話寫（沒說的留空或寫待補）、INBOX 那一行移到「已分類」並在行尾標 `→ H-xxx`；基準值可以先缺 | analyst／lead（oq 的 INBOX 分類） |
 | L2 | 例子齊全 | 同上 | DoR 全部成立 | analyst（example-mapping） |
 | L3 | 規格完成 | 同上＋`specs/` | 規格與契約寫好 | architect（spec-writer） |
 | L4 | 已交付 | 同上 | 追溯到它的任務全部完成，並確認交付 | lead（`fly next` 提示） |
@@ -69,7 +69,7 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> L0: inbox-triage 步驟一\n原話寫進 INBOX「未分類」
+    [*] --> L0: oq 先記原話\n原話寫進 INBOX「未分類」
     L0 --> L1: 分類成「新的目的或想要的結果」\n建立 H-xxx，INBOX 行尾標 → H-xxx
     L0 --> [*]: 分類到其他去向\n（併入既有卡、OQ、DECISIONS、change-triage、暫不處理）
     L1 --> L2: example-mapping DoR 全部成立
@@ -87,10 +87,9 @@ stateDiagram-v2
 | skill | 質疑 | 刪除 | 簡化 | 加速 | 自動化 | 說明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | adopt | ● | ● | | | | 先看已有什麼，重疊的停用 |
-| inbox-triage | ● | ● | | | | 誰要的、為了什麼；無關的先不處理 |
 | example-mapping | ● | ● | | | | 沒有例子的規則不算數；太多就拆 |
 | decision-card | ● | | ● | | | 問結果不問手段；最多 3 個選項 |
-| oq | ● | ● | | | | 真的要問人嗎；問過的不再問 |
+| oq | ● | ● | | | | 真的要問人嗎；問過的不再問；新想法是誰要的、為了什麼，無關的先不處理 |
 | change-triage | ● | ● | | | | 選項一定包含「不改」 |
 | spec-writer | | ● | ● | | | 只寫規則需要的 |
 | build-loop | | | ● | ● | | 最少的程式；每步都檢查。不質疑需求 |
