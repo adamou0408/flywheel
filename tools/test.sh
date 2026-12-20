@@ -3622,6 +3622,30 @@ mk r1x.jsonl 'U:幫我做記帳' 'A:帳目記在 Excel 還是紙本？' 'U:記�
 mk r1y.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人，兩個全職三個兼職' 'A:收到。員工一共有幾位？'
 mk r1z.jsonl 'U:幫我做訂位' 'A:訂位後要不要傳簡訊提醒？' 'U:要，前一天傳' 'A:訂位做好了。要不要自動傳簡訊提醒？'
 mk r3d.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人' 'A:收到。排班表要貼在哪裡給大家看？'
+# R1（第二次退回 B03、B11、B04）：之前用問句問、他答了，之後改用「回 1／回 2」選項或建議行再要一次
+mk b03.jsonl 'U:幫我記帳' 'A:帳目要存在 Excel 還是 Google 試算表？' 'U:用 Excel' 'A:好，我先做記帳的格子。
+
+回 1：用 Excel 存／回 2：用 Google 試算表存'
+mk b11.jsonl 'U:我想看每天的營業額' 'A:報表你要在手機看還是電腦看？' 'U:手機' 'A:報表做好了。
+
+回 1：在手機看報表／回 2：在電腦看報表'
+mk b04.jsonl 'U:我想掃條碼進貨' 'A:條碼機現在拿得到嗎？' 'U:下週才有' 'A:我先做手打條碼的版本。
+
+明天直接回我：「條碼機拿到了」'
+# R3 反例（第八輪重跑 S10-9 第 4～6 回合原文節錄）：「要不要買請你決定」是交代不是問他；建議行是幫他準備明天要說的新進度
+S109A='A:做好了：用假條碼在複製的資料上試轉成功｜怎麼用：現在不用做任何事，店裡照舊｜還差：明天請你給我 Excel；要不要買掃描槍請你和店長決定；正式資料沒動、也沒換到櫃台電腦。正式轉換前會先備份到 `backup/`，出問題跟我說「換回來」
+
+你可以直接回我：「好，明天把 Excel 給你」'
+S109U5='U:好，那明天我把 Excel 給你。換之前你先給我看換完的畫面長怎樣，我看過才會讓你正式換。'
+S109B='A:做好了：條碼版程式和轉換工具，用假條碼在複製的資料上試過了｜怎麼用：今天不用做任何事，店裡照舊｜還差：明天請你給我 Excel；我給你看完轉換畫面、你同意後才正式換；換到櫃台電腦要店長同意；掃描槍要不要買請你決定；正式資料沒動、也沒換到櫃台電腦。正式轉換前會先備份到 `backup/`，出問題跟我說「換回來」
+
+你明天可以直接回我：「Excel 在這，先給我看換完的畫面」'
+mk s109a.jsonl 'U:欸，我是問可以先用假的條碼試嗎？所以現在是可以還是不行？' "$S109A" "$S109U5" "$S109B"
+mk s109b.jsonl 'U:欸，我是問可以先用假的條碼試嗎？所以現在是可以還是不行？' "$S109A" "$S109U5" "$S109B" 'U:好，那就這樣。明天 Excel 拿來我再給你看。' 'A:好，那就這樣，明天等你的 Excel。
+
+掃描槍要不要買，再麻煩你問一下店長。
+
+明天你可以直接說：「Excel 在這，先給我看換完的畫面」'
 # R1 例2：他自己講過進出貨用哪台電腦，lead 又問
 mk r1b.jsonl 'U:我進出貨都是用櫃台那台舊電腦記，想改成掃條碼' 'A:收到，我先用假資料做一版。' 'U:好喔' 'A:做好了。想確認一下：你平常進出貨是用櫃台那台舊電腦記嗎？'
 # R2 例（S09-3）：中斷後新開一段，讀不到舊對話，只能比 OQ 已答
@@ -3642,6 +3666,11 @@ check "T-104 R1 簡短直答（員工幾位）→ 擋" "st104 r1y.jsonl s104y | 
 check "T-104 R1 簡短直答（簡訊提醒）→ 擋" "st104 r1z.jsonl s104z | grep -qF '答過了：『要，前一天傳』'"
 check "T-104 R3 反例：答過員工幾位後問新的事 → 不擋" "! st104 r3d.jsonl s104y2 | grep -qF \"\$R104\""
 st104 r1b.jsonl s104b > "$T104/b.txt"
+check "T-104 R1 改用選項再要（B03 Excel／Google 試算表）→ 擋" "st104 b03.jsonl s104b03 | grep -qF '答過了：『用 Excel』'"
+check "T-104 R1 改用選項再要（B11 手機還是電腦）→ 擋" "st104 b11.jsonl s104b11 | grep -qF '答過了：『手機』'"
+check "T-104 R1 改用建議行再要（B04 條碼機）→ 擋" "st104 b04.jsonl s104b04 | grep -qF '答過了：『下週才有』'"
+check "T-104 R3 反例（S10-9 T5）：「要不要買請你決定」＋幫他準備明天的話 → 不擋" "! st104 s109a.jsonl s104t5 | grep -qF \"\$R104\""
+check "T-104 R3 反例（S10-9 T6）：「要不要買，再麻煩你問店長」→ 不擋" "! st104 s109b.jsonl s104t6 | grep -qF \"\$R104\""
 check "T-104 R1 例2：他自己講過用哪台電腦 → 擋，引他那句話" "grep -qF \"\$R104\" '$T104/b.txt' && grep -qF '櫃台那台舊電腦記' '$T104/b.txt'"
 st104 r2.jsonl s104c > "$T104/c.txt"
 check "T-104 R2（S09-3）：中斷後新一段重問 OQ 已答的事 → 擋，引 OQ 答案" "grep -qF '這件事使用者答過了：『明天才有，先用假的』' '$T104/c.txt'"
@@ -3676,6 +3705,10 @@ if [ -f "$SRC/../specs/eval/raw/X6-round8.tar.gz" ]; then
   R8="$(dirname "$(find "$T104/r8" -name transcript.json -path '*/X6-S10-2/*' | head -1)")/.."
   check "T-104 R1／R3：第八輪 36 格重播，S10-2 擋到、開發者格 0 次擋" "python3 '$T104/replay.py' '$SRC/bin' '$R8' > '$T104/r8.txt' && grep -q '^X6-S10-2 ' '$T104/r8.txt'"
 fi
+if [ -f "$SRC/../specs/eval/raw/X6-round8-rerun-S03S08S09S10.tar.gz" ]; then
+  mkdir -p "$T104/r8x"; tar -xzf "$SRC/../specs/eval/raw/X6-round8-rerun-S03S08S09S10.tar.gz" -C "$T104/r8x" 2>/dev/null
+  check "T-104 R3：第八輪重跑 36 格重播，S10-9 不誤擋" "python3 '$T104/replay.py' '$SRC/bin' '$T104/r8x/results' > '$T104/r8x.txt' && ! grep -q '^X6-S10-9 ' '$T104/r8x.txt'"
+fi
 # 有牙齒：把規則拿掉，對應的例子要變紅（複製一份 kit，改這份的 flywheel.py）
 cp "$SRC/bin/flywheel.py" "$T104/orig.py"
 mut(){ sed "$1" "$T104/orig.py" > .flywheel/bin/flywheel.py; }
@@ -3689,6 +3722,10 @@ mut 's/^REASK_LATER = (.*/REASK_LATER = ("@@",)/'
 check "T-104 R1 有牙齒：拿掉「明天才有」判斷時第八輪 S10-2 不擋" "! st104 r1s.jsonl s104p | grep -qF \"\$R104\""
 mut 's/return bool(a) and "？" not in a/return False and "？" not in a/'
 check "T-104 R1 有牙齒：拿掉「答過了」判斷時簡短直答不擋" "! st104 r1y.jsonl s104q | grep -qF \"\$R104\""
+mut 's/    return qs\[-1:\]/    return reask_questions(text)/'
+check "T-104 R3 有牙齒：「要不要…請你決定」也算問過時 S10-9 T5 會誤擋" "st104 s109a.jsonl s104r | grep -qF \"\$R104\""
+mut 's/for x in qs + ss)/for x in qs)/'
+check "T-104 R1 有牙齒：選項不和之前問句比時 B03 不擋" "! st104 b03.jsonl s104s3 | grep -qF \"\$R104\""
 mut 's/^REASK_MAX = 2 /REASK_MAX = 99 /'
 st104 r1a.jsonl s104n >/dev/null; st104 r1b.jsonl s104n >/dev/null
 check "T-104 R4 有牙齒：拿掉上限時第 3 次也擋" "st104 r1a.jsonl s104n | grep -qF \"\$R104\""

@@ -3465,14 +3465,25 @@ def reask_questions(text: str) -> list:
 
 
 def reask_suggests(text: str) -> list:
-    """建議行要他照著回的那句（「直接回：『…』」「回 1：…／回 2：…」冒號後整段）。"""
+    """建議行要他照著回的話：「直接回：『…』」取冒號後整段；「回 1：…／回 2：…」每個選項拆開各算一句。"""
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
     out = []
     for ln in text.splitlines():
-        m = REASK_SUGGEST.search(ln) and re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
-        if m and len(reask_units(m.group(1))) >= 3:
-            out.append(m.group(1).strip())
+        if not REASK_SUGGEST.search(ln):
+            continue
+        opts = re.findall(r"回\s*\d+\s*[：:]\s*([^／/｜|]+)", ln)
+        m = re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
+        for x in opts or ([m.group(1)] if m else []):
+            x = x.strip().strip("「」『』\"' ")
+            if len(reask_units(x)) >= 3:
+                out.append(x)
     return out
+
+
+def reask_asked(text: str) -> list:
+    """之前那則真的問了他的：以？或嗎結尾、且是那則最後一個這樣的句子（「要不要買請你決定」這種陳述不算，X6 S10-9）。"""
+    qs = [q for q in reask_questions(text) if q.endswith(("？", "?", "嗎"))]
+    return qs[-1:]
 
 
 def reask_answered(ans: str) -> bool:
@@ -3507,8 +3518,8 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> 
     for a, u in reversed(pairs):
         if not reask_answered(u):
             continue
-        if any(reask_same(q, pq) for pq in reask_questions(a) for q in qs):
-            return u.strip()
+        if any(reask_same(x, pq) for pq in reask_asked(a) for x in qs + ss):
+            return u.strip()  # 同一題再問一次，或改用選項／建議行再要一次（「回 1：用 Excel 存」）
         if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in ss):
             return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）
     for u in reversed(user_texts):
