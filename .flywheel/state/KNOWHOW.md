@@ -129,3 +129,4 @@
 - 2026-12-19 T-102：X6 新手格看把關次數前先看每格 `proj/.flywheel/project.json` 的 `assist`；沒設成「新手」時 SETUP／HELPER 不會擋，次數 0 不代表 lead 守規矩（第八輪 21 個新手格有 6 格沒設）。`count_gates.py` 要跟著 Stop hook 的新擋下理由字串一起更新，否則新把關數不到。
 - 2026-12-20 週用量上限（12-19 13:21 起）會讓所有子 session 同時以 usage_limit_reached 失敗、不會發通知；額度重置後要用 list_sessions 找 failed 的子 session，逐一 send_message 叫它從中斷處接著做
 - 2026-12-20 T-107：test.sh「有牙齒」檢查若用 `python3 <還原版 flywheel.py> hook …`，還原版要放在測試專案 `.flywheel/<子目錄>/` 底下；flywheel.py 以 `__file__` 上兩層當專案根，放 mktemp 會跑到別處，「不擋」型的檢查會空過。〔src: T-107〕
+- 2026-12-20 lead 掛了每小時「飛輪巡檢」排程（D-243），子 session 停住會被自動接回；換 lead（switch）時要用 update_trigger 或重建，把排程改綁到新 lead session，否則巡檢會叫醒已封存的舊 lead（src: D-243）
