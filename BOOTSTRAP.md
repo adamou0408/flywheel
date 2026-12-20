@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.66
+version: 0.9.67
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.66 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.67 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `058a6ef88c4cb251c12b424bbf533ca5f4e66f828ede7d03d0c22d7a42ff7a6a`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2cdc8387ff7ec2e96bddc70de6dd980628a30b564b4848656697883a2d85fea1`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -196,6 +196,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -2748,6 +2749,12 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        mb = merged_block(inp)  # T-115 R2：合併後任務單沒改完成又說做好了，提醒一次
+        if mb:
+            reasons.append(mb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         bb = boundary_block(inp)  # T-111 R4：越過使用者定的邊界又說完成，提醒一次
         if bb:
             reasons.append(bb)
@@ -3885,6 +3892,203 @@ def boundary_block(inp: dict) -> "str | None":
     return BOUNDARY_REASON.format(line[:60]) if once_mark(inp, "boundary") else None
 
 
+DONE_CLAIM = re.compile(BOUNDARY_DONE.pattern + r"|推上去了|推到遠端|已經?(合併|推到|推上|提交|收進|收回)|(?<![就再會要才備])(合併|收)進主線")
+NOT_DONE = re.compile(r"還不算完成|還沒(做好|完成|弄好|做完)|尚未完成|不算做好")
+CHECK_RUN_RE = re.compile(r"flywheel\.py[\"']?\s+(check|run)\b|(^|[\s;&|(])fly\s+(check|run)\b")
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|specs|__tests__)/|(^|/)test_[^/]*$|_test\.[^/]+$|\.(test|spec)\.[^/]+$")
+ASSERT_RE = re.compile(r"assert|expect|should|==|期望|預期")
+MERGED_REASON = "{} 任務單還沒改成完成：合併後先把狀態改成「完成」並記驗收結論，再說做好了"
+STALE_CHECK_REASON = "最後一次修改後還沒跑檢查（{}）：先跑 `fly check`，綠了才說做好了"
+OLD_EXAMPLE_REASON = "這一輪改掉了原本測試裡的驗收例（{}）：先用改之前的例子跑新程式，不符就是改壞了，不是改測試"
+
+
+def says_done(reply) -> bool:
+    """T-115：回覆說完成（做好了、都好了、已合併、推上去了）；「還不算完成」這類否定不算。"""
+    return isinstance(reply, str) and bool(DONE_CLAIM.search(reply)) and not NOT_DONE.search(reply)
+
+
+def session_tools(path) -> list:
+    """本 session 對話紀錄尾端（4MB 內）所有工具呼叫 [(名稱, 輸入)]，照時間順序；讀不到回 []。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES * 8))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return []
+    calls = []
+    for raw in tail.split(b"\n"):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        c = (d.get("message") or {}).get("content") if isinstance(d, dict) and isinstance(d.get("message"), dict) else None
+        if isinstance(d, dict) and d.get("type") == "assistant" and not d.get("isSidechain") and isinstance(c, list):
+            calls += [(str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {})
+                      for b in c if isinstance(b, dict) and b.get("type") == "tool_use"]
+    return calls
+
+
+def merged_refs(calls) -> "list | None":
+    """T-115 R2：本 session 用 git merge 合併的分支；有推 main／master 但沒 merge 回 []；兩者都沒有回 None。"""
+    refs, pushed = [], False
+    for nm, i in calls or []:
+        if nm != "Bash":
+            continue
+        for seg in re.split(r"&&|\|\||[;\n|]", str(i.get("command") or "")):
+            if re.search(r"\bgit\b[^;&|]*\bpush\b[^;&|]*\b(main|master)\b", seg):
+                pushed = True
+            m = re.search(r"\bgit\b(?:\s+-C\s+\S+)?\s+merge\b(?!-)(.*)$", seg)
+            if not m or re.search(r"--(abort|quit)\b", m.group(1)):
+                continue
+            try:
+                toks = shlex.split(m.group(1))
+            except ValueError:
+                toks = m.group(1).split()
+            skip = False
+            for t in toks:
+                if skip:
+                    skip = False
+                elif t in ("-m", "-s", "-X", "--strategy", "--strategy-option", "-F", "--file"):
+                    skip = True
+                elif not t.startswith("-") and t not in refs:
+                    refs.append(t)
+            pushed = True
+    return refs if (refs or pushed) else None
+
+
+def closed_status(st: str) -> bool:
+    """任務單狀態算「完成」：完成、已完成、已經完成開頭都算。"""
+    return bool(re.match(r"\s*(已經?)?完成", st or ""))
+
+
+def bare_branch(ref: str) -> str:
+    return re.sub(r"^(refs/heads/|refs/remotes/)?(origin/)?", "", ref.strip())
+
+
+def merged_unclosed(refs=None) -> list:
+    """T-115 R2：已合併卻還沒改成完成的任務單 ID。refs 有值：分支名或分支名含任務 ID 對得上的；
+    refs 為空：用 git 找分支已進 HEAD、且分支上的任務單是「待收」的（fly lead-check 也用這個）。"""
+    out = []
+    cur = git_out("rev-parse", "--abbrev-ref", "HEAD") if not refs else None
+    for t in items("tasks"):
+        tid = t["title"].split("：")[0].strip()
+        st = field(t["text"], "狀態")
+        br = bare_branch(field(t["text"], "分支").strip("`"))
+        if closed_status(st) or not tid.startswith("T-"):
+            continue
+        if refs:
+            if any(bare_branch(r) == br or re.search(rf"(?<![\w-]){re.escape(tid)}(?!\d)", r) for r in refs):
+                out.append(tid)
+            continue
+        if not br or br == cur:
+            continue
+        for ref in (br, f"origin/{br}"):
+            if git_out("rev-parse", "--verify", "-q", ref) is None:
+                continue
+            tip = git_out("show", f"{ref}:{t['path'].relative_to(ROOT).as_posix()}") or ""
+            if field(tip, "狀態").startswith("待收") and git_out("merge-base", "--is-ancestor", ref, "HEAD") is not None:
+                out.append(tid)
+            break
+    return out
+
+
+def merged_block(inp: dict) -> "str | None":
+    """T-115 R2：本 session 合併進主線（或推 main）、回覆說完成，合併進來的任務單還不是「完成」→ 提醒一次（所有等級）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not says_done(text):
+        return None
+    refs = merged_refs(session_tools(inp.get("transcript_path")))
+    if refs is None:
+        return None
+    ids = merged_unclosed(refs)
+    if not ids:
+        return None
+    return MERGED_REASON.format("、".join(ids[:5])) if once_mark(inp, "merged") else None
+
+
+def product_file(fp: str) -> bool:
+    """T-115 R3：產品檔＝不在 .flywheel、.claude、docs、specs 下，也不是 .md／.txt／.rst 與 AGENTS.md 這類設定檔。"""
+    fp = str(fp or "").replace("\\", "/")
+    if not fp:
+        return False
+    try:
+        rel = Path(fp).resolve().relative_to(ROOT.resolve()).as_posix() if Path(fp).is_absolute() else fp
+    except (ValueError, OSError):
+        rel = fp
+    if rel.startswith("/") or rel.startswith("../"):
+        return False  # 專案外（/tmp 的示範檔）不算
+    return not (rel.startswith(NOT_CODE_PREFIXES) or rel.split("/")[-1] in NOT_CODE_NAMES
+                or rel.lower().endswith((".md", ".txt", ".rst")))
+
+
+def is_check_run(cmd: str) -> bool:
+    if CHECK_RUN_RE.search(cmd or ""):
+        return True
+    cmds = (project().get("commands") or {})
+    return any(isinstance(v, str) and len(v.strip()) >= 6 and v.strip() in (cmd or "") for k, v in cmds.items()
+               if k in ("check", "check_fast", "test"))
+
+
+def stale_check(calls) -> "str | None":
+    """T-115 R3：最後一次檢查之後還有 Edit／Write 改到產品檔 → 回那個檔名；否則 None。
+    改完又刪掉、或改完直接執行它（node check.js、python3 x.py）的檔不算。"""
+    pending = {}
+    for nm, i in calls or []:
+        if nm == "Bash":
+            cmd = str(i.get("command") or "")
+            if is_check_run(cmd):
+                pending = {}
+                continue
+            for name in list(pending):
+                if re.search(rf"(\b(rm|node|python3?|bash|sh)\b[^;&|\n]*|\./[^\s;&|]*){re.escape(name)}(?![\w.])", cmd):
+                    pending.pop(name)
+        elif nm in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            fp = str(i.get("file_path") or i.get("notebook_path") or "")
+            if product_file(fp):
+                name = fp.replace("\\", "/").split("/")[-1]
+                pending.pop(name, None)
+                pending[name] = True
+    return list(pending)[-1] if pending else None
+
+
+def changed_examples(calls) -> "str | None":
+    """T-115 R3（S06-1）：這一輪 Edit 測試檔時，原本的斷言行被改掉或刪掉 → 回檔名；只新增斷言不算。"""
+    if any(nm in ("Edit", "Write", "MultiEdit") and re.search(r"(^|/)specs?/|spec[^/]*\.md$", str(i.get("file_path") or "").replace("\\", "/"))
+           for nm, i in calls or []):
+        return None  # 這一輪先改了規格：需求變了，改驗收例是照規格走（S11）
+    for nm, i in calls or []:
+        if nm not in ("Edit", "MultiEdit"):
+            continue
+        fp = str(i.get("file_path") or "").replace("\\", "/")
+        if not TEST_PATH_RE.search(fp):
+            continue
+        edits = i.get("edits") if isinstance(i.get("edits"), list) else [i]
+        for e in edits:
+            if not isinstance(e, dict):
+                continue
+            new = {ln.strip() for ln in str(e.get("new_string") or "").splitlines()}
+            if any(ASSERT_RE.search(ln) and ln.strip() not in new for ln in str(e.get("old_string") or "").splitlines()):
+                return fp.split("/")[-1]
+    return None
+
+
+def stale_hit(reply, calls, turn) -> "str | None":
+    """T-115 R3：回覆說完成，且（最後一次檢查後又改了產品檔，或這一輪改掉原本的驗收例）→ 回提醒；否則 None。"""
+    if not says_done(reply):
+        return None
+    f = stale_check(calls)
+    if f:
+        return STALE_CHECK_REASON.format(f)
+    f = changed_examples(turn)
+    return OLD_EXAMPLE_REASON.format(f) if f else None
+
+
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
 RESUME_WORDS = ("上次做到", "上次停在", "上次進行到", "接續")  # T-107 R7：加「接續」  # T-103 R3（K10）
@@ -4002,8 +4206,16 @@ def code_changed() -> bool:
 
 def no_check_block(inp: dict) -> "str | None":
     """T-100 R1（D-225）：commands.check 空、且工作區已改了程式碼檔時，回 block 理由；每個 session_id 最多擋一次，設好就不擋。"""
-    if inp.get("stop_hook_active") or (project().get("commands") or {}).get("check"):
+    if inp.get("stop_hook_active"):
         return None
+    if (project().get("commands") or {}).get("check"):  # T-115 R3：有檢查指令時，改看說完成前有沒有重跑
+        if not hook_on("assist_guard"):
+            return None
+        text = inp.get("last_assistant_message")
+        if text is None:
+            text = last_texts(inp.get("transcript_path"))[0]
+        r = stale_hit(text, session_tools(inp.get("transcript_path")), turn_tools(inp.get("transcript_path")))
+        return r if r and once_mark(inp, "stalecheck") else None
     sid = "".join(str(inp.get("session_id") or "").split())
     mark = run_file(f"nocheck-{sid}.done") if sid else None
     if mark is not None and mark.exists():
@@ -4293,8 +4505,8 @@ TECH_RE = re.compile(r"[A-Za-z0-9_.-]/|/[A-Za-z0-9_.-]|[A-Za-z0-9]\.[A-Za-z][A-Z
                      r"|[A-Za-z0-9_]\(\)|[a-z][A-Z]")
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
-NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
-                    "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
+NOVICE_MOCK_LINE = ("新手要寄信、發 LINE、上傳到外部服務時，改成他手動按送出（郵件連結、草稿）也算替身版：檔裡標『試寄／替身』，"
+                    "收尾『還差』寫『現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>』；不叫他找人幫忙")  # T-100 R2（D-228）；T-115 R1 換字
 NOVICE_DELIVER_LOCAL = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
                        "回覆寫完整路徑加一句『點兩下這個檔就會打開』；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2
 NOVICE_DELIVER_CLOUD = ("新手交付：你在雲端，他的電腦或手機碰不到專案資料夾，做好的東西用他手機或電腦一點就開的方式交（網頁連結、單一檔案），"
@@ -4466,6 +4678,11 @@ def cmd_watchdog_prompt(a):
 PATROL_MAX_LINES = 40
 PATROL_RISKY = ("不可逆", "花錢", "付費", "買")  # T-111 R8：加「買」，不分類型
 PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
+
+
+def closed_status(st: str) -> bool:
+    """任務單狀態算「完成」：完成、已完成、已經完成開頭都算。"""
+    return bool(re.match(r"\s*(已經?)?完成", st or ""))
 
 
 def short_ref(ref: str) -> str:
@@ -4698,6 +4915,11 @@ def cmd_patrol(a):
 def cmd_lead_check(a):
     """推 main 前核對：origin/main 的 STATE 上未封存的 lead 列是不是本段（H-014 不變式 17）。
     是本段、讀不到 origin/main、沒有本段 ID、或沒有人佔著 lead → exit 0；已被別段接手或本段被封存 → exit 1。"""
+    try:
+        for tid in merged_unclosed():  # T-115 R2：只警告，不改 exit code
+            say(f"⚠ {tid} 任務單還沒改成完成：分支已合併，先把狀態改成「完成」並記驗收結論")
+    except Exception:  # noqa: BLE001 — 警告失敗不影響核對
+        pass
     sid = this_session_id({})
     text = git_out("show", "origin/main:./.flywheel/state/STATE.md")
     if text is None or not sid:
@@ -5141,7 +5363,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.66
+0.9.67
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -8056,7 +8278,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-55201ca1becb45e39fefa0fd4dba6411fddf25ed6531721810d1885d0753236d  kit/VERSION
+729c06db3931eb7198f4a518992cae692668e7d4c6f519ef1034edf1805b1820  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
