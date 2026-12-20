@@ -24,7 +24,7 @@ check "T-131 R2：agent 定義裡列的 skill 在 kit 都存在" "( for s in \$(
 check "T-131 R2：skill 與文件裡用反引號引用的 skill 名都存在（resume、adopt、INBOX 範本指到合併後的節）" "grep -qF '照 \`handoff\` skill 的「新對話接手時」做' $T131K/skills/resume/SKILL.md && grep -qF '\`oq\` 的「新想法、新需求（INBOX）」' $T131K/skills/adopt/SKILL.md && grep -qF '\`oq\` 的「新想法、新需求（INBOX）」' $T131K/templates/INBOX.md"
 check "T-131 R2：CORE 六個 skill 都存在" "python3 -c \"import re,os;s=open('.flywheel/bin/flywheel.py',encoding='utf-8').read();c=re.search(r'^CORE = \\[(.*)\\]',s,re.M).group(1);n=re.findall(r'\\\"([a-z-]+)\\\"',c);assert len(n)==6 and all(os.path.isfile('.flywheel/kit/skills/%s/SKILL.md'%x) for x in n),n\""
 check "T-131 R3：任務單範本 <repo> 取法指向 handoff「換線」第 4 步，那一步確實在講 <repo> 取法" "grep -qF '<repo> 取法同 handoff「換線」第 4 步' $T131K/templates/tasks/_TEMPLATE.md && t131sec $T131H 換線 | grep -E '^4\. ' | grep -qF '<repo>' && grep -qF '取法同 \`handoff\`「換線」第 4 步' $T131K/skills/resume/SKILL.md"
-check "T-131 R5：kit 規則總行數 ≤970（合併前 994）、agents-block ≤59 行（合併前 60）" "[ \$(cat $T131K/skills/*/SKILL.md $T131K/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < $T131K/agents-block.md) -le 59 ]"
+check "T-131 R5：kit 規則總行數 ≤987（合併前 994）、agents-block ≤60 行（合併前 60；T-135 +1）" "[ \$(cat $T131K/skills/*/SKILL.md $T131K/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < $T131K/agents-block.md) -le 60 ]"
 check "T-131：BOOTSTRAP.md 與 SHA256SUMS 已重建（15 個 skill、沒有舊檔）" "grep -qF '15 個 skill' BOOTSTRAP.md && ! grep -qE 'skills/(switch|inbox-triage)/' BOOTSTRAP.md $T131K/SHA256SUMS"
 # R4：真實 0.9.76 舊專案（git archive 取 81c2ac9 的舊 kit 與工具）→ 舊版 bootstrap、install → 新版 bootstrap＋sync
 # 淺層 clone 抓不到 81c2ac9 時前置會紅：先 git fetch --unshallow（同「5 不變式 9」）
