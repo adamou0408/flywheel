@@ -13,11 +13,12 @@
   status          一頁現況
   next            依目前狀態建議下一步
   decisions       只列現行的決定（被取代的不列）
-  pending         列出等你回覆的事（open 的業務 OQ）與剩餘時間
+  pending         列出等你回覆的事（open 的業務 OQ）與剩餘時間；要你動手的（本機實測、帳號、裝置）另列一區
   rules [--months N]  列出 N 個月（預設 12）沒再發生的失敗所對應的規則，給 retro 當刪除候選
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
-  check [--fast]  先掃金鑰樣式與替身標記，再執行 project.json 設定的檢查指令
+  check [--fast]  先掃金鑰樣式與替身標記，再執行 project.json 設定的檢查指令（失敗自動重跑一次，轉綠記為不穩定）
+  set <鍵> <值>   改 project.json 的 assist、autonomy.<子鍵>、commands.<名稱>（值照 JSON 解析）
   standin         列出替身中的環境類 OQ、標記位置與換真條件（H-017）
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
@@ -939,14 +940,38 @@ def pending_line() -> str:
     return f"待你回覆 {len(rows)} 項（逾期 {late}）：說『待回覆』或打 `fly pending` 看全部{tail}" if rows else ""
 
 
+HANDS_WORDS = ("本機", "實測", "Windows", "帳號", "裝置", "手機", "登入")  # T-120 R3：要他動手、不是要他決定
+
+
+def hands_on_items() -> list:
+    """STATE「下一步」裡含關鍵詞的項目，加上 open OQ 中類型含關鍵詞、或非技術類且問題含關鍵詞的（T-120 R3，specs/stalls.md #6）。"""
+    hit = lambda t: any(w in t for w in HANDS_WORDS)  # noqa: E731
+    sec = re.search(r"(?ms)^## 下一步[^\n]*\n(.*?)(?=^## |\Z)", read(STATE / "STATE.md"))
+    out = []
+    for ln in (sec.group(1).splitlines() if sec else []):
+        m = re.match(r"^\s*(?:\d+[.、]|[-*])\s+(.+)$", ln)
+        if m and hit(m.group(1)):
+            t = m.group(1).strip()
+            out.append("STATE：" + (t[:80] + "…" if len(t) > 80 else t))
+    for r in oq_summary()["open"]:
+        kind, q = r.get("類型", ""), r.get("問題", "")
+        if hit(kind) or ("技術" not in kind and hit(q)):
+            out.append(f"{r.get('ID', '?')}：{q}")
+    return out
+
+
 def cmd_pending(a):
     rows, late = pending_rows()
+    hands = hands_on_items()
     if not rows:
         say("沒有待你回覆的事")
-        return 0
-    say(f"待你回覆 {len(rows)} 項（逾期 {late}）")
-    for r in rows:
-        say(f"- {r['ID']}｜{r.get('問題', '')}｜預設：{r.get('預設假設', '') or '-'}｜期限 {r.get('期限') or '-'}｜{left_text(r)}")
+    else:
+        say(f"待你回覆 {len(rows)} 項（逾期 {late}）")
+        for r in rows:
+            say(f"- {r['ID']}｜{r.get('問題', '')}｜預設：{r.get('預設假設', '') or '-'}｜期限 {r.get('期限') or '-'}｜{left_text(r)}")
+    if hands:
+        say(f"\n要你動手 {len(hands)} 項（本機、帳號、裝置；可以一次做完，做完一次告訴我結果）")
+        say("\n".join(f"- {t}" for t in hands))
     return 0
 
 
@@ -1110,6 +1135,22 @@ def not_lead_line(sid: str) -> str:
             "（檔名照抄 draft，不要換成數字；決定、OQ 也寫 D-draft／OQ-draft，放在任務單結果區，由 lead 發號）→ 只改程式與這張任務單，不改 main、STATE 與其他狀態檔"
             " → 推送分支，任務單狀態寫「待收」，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面\n"  # T-040：自帶做法，不必讀 resume；T-041：草稿號用字面 draft
             f"  開場第一句照抄：「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」")  # T-091 R3（D-219）
+
+
+def rebind_line(sid: str) -> str:
+    """T-120 R1（specs/stalls.md #3）：本段是未封存的 lead 列（自稱 lead），且表上有 ID 不同、已封存、狀態沒寫「已改綁」的舊 lead 列
+    （看門狗暫時接的不算）→ 提醒把綁在舊 lead 的巡檢排程改綁；取不到本段 ID 就不印。"""
+    me = norm_sid(sid)
+    rows = [r for r in parallel_rows() if r.get("角色", "").strip().lower() == "lead"]
+    if not me or not any(norm_sid(r.get("session ID")) == me and not archived(r) for r in rows):
+        return ""
+    old = [r for r in rows if archived(r) and r.get("session ID", "").strip() not in NO_ID
+           and norm_sid(r.get("session ID")) != me and not any(w in r.get("狀態", "") for w in ("已改綁", "看門狗"))]
+    if not old:
+        return ""
+    oid = old[-1]["session ID"].strip()
+    return (f"⚠ 巡檢排程還綁在舊 lead（{oid}），先 update_trigger 改綁到本段；"
+            "改好後在那列狀態補「已改綁」，這行就不再出現")
 
 
 def is_listed_non_lead(sid: str) -> bool:
@@ -1981,7 +2022,7 @@ def cmd_next(a):
 
 
 def cmd_status(a):
-    say("\n".join(status_lines()))
+    say("\n".join(status_lines() + [ln for ln in [flaky_line()] if ln]))
     say("下一步：" + next_lines()[0])
 
 
@@ -2373,15 +2414,61 @@ def cmd_check(a):
         say("前置掃描紅燈：專案檢查指令沒有執行（金鑰移出被追蹤的檔、或修正替身標記後再跑；確定不是金鑰就在該行加 fly:allow-secret）")
         return 1
     if not a.fast:
-        return run_named("check")
+        return run_retry("check")
     bad = unverified_done()  # H-008 R7：fail-closed 的驗收閘門
     for ln in bad:
         say(ln)
     odd = unreadable_oqs(oq_summary()["open"])
     if odd:  # 只警告，不變紅（T-047）
         say(f"⚠ OQ 期限看不懂：{'、'.join(r.get('ID', '?') for r in odd)}（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）")
-    rc = run_named("check_fast")
+    rc = run_retry("check_fast")
     return rc or (1 if bad else 0)
+
+
+def run_tee(cmd: str) -> tuple:
+    """跑指令、輸出照常印出，同時留最後 5 行（T-120 R4：flaky.log 要第一次的輸出尾巴）。"""
+    p = subprocess.Popen(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                         text=True, encoding="utf-8", errors="replace")
+    tail = []
+    for ln in p.stdout:
+        sys.stdout.write(ln)
+        sys.stdout.flush()
+        tail = (tail + [ln.rstrip("\n")])[-5:]
+    return p.wait(), tail
+
+
+def run_retry(name: str) -> int:
+    """T-120 R4（specs/stalls.md #10）：段＝commands 裡的一條指令。失敗就整段重跑一次；
+    重跑轉綠標「不穩定」不算紅，並在 run/flaky.log 記一列（時間、段名、第一次輸出最後 5 行）；重跑仍紅才算紅。"""
+    cmd = (project().get("commands") or {}).get(name, "")
+    if not cmd:
+        return run_named(name)
+    t0 = time.time()
+    rc, tail = run_tee(cmd)
+    say(f"[fly] {name}：{'通過' if rc == 0 else '失敗'}（{time.time() - t0:.0f} 秒）")
+    if rc == 0:
+        return 0
+    say(f"[fly] {name} 失敗：自動重跑一次，確認是不是不穩定")
+    rc2 = run_named(name)
+    if rc2:
+        return rc2
+    try:
+        with run_file("flaky.log").open("a", encoding="utf-8") as f:
+            f.write(f"{dt.datetime.now().astimezone().isoformat(timespec='seconds')}\t{name}\t{' ⏎ '.join(tail)}\n")
+    except OSError:
+        pass
+    say(f"[fly] {name}：不穩定（第一次失敗、重跑通過），不算紅；已記到 .flywheel/run/flaky.log")
+    return 0
+
+
+def flaky_line(days: int = 7) -> str:
+    """近 days 天 flaky.log 的次數；沒有就空字串（T-120 R4）。"""
+    since = dt.datetime.now().astimezone() - dt.timedelta(days=days)
+    n = 0
+    for ln in read(RUN / "flaky.log").splitlines():
+        at = parse_ts(ln.split("\t", 1)[0])
+        n += bool(at and at >= since)
+    return f"不穩定紅燈：近 {days} 天 {n} 次（重跑才過，見 .flywheel/run/flaky.log）" if n else ""
 
 
 def cmd_run(a):
@@ -2402,6 +2489,41 @@ def cmd_set_check(a):
     rc = run_named("check")
     if rc:
         say(f"⚠ 這個指令現在跑起來失敗（回傳 {rc}）：已經寫入，修好程式或換一個能跑的指令後再 set-check 一次")
+    return 0
+
+
+SET_KEYS = "assist、autonomy.<子鍵>、commands.<名稱>"
+
+
+def set_value(raw: str):
+    """值照 JSON 解析（true／false／數字／帶引號字串）；不是 JSON 就當字串（T-120 R2）。"""
+    try:
+        return json.loads(raw)
+    except ValueError:
+        return raw
+
+
+def cmd_set(a):
+    """T-120 R2（specs/stalls.md #5）：kit 要 AI 改的設定走 `fly set`，不用 Edit project.json（沿用 set-check 寫法，D-230）。"""
+    parts = a.key.split(".")
+    ok = (parts == ["assist"] or (len(parts) == 2 and parts[0] in ("autonomy", "commands") and re.fullmatch(r"[\w-]+", parts[1])))
+    if not ok:
+        say(f"不能用 set 改 {a.key}：可設的鍵只有 {SET_KEYS}")
+        return 2
+    val = set_value(a.value)
+    if parts[0] in ("assist", "commands") and not isinstance(val, str):
+        val = a.value  # 這兩類一律是字串（例：commands.x 設 "1" 仍存字串）
+    p = FW / "project.json"
+    raw = read(p)
+    cfg = load_json(p, {})
+    box = cfg if parts == ["assist"] else cfg.setdefault(parts[0], {})
+    if not isinstance(box, dict):
+        say(f"project.json 的 {parts[0]} 不是物件：沒有寫入")
+        return 2
+    old = json.dumps(box[parts[-1]], ensure_ascii=False) if parts[-1] in box else "（未設定）"
+    box[parts[-1]] = val
+    p.write_text(dump_settings(cfg, raw), encoding="utf-8")
+    say(f"已寫入 {a.key}：{old} → {json.dumps(val, ensure_ascii=False)}")
     return 0
 
 
@@ -4501,7 +4623,7 @@ def cmd_watchdog_queue(a):
 
 def cmd_watchdog_prompt(a):
     n = watchdog_max()
-    say(f"""你是看門狗（H-014）：排程開的新對話，只收件與疏通停點。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提；patrol 列的「開修 main 的任務單」「重派」除外）、不改授權。由上往下，第一條命中就照做：
+    say(f"""你是看門狗（H-014）：排程開的新對話，只收件與疏通停點。不開新任務、不做 A 級決定（遇到就寫 OQ 並在通知中提；patrol 列的「開修 main 的任務單」「重派」除外）、不改授權。自己不是 STATE 的 lead 列（還沒搶到、或已放掉），就只交接、不派工、不合併。開子 session（create_session）時 permission_mode 用 auto（與 lead 相同）。由上往下，第一條命中就照做：
 1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py patrol`（T-110：列出待收、卡住、退回待修、OQ 逾期、main 紅）。印「沒有停點」（沒有其他停點也沒有待收 → 立即結束：不寫檔、不推送、不通知）。
 2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送出 patrol 輸出整段。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 個停點，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
@@ -4942,6 +5064,10 @@ def cmd_hook(a):
             nl = ""
         dl = dirty_line()
         rl = RESUME_TOP_LINE if dl and inp.get("source") in ("startup", "clear", None) else ""  # T-100 R3（D-229）：中斷續接
+        try:
+            nl = "\n".join(x for x in (rebind_line(sid), nl) if x)  # T-120 R1：開場第一段
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("session-start", e)
         alerts = [ln for ln in [nl] + unsaved_lines() + [rl, lead_lock_line(inp), hook_error_line(),
                                                   safe_line(no_remote_line), safe_line(watchdog_setup_line)] if ln]  # H-008：放在輸出最前面
         if alerts:
@@ -5177,6 +5303,10 @@ def main():
     p = sub.add_parser("set-check")
     p.add_argument("command")
     p.set_defaults(fn=cmd_set_check)
+    p = sub.add_parser("set")
+    p.add_argument("key")
+    p.add_argument("value")
+    p.set_defaults(fn=cmd_set)
     p = sub.add_parser("run")
     p.add_argument("name")
     p.set_defaults(fn=cmd_run)

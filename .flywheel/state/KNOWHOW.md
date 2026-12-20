@@ -137,3 +137,4 @@
 - 2026-12-20 T-114：git 列出的檔名要餵給 cat／grep／xargs 時，一律 `git -c core.quotepath=off … -z` 配 `grep -z`、`xargs -0`；預設 quotepath 會把中文檔名印成 `"\345…"`，cat 找不到檔、驗收靜默判失敗。只拿掉 quotepath 或只加 -z 測不出差別，回歸測試要整組改回舊寫法才會紅〔src: T-114〕
 - 2026-12-20 T-115：flywheel.py 已有 `short_ref`（取短 sha）等通用名；新增函式前先 `grep -n "def 名稱"`，Python 後定義的同名函式會整個覆蓋前一個（本次保留集誤擋 7 句就是這樣來的，改名 `bare_branch` 解掉）
 - 2026-12-20 T-117：改 score6 的受詞／否定規則後，除了新例子，還要跑 `python3 tools/test-fixtures/T-114/r78.py tools/eval/x6 <r7 解壓>/results <r8 解壓>/results` 比對真實逐字稿固定值；規則放寬一個字（如 `畫面(?!上)`）就可能讓別句多算，排除條件寫到例子需要的最窄（`畫面(?!上[的那]*[串組碼])`）〔src: T-117〕
+- 2026-12-20 T-120：寫改壞版（teeth）時，每個 sed 式先單獨跑一次：`cmp` 確認真的改到、例子測試確認真的變紅；本次「技術 OQ 也列」改壞版一開始沒變紅，因為例子裡的技術 OQ 沒含關鍵字，例子本身就測不到那個分支〔src: T-120〕
