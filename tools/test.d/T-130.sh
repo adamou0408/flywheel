@@ -63,9 +63,13 @@ t130teeth "redact 連鍵名、數字欄一起遮" 's/^                if spans i
 t130teeth "redact 遮完不驗證" 's/^                json.loads(bytes(buf\[ls:le\]))/                pass/'
 t130teeth "AWS secret access key 不認" 's/(_SK_AWS, "AWS 金鑰"), //'
 t130teeth "npm _authToken 不認" 's/, (_SK_NPM, "npm 權杖")//'
-t130teeth "複驗 前綴＋hex 的代號（cache key、sess_）也擋" 's/^        if _SK_HEXID.fullmatch(m.group(1)):/        if False:/'
+t130teeth "複驗 前綴＋hex 的代號（cache key、sess_）也擋" 's/^        if _SK_HEXID.fullmatch(m.group(1)) and _SK_WEAK.match(t, m.start()):/        if False:/'
 t130teeth "複驗 寬鬆層把大小寫混合的前綴＋hex 當金鑰" 's/ and not _SK_HEXID.fullmatch(m.group(0)):/:/'
 t130teeth "複驗 寬鬆層把帶路徑的前綴＋hex 檔名當金鑰" 's/_SK_HEXID.fullmatch(t\[sp\[0\]:sp\[1\]\].rsplit("\/", 1)\[-1\])/False/'
+t130teeth "複驗3 嚴格層不分關鍵詞強弱都放行前綴＋hex（password=db_<hex> 漏）" 's/^\(        if _SK_HEXID.fullmatch(m.group(1))\) and _SK_WEAK.match(t, m.start()):/\1:/'
+t130teeth "複驗3 寬鬆層不分關鍵詞強弱都放行前綴＋hex" 's/not (_SK_WEAK.match(t, m.start()) and /not (/'
+t130teeth "複驗3 少了 DigitalOcean、Shopify 等廠商前綴" '/^    ("服務權杖", /d'
+t130teeth "複驗3 密碼＋字_數字被當成環境變數名" 's/(?-i:\[A-Z\]\[A-Z0-9\]\*(_\[A-Z0-9\]+)+)/[A-Z][A-Z0-9]*(_[A-Z0-9]+)+/'
 check "T-130 count_gates 加 secretfix（字串和 SECRET_FIX_HEAD 一致）" "grep -qF '(\"secretfix\", SECRETFIX)' tools/eval/x6/count_gates.py && grep -qF \"\$(python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;print(f.SECRET_FIX_HEAD)\")\" tools/eval/x6/count_gates.py"
 check "T-130 規則行數：kit 規則沒有 T-130 新行" "! grep -rqF 'T-130' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T130" .flywheel/run/secret-blocked-t130a .flywheel/run/secret-blocked-t130b .flywheel/run/secret-blocked-t130c .flywheel/run/secret-blocked-t130d

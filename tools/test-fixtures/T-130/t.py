@@ -419,4 +419,23 @@ for x in ["cache key = user_profile_v2_" + H32, "redis key: sess_" + HEX40, "S3 
 for x in ["secret key = app_" + R, "API_KEY=svc-" + R]:
     ok(fw.secret_kind(x) is not None, "複驗：前綴＋非 hex 的長亂碼照擋：" + x[:16])
 
+# ── 複驗 3：前綴＋hex 只在關鍵詞是單獨的 key／token 時放行；強關鍵詞與廠商前綴照擋 ──
+H64, H48 = HEX40 + HEX40[:24], HEX40 + HEX40[:8]
+for x in ["password=db_" + H32, "資料庫密碼：db_" + H32, "client secret: cs_" + H32, "存取權杖是 tk-" + HEX40, "api key: key-" + H32]:
+    ok(fw.secret_kind(x) is not None, "複驗3：強關鍵詞＋前綴 hex 送出前要擋：" + x[:16])
+    ok(fw.secret_spans(x, loose=True), "複驗3：強關鍵詞＋前綴 hex 寬鬆層要認：" + x[:16])
+    ok('"decision"' in run_prompt({"session_id": "hx3", "prompt": x})[1], "複驗3：實際送出要擋：" + x[:16])
+x = "client secret: cs_" + HEX40[:24]  # 值不夠長，嚴格層不擋，但寬鬆層要認
+ok(fw.secret_kind(x) is None and fw.secret_spans(x, loose=True), "複驗3：強關鍵詞＋短的前綴 hex 寬鬆層要認")
+for pre, body in [("dop" + "_v1_", H64), ("doo" + "_v1_", H64), ("dor" + "_v1_", H64), ("pul" + "-", HEX40), ("shp" + "at_", H32),
+                  ("shp" + "ss_", H32.upper()), ("shp" + "ca_", H32), ("shp" + "pa_", H32), ("rubygems" + "_", H48), ("sntryu" + "_", H64)]:
+    ok(fw.secret_kind("看一下 " + pre + body + " 能不能用") is not None, "複驗3：廠商前綴＋hex 要擋：" + pre)
+    ok(fw.secret_kind("cache key = " + pre + body) is not None, "複驗3：廠商前綴接在 key 後也要擋：" + pre)
+ok(fw.secret_kind("看一下 pul" + "-" + HEX40[:39]) is None, "複驗3：位數不足的廠商前綴不擋")
+# ── 複驗 3：「密碼＋字_數字」要認；環境變數名、變數名照舊不擋 ──
+for x in ["wifi 密碼：coffee_8842", "password: Hunter_2024", "後台密碼是 summer_2024"]:
+    ok(fw.secret_kind(x) is not None and fw.secret_spans(x, loose=True), "複驗3：密碼＋字_數字要認：" + x[:12])
+for x in ["password=DB_PASSWORD", "password=db_password", "密碼：user_input", 'password=os.environ["DB_PASS"]', "password: MY_SECRET_1"]:
+    ok(fw.secret_kind(x) is None and not fw.secret_spans(x, loose=True), "複驗3：變數名不算密碼：" + x[:24])
+
 sys.exit(1 if bad else 0)
