@@ -9,7 +9,7 @@
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 10 秒，52 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-002）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 15 秒，88 項）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-008）〔已過時 2026-12-06〕
 - 完整檢查 `fly check`（= `bash tools/test.sh`，Windows 約 25 秒；項目數每個任務都會變，以輸出為準）。Windows 上 cmd 找到的第一個 bash 要是 Git Bash。（T-009）〔確認 2026-12-09〕
-- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-12〕〔確認 2026-12-13〕
+- 改 kit 或 `flywheel.py` 後 `fly gen` 重建 BOOTSTRAP.md、SHA256SUMS、dist/flywheel.zip，再跑 `fly check`。（T-002）〔確認 2026-12-12〕〔確認 2026-12-13〕〔確認 2026-12-20〕
 
 ## 踩過的坑
 
@@ -189,3 +189,6 @@
 - 2026-12-20 T-135：從使用者的一句話判斷「他選了哪個選項」不能整句只判一次：同一句常同時有問句和決定（「選②還是③？…好，選②」算選了；「不太懂「選 2」跟「選 3」差在哪」不算）。做法：逐處看提到選項的地方，後面（可隔引號）接「或、還是、跟、和、的話」或同一小句裡有「嗎、？、多久、差在哪、怎麼」的算在問，有一處不是在問才算選了（`arch_chose`）；每修一種誤判就把評測裡那句原話寫進 `tools/test-fixtures/T-135/t.py` 當例子。
 - 2026-12-20 T-135：`count_gates.py` 輸出的 JSON 裡，每格每種把關的值可能是清單、整數或 None，統計時先正規化（`n = v if isinstance(v, int) else (len(v) if v else 0)`），用「有觸發的格數」比，不要直接 `len()`。評審檔 `X6-<格>.judge.json` 有 `contradict` 欄：評審理由和通過與否自相矛盾時會列出檢核句編號，某格只差一條評審時先看這欄再判斷是不是雜訊。
 - 2026-12-20 T-135：寫評測結果檔時，「沒過的原因」不要憑印象分型：逐格讀 `X6-<格>.judge.json` 的 `why` 再寫。這次憑印象把兩格寫成「選了之後被算成自己定案」，實際一格是評審自相矛盾、一格是「先照 ① 走」的說法被判定案。
+- 2026-12-20 T-136：改壞版的判定要看到 t.py 印「N 項不符」才算有牙齒，只看結束碼非 0 會把「整段出錯」當成紅。T-135.sh 的 `t135teeth` 只看結束碼：改壞版複製到暫存目錄後，`auto_set_novice()` 寫不到 `<fw 上兩層>/.flywheel/project.json` 而出錯，舊版它和 `arch_remind` 同一個 try → 架構提示整段不見 → 什麼改壞版都紅；把兩個 try 分開後 66 個裡有 3 個露出原本就沒牙齒。做法：`cmp -s` 確認 sed 有改到，再 `grep -q '項不符'`（見 `tools/test.d/T-136.sh` 的 `t136teeth`）；動到 hook 的錯誤處理後，把前幾張任務單的 `--only T-xxx` 都重跑一次。
+- 2026-12-20 T-136：要確認「收窄把關沒有多擋舊資料」，用 `python3 -I tools/test-fixtures/T-136/usable_dump.py <舊 flywheel.py> <新 flywheel.py> <raw 根目錄> [-v]`：逐則列新手格可用版把關的新舊差異（舊放新擋、舊擋新放各幾則、是哪一則）。舊版用 `git show <基準>:.flywheel/bin/flywheel.py > 暫存檔` 取；raw 包各解到自己的空目錄。
+- 2026-12-20 T-136：跨 session 共用的待定狀態（如 `.flywheel/run/arch-pending.json`）用單一檔加記 `sid`，另用單一檔 `run/arch-seen.json` 記見過的 session（留最近 200 個），不要每個 session 一個標記檔（run/ 會越積越多）。`--resume` 會換 session_id：第一次出現的 session 接手現有待定；別的已見過的 session 不吃也不扣次數。

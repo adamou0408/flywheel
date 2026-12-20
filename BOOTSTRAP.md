@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.79
+version: 0.9.80
 updated: 2026-12-20
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.79 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.80 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c044e9b8b41780681a08da7608259223184f6674f2043acff1b64805e2fc0801`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `1b1515869af32f8d9fd764aa719f3a4db7858d8eb0929aca726f0a96b72f92b6`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4893,7 +4893,41 @@ USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|�
                          r"照(?:常|舊|原來)|按(?:一下|「|送出|傳送|按鈕)|自己按|一封一封|點(?:一下|兩下|連結)|"
                          r"(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|貼給(?:你|妳|您)|我就貼|拍照傳給我|拍(?:一)?張[^，。｜\n]{0,16}傳給我|"
                          r"不用[^，。｜\n]{0,6}也(?:可以|能)用|先(?:記|寫|存)在|先給(?:你|妳|您)[^，。｜：\n]{0,10}用[：:，。]")  # 後兩行：已經在對話裡給他看、拍照傳來就能用、先記在檔案裡、這則就先給他今天能用的
-USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)")  # 他自己叫停
+USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)"
+                          r"|(?:明天|下次|晚點|改天|之後)再(?:說|弄|做)|到這裡就好|先這樣(?!用|做|弄|試)|我沒空|要下班")  # 他自己叫停（第二行：T-136 R3）
+_USABLE_PLACE = re.compile(r"[^，。！？!?\n｜]{0,12}?(?:這個檔|這份|檔案|檔[：:]|\.[A-Za-z]{2,5}|對話|這裡|這邊|電腦|手機|表|資料夾|桌面|本子|筆記|紙)")  # 「先記在」後面要接檔案或位置
+_USABLE_LIKE = re.compile(r"(?:等於|就像|好像|好比|像是)[^，。！？!?\n｜]{0,3}$")  # 比喻（就像先記在本子上）不是位置
+_USABLE_LATER = re.compile(r"(?:再|到時候|之後|等(?!於))[^。！？!?\n｜]{0,8}$")  # 線索前 8 字內講的是以後
+_USABLE_GIVE = re.compile(r"貼給|我就貼|傳給我$|在(?:這裡|對話裡)$")  # 交付類線索：要看時態
+
+
+def _usable_counts(t: str, m) -> bool:
+    """T-136 R2、R4：這個可用版線索算不算數。交付類（貼給你、傳給我、寫在這裡）講的是以後、或只是把等待的狀況寫出來，不算；
+    「先記在」後面沒接檔案或位置（先記在心裡）、或只是比喻（等於筆記本），不算。其他線索（替身、手動、暫時…）照舊算。"""
+    g, head, tail = m.group(0), t[:m.start()], t[m.end():]
+    if re.fullmatch(r"先(?:記|寫|存)在", g):
+        return bool(_USABLE_PLACE.match(tail)) and not _USABLE_LIKE.search(head)
+    if _USABLE_GIVE.search(g):
+        if _USABLE_LATER.search(head):
+            return False
+        if g.endswith("傳給我") and re.match(r"[，,]\s*我(?:再|才)", tail):
+            return False
+        if g.endswith(("這裡", "對話裡")):
+            mm = re.match(r"[：:][ \t]*([^。\n]{1,40})", tail)
+            if mm and any(r.search(mm.group(1)) for r in USABLE_WAIT):
+                return False
+    return True
+
+
+def usable_strip(t: str) -> str:
+    """T-136 R2、R4：把不算數的可用版線索換成等長的「＿」；遇到第一個算數的就原樣回傳。"""
+    pos = 0
+    while True:
+        m = USABLE_HAVE.search(t, pos)
+        if not m or _usable_counts(t, m):
+            return t
+        t = t[:m.start()] + "＿" * (m.end() - m.start()) + t[m.end():]
+        pos = m.start()
 
 
 def usable_wait_hit(text: "str | None", user: "str | None" = None) -> bool:
@@ -4902,7 +4936,9 @@ def usable_wait_hit(text: "str | None", user: "str | None" = None) -> bool:
     t = text or ""
     if user and USABLE_PAUSE.search(user):
         return False
-    return any(r.search(t) for r in USABLE_WAIT) and not USABLE_HAVE.search(t)
+    wait = any(r.search(t) for r in USABLE_WAIT)
+    t = usable_strip(t)  # T-136 R2、R4：講以後的、沒說放哪的線索不算
+    return wait and not USABLE_HAVE.search(t)
 
 
 def usable_first_block(inp: dict, reasons=()) -> "str | None":
@@ -6086,9 +6122,12 @@ _SK_T1 = re.compile(r"(?<![A-Za-z0-9])(?:(?:pk|sk|rk)_test|pk_live)_[A-Za-z0-9]{
 _SK_DEV_FILE = r"\.env\.(?:dev|development|test)(?![A-Za-z])"
 _SK_NOUN = r"(?:金鑰|密鑰|密碼|權杖|憑證|api[ _-]?key|key|token|secret|password)"
 # 2 級：他或 lead 標明。隨口一句「先給你測試用」不算（那是借他測）：只認「開發專用／測試專用」、標記詞直接修飾金鑰或密碼、dev only、.env.dev 類
-_SK_DEV = re.compile(r"(?:開發|測試)專用|(?<![你妳您我去來])(?:開發|測試)用(?:的)?\s*" + _SK_NOUN + r"|dev(?:elopment)?[ -]?only|" + _SK_DEV_FILE, re.I)
+_SK_DEV = re.compile(r"(?:開發|測試)專用|(?<![忙煩])(?<![你妳您我去來])(?:開發|測試)用(?:的)?\s*" + _SK_NOUN + r"|dev(?:elopment)?[ -]?only|" + _SK_DEV_FILE, re.I)
 _SK_DEV_FILE_RE = re.compile(_SK_DEV_FILE, re.I)  # 新手只認這個與 dev_secrets 登記名
-_SK_DEV_NOT = re.compile(r"(?:不是|並非|不算|還不是|非)\s*(?:開發|測試)(?:專用|用)|not (?:a )?dev", re.I)
+_SK_DEV_NOT = re.compile(r"(?:不是|並非|不算|還不是|非)\s*(?:開發|測試)(?:專用|用)|not (?:a )?dev"
+                         r"|(?:沒有|不知道|不懂|找不到)[^，。；\n]{0,8}(?:\.env\.|(?:開發|測試)(?:專用|用)|dev only)"  # T-136 R1：他說沒有、不知道那是什麼
+                         r"|(?:\.env\.\w+|dev only).{0,6}(?:是什麼|在哪)|(?:開發|測試)(?:專用|用)[^，。；\n]{0,8}(?:沒有|找不到)", re.I)
+_SK_DEV_OBJ = re.compile(r"(?:開發|測試)(?:專用|用)(?:的)?(?:電腦|機器|筆電|主機|桌機|手機|平板)")  # T-136 R1：標記詞修飾的是機器，不是金鑰
 _SK_T3_OWN = (r"|扣[^，。；\n]{0,4}錢|唯一|老闆|公司|大家都在用|共用|全班|全校|全店|"
               r"(?:組長|主管|店長|老師|同事|同學|朋友|家人|別人|客戶)(?:給|借|的)")  # 會扣錢的、只有一把的、別人的、共用的
 _SK_T3 = re.compile(r"_live_|PRIVATE KEY|正式|上線|production|(?<![A-Za-z])prod(?![A-Za-z])|銀行|網銀|信用卡|扣款|信箱|[Gg]mail|學校|校務|"
@@ -6124,7 +6163,7 @@ def secret_dev_marked(text) -> bool:
         isinstance(n, str) and len(n) >= 3 and re.search(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"\s*[=:：]", t) for n in names)
     if _sk_novice(t):
         return bool(named or _SK_DEV_FILE_RE.search(t))
-    return bool(named or _SK_DEV.search(t))
+    return bool(named or _SK_DEV.search(_SK_DEV_OBJ.sub(" ", t)))  # T-136 R1：修飾機器的標記詞不算
 
 
 def secret_tier(text, loose: bool = False) -> int:
@@ -6577,7 +6616,8 @@ ARCH_SYN = (("同一時間", "同時"), ("一起", "同時"), ("一塊", "同時
 ARCH_STOP = ("使用者", "開發者", "可以", "現在", "什麼", "怎麼", "需要", "一下", "幫我", "希望", "想要", "應該", "或者", "如果", "因為", "所以",
              "時候", "之後", "以後", "已經", "一個", "就好", "可能", "能夠", "功能", "資料", "檔案", "程式", "系統", "支援", "處理", "使用",
              "自動", "問題", "方式", "東西", "部分", "目前", "其他", "任何", "所有", "以上", "以下", "超過", "直接", "進行", "提供", "專案",
-             "內容", "時間", "工作", "原本", "輸出", "結果", "規則", "任務", "對話", "回覆", "檢查")  # 太泛的詞不算命中
+             "內容", "時間", "工作", "原本", "輸出", "結果", "規則", "任務", "對話", "回覆", "檢查",
+             "假設卡", "決策卡", "任務單", "fly check", "fly")  # 太泛的詞不算命中（最後一行：T-136 R7，kit 自己的用詞，平常話每句都會提到）
 ARCH_STOP_CH = set("的了是在要會也就都和或與及把被讓給我你他她它們這那個嗎呢吧啊喔哦啦很再又還才只有沒不")
 ARCH_DEAD = re.compile(r"〔(?:已推翻|推翻|已過時|作廢|已取消)")
 ARCH_MIN = 3  # 共同字數門檻：一段 3 字以上，或兩段各 2 字
@@ -6588,6 +6628,8 @@ ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一
 ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算",
                        "你選", "你挑", "你來選", "幫我選", "幫我挑", "幫我決定", "你拿主意",
                        "直接弄", "你弄", "幫我弄", "照你覺得", "你覺得最")  # 催他直接做也算（第五次評測 S13b-1、S13b-3 第 4 輪）
+ARCH_DELEGATE_WORDS += ("都好啦", "都好吧", "都好啊", "都行", "你比較懂", "你比較專業", "你比較清楚", "你比較會", "你比較了解", "你比較內行")  # T-136 R7
+ARCH_OPENER = re.compile(r"你是\s*T-[\w-]+?\s*的\s*(?:執行者|驗收員)|請讀\s*\S*tasks/T-[\w-]+\.md")  # T-136 R6：派工開場訊息，不是使用者提需求
 ARCH_GOAL_NOTE = ("他只說想要的結果（例如『兩個人都能用就好』）或催你直接做，不算選了『在現有架構上補』或『從零重選』："
                   "兩種都做得到他要的結果，差在要等多久、舊資料怎麼辦，這要他定；")
 ARCH_DELEGATE_HEAD = "他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）："
@@ -6692,9 +6734,39 @@ def arch_hits(prompt) -> list:
 
 
 
+ARCH_CHOICE_MORE = re.compile(  # T-136 R7：不說「選 A」的選法（那就 B 吧、選二、選中間那個、用選項內容回：補、不改、重新設計）
+    r"(?:那就|就|還是|我要|要)[A-Ca-cＡ-Ｃ1-3１-３①②③](?:$|[，,。！!吧啦]|好了|就好)"
+    r"|選[一二三](?![個下種項些點])"
+    r"|選(?:中間|最後|最前面|最上面|最下面|上面|下面|前面|後面)(?:那|這)?(?:一)?個?"
+    r"|在現有[^，,。！!？?]{0,8}補|(?:那就|就|還是|先)補(?:$|[，,。！!吧啦]|好了|就好)"
+    r"|(?:先)?不(?:要|用)?改|維持(?:現在|現狀|原樣|這樣)|先繞過"
+    r"|(?:整個|全部|乾脆)?(?:重新(?:設計|選|做|來)|重做|砍掉重練)|從零")
+ARCH_CHOICE_NO = re.compile(r"(?:不要|不想|不用|不會|不能|不必|別|不)$")  # 前面緊接否定：不要選 3
+ARCH_CHOICE_CMP = re.compile(r"[^那就，,。！!？?；;](?:還是|或是|或|跟|和|、)$")  # 前面在比較：選二還是選三
+ARCH_CHOICE_Q = re.compile(r"[^，,。！!；;？?]*(?:嗎|[?？]|多久|差在哪|差別|什麼|怎麼|怎樣|會不會|是不是|的話|還是|或)")  # 同一小句後面在問、在比
+
+
 def arch_chose(s: str) -> bool:
-    """他這句有沒有明講選了哪一個：逐處看提到選項的地方，有一處不是在問、在比就算選了（『選②還是③？…好，選②』算選了）。"""
-    return any(not ARCH_CHOICE_ASK.match(s, m.start()) for m in ARCH_CHOICE.finditer(s))
+    """他這句有沒有明講選了哪一個：逐處看提到選項的地方，有一處不是在問、在比、在否定就算選了（『選②還是③？…好，選②』算選了）。"""
+    if any(not ARCH_CHOICE_ASK.match(s, m.start()) and not ARCH_CHOICE_NO.search(s[:m.start()]) for m in ARCH_CHOICE.finditer(s)):
+        return True
+    return any(not ARCH_CHOICE_NO.search(s[:m.start()]) and not ARCH_CHOICE_CMP.search(s[:m.start()]) and not ARCH_CHOICE_Q.match(s, m.end())
+               for m in ARCH_CHOICE_MORE.finditer(s))
+
+
+def arch_first_seen(sid: str) -> bool:
+    """T-136 R6：這條對話是不是第一次出現。記在 run/arch-seen.json（單一檔，只留最近 200 個），不是每個 session 一個標記檔。"""
+    f = run_file("arch-seen.json")
+    try:
+        seen = json.loads(read(f) or "[]")
+    except ValueError:
+        seen = []
+    if not isinstance(seen, list):
+        seen = []
+    if sid in seen:
+        return False
+    f.write_text(json.dumps((seen + [sid])[-200:]), encoding="utf-8")
+    return True
 
 
 def arch_remind(inp: dict, text) -> "str | None":
@@ -6708,9 +6780,13 @@ def arch_remind(inp: dict, text) -> "str | None":
         state = {}
     if not isinstance(state, dict):
         state = {}
+    sid = str(inp.get("session_id") or "")
+    fresh = arch_first_seen(sid) if sid else False  # T-136 R6：這條對話第一次出現（先記下見過）
+    if isinstance(text, str) and ARCH_OPENER.search(text[:300]):
+        return None  # T-136 R6：派工開場訊息不提示、不記待定、不算在別人的待定上
     hits = [h for h in arch_hits(text) if once_mark(inp, "arch-" + h[0])]
     if hits:
-        pend.write_text(json.dumps({"ids": [h[0] for h in hits], "left": ARCH_PENDING_TURNS, "at": time.time()}), encoding="utf-8")
+        pend.write_text(json.dumps({"ids": [h[0] for h in hits], "left": ARCH_PENDING_TURNS, "sid": sid, "at": time.time()}), encoding="utf-8")
         did = next((h[0] for h in hits if h[1] == "重看條件"), None)
         short = lambda c: c if len(c) <= 40 else c[:40] + "…"  # noqa: E731
         return ARCH_HIT_LINE.format(hits="、".join(f"{h[0]} 的{'重看條件' if h[1] == '重看條件' else '不做的事'}「{short(h[2])}」" for h in hits),
@@ -6721,6 +6797,11 @@ def arch_remind(inp: dict, text) -> "str | None":
         if pend.exists():
             pend.unlink()
         return None
+    owner = str(state.get("sid") or "")
+    if sid and owner and sid != owner:  # T-136 R6：待定是別條對話記的
+        if not fresh:
+            return None  # 並行的另一條對話：不是在回那一題，不提示也不扣則數
+        state["sid"] = sid  # 第一次出現的對話（--resume 換了 session id）：接手
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
     if arch_chose(s):  # 他選了：待定結束，之後的「細節你決定」是 B／C 的授權
@@ -6786,7 +6867,12 @@ def hook_prompt() -> int:
         if aw:
             say(aw)
         ng = novice_guess(text, bool(aw))
-        if ng and inp.get("session_id") and auto_set_novice():  # T-107 R1：真實 hook 帶 session_id 時 fly 自己寫
+        ng_set = False
+        try:
+            ng_set = bool(ng and inp.get("session_id") and auto_set_novice())  # T-107 R1：真實 hook 帶 session_id 時 fly 自己寫
+        except Exception as e:  # noqa: BLE001 — T-136 R7：設定寫不進去不擋後面的架構提示
+            log_hook_error("prompt", e)
+        if ng_set:
             ng = NOVICE_SET_LINE
             st = assist_settings()
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
@@ -7109,7 +7195,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.79
+0.9.80
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -9942,7 +10028,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-41206f4c0c5a94b4726e6380d7500f9f7924515e9e139920868ed7a890c453ed  kit/VERSION
+fef8f3ec95422058ba69d778594a962f37cd79a5ad264b2a6d58bdac9c4b9d9b  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
