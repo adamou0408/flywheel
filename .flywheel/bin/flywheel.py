@@ -5520,6 +5520,7 @@ _SK_ACCT = re.compile(r"帳密\s*(?:[:：=]|是|為)?\s*[\x21-\x7e]{1,40}?\s*[/�
 _SK_GAP = re.compile(r"(?<![A-Za-z])(?:commit|sha\d*|hash|id|digest|checksum|md5|fingerprint)(?![A-Za-z])|指紋|雜湊", re.I)
 _SK_HEX = re.compile(r"[0-9a-fA-F]+")
 _SK_WEAK = re.compile(r"(?:key|token)(?![A-Za-z])", re.I)  # 複驗3：前綴＋hex 只在關鍵詞是單獨的 key／token 時放行
+_SK_STRONG = re.compile(r"(?<![A-Za-z])(?:api[ _-]?key|apikey|secret|password|passwd|pwd)|金鑰|密鑰|密碼|權杖|驗證碼", re.I)  # 複驗4：弱詞到值之間有強詞（token_secret、key 的金鑰）就不放行
 _SK_HEXID = re.compile(r"(?:[A-Za-z][A-Za-z0-9]*[_-])+(?:[0-9a-f]{24,}|[0-9A-F]{24,})(?:\.[A-Za-z0-9]{1,5})?")  # 複驗：前綴＋hex 的代號（sess_、evt_、img_….png）
 _SK_VARNAME = re.compile(r"[a-z]+(_[a-z]+)+|[a-z]+([A-Z][a-z]+)+")  # 蛇形、駝峰的變數名
 _SK_GKEY = re.compile(r"AIza[0-9A-Za-z_-]{30,}")
@@ -5623,7 +5624,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
     for m in _SK_KEYED.finditer(t):
         if _SK_GAP.search(t[m.start():m.start(1)]) or _SK_HEX.fullmatch(m.group(1)):
             continue  # 退7：關鍵詞後接 commit／sha／hash／id，或值是純 hex，不算
-        if _SK_HEXID.fullmatch(m.group(1)) and _SK_WEAK.match(t, m.start()):  # 複驗：cache key = user_profile_v2_<hex> 這類代號
+        if _SK_HEXID.fullmatch(m.group(1)) and _SK_WEAK.match(t, m.start()) and not _SK_STRONG.search(t, m.start(), m.start(1)):  # 複驗：cache key = user_profile_v2_<hex> 這類代號
             continue
         if _sk_long(m.group(1), t, m.end(1), False):
             out.append((m.start(1), m.end(1), "金鑰"))

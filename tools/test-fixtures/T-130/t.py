@@ -437,5 +437,15 @@ for x in ["wifi 密碼：coffee_8842", "password: Hunter_2024", "後台密碼是
     ok(fw.secret_kind(x) is not None and fw.secret_spans(x, loose=True), "複驗3：密碼＋字_數字要認：" + x[:12])
 for x in ["password=DB_PASSWORD", "password=db_password", "密碼：user_input", 'password=os.environ["DB_PASS"]', "password: MY_SECRET_1"]:
     ok(fw.secret_kind(x) is None and not fw.secret_spans(x, loose=True), "複驗3：變數名不算密碼：" + x[:24])
+# ── 複驗 4：弱詞（key／token）到值之間有強詞（secret、金鑰、權杖…）就不放行 ──
+V4 = "app_" + HEX40
+for x in ["token_secret: " + V4, "ACCESS_KEY_SECRET: " + V4, "JWT_TOKEN_SECRET=" + V4, "TOKEN_SECRET=" + V4, "KEY_SECRET=" + V4,
+          "access key secret = " + V4, "token/secret=" + V4, "deploy token（權杖）：" + V4, "這把 key 的金鑰：" + V4,
+          '{"token_secret": "' + V4 + '"}', "  token_secret: " + V4, "export KEY_PASSWORD=" + V4]:
+    ok(fw.secret_kind(x) is not None, "複驗4：弱詞＋強詞＋前綴 hex 送出前要擋：" + x[:22])
+    ok(fw.secret_spans(x, loose=True), "複驗4：弱詞＋強詞＋前綴 hex 寬鬆層要認：" + x[:22])
+    ok('"decision"' in run_prompt({"session_id": "hx4", "prompt": x})[1], "複驗4：弱詞＋強詞＋前綴 hex 實際送出要擋：" + x[:22])
+for x in ["cache key = " + V4, "session token: " + V4, "S3 key: " + V4 + ".png", "ENCRYPTION_KEY=enc_" + H32, "private key: pk_" + HEX40]:
+    ok(fw.secret_kind(x) is None and not fw.secret_spans(x, loose=True), "複驗4：只有弱詞的前綴 hex 照舊兩層都不算：" + x[:22])
 
 sys.exit(1 if bad else 0)
