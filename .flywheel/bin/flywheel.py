@@ -5518,6 +5518,7 @@ _SK_PWL = re.compile(r"(?:(?i:密碼|password|passwd|(?<![A-Za-z])pwd|(?<![A-Za-
 _SK_ACCT = re.compile(r"帳密\s*(?:[:：=]|是|為)?\s*[\x21-\x7e]{1,40}?\s*[/／,，、]\s*([\x21-\x7e]{6,64})")
 _SK_GAP = re.compile(r"(?<![A-Za-z])(?:commit|sha\d*|hash|id|digest|checksum|md5|fingerprint)(?![A-Za-z])|指紋|雜湊", re.I)
 _SK_HEX = re.compile(r"[0-9a-fA-F]+")
+_SK_HEXID = re.compile(r"(?:[A-Za-z][A-Za-z0-9]*[_-])+(?:[0-9a-f]{24,}|[0-9A-F]{24,})(?:\.[A-Za-z0-9]{1,5})?")  # 複驗：前綴＋hex 的代號（sess_、evt_、img_….png）
 _SK_VARNAME = re.compile(r"[a-z]+(_[a-z]+)+|[a-z]+([A-Z][a-z]+)+")  # 蛇形、駝峰的變數名
 _SK_GKEY = re.compile(r"AIza[0-9A-Za-z_-]{30,}")
 _SK_FB = re.compile(r"authDomain|firebaseConfig|firebaseapp\.com|messagingSenderId")
@@ -5620,6 +5621,8 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
     for m in _SK_KEYED.finditer(t):
         if _SK_GAP.search(t[m.start():m.start(1)]) or _SK_HEX.fullmatch(m.group(1)):
             continue  # 退7：關鍵詞後接 commit／sha／hash／id，或值是純 hex，不算
+        if _SK_HEXID.fullmatch(m.group(1)):  # 複驗：cache key = user_profile_v2_<hex> 這類代號
+            continue
         if _sk_long(m.group(1), t, m.end(1), False):
             out.append((m.start(1), m.end(1), "金鑰"))
     if loose:
@@ -5629,7 +5632,7 @@ def secret_spans(text, loose: bool = False, hard_only: bool = False) -> list:
                 out.append((m.start(1), m.end(1), "連線字串裡的密碼"))
         for m in _SK_NEAR.finditer(t):
             sp = _sk_value(m, True)
-            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)):
+            if sp and not _SK_ID.match(m.group(1)) and not _SK_GAP.match(m.group(1)) and not _SK_HEXID.fullmatch(t[sp[0]:sp[1]]):
                 out.append((*sp, "密碼或金鑰"))
         for m in _SK_PWL.finditer(t):
             sp = _sk_pw_loose(m)

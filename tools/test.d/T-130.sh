@@ -63,6 +63,7 @@ t130teeth "redact 連鍵名、數字欄一起遮" 's/^                if spans i
 t130teeth "redact 遮完不驗證" 's/^                json.loads(bytes(buf\[ls:le\]))/                pass/'
 t130teeth "AWS secret access key 不認" 's/(_SK_AWS, "AWS 金鑰"), //'
 t130teeth "npm _authToken 不認" 's/, (_SK_NPM, "npm 權杖")//'
+t130teeth "複驗 前綴＋hex 的代號（cache key、sess_）也擋" 's/^        if _SK_HEXID.fullmatch(m.group(1)):/        if False:/'
 check "T-130 count_gates 加 secretfix（字串和 SECRET_FIX_HEAD 一致）" "grep -qF '(\"secretfix\", SECRETFIX)' tools/eval/x6/count_gates.py && grep -qF \"\$(python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;print(f.SECRET_FIX_HEAD)\")\" tools/eval/x6/count_gates.py"
 check "T-130 規則行數：kit 規則沒有 T-130 新行" "! grep -rqF 'T-130' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T130" .flywheel/run/secret-blocked-t130a .flywheel/run/secret-blocked-t130b .flywheel/run/secret-blocked-t130c .flywheel/run/secret-blocked-t130d

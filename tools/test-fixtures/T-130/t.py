@@ -407,4 +407,15 @@ for s in ("aws_secret_access_key = " + AWS_S, "AWS_SECRET_ACCESS_KEY=" + AWS_S,
 for s in ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY", "//registry.npmjs.org/:_authToken=${NPM_TOKEN}"):
     ok(not fw.secret_kind(s), "觀察 不該擋：" + s[:40])
 
+# ── 複驗退回：前綴＋hex 的代號（cache key、session id 這類）兩層都不算 ──
+H32 = HEX40[:32]
+for x in ["cache key = user_profile_v2_" + H32, "redis key: sess_" + HEX40, "S3 key: img_" + H32 + ".png",
+          "dedupe key=evt_" + H32, "token bucket key = rl_" + H32, "storage key = avatar-" + H32,
+          "session token: SESS_" + H32.upper()]:
+    ok(fw.secret_kind(x) is None, "複驗：前綴＋hex 代號不該擋送出：" + x[:24])
+    ok(not fw.secret_spans(x, loose=True), "複驗：前綴＋hex 代號寬鬆層也不算：" + x[:24])
+    ok('"decision"' not in run_prompt({"session_id": "hx", "prompt": x})[1], "複驗：送出不擋：" + x[:24])
+for x in ["secret key = app_" + R, "API_KEY=svc-" + R]:
+    ok(fw.secret_kind(x) is not None, "複驗：前綴＋非 hex 的長亂碼照擋：" + x[:16])
+
 sys.exit(1 if bad else 0)
