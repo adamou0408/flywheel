@@ -18,6 +18,7 @@
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-131 refine R2 | session_01W8bP5KciQYu8EeEVK1CkaP | A | 執行者（fable／high） | T-131 | claude/T-131-refine-r2 | 12-20 22:42 | 進行中 |
 | flywheel T-131 驗收 | session_01W8bP5JY1c88bLnDDU1zJWj | A | 驗收員（fable／high） | T-131 | claude/T-131-refine-r2（唯讀） | 12-20 23:45 | 進行中 |
+| flywheel T-133 架構檢討情境 | session_01W8bP5LohELaaGAE5DoPS2f | A | 執行者 | T-133 | claude/T-133-arch | 12-20 23:59 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
