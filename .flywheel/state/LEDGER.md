@@ -120,3 +120,4 @@
 | 2026-12-19 | T-101 | implementer | full | mid | cloud | S | 0 | 0 | 0 | judge.py parse_judge（抽 JSON＋重試）、test.sh T-101 段 | D-226；不花 eval 費用 |
 | 2026-12-19 | T-100 | implementer | full | strong | cloud | M | 1 | 0 | 0 | brand_new_project()、Stop 檢查指令把關、test.sh T-100 段 | D-225、D-228、D-229 |
 | 2026-12-19 | T-099 | implementer | full | strong | cloud | M | 1 | 0 | 0 | asks_helper() 結構判斷、test.sh T-099 段 27 項 | D-227、D-228；kit 0.9.59 |
+| 2026-12-19 | T-105 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-105 段 22 句；KNOWHOW 一條；NOVICE_DELIVER_LINE | 新手交付最後一哩：AI 放好給點兩下路徑；記事本／複製貼上存檔列入把關 |
