@@ -146,3 +146,4 @@
 - 2026-12-20 T-121：跑 count_gates 之前，先拿它的字樣常數和 `.flywheel/bin/flywheel.py` 的 `*_REASON` 比對。T-116 加的五種擋在 T-119 合併時被蓋掉，沒比對的話，這五種擋會全數成 0，看起來像沒擋過〔src: T-121〕
 - 回報程度（D-258）：只在里程碑回報使用者（每輪評測／驗收結論、達標、要他決定、卡住要他動手）；派工、待收、退回、合併只寫檔。〔lead 12-20〕
 - 2026-12-20 T-124：測試段一張任務單一檔 `tools/test.d/T-xxx.sh`（新增，不改 tools/test.sh）；檔頭照抄既有檔（cd "$SRC/.."、只用 check/ok/bad/fly/kitcopy/mkproj/g），單跑 `bash tools/test.sh --only T-xxx`（逗號可多段）。找寫死的數字（如 1063）要 `grep -rn 1063 tools/test.sh tools/test.d`。生成檔（BOOTSTRAP.md、kit/SHA256SUMS、manifest.json）在 .gitattributes 設 merge=ours：driver 要每個 clone 設一次 `git config merge.ours.driver true`（`fly gen`、`fly lead-check` 會自動補；沒設時 git 照一般文字合併、會衝突），合併後一律 `fly gen`（manifest 另跑 `fly sync`）重建；kit/VERSION 合併衝突或比 origin/main 小時，`fly gen` 自動取兩邊最大 +1（src: T-124）
+- 2026-12-20 T-128：refine 刪 skill 前先 `grep -n "2c0e53c" tools/test.sh` 看哪些檔被「行數等於某 commit」鎖住（agents-block 60、verify 48 是等號不是上限），還有 `tools/test.d/T-081.sh` 的 `-eq` 行數；這些檔要刪就同時改測試，不然全量 check 才會紅。
