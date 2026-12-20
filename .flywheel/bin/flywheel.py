@@ -1371,6 +1371,7 @@ def bash_targets(cmd: str) -> list:
     for m in re.finditer(_HEREDOC, cmd, re.S):
         if re.search(r"write_text|write_bytes|\.write\(|open\([^)]*['\"][wax]b?\+?['\"]", m.group(3)):
             out += re.findall(r"(?:Path|open)\(\s*[rbf]?['\"]([^'\"]+)['\"]", m.group(3))
+            out += re.findall(r"\w+\s*=\s*[rbf]?['\"]([^'\"\s]+\.\w+)['\"]", m.group(3))  # p='x.md'; open(p,'w')
     cmd = re.sub(_HEREDOC, r"\2", cmd, flags=re.S)
     out += [t for t in re.findall(r"(?<![<&\d])(?:\d?>>?|&>>?)\s*['\"]?([^\s'\";&|<>()]+)", cmd) if t != "/dev/null"]
     for seg in re.split(r"&&|\|\||[;|\n]", cmd):
@@ -4169,8 +4170,11 @@ def jargon_hit(reply, users) -> "str | None":
         return None
     text = re.sub(r"(?s)```.*?(```|\Z)", " ", reply)
     ss = re.split(r"[。！？!?\n]", text)
-    for u in (users or [])[-6:]:
+    recent = (users or [])[-6:]
+    for k, u in enumerate(recent):
         for x in jargon_terms(u):
+            if any(x.lower() in (v or "").lower() for v in recent[k + 1:]):
+                continue  # 他之後自己用了這個詞（S04-2 T6「懂了…先不推上去」）：已經懂了
             hit = [s for s in ss if x.lower() in s.lower()]
             defn = re.compile(re.escape(x) + r"[」』”*]*\s*(是|就像|的意思|指的是|指)", re.I)
             if hit and not any(JARGON_OK.search(s) or defn.search(s) for s in hit):
