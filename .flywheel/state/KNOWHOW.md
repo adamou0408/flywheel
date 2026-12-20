@@ -150,3 +150,4 @@
 - 對話紀錄怎麼分辨使用者打字和通知（T-127 實測 12-20）：真人＝origin.kind=human、promptSource=sdk、turnOrigin=human（有時 textNotTyped=True，不能拿來當通知訊號）；通知＝origin.kind=task-notification 或 peer、promptSource=system、turnOrigin=task_notification／peer／scheduled；看不出來的一律當真人。〔lead 12-20〕
 - 2026-12-20 T-125：改 Stop hook 函式時，先 `grep -n` 既有改壞版 sed（tools/test.sh 裡 `sed -e 's/…/'`）對準的行，原行保留、新邏輯拆成輔助函式（例：novice_close_block 最後的 return 行不動，加 close_line_block），否則舊測試的改壞版會「改不到而不轉紅」。另外 `user_heads` 在 run/user-head.json 沒記時會退回讀當前對話，單句測試會被當成專案第一句；要看「專案第一句」的規則只讀已記下的檔（src: T-125）
 - 2026-12-20 T-125（退回後）：用 regex 認「路徑」時，日期（12/25、3/15）與 A/B 會被當成路徑；要排除斜線兩邊都是數字或都是單一大寫字母，並把這三種寫成不應擋例。抓「重問」時，使用者答「不知道」「看不懂」不能一律當成沒回答：前者是答過（照預設做寫 OQ），後者是要換說法。
+- 派工模型（D-262）：create_session 派驗收員、改 kit 規則的任務時帶 model="fable"、effort="high"；評測、一般實作不帶。〔lead 12-20〕
