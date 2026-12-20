@@ -3,6 +3,7 @@
 新手收尾沒帶「做好了：」（NOVICECLOSE，T-119 R4）、他說看不懂的詞又直接用（JARGON，T-119 R6）、需求變動先改程式（SPECFIRST，T-119 R7）、新手收尾「怎麼用」寫路徑或指令（CLOSEUSE，T-125 R2）、替身版「還差」沒寫明（CLOSESTAND，T-125 R3）；
 權限被擋叫他按允許（ALLOW，T-111 R3）、越過使用者邊界句（BOUNDARY，T-111 R4）、合併後任務單沒關（TASKOPEN，T-115 R2）、
 改完沒重跑檢查就說完成（NOCHECKAFTEREDIT，T-115 R3）、改掉原本測試的驗收例（OLDEXAMPLE，T-115）（T-116 加過、合併時遺失，T-121 補回）、轉述子 session 進度（REPORT，T-127）、他貼了像密碼的內容而回覆缺補救四步（SECRETFIX，T-130 R3）；
+新手要等別人或自己申請帳號才有得用、沒先交可用版（USABLE，T-134 R6）。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
@@ -29,16 +30,18 @@ CLOSEUSE = "怎麼用要寫他會的動作"  # T-125 R2：CLOSE_USE_REASON
 CLOSESTAND = "這次交的是替身版"  # T-125 R3：CLOSE_STAND_REASON
 REPORT = "report=milestone：這類進度只寫檔"  # T-127：REPORT_REASON（lead 轉述子 session 進度）
 SECRETFIX = "這則回覆要帶補救四步"  # T-130 R3：SECRET_FIX_HEAD（他這一輪貼了像密碼的內容，回覆缺補救四步或說已刪除）
+USABLE = "先交不需要帳號的可用版本"  # T-134 R6：USABLE_REASON（新手要等別人或自己申請帳號、沒有可用版本）
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
          ("allow", ALLOW), ("boundary", BOUNDARY), ("taskopen", TASKOPEN),
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
-         ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX))
+         ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
+         ("usable", USABLE))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
-           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "autonovice": 0, "after2": None}
+           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         for ln in open(f, encoding="utf-8"):
