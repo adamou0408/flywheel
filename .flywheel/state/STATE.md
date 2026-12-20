@@ -20,6 +20,7 @@
 | flywheel T-126 評分 K25 K27 K29 | session_01W8bP5Kbmr69fr4ZdhR7Cf1 | A | 執行者 | T-126 | claude/T-126-score | 12-20 17:11 | 待收 |
 | flywheel T-127 只報里程碑 | session_01W8bP5GPPd5V1UdhuBJr2fm | A | 執行者 | T-127 | claude/T-127-report | 12-20 17:38 | 進行中 |
 | flywheel T-126 驗收 | session_01W8bP5LkH66tk39RK1jbjbX | A | 驗收員 | T-126 | claude/T-126-score（唯讀） | 12-20 17:40 | 進行中 |
+| flywheel T-128 refine R1 | session_01W8bP5LRcvhCHjbAPDLvAfN | A | 執行者 | T-128 | claude/T-128-refine-r1 | 12-20 17:51 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
