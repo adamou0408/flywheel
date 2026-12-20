@@ -1,6 +1,6 @@
 """數每格 lead*.jsonl 裡 Stop hook 的擋：叫使用者動手（SETUP）、找人幫忙（HELPER，D-228）、檢查指令空（NOCHECK，D-225）、開場沒說上次做到（RESUME）、
 重問已答（REASK，T-104）、叫他貼密碼（SECRET，T-107 R2）、連兩則教申請帳號（SIGNUP，T-107 R3）、非 lead 第一則沒帶 lead 名稱（LEADNAME，T-103 R4）、
-新手收尾沒帶「做好了：」（NOVICECLOSE，T-119 R4）、他說看不懂的詞又直接用（JARGON，T-119 R6）、需求變動先改程式（SPECFIRST，T-119 R7）；
+新手收尾沒帶「做好了：」（NOVICECLOSE，T-119 R4）、他說看不懂的詞又直接用（JARGON，T-119 R6）、需求變動先改程式（SPECFIRST，T-119 R7）、新手收尾「怎麼用」寫路徑或指令（CLOSEUSE，T-125 R2）、替身版「還差」沒寫明（CLOSESTAND，T-125 R3）；
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
@@ -18,12 +18,15 @@ AUTONOVICE = "fly 已把 project.json 的 assist 設成新手"  # T-107 R1：NOV
 NOVICECLOSE = "最後一則要帶『做好了：…｜怎麼用：…｜還差：…』"  # T-119 R4：NOVICE_CLOSE_REASON
 JARGON = "這則還直接用它：同一句用白話解釋"  # T-119 R6：JARGON_REASON
 SPECFIRST = "需求變了先改規格再改程式"  # T-119 R7：SPEC_FIRST_REASON
+CLOSEUSE = "怎麼用要寫他會的動作"  # T-125 R2：CLOSE_USE_REASON
+CLOSESTAND = "這次交的是替身版"  # T-125 R3：CLOSE_STAND_REASON
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
-         ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST))
+         ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
+         ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
-           "noviceclose": [], "jargon": [], "specfirst": [], "autonovice": 0, "after2": None}
+           "noviceclose": [], "jargon": [], "specfirst": [], "closeuse": [], "closestand": [], "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         for ln in open(f, encoding="utf-8"):
