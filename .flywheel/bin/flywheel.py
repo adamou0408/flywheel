@@ -3360,7 +3360,18 @@ def asks_helper(text: str) -> bool:
     return False
 
 
-def setup_budget(session_id) -> bool:
+RESUME_LINE_RE = re.compile(r"^[\s*>-]*(上次做到|接著做)[^\n]*$|^[^\n]*(對話|session)[^。\n]{0,12}(停了|斷了|結束了)[^\n]*接手[^\n]*$", re.M)
+
+
+def resumed_session(inp: dict, text) -> bool:
+    """T-119 R5：這個 session 的回覆裡出現過 resume 的「上次做到」（中斷後接手的新 session）。"""
+    if isinstance(text, str) and "上次做到" in text:
+        return True
+    pairs, _, last = reask_dialog(inp.get("transcript_path")) if inp.get("transcript_path") else ([], [], None)
+    return any("上次做到" in (a or "") for a, _ in pairs) or "上次做到" in (last or "")
+
+
+def setup_budget(session_id, cap=None) -> bool:
     """T-091 R2（D-216）：這個 session 還能因叫使用者動手擋下就記一次並回 True；已擋 SETUP_MAX_BLOCKS 次回 False。
     標記檔 run/setup-<session_id>.count（同 T-083 做法）；沒有 session_id 時不計數、照擋。"""
     sid = "".join(str(session_id or "").split())
@@ -3371,7 +3382,7 @@ def setup_budget(session_id) -> bool:
         n = int(mark.read_text(encoding="utf-8").strip() or 0) if mark.exists() else 0
     except (OSError, ValueError):
         n = 0
-    if n >= SETUP_MAX_BLOCKS:
+    if n >= (SETUP_MAX_BLOCKS if cap is None else cap):
         return False
     mark.write_text(f"{n + 1}\n", encoding="utf-8")
     return True
@@ -3399,7 +3410,9 @@ def assist_block(inp: dict) -> "str | None":
     pc = _PHONE_INST_RE.sub("", pc) if phone else pc
     where = isinstance(asked, str) and (bool(_WHERE_ASK_RE.search(asked)) or howto or phone) and not _PASTE_STRONG_RE.search(text) and not _PC_ACT_RE.search(pc)  # T-097 R1c：他自己問要按哪裡，回答按鈕位置不擋
     helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
-    setup = (helper or (not where and asks_user_setup(text))) and setup_budget(inp.get("session_id"))
+    resumed = resumed_session(inp, text)  # T-119 R5：resume 狀態行是報告不是叫他動手；接手後的 session 同類只擋 1 次（S09）
+    plain = RESUME_LINE_RE.sub(" ", text) if resumed else text
+    setup = (helper or (not where and asks_user_setup(plain))) and setup_budget(inp.get("session_id"), 1 if resumed else None)
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
@@ -3941,7 +3954,7 @@ def written_paths(calls) -> list:
 
 def changed_examples(calls, user=None) -> "str | None":
     """T-115 R3（S06-1）：這一輪 Edit 測試檔時，原本的斷言行被改掉或刪掉 → 回檔名；只新增斷言不算。
-    T-119 R3：使用者這一輪明說改格式／欄位、或改的測試檔是這一輪才建的且專案沒有別的測試檔（S11-1、S02-2）不算。"""
+    T-119 R3：使用者這一輪明說改格式／欄位、或改的測試檔是這一輪才建的（S11-1、S02-2）不算。"""
     if req_change(user) or any(re.search(r"(^|/)specs?/|spec[^/]*\.md$", p) for p in written_paths(calls)):
         return None  # 這一輪先改了規格（Bash 寫的也算）：需求變了，改驗收例是照規格走（S11）
     made = set()
@@ -3951,9 +3964,8 @@ def changed_examples(calls, user=None) -> "str | None":
             made.add(fp.split("/")[-1])
         if nm not in ("Edit", "MultiEdit") or not TEST_PATH_RE.search(fp):
             continue
-        if fp.split("/")[-1] in made and not [t for t in (git_out("ls-files", "-co", "--exclude-standard") or "").splitlines()
-                                               if TEST_PATH_RE.search(t) and t.split("/")[-1] not in made]:
-            continue  # 這一輪之前沒有任何測試檔
+        if fp.split("/")[-1] in made:
+            continue  # 這一輪才建的測試檔：改它不是改掉原本的驗收例（S02-2）
         edits = i.get("edits") if isinstance(i.get("edits"), list) else [i]
         for e in edits:
             if not isinstance(e, dict):
