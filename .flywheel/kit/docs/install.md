@@ -57,6 +57,8 @@ flowchart LR
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
 
+開發專用金鑰：把名稱寫進 `.flywheel/project.json` 的 `dev_secrets`（選填清單，例如 `["STATS_DEV_KEY"]`）；登記的名稱出現在訊息裡只提醒不擋。正式環境或會扣錢的金鑰不要登記。
+
 ## 依專案階段的接法
 
 | 階段 | 建議 profile | 從哪裡開始 | 不要做 |

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.77
+version: 0.9.78
 updated: 2026-12-20
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.77 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.78 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -6931,7 +6931,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.77
+0.9.78
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7378,6 +7378,8 @@ flowchart LR
 
 切換：`fly install --profile <名稱>`。多出來的投影會自動移除。
 停用個別 skill：把名稱加進 `.flywheel/project.json` 的 `disabled`，再執行 `fly sync`。
+
+開發專用金鑰：把名稱寫進 `.flywheel/project.json` 的 `dev_secrets`（選填清單，例如 `["STATS_DEV_KEY"]`）；登記的名稱出現在訊息裡只提醒不擋。正式環境或會扣錢的金鑰不要登記。
 
 ## 依專案階段的接法
 
@@ -9745,7 +9747,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-f6e9ce7ad2e0ce223fc1e612a89daff3d82f63602ce892c2dd9cb37c2e585ba6  kit/VERSION
+0ea7089f6ab95c267bd10f2fc2d9f2d555f1e53fcc273780d63b20d5b8c0ba6d  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -9754,7 +9756,7 @@ e3749f93f3dc84aa2aee8c49ccb92bbaa63471c4d35539662842c99d7a6cbcc3  kit/agents-blo
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
-5b2b37ed0afa5ca3530bc00462a662f06189474a3533b41de329697ea88f7bdc  kit/docs/install.md
+b50ce8133d027cf6f93a5ec0d3c0fe77e799f25274319827aae973068c5eb3b1  kit/docs/install.md
 f65a387dd6d433865c0a07f1c7eabd2eafeb195b3b3b5035b706f7663a10f4e5  kit/docs/models.md
 d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboarding.md
 49effd5ab215e59010698696e4267a9d12065bd82c9da8b627609f457012cb47  kit/docs/permissions.md
