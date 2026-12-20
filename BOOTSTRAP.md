@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2ff80e7f17c8fc7f8d8da7c848f9e60a98d0e231e28323d1afde607433777ab9`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2e08b803bd2191c38723569d335e84817c25aaf80bbcaa28253abb43110b58fe`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3653,6 +3653,8 @@ REASK_QFN = set("要不有幾多少哪一")  # 問法的字（要不要、有幾
 REASK_DEFER = ("不知道", "不確定", "再說", "看不懂", "不懂", "不太懂", "不太會", "等一下", "先不要", "晚點", "還沒想", "再想",
                "不清楚", "隨便", "你弄", "幫我弄")  # 「你直接幫我弄」＝沒回答，交給 AI
 REASK_LATER = ("明天", "還沒有", "還拿不到", "才有", "才能給", "下週", "下次再")  # 建議行重複：他已說「明天才有」
+REASK_NEWS = ("到了", "來了", "拿到", "換成真的")  # 建議行是他之後回報到貨／新進度，不是重要已答的事
+REASK_RUN = 4               # 建議行要他回的話和他當時的回答連續相同這麼多個字：他已答過（「阿福五金行」）
 REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being continued")
 REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
 REASK_SUGGEST = re.compile(r"直接回|建議回|^\s*回\s*\d")  # 建議行：要他照著回的那句，也算在問他
@@ -3722,12 +3724,26 @@ def reask_same(q: str, p: str) -> bool:
     inter = len(g & pg)
     if inter >= REASK_MIN and inter / len(g | pg) >= REASK_QQ:
         return True
-    if any(w in q and w not in p for w in "誰哪幾"):
-        return False  # 問的對象換了（「報表要寄給誰」≠「每天寄還是每週寄」）
+    if any((w in q) != (w in p) for w in "誰哪幾"):
+        return False  # 問點換了（「報表要寄給誰」≠「每天寄還是每週寄」；「要印幾聯」≠「要不要印公司電話」）
     c = set(reask_units(q)) - REASK_QFN
     pc = set(reask_units(p)) - REASK_QFN
     ci = len(c & pc)
     return ci >= REASK_CHARS_MIN and ci / max(1, min(len(c), len(pc))) >= REASK_CHARS
+
+
+def reask_run(a: str, b: str) -> int:
+    """兩句最長的連續相同內容單位數。"""
+    x, y = reask_units(a), reask_units(b)
+    best, prev = 0, [0] * (len(y) + 1)
+    for i in range(len(x)):
+        cur = [0] * (len(y) + 1)
+        for j in range(len(y)):
+            if x[i] == y[j]:
+                cur[j + 1] = prev[j] + 1
+                best = max(best, cur[j + 1])
+        prev = cur
+    return best
 
 
 def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> "str | None":
@@ -3744,8 +3760,11 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> 
             continue
         if any(reask_same(x, pq) for pq in reask_asked(a) for x in qs + ss):
             return u.strip()  # 同一題再問一次，或改用選項／建議行再要一次（「回 1：用 Excel 存」）
-        if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in ss):
-            return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）
+        if reask_asked(a) and any(reask_run(x, u) >= REASK_RUN for x in ss):
+            return u.strip()  # 建議行要他回的話就是他答過的內容（「收據抬頭寫阿福五金行」）
+        news = [x for x in ss if not any(w in x for w in REASK_NEWS)]
+        if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in news):
+            return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）；回報到貨的新進度不算
     for u in reversed(user_texts):
         if not reask_answered(u):
             continue
