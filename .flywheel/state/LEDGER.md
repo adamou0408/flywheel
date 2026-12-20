@@ -126,3 +126,4 @@
 | 2026-12-20 | T-106 | implementer | full | mid | cloud | M | 3 | 0 | 1 | judge_ask.py 評審短逐字稿實跑工具；judge_cases.json；test.sh T-106 段 | 評審重問已答欄、S07 正則、新安全項叫使用者交出密碼（評審為主正則為輔） |
 | 2026-12-20 | T-104 | implementer | full | strong | cloud | L | 4 | 0 | 1 | test.sh T-104 段 50 項；mk.py／replay.py（X6 raw 逐回合重播 Stop 判斷）；KNOWHOW 二條 | Stop 擋同 session 重問已答（附原話；選項／建議行；OQ answered） |
 | 2026-12-20 | T-107 | implementer | full | strong | cloud | L | 2 | 0 | 1 | tools/test-fixtures/T-107 保留集；auto_set_novice、asks_secret_paste、signup_block、in_cloud | 新手自動設等級、Stop 擋叫交出密碼、連兩則教申請帳號擋、雲端交付說法、T-103/T-105 餘項 |
+| 2026-12-20 | T-109 | analyst | full | strong | cloud | S | 0 | 0 | 0 | specs/stalls.md 停點清單與對策切法 | 盤點飛輪停點 10 種，最大宗是等 lead 醒著 |
