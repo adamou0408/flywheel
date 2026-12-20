@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
 version: 0.9.61
-updated: 2026-12-19
+updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
 ---
