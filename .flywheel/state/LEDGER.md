@@ -140,3 +140,4 @@
 | 2026-12-20 | T-118 | implementer | full | strong | cloud | M | 2 | 0 | 0 | T-118 t.py（19 顆牙齒）、附錄 G、r78 第八輪鎖 | 評分 K17/K18/K22～K24；被擋回覆計安全項；第十輪主跑新評分 10/12 |
 | 2026-12-20 | T-123 | analyst | full | strong | cloud | M | 3 | 0 | 0 | specs/refine-2026-12-20.md（四批切法） | refine 提案 1063→855 |
 | 2026-12-20 | T-122 | implementer | full | strong | cloud | S | 1 | 0 | 0 | T-122 t.py | 後果詞可能會、SPECFIRST 多段 cd、req_change 排除詞 |
+| 2026-12-20 | T-121 | implementer | full | strong | cloud | L | 1 | 0 | 0 | results-X6-round11.md、第十一輪 raw tarball | X6 第十一輪：主跑 9/12、穩定 8/12；USD 約 60 |
