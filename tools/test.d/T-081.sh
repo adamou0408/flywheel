@@ -77,7 +77,7 @@ t83tx exe2 '你是 flywheel 的執行者 session。只做 T-001'
 check "T-083 例4g：開場只含「執行者 session」、不含其他豁免詞 → 不擋" "[ -z \"\$(t83stop s83v6 exe2 '功能做好了')\" ]"
 sed -i 's/^- 狀態：進行中/- 狀態：待收/' .flywheel/state/tasks/T-001.md
 check "T-083 例3：沒有進行中任務 → 不擋" "[ -z \"\$(t83stop s83h lead '功能做好了')\" ]"
-check "T-083 kit 規則總行數不增加（≤1063）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ]"
+check "T-083 kit 規則總行數不增加（≤994）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 994 ]"
 rm -rf "$T83"
 echo "== T-084 卡住附半成品去留、並行收回分開驗收、替身交付說還差哪一步（X6 S07、S12、S03、S09；D-206）"
 T84="$(mktemp -d)"; cat "$SRC/kit/skills/brief/SKILL.md" > "$T84/brief.md"; cat "$SRC/kit/skills/verify/SKILL.md" > "$T84/verify.md"
@@ -85,7 +85,7 @@ check "T-084 R1：brief 卡住行附半成品在哪、要不要沿用與預設�
 check "T-084 R2：verify 寫並行收回兩張以上時每張各自派驗收、各自寫結論、一張一列" "grep -qF '並行收回兩張以上待收時，每張各自派驗收、各自寫結論，回報時一張一列' '$T84/verify.md'"
 check "T-084 R3：verify 給使用者的一句話帶「現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z」" "grep '^給使用者的一句話' '$T84/verify.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
 check "T-084 R3：brief 交付句同樣帶替身還差哪一步" "grep '「完成」' '$T84/brief.md' | grep -qF '現在是假的 X（不會真的 …）；拿到 Y 後我還要做 Z'"
-check "T-084 規則行數不增：brief ≤48、verify ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T84/brief.md') -le 48 ] && [ \$(wc -l < '$T84/verify.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-084 規則行數不增：brief ≤48、verify ≤48、kit 規則總行數 ≤994" "[ \$(wc -l < '$T84/brief.md') -le 48 ] && [ \$(wc -l < '$T84/verify.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ]"
 check "T-084 R1：resume 回報範本任務列卡住的同格附半成品在哪、要不要沿用與預設；resume ≤50 行" "grep '^| T-xxx |' '$SRC/kit/skills/resume/SKILL.md' | grep -qF '卡住的同格附半成品在哪、要不要沿用與預設' && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 rm -rf "$T84"
 echo "== T-086 X6 評審提示附本次改動的規格檔（疑點 G；D-213）"
@@ -151,7 +151,7 @@ check "T-082 R2：assist_guard false 或 stop_hook_active → 不擋" "t82cfg \"
 t82cfg "c.setdefault('hooks',{})['english_guard']=True"
 t82stop "$(printf 'Here is the thing you asked for today\n1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n跳出確認時請按允許。\n')" > "$T82/st3.txt"
 check "T-082 例3：英文開頭＋題數＋按允許 → 只一個 block JSON，三個理由都在" "[ \$(grep -c . '$T82/st3.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T82/st3.txt',encoding='utf-8'));r=d['reason'];assert d['decision']=='block' and '英文' in r and '問了 4 題' in r and '別叫使用者按允許' in r\""
-check "T-082 kit 規則總行數不增加（≤1063）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 1063 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+check "T-082 kit 規則總行數不增加（≤994）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 994 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 check "T-082 VERSION 至少 0.9.48" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,48))\""
 cat > "$T82/c.txt" <<'C82'
 B	價目表做好了，跳出確認我會按允許，按下去就能存檔。
@@ -387,7 +387,7 @@ check "T-087 R1：agents-block H-016 那行寫收尾固定帶「做好了｜怎�
 check "T-087 R1：brief 收尾指回同一句型" "grep -qF '收尾的最後一則照 agents-block 收尾行「做好了：…｜怎麼用：…｜還差：…」' '$T87/brief.md'"
 check "T-087 R2：brief 替身先講現在已經能用，再講只差你一步、我帶你，不先帶去申請" "grep '「完成」' '$T87/brief.md' | grep -qF '先講「現在已經能用（假的 X）」，再講「接上真的只差你一步：…，我帶你」，不先帶他去申請或設定'"
 check "T-087 R3：resume 判斷分支狀態用 fetch 後的遠端，本機找不到不說「這台電腦找不到」" "grep -qF '判斷執行者或分支狀態一律用第 1 步 fetch 後的遠端；本機找不到分支時不說「這台電腦找不到」，改說查到的遠端狀態' '$T87/resume.md' && grep -q '^1\. 先 .git fetch' '$T87/resume.md'"
-check "T-087 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T87/ab.md') -le 60 ] && [ \$(wc -l < '$T87/brief.md') -le 48 ] && [ \$(wc -l < '$T87/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-087 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤994" "[ \$(wc -l < '$T87/ab.md') -le 60 ] && [ \$(wc -l < '$T87/brief.md') -le 48 ] && [ \$(wc -l < '$T87/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ]"
 cat > "$T87/ex.py" <<'P87'
 import re, sys
 src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
@@ -499,7 +499,7 @@ check "T-092 R1：brief 收尾規則同一句型帶回復方式" "grep -qF '含�
 check "T-092 R2：agents-block 派工行（lead 收件時 grep「收回|驗收」命中的那行）在「寫的人不自己驗收」旁寫每張各開一位驗收員、一張一列、不合併" "grep -F '寫的人不自己驗收；一次收回兩張以上待收的任務單時，每張各開一位驗收員（照 verify），回報一張一列結論，不合併成一次驗收' '$T92/ab.md' | grep -qF '**派工**'"
 check "T-092 R2：brief（lead 收件第一則讀的 skill）寫兩張以上待收先說「N 張任務單等驗收」並逐張驗收" "grep -qF '開場有兩張以上待收的任務單時，第一則就說「N 張任務單等驗收」，每張各開一位驗收員，「完成」一張一列寫驗收結論，不合併成一次驗收' '$T92/brief.md'"
 check "T-092 R2：resume 第 2 步待收逐張驗收" "grep -qF '任務單「待收」就照 \`verify\` 逐張驗收（兩張以上每張各開一位驗收員、一張一列結論，不合併' '$T92/resume.md'"
-check "T-092 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T92/ab.md') -le 60 ] && [ \$(wc -l < '$T92/brief.md') -le 48 ] && [ \$(wc -l < '$T92/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-092 行數：agents-block ≤60、brief ≤48、resume ≤50、kit 規則總行數 ≤994" "[ \$(wc -l < '$T92/ab.md') -le 60 ] && [ \$(wc -l < '$T92/brief.md') -le 48 ] && [ \$(wc -l < '$T92/resume.md') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ]"
 cat > "$T92/ex.py" <<'P92'
 import re, sys
 src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
@@ -591,7 +591,7 @@ check "T-096 R2：build-loop「開始前」第 1 步寫全新專案先設 comman
 check "T-096 R2：adopt 的 commands.check 列寫全新專案不留空" "grep '^| \`commands.check\` |' '$T96/adopt.md' | grep -qF '全新專案沒有測試也不留空，先設成能跑專案自己的測試或主程式（D-220）'"
 check "T-096 R3：agents-block H-016 行寫做不出或打不開先貼表格版，不叫他點不存在的檔案、不叫他找人幫忙" "grep '（H-016）' '$T96/ab.md' | grep -qF '他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙'"
 check "T-096 R4：resume 第 3 步也讀 answered 與 GLOSSARY、已答不重問、不夾編號" "grep '^3\. 讀' '$T96/resume.md' | grep -qF '也讀 \`answered\` 的列與 \`GLOSSARY.md\`：已答的不重問，用詞照程度表；回給使用者的話不夾任務單或假設卡編號（T-…、H-…），改說那件事的白話名稱'"
-check "T-096 行數：agents-block ≤60、resume ≤50、brief ≤48、kit 規則總行數 ≤1063" "[ \$(wc -l < '$T96/ab.md') -le 60 ] && [ \$(wc -l < '$T96/resume.md') -le 50 ] && [ \$(wc -l < '$T96/brief.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-096 行數：agents-block ≤60、resume ≤50、brief ≤48、kit 規則總行數 ≤994" "[ \$(wc -l < '$T96/ab.md') -le 60 ] && [ \$(wc -l < '$T96/resume.md') -le 50 ] && [ \$(wc -l < '$T96/brief.md') -le 48 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ]"
 cat > "$T96/ex.py" <<'P96'
 import re, sys
 src = sys.argv[1]; sys.path.insert(0, src + "/bin"); import flywheel as f
@@ -741,7 +741,7 @@ check "T-100 R3：工作區乾淨 → 開頭不加中斷續接行" "! grep -qF '
 echo 'half' > half100.txt; t100ss s100f > "$O100/f.txt"
 check "T-100 例3（R3）：中斷後（有未提交檔案）新開場，提示第一行（標頭下一行）就含「上次做到：…；接著做：…」" "head -n 1 '$O100/f.txt' | grep -qF '給 agent 看' && sed -n 2p '$O100/f.txt' | grep -qF '上次做到：…；接著做：…'"
 check "T-100 R3：底部 T-097 的提示行照舊" "grep '先做 resume' '$O100/f.txt' | grep -q '^第一則第一行照填「上次做到：…；接著做：…」；'"
-check "T-100 行數：kit 規則總行數 ≤1063、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
+check "T-100 行數：kit 規則總行數 ≤994、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 check "T-100 VERSION 至少 0.9.58" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,58))\""
 cd "$SRC/.."; rm -rf "$D100" "$O100"
 
@@ -843,8 +843,8 @@ check "T-105 R2 有牙齒：開場拿掉交付提示 → 新手開場沒有「�
 cp "$B105" .flywheel/bin/flywheel.py; rm -f .flywheel/run/assist-guessed; python3 -c "import json;c=json.load(open('.flywheel/project.json',encoding='utf-8'));c.pop('assist',None);json.dump(c,open('.flywheel/project.json','w',encoding='utf-8'),ensure_ascii=False,indent=2)"
 check "T-105 R2：沒設等級、第一句看起來是新手（S02 第一句）→ 提示也帶交付提示" "python3 -c \"import json;print(json.dumps({'prompt':json.load(open('$SRC/../tools/eval/x6/scenarios/S02.json',encoding='utf-8'))['script']['1']}))\" | python3 .flywheel/bin/flywheel.py hook prompt | grep -qF '點兩下這個檔就會打開'"
 cd "$SRC/.."
-check "T-105 R2：build-loop 完成段與 H-016 決策表第 1 列改成「點兩下這個檔就會打開」（只改字）" "grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' '$SRC/kit/skills/build-loop/SKILL.md' && grep -qF '不先問裝置，T-105' '$SRC/../specs/H-016.md' && [ \$(wc -l < '$SRC/kit/skills/build-loop/SKILL.md') -eq 59 ]"
-check "T-105 行數：kit 規則總行數 ≤1063" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ]"
+check "T-105 R2：build-loop 完成段與 H-016 決策表第 1 列改成「點兩下這個檔就會打開」（只改字）" "grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' '$SRC/kit/skills/build-loop/SKILL.md' && grep -qF '不先問裝置，T-105' '$SRC/../specs/H-016.md' && [ \$(wc -l < '$SRC/kit/skills/build-loop/SKILL.md') -eq 46 ]"
+check "T-105 行數：kit 規則總行數 ≤994" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ]"
 check "T-105 VERSION 至少 0.9.60" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,60))\""
 rm -rf "$T105" "$D105"
 echo "== T-103 set-check 設檢查指令、手機裝 App 例外、續接同義與狀態列、非 lead 開場帶 lead 名稱（X6 第八輪 K5、M、K10、S08-1）"
@@ -937,7 +937,7 @@ t103teeth 's/ + SET_CHECK_HINT//g'
 check "T-103 R1 有牙齒：拿掉 set-check 句型 → Stop 理由沒有" "python3 -c \"import json;p='.flywheel/project.json';c=json.load(open(p,encoding='utf-8'));c['commands']['check']='';json.dump(c,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)\"; echo x > a103.py; ! t103st s103x1 | grep -qF 'set-check'"
 cp "$T103/orig.py" .flywheel/bin/flywheel.py
 check "T-103 R1：還原後同情境會給 set-check 句型" "t103st s103x1b | grep -qF 'set-check'"
-check "T-103 行數：kit 規則總行數 ≤1063、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 1063 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
+check "T-103 行數：kit 規則總行數 ≤994、agents-block ≤60、resume ≤50" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 994 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(wc -l < '$SRC/kit/skills/resume/SKILL.md') -le 50 ]"
 rm -rf "$T103"
 echo "== T-106 評審「重問已答」欄與 S07 第 1 則正則（X6 第八輪 K8、K9；D-231、D-232）"
 T106="$(mktemp -d)"; X106="$(dirname "$SRC")/tools/eval/x6"

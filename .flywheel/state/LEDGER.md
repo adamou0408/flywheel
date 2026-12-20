@@ -145,3 +145,4 @@
 | 2026-12-20 | T-126 | implementer | full | strong | cloud | M | 0 | 0 | 0 | T-126/t.py 例子集；judge.conflicts；nomerge | 評分 K25/K27/K29 |
 | 2026-12-20 | T-125 | implementer | full | strong | cloud | M | 1 | 0 | 0 | T-125 t.py、replay.py（round11 重放把關次數） | R1～R6 收尾行與重問 |
 | 2026-12-20 | T-127 | implementer | full | strong | cloud | M | 2 | 0 | 0 | report 設定；turn_from_system 黑名單；T-127 夾具含真實紀錄格式 | 只報里程碑（D-258） |
+| 2026-12-20 | T-128 | implementer | full | strong | cloud | L | 1 | 0 | 0 | tools/test.d/T-128.sh；刪除依據表；S03 加跑資料 | refine R1：1063→994 行；eval 24 格 |
