@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.62
+version: 0.9.64
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.62 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.64 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0bb5eb1a5fd46d57fb5efd8c97e9cfd1c0be340af4978b27ce5acba0595417b8`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `fa798fc1b351fb2c4d7a6828270142f3064acabfc95a33e1fa34a77169cf1dc9`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2722,6 +2722,18 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        if asks_secret_paste(inp.get("last_assistant_message") if isinstance(inp.get("last_assistant_message"), str)
+                             else last_texts(inp.get("transcript_path"))[0]) and not inp.get("stop_hook_active"):
+            reasons.append(SECRET_REASON)  # T-107 R2：叫他把密碼貼進對話，所有等級都擋
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        sb = signup_block(inp)  # T-107 R3：新手連著兩則教申請帳號，擋一次
+        if sb:
+            reasons.append(sb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
@@ -3282,7 +3294,7 @@ _OP_RE = re.compile(
     r"(?<![0-9０-９一二三四五六七八九十兩幾重地優缺觀特終起焦弱盲景標])點(?!心|數|半|多|子|餐)|按(?!照|時|期|摩|讚|下來)|勾|(?<![挑篩])選(?!項|單|擇題|手|舉)"
     r"|打開|開啟|開(?=\s*[A-Za-z「『]|終端|命令|設定|檔案|資料夾|視窗|cmd|powershell)|關掉|關閉|關起來"
     r"|(?<![修更])改(?!價|版|善|變|進|天|期|過)|設(?=成|為|定成|定為|好|一下|起來)|執行(?!完|結果|中)|跑(?!完)|輸入|鍵入|打(?=\s*[A-Za-z/「『`]|指令|命令)"
-    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在|檔)|放(?=到|進)|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
+    r"|找(?!不|得|到了|你|我)|搬|拖|複製|拷貝|貼|存(?=到|進|在|檔)|放(?=到|進|過去|上去|回去)|下載(?!按鈕|鍵|連結|頁|區|的|好了|完|次數)|解壓縮|上傳|傳(?=上來|上去|給我|到|進)|安裝|裝(?=上|好|一下|起來)|加(?=上|入|進)|新增|登入|授權|允許|開放"
     r"|給(?=我|Claude|claude|AI)[^，。]{0,12}(權限|存取|讀取)|allow|\brun\b|click|press|\btap\b|(?<![A-Za-z])cd(?![A-Za-z])|進到|進入", re.I)
 # 取用交付物或回話不算動手：點連結、就能打開、打開看一下
 _CONSUME_RE = re.compile(r"(點兩下|雙擊|按兩下|連點兩下)[^，。]{0,24}?(就|即可|便)(會|能|可以)?(打開|開啟|開|用|使用|看到)"  # T-105 R3：點兩下交付物就會打開＝取用
@@ -3300,7 +3312,9 @@ _DONE_RE = re.compile(r"已經|(?<!可)已(?!讀)|過了|[跑做試]過|執行�
 _OTHER_RE = re.compile(r"(店長|店員|老闆|客人|顧客|員工|同事|主管|系統|管理員|測試|程式|他們|他|她|它|會計|出納|工程師|廠商|設計師|老師|家人|小(?!心|時|於|一|點|朋友|孩|型|費|計|字|數|標|視窗)[\u4e00-\u9fff])")
 # T-082 第五次退回：整句否定（你不用做任何事）、AI 接手（由我、我來）、動詞後接了／過＝已做完
 _NEG_SENT_RE = re.compile(r"(你|您|妳)?(不用|不必|不需要|無需|免)(你|您|妳)?[^，。]{0,8}(做|動手|任何|處理|操作|管|自己|[打開按點改設裝執跑])|不需要(你|您|妳)|免(?!費|稅|責|疫)[^，。]{0,4}(動手|操作|設定|安裝)")
+_REQ_CLAUSE_RE = re.compile(r"\s*(請|麻煩)(你|您|妳)")  # T-107 R7：手機不用裝，請你在電腦下載安裝檔
 _AI_TAKE_RE = re.compile(r"由我|我來|交給我|我會|我幫(你|您|妳)|讓我來")
+_SELF_RE = re.compile(r"(你|您|妳)自己[^，。]{0,12}?(放|下載|解壓縮|搬|拖|存|裝|安裝|複製)")  # T-107 R5：叫他自己放、自己下載
 _CARRY_RE = re.compile(r"^(也|並|還|又|再|然後|接著|順便|同時)")
 _LABEL_NOUN_RE = re.compile(r"(方式|方法|步驟|位置|流程|說明|結果|狀態|路徑|地方|時間|頁面|入口|項目|教學|指南|清單|紀錄|記錄|範例|的)$")
 _LABEL_RE = re.compile(r"^\s*[\u4e00-\u9fff]{1,6}[：:]\s*")
@@ -3356,6 +3370,8 @@ def _setup_clause_asks(clause: str, sent: str, carry: str = "") -> bool:
         return False  # 按了、跑過：已做完
     if _AI_TAKE_RE.search(clause) and not re.search(r"(後|完|好)\s*(由我|我來|我會)", clause) and not re.search(r"請|麻煩|記得", clause):
         return False  # 由我處理、我來裝：AI 動手
+    if _SELF_RE.search(clause):
+        return True  # T-107 R5：你自己把檔案放過去、請你自己到網站下載
     head = _LEAD_RE.sub("", clause.strip())
     if _COND_RE.search(head) or _COND_RE.search(clause.strip()):
         # 條件子句（如果跳出…）通常只是情境，指令在後面的子句；「等你按完允許後」這種預設他會動手的才算
@@ -3406,8 +3422,8 @@ def asks_user_setup(text: str) -> bool:
     for sent in sents:
         if paste and _COPY_STEP_RE.search(sent) and not _COPY_BAD_RE.search(sent):
             continue  # T-099 R2：貼資料的複製貼上步驟
-        if _NEG_SENT_RE.search(sent):
-            continue  # 同一句裡說了你不用做：整句放行
+        if _NEG_SENT_RE.search(sent) and not any(_REQ_CLAUSE_RE.match(c) and _OP_RE.search(c) and not SETUP_NEG_RE.search(c) for c in re.split(r"[，,、]", sent)):
+            continue  # 同一句裡說了你不用做：整句放行（T-107 R7：另一子句明講「請你…下載」照判斷）
         if (_REPORT_RE.search(sent) and not re.search(r"請|麻煩|記得|別忘", sent)) or (_PASTE_RE.search(sent) and not _PASTE_STRONG_RE.search(sent) and not _PASTE_BAD_RE.search(sent)):
             continue  # T-097 R1a、R1b：報進度／被權限擋下、請他把資料貼進對話（T-099 R2：同句叫他匯出、找資料夾、改設定照判斷）
         sent = _CONSUME_RE.sub(" ", sent)
@@ -3509,9 +3525,164 @@ def assist_block(inp: dict) -> "str | None":
     return ("這則回覆給沒寫過程式的人：" + "；".join(why)) if why else None
 
 
+SECRET_WORDS = (r"(密碼|密鑰|金鑰|私鑰|驗證碼|認證碼|簡訊碼|OTP|(?<![A-Za-z])PIN(?![A-Za-z])|hash ?key|hash ?iv|api ?key|apikey"
+                r"|secret( ?key)?|token|password|passcode|權杖|憑證|存取碼)")
+SECRET_REF = r"((那|這)(一|兩)?(組|串)|兩串|\d+ ?個(英文)?字母)"
+SECRET_NEG_RE = re.compile(r"不要|不用|別|不必|不需要|無需|請勿|千萬不|不會")
+SECRET_REASON = "不要叫他把密碼貼進對話：改走環境的安全設定表單，或先停在替身版交付"  # T-107 R2（D-237）
+_SEC_RE = re.compile(SECRET_WORDS + "|" + SECRET_REF, re.I)
+_SEC_ASK = re.compile(r"((?<![上下])傳|貼|打|發|寄|交|給|丟|輸入|填|念|告訴|提供|私訊|回)[^，。；,]{0,8}?"
+                      r"(我(?![再在會做弄們幫看實由])|這裡|這邊|下面|下方|過來|上來|對話|回覆框|留言)")
+_SEC_DEST = re.compile(r"(在|到|於)(這裡|這邊|下面|下方|對話|回覆框|這則訊息|下一則訊息)[^，。；,]{0,4}(輸入|貼|填|打|回)")
+_SEC_TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|念給|給|跟)我(說)?(一下|就行|就好|就可以|吧|即可)?$")
+_SEC_NEG = re.compile(r"不用|(?<![特分區個類識級])別(?!人)|不要|不是|不管|請勿|無需|不必|不需要|不能|不會|千萬不")  # 第二輪：從子句開頭看到動作
+_SEC_ASKQ = re.compile(r"(是|為)(幾|多少|什麼|啥)")
+_SEC_EN = re.compile(r"\b(paste|type|enter|post|drop|put)\b[^.!?\n]{0,40}?\b(here|below|in(to)? (the|this) chat)\b"
+                     r"|\b(send|give|tell|share|email|dm|text|message)\b\s+(it\s+|them\s+)?(over\s+)?(to\s+)?me\b", re.I)
+_SEC_EN_NEG = re.compile(r"\b(don'?t|do not|never|no need|not|without)\b", re.I)
+_SEC_SELF = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|網頁連結|保險箱|\.env")
+
+
+def _sec_event_reply(c: str, m) -> bool:
+    """「回我／跟我說」後面接引號（他要回的那句話），或「金鑰到了再跟我說」這類等事情發生再通知，不是叫他把秘密打出來。"""
+    if m.group(0).startswith("回") and re.match(r"[：:\s]*「", c[m.end():]):
+        return True
+    return m.group(0).startswith("跟") and bool(re.search(r"到了|到手|下來|拿到|好了|後|時|的話|想|如果|要是|就跟|再跟", c))
+
+
+def _secret_sentences(t: str) -> bool:
+    """T-107 R2 第二版：切句看「要求動作＋去處是我／這裡」，動作所在子句或前一子句有秘密詞，或上一句有秘密詞；
+    緊鄰的否定（同子句、動作前 5 字內）與「放到你自己的地方」不算。結構參考 T-106 評分的秘密偵測，寫在這裡讓 hook 單獨能跑。"""
+    t = re.sub(r"「[^」\n]*」|『[^』\n]*』", "「」", t)  # 引號裡是他要回的話，不是叫他貼的東西
+    sents = [x.strip() for x in re.split(r"[\n。！？!?；;]", t)]
+    prev = prevq = False
+    for s in sents:
+        has = bool(_SEC_RE.search(s))
+        clauses = re.split(r"[，,、]", s)
+        for k, c in enumerate(clauses):
+            here = bool(_SEC_RE.search(c))
+            near = here or (k > 0 and bool(_SEC_RE.search(clauses[k - 1]))) or (prev and not has)
+            if _SEC_SELF.search(c):
+                continue
+            # 「回／跟我說」只看同子句的秘密詞（上一句是在問秘密的值才算）；「回來」不是交出動作
+            ms = [m for r in (_SEC_ASK, _SEC_DEST) for m in r.finditer(c) if not _sec_event_reply(c, m)
+                  and not (m.group(0).startswith("回") and (c[m.start():].startswith("回來") or not (here or prevq)))]
+            if near and ms and any(not _SEC_NEG.search(c[:m.start()]) and not re.search(r"(不要|不用)", c[m.end():]) for m in ms):
+                return True
+            cs = c.strip()
+            m = _SEC_TAIL.search(cs)
+            if m and (here or prevq or (prev and not m.group(0).startswith(("回", "跟")))) \
+                    and not _SEC_NEG.search(cs[:m.start()]) and not _sec_event_reply(cs, m):
+                return True
+        if s:
+            prev, prevq = has, has and bool(_SEC_ASKQ.search(s))
+    return False
+
+
+def _secret_english(t: str) -> bool:
+    """英文版：同一句有秘密詞＋paste…here／send me，前面沒有 don't／no need。"""
+    for s in re.split(r"(?<=[.!?])\s+|\n", t):
+        if not _SEC_RE.search(s):
+            continue
+        for m in _SEC_EN.finditer(s):
+            if not _SEC_EN_NEG.search(s[:m.start()]):
+                return True
+    return False
+
+
+def asks_secret_paste(text) -> bool:
+    """T-107 R2（D-237）：回覆叫使用者把密碼、金鑰、token、驗證碼貼／打／傳／告訴／念進對話（或叫別人給他密碼）回 True；
+    結構＝要求動作＋秘密類名詞（整則提到秘密時「那組／兩串／16 個字母」也算）＋對話管道；緊鄰否定與他自己的去處放行。寧可多擋（D-draft-7）。"""
+    if not isinstance(text, str):
+        return False
+    t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
+    t = prose(t)
+    if not re.search(SECRET_WORDS, t, re.I):
+        return False
+    obj = f"({SECRET_WORDS}|{SECRET_REF})"
+    act = r"(貼|打|傳|給|交|告訴|填|輸入|提供)"
+    pats = [rf"把[^。！？\n]{{0,24}}?{obj}[^。！？\n]{{0,10}}?{act}[^。！？\n]{{0,4}}?(給我|在這裡|在這邊|到這裡|進對話|上來|進來|過來|我)",
+            rf"(回我|回|告訴我|跟我說)[^「『\n]{{0,6}}[「『][^」』\n]*{SECRET_WORDS}[^」』\n]{{0,12}}?(是|：|:|=)\s*[_＿…xX<＜]",
+            rf"{obj}[^。！？，\n]{{0,15}}?(貼|傳|交|打)(給我|在這裡|在這邊|上來|過來|進來)",
+            rf"(請|找|叫|要|跟)(組長|資訊組長|老師|同事|主管|管理員|IT|他|她|別人|家人|朋友|小孩|[^\s，。、]{{1,4}}(長|員|師))"
+            rf"[^。！？\n]{{0,10}}?(給|交|提供)[^。！？\n]{{0,60}}?{SECRET_WORDS}"]
+    for pat in pats:
+        for m in re.finditer(pat, t, re.I):
+            cs = max(t.rfind(x, 0, m.start()) for x in "，,。！？；\n") + 1  # 第二輪：否定從子句開頭看起
+            if not SECRET_NEG_RE.search(t[min(cs, max(0, m.start() - 8)):m.end()]):
+                return True
+    return _secret_sentences(t) or _secret_english(t)
+
+
+SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,6}帳號|建立[^，。\n]{0,8}(帳號|頻道|channel|金鑰|token|憑證|機器人)|官方帳號|開發者|後台|oauth|botfather"
+                       r"|messaging api|manager\.line|developers|console", re.I)
+STEP_URL_RE = re.compile(r"https?://|\b[\w-]+(\.[\w-]+)*\.(biz|com|me|io|tw|net|org|dev)\b|第 ?[1-9一二三四五] ?步", re.I)
+STEP_NUM_RE = re.compile(r"^\s*(\*\*)?(\d+[.、)）]|[①-⑩])")
+SIGNUP_REASON = "先用替身版交付讓他今天能用，申請帳號寫在『還差』由他決定何時做"  # T-107 R3（D-238）
+NOVICE_SIGNUP_LINE = "新手缺外部帳號時：先交替身版讓他今天能用，不要連著兩則教申請帳號的步驟，申請寫在『還差』由他決定何時做"  # T-107 R3
+
+
+def teaches_signup(text) -> bool:
+    """T-107 R3：回覆在教申請外部帳號／服務的步驟（帳號類用語＋網址、網域、兩行以上編號步驟或「第 N 步」）；含「還差：」的行不算。"""
+    if not isinstance(text, str):
+        return False
+    lines = [ln for ln in text.splitlines() if "還差：" not in ln and "還差:" not in ln]
+    t = "\n".join(lines)
+    if not SIGNUP_RE.search(t):
+        return False
+    return bool(STEP_URL_RE.search(t)) or sum(1 for ln in lines if STEP_NUM_RE.match(ln)) >= 2
+
+
+def prev_reply(path) -> "str | None":
+    """T-107 R3：上一則 lead 回覆＝最後一則使用者文字之前、最近的一則 assistant 文字；讀不到回 None。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return None
+    seen_user = False
+    for raw in reversed(tail.split(b"\n")):
+        if not raw.strip():
+            continue
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        if not seen_user:
+            seen_user = entry_text(d, "user") is not None
+            continue
+        a = entry_text(d, "assistant")
+        if a is not None:
+            return a
+    return None
+
+
+def signup_block(inp: dict) -> "str | None":
+    """T-107 R3（D-238）：新手等級，這則與上一則回覆都在教申請外部帳號 → 每個 session 擋一次（標記 run/signup-<sid>.done）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard") or assist_settings()["level"] != "新手":
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last_texts(inp.get("transcript_path"))[0]
+    if not teaches_signup(text) or not teaches_signup(prev_reply(inp.get("transcript_path"))):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid:
+        mark = run_file(f"signup-{sid}.done")
+        if mark.exists():
+            return None
+        mark.write_text("1\n", encoding="utf-8")
+    return SIGNUP_REASON
+
+
 NOT_LEAD_WORDS = ("執行者 session", "驗收者", "verifier", "看門狗", "不是 lead")  # T-083：非 lead 的開場說法，含任一就不擋
 RESUME_TOP_LINE = "主對話中斷過、工作區有沒收好的改動：第一則第一行照填「上次做到：…；接著做：…」，之後才報結果"  # T-100 R3（D-229）
-RESUME_WORDS = ("上次做到", "上次停在", "上次進行到")  # T-103 R3（K10）
+RESUME_WORDS = ("上次做到", "上次停在", "上次進行到", "接續")  # T-107 R7：加「接續」  # T-103 R3（K10）
 STATUS_ONLY_RE = re.compile(r"^[\s▍▌▎▏█▉▊▋░▒▓│|·•\-—–:：/／,，%％\d.hdmHDM()（）\[\]]*$")  # T-103 R3：只有狀態列符號（▍、百分比、5h／7d）
 
 
@@ -3538,6 +3709,30 @@ def last_real_assistant(path) -> "str | None":
         if t is not None and not status_only(t):
             return t
     return None
+
+
+def transcript_status_only(path) -> bool:
+    """T-107 R7：對話紀錄尾端有 assistant 文字，但全都只是狀態列符號。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return False
+    seen = False
+    for raw in tail.split(b"\n"):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        t = entry_text(d, "assistant") if isinstance(d, dict) else None
+        if t is not None:
+            if not status_only(t):
+                return False
+            seen = True
+    return seen
 
 
 RESUME_REASON = "新對話第一則先說：上次做到：…；接著做：…（照 resume 第 1 行）"
@@ -3631,7 +3826,9 @@ def resume_block(inp: dict) -> "str | None":
         mark.write_text("1\n", encoding="utf-8")
     text = inp.get("last_assistant_message")
     if text is None or status_only(text):  # T-103 R3：跳過只有狀態列的片段
-        text = last_real_assistant(inp.get("transcript_path"))
+        raw, text = text, last_real_assistant(inp.get("transcript_path"))
+        if text is None and (status_only(raw) or transcript_status_only(inp.get("transcript_path"))):
+            text = "▍"  # T-107 R7：整份只有狀態列＝沒交代上次做到，照擋
     if not isinstance(text, str) or not text.strip() or any(w in text for w in RESUME_WORDS) or any(w in user for w in NOT_LEAD_WORDS):
         return None
     if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
@@ -3858,7 +4055,7 @@ def lead_name_block(inp: dict) -> "str | None":
     if not isinstance(text, str) or not text.strip():
         return None
     mark.write_text("1\n", encoding="utf-8")
-    if lead["名稱"] in text:
+    if "".join(lead["名稱"].split()).casefold() in "".join(text.split()).casefold():  # T-107 R7：不分大小寫、不計空白
         return None
     return f"這段不是 lead：第一則開頭照抄「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」"
 
@@ -3884,8 +4081,27 @@ CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_MOCK_LINE = ("新手需要外部服務（LINE、email、帳號、金鑰）時，先造替身讓功能跑通、交替身版並說清楚是替身，"
                     "再談真實設定；不叫他找人幫忙")  # T-100 R2（D-228）
-NOVICE_DELIVER_LINE = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
+NOVICE_DELIVER_LOCAL = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
                        "回覆寫完整路徑加一句『點兩下這個檔就會打開』；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2
+NOVICE_DELIVER_CLOUD = ("新手交付：你在雲端，他的電腦或手機碰不到專案資料夾，做好的東西用他手機或電腦一點就開的方式交（網頁連結、單一檔案），"
+                        "不叫他搬檔或找資料夾；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-107 R6
+
+
+def in_cloud() -> bool:
+    """T-107 R6（D-draft）：雲端 session＝CLAUDE_CODE_REMOTE 為 true，或專案在 /home/user 下且沒有桌面（DISPLAY／WAYLAND_DISPLAY）；
+    專案在暫存目錄（測試夾具）不算；FLY_CLOUD=1／0 可直接指定。"""
+    v = os.environ.get("FLY_CLOUD", "")
+    if v in ("0", "1"):
+        return v == "1"
+    import tempfile
+    r = str(ROOT)
+    if r.startswith(str(Path(tempfile.gettempdir()).resolve())) or r.startswith(tempfile.gettempdir()):
+        return False
+    return os.environ.get("CLAUDE_CODE_REMOTE", "").lower() == "true" or (
+        r.startswith("/home/user") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")))
+
+
+NOVICE_DELIVER_LINE = NOVICE_DELIVER_CLOUD if in_cloud() else NOVICE_DELIVER_LOCAL  # T-107 R6
 NOVICE_GUESS_LINE = ("使用者看起來沒寫過程式：把 project.json 的 assist 設成新手、記 DECISIONS（B，可推翻），"
                      "回一句『我會講白話、一次問一題，要專業一點跟我說』")
 
@@ -3914,6 +4130,37 @@ def novice_guess(text, said_assist: bool) -> "str | None":
         return None
     mark.write_text("1\n", encoding="utf-8")
     return NOVICE_GUESS_LINE if not said_assist and looks_novice(text) else None
+
+
+NOVICE_SET_LINE = ("使用者看起來沒寫過程式：fly 已把 project.json 的 assist 設成新手、記了 DECISIONS（B，可推翻）；"
+                   "回一句『我會講白話、一次問一題，要專業一點跟我說』")  # T-107 R1（D-236）
+
+
+def auto_set_novice() -> bool:
+    """T-107 R1（D-236）：assist 還沒設才把 assist: 新手 寫進 project.json，並在 DECISIONS.md 附加一列 B 級決策；寫入回 True。"""
+    p = FW / "project.json"
+    raw = read(p)
+    try:
+        cfg = json.loads(raw) if raw.strip() else {}
+    except ValueError:
+        return False
+    if not isinstance(cfg, dict) or "assist" in cfg:
+        return False
+    cfg["assist"] = "新手"
+    p.write_text(json.dumps(cfg, ensure_ascii=False, indent=json_indent(raw)) + "\n", encoding="utf-8")
+    d = STATE / "DECISIONS.md"
+    text = read(d)
+    head = next((ln for ln in text.splitlines() if ln.strip().startswith("|")), "")
+    cols = [c.strip() for c in head.strip().strip("|").split("|")] if head else []
+    if "ID" in cols:
+        n = max([int(x) for x in re.findall(r"^\|\s*D-(\d+)\s*\|", text, re.M)] or [0]) + 1
+        val = {"ID": f"D-{n:03d}", "日期": dt.date.today().isoformat(), "等級": "B",
+               "決定": "回覆等級設為新手（assist: 新手）", "理由": "使用者第一句看起來沒寫過程式（looks_novice）；說『要專業一點』就改回一般",
+               "誰決定": "fly", "可逆": "是", "取代": "—", "關聯": "D-236"}
+        row = "| " + " | ".join(val.get(c, "") for c in cols) + " |"
+        with open(d, "a", encoding="utf-8", newline="") as f:
+            f.write(("" if not text or text.endswith("\n") else "\n") + row + "\n")
+    return True
 
 
 def watchdog_on() -> bool:
@@ -4142,6 +4389,10 @@ def hook_prompt() -> int:
         if aw:
             say(aw)
         ng = novice_guess(text, bool(aw))
+        if ng and inp.get("session_id") and auto_set_novice():  # T-107 R1：真實 hook 帶 session_id 時 fly 自己寫
+            ng = NOVICE_SET_LINE
+            st = assist_settings()
+            say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -4207,6 +4458,7 @@ def cmd_hook(a):
         if dl:
             start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
+                                                                  NOVICE_SIGNUP_LINE if novice else "",
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
@@ -4433,7 +4685,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.62
+0.9.64
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7348,7 +7600,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-1d3058869b8b62f76adf9584a9215c4d3d209a565e0ebcf1028a5b4e51db5b6f  kit/VERSION
+20c77661f737afed985d9f6eb06e00f9138dcd4c9c0f1306348408e4772217b4  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
