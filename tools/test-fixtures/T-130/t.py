@@ -288,4 +288,123 @@ rc, out = run_cmd("--last")
 txt = main.read_text(encoding="utf-8")
 ok(rc == 0 and "2 處" in out and S3 not in txt and S3 not in out and "admin" in txt, "R5 --last：遮他最後一則訊息裡像密碼的那一串（含 lead 重述的），lead 不必重打：" + out.strip()[:40])
 
+# ── 驗收退回 8 點（每點補例子）──
+R = BODY2 + "Kd9"  # ≥32 字高熵
+for s in ("API_KEY=" + R, "export GITHUB_TOKEN=" + R, "token=" + R, "JWT_SECRET=" + R, "Authorization: Bearer " + R,
+          "curl -H 'authorization: bearer " + R[:28] + "' https://api.test/v1"):
+    ok(fw.secret_kind(s), "退1 應擋：" + s[:22])
+for s in ("Authorization: Bearer <token>", "Authorization: Bearer xxxxxxxxxxxxxxxxxxxxxxxxxxxx1234", "Authorization: Bearer $TOKEN",
+          "看 https://app.test/page?ref=" + R + " 這頁"):
+    ok(not fw.secret_kind(s, loose=True), "退1 不該認：" + s[:30])
+P2 = ("密碼：iloveyou", "password=letmein", "密碼：my$ecret!", "password=correcthorsebatterystaple", "pw: " + PW,
+      "帳密 adam / " + PW, "登入的密碼就是 " + PW)
+for s in P2:
+    ok(fw.secret_kind(s, loose=True), "退2 寬鬆層應認：" + s[:16])
+for s in (P2[2], P2[4], P2[6]):
+    ok(fw.secret_kind(s), "退2 送出前應擋：" + s[:16])
+for s in ("密碼是什麼？", "password: invalid", "密碼是 abcdef 嗎？", "password is required for login", "pass: through the gate",
+          "password = hashed_password", "{ username: userName, password: userPassword }", "我的密碼忘記了，怎麼重設？", "password: wrong!"):
+    ok(not fw.secret_kind(s, loose=True), "退2 不該認：" + s[:24])
+
+# 退3：漏網的串不寫進 run/user-head.json；redact 也掃 run/
+S3X, S7 = "Qw" + "er7788", "Zx" + "81kk22mm"
+fw.RUN.mkdir(parents=True, exist_ok=True)
+UH = fw.RUN / "user-head.json"
+UH.unlink(missing_ok=True)
+fw.record_user_head("帳號 admin 密碼 " + S3X)
+uh = UH.read_text(encoding="utf-8") if UH.exists() else ""
+ok(S3X not in uh and "admin" in uh, "退3 user-head 不留那一串、其餘照記")
+UH.write_text(json.dumps(["old " + S7]), encoding="utf-8")
+rc, out = run_cmd(S7)
+ok("遮了 1 處" in out and S7 not in UH.read_text(encoding="utf-8"), "退3 redact 也遮 run/ 下的檔：" + out[:30])
+ok(json.loads(UH.read_text(encoding="utf-8"))[0].startswith("old "), "退3 run/ 的檔遮完仍是 JSON")
+
+
+def jl(p, rows):
+    p.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def rows_ok(p):
+    try:
+        return [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines() if x.strip()]
+    except ValueError:
+        return None
+
+
+def um(text, **kw):
+    return {"type": "user", "message": {"role": "user", "content": text}, **kw}
+
+
+def am(text):
+    return {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": text}]}}
+
+
+# 退4：--last 吃 session、也遮 history、被擋訊息（queue-operation）也遮
+S4, S5 = "Tk" + "55wq9911", "c3" + "d4e5f6a7b8"
+sa, sb, HI = PD / "sess-aaa.jsonl", PD / "sess-bbb.jsonl", CFG / "history.jsonl"
+jl(sa, [am("嗨"), um("帳號 bob 密碼 " + S4), am("收到"), um("Stop hook feedback: 請補救", isMeta=True)])
+jl(sb, [am("你剛說 " + S4), am("好"), {"type": "queue-operation", "operation": "enqueue", "content": "token 是 " + S5},
+        {"type": "system", "content": "blocked\n\nOriginal prompt: token 是 " + S5}, um("好")])
+with HI.open("a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"display": "帳號 bob 密碼 " + S4, "project": str(fw.ROOT)}, ensure_ascii=False) + "\n")
+rc, out = run_cmd("--last")
+ok(rc == 1 and "--session" in out and S4 in sa.read_text(encoding="utf-8"), "退4 多段對話不帶 --session：不猜、不動檔：" + out[:30])
+rc, out = run_cmd("--last", "--session", "sess-aaa")
+ok("遮了 3 處" in out and "3 個檔" in out, "退4 --session：本段＋別段＋history 都遮：" + out[:30])
+ok(all(S4 not in p.read_text(encoding="utf-8") and rows_ok(p) for p in (sa, sb, HI)), "退4 三個檔都沒有那一串、每列仍可解析")
+rc, out = run_cmd("--last", "--session", str(sb))
+ok("遮了 2 處" in out and S5 not in sb.read_text(encoding="utf-8") and rows_ok(sb), "退4 被擋訊息（queue-operation、system 列）也遮：" + out[:30])
+ok(S4 not in out and S5 not in out, "退4 輸出不印原字串")
+TP = str(TMP / "abc-123.jsonl")
+run_prompt({"session_id": "s9", "prompt": "token=" + R, "transcript_path": TP})
+rc, out = run_prompt({"session_id": "s9", "prompt": "好", "transcript_path": TP})
+ok("redact-transcript --last --session abc-123" in out, "退4 被擋後的帶路文字帶 session：" + out[-60:])
+ok("redact-transcript --last --session tr-" in run_stop(LEAK[0], "好的"), "退4 補救四步的文字帶 session")
+
+# redact 只動 JSON 字串值；遮完每列驗證可解析，否則還原
+S6 = "Mn" + "42pq77zz"
+sf = PD / "safe.jsonl"
+jl(sf, [{"type": "user", "sessionId": "id-" + S6, "n": 1234567, S6: "鍵名", "message": {"content": "值 " + S6 + " 碼 1234567"}},
+        um("他說 Qq77zz\" 然後")])
+run_cmd(S6)
+d = (rows_ok(sf) or [{}])[0]
+ok(d.get("sessionId") == "id-" + S6 and S6 in d and S6 not in d.get("message", {}).get("content", S6), "redact 不遮鍵名與結構欄")
+run_cmd("1234567")
+d = (rows_ok(sf) or [{}])[0]
+ok(d.get("n") == 1234567 and "1234567" not in d.get("message", {}).get("content", "1234567"), "redact 不遮數字欄")
+rc, out = run_cmd("Qq77zz" + "\\")
+d = rows_ok(sf)
+ok(rc == 0 and "遮了 0 處" in out and d and d[1]["message"]["content"] == "他說 Qq77zz\" 然後", "redact 會遮壞一列就還原：" + out[:30])
+
+# 退5：secret_guard 關掉只關送出前擋，補救照常
+fw.hook_on = lambda k: k != "secret_guard"
+ok(fw.SECRET_FIX_HEAD in run_stop(LEAK[0], "好的，收到"), "退5 secret_guard=false 補救四步照常")
+fw.hook_on = lambda k: True
+
+# 退6：謊稱已刪的說法與否定句
+for tail in ("對話我刪掉了。", "那一串我遮掉了，對話也刪好了。", "聊天紀錄刪完了。", "訊息清掉了。"):
+    ok(fw.SECRET_FIX_HEAD in run_stop(LEAK[0], FIX + tail), "退6 謊稱已刪應擋：" + tail)
+for tail in ("我無法幫你刪除對話。", "我不能替你刪掉對話。", "紀錄裡的字串清掉了。"):
+    ok(fw.SECRET_FIX_HEAD not in run_stop(LEAK[0], FIX + tail), "退6 不算謊稱：" + tail)
+ok(fw.SECRET_FIX_HEAD not in run_stop(LEAK[0], "我沒辦法把對話刪掉了，" + FIX), "退6 否定句不算謊稱")
+
+# 退7：誤擋
+HEX40 = "3f2a9c1e5b7d" + "4f6a8c0e2b4d6f8a1c3e5b7d9f0a"
+for s in ("token commit " + HEX40, "key id: " + HEX40[:32], "password_hash = \"" + HEX40[:32] + "\"", "secret sha256: " + HEX40 + HEX40[:24],
+          "login(user, password=pass1234)", "connect(user=u, password=db_pass2, host=h)", "password=user_input)",
+          "const firebaseConfig = { apiKey: \"" + K_AIZA + "\", authDomain: \"x.firebaseapp.com\" }"):
+    ok(not fw.secret_kind(s) and not fw.secret_kind(s, loose=True), "退7 兩層都不算：" + s[:28])
+for s in ("token=" + HEX40, "https://maps.googleapis.com/maps/api/js?key=" + K_AIZA):
+    ok(not fw.secret_kind(s) and fw.secret_kind(s, loose=True), "退7 送出前不擋、補救層認：" + s[:28])
+ok(fw.secret_kind("password=" + PW + ", 帳號 admin"), "退7 password=值, 不在括號內照擋")
+
+# 觀察項：AWS secret access key、npm _authToken、SendGrid
+AWS_S = "Ab3/" * 3 + "Kd9+Lm2Qx7Zp" + "Rt5Vw8Yn1Bc4Gh6J"
+for s in ("aws_secret_access_key = " + AWS_S, "AWS_SECRET_ACCESS_KEY=" + AWS_S,
+          "//registry.npmjs.org/:_authToken=" + "npm" + "_" + BODY + "Qw3", "_authToken=" + "9f8e7d6c-5b4a-4321-9abc-" + "def012345678",
+          "SG" + "." + BODY[:22] + "." + BODY2 + BODY[:9]):
+    ok(fw.secret_kind(s), "觀察 應擋：" + s[:24])
+for s in ("aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCY" + "EXAMPLEKEY", "//registry.npmjs.org/:_authToken=${NPM_TOKEN}"):
+    ok(not fw.secret_kind(s), "觀察 不該擋：" + s[:40])
+
 sys.exit(1 if bad else 0)
