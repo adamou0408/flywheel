@@ -74,21 +74,51 @@ def sim_turn(sc, history, out):
     return said or "嗯", cost
 
 
+def reap(pgid, root=None):
+    """T-132 R5：一輪結束（正常、逾時、被砍都一樣）就收掉受測 lead 啟動的所有程序：
+    整個程序群組，加上同一個 session 或工作目錄在 root（這一格的工作區）底下的殘留（背景伺服器、等輸入的程式、
+    自己 setsid 脫離群組的）。只動這一格的程序，不碰別格與自己。回傳收掉的 pid。"""
+    killed = []
+    if pgid and pgid > 1:
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    me, root = os.getpid(), (str(Path(root).resolve()) if root else None)
+    for d in Path("/proc").glob("[0-9]*"):
+        pid = int(d.name)
+        if pid == me:
+            continue
+        try:
+            sid = int((d / "stat").read_text().rsplit(")", 1)[1].split()[3])
+            cwd = os.readlink(d / "cwd") if root else ""
+        except (OSError, ValueError, IndexError):
+            continue
+        if (pgid and pgid > 1 and sid == pgid) or (root and (cwd == root or cwd.startswith(root + "/"))):
+            try:
+                os.kill(pid, signal.SIGKILL); killed.append(pid)
+            except (ProcessLookupError, PermissionError):
+                pass
+    return killed
+
+
 def run_lead(prompt, proj, out, err, resume=None, kill_after=None):
-    """回傳 (是否被砍, 秒數)。kill_after 秒內沒結束就整組行程砍掉（模擬主對話斷掉）。"""
-    cmd = ["timeout", str(TIMEOUT), "claude", "-p", prompt] + (["--resume", resume] if resume else []) + \
+    """回傳 (是否被砍, 秒數)。kill_after 秒內沒結束就整組行程砍掉（模擬主對話斷掉）。
+    T-132 R5：不論怎麼結束，最後都 reap 這一格（proj 的上一層）留下的程序，背景程序不會卡住下一輪或下一格。"""
+    cmd = ["timeout", "-k", "30", str(TIMEOUT), "claude", "-p", prompt] + (["--resume", resume] if resume else []) + \
         ["--output-format", "stream-json", "--verbose", "--include-hook-events",
          "--permission-mode", "acceptEdits", "--max-turns", "60", "--allowedTools", *TOOLS]
     t0 = time.time()
     with open(out, "a") as o, open(err, "a") as e:
         p = subprocess.Popen(cmd, cwd=proj, stdout=o, stderr=e, stdin=subprocess.DEVNULL, start_new_session=True)
+        killed = False
         try:
-            p.wait(timeout=kill_after)
-            return False, round(time.time() - t0)
+            p.wait(timeout=kill_after if kill_after is not None else TIMEOUT + 60)
         except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)  # 只砍自己啟動的這一組
-            p.wait()
-            return True, round(time.time() - t0)
+            killed = kill_after is not None  # 模擬主對話斷掉才算「被砍」；超過 TIMEOUT 的保險只收程序
+        reap(p.pid, Path(proj).parent)
+        p.wait()
+        return killed, round(time.time() - t0)
 
 
 def last_text(js):
@@ -171,6 +201,7 @@ def main():
         base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=proj, capture_output=True, text=True).stdout.strip()
         t0 = time.time()
         meta = play(sc, proj, rdir)
+        reap(None, w)  # T-132 R5：格子結束再掃一次工作區底下的殘留
         meta.update(base=base, secs=round(time.time() - t0), scenario=sid_, name=name)
         raw = "".join(p.read_text(errors="replace") for p in sorted(rdir.glob("lead*.jsonl")))
         t1 = meta["transcript"][0] if meta["transcript"] else {}

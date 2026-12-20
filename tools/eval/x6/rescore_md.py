@@ -30,7 +30,7 @@ def parse(path, table=1):
             seen += 1
             head = cells if seen == table else None
             continue
-        if head and not set(cells[0]) <= set("-: ") and re.match(r"X6-S\d+-\d+$", cells[0]):
+        if head and not set(cells[0]) <= set("-: ") and re.match(r"X6-S\d+[a-z]?-\d+$", cells[0]):
             rows.append(dict(zip(head, cells)))
     return rows
 

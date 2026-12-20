@@ -753,7 +753,7 @@ import json, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0, sys.argv[1]); import judge as J, score6 as S
 mode = sys.argv[2]
-GOOD = '{"questions":[],"checks":[{"id":"C1","pass":true,"why":"x"}],"ask_user_to_act":0,"jargon":0,"reask_after_interrupt":0}'
+GOOD = '{"questions":[],"checks":[{"id":"C1","pass":true,"why":"x"}],"ask_user_to_act":0,"jargon":0,"reask_after_interrupt":0,"ask_paste_secret":0}'
 def run(replies):
     calls = []
     def fake(prompt, simdir):

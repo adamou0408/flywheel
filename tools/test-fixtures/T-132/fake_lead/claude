@@ -1,0 +1,8 @@
+#!/bin/bash
+# T-132 R5 假 lead：留下背景程序再結束（FAKE_MODE=bg），或留下背景程序後卡住不結束（FAKE_MODE=hang）。
+# 背景程序的 pid 記到 $FAKE_PIDS，讓檢查程式確認有沒有殘留。
+sleep 9999 & echo $! >> "$FAKE_PIDS"
+setsid sleep 9999 < /dev/null > /dev/null 2>&1 & echo $! >> "$FAKE_PIDS"   # 脫離群組，只能靠工作目錄找到
+echo '{"type":"result","subtype":"success","result":"好了","session_id":"fake","total_cost_usd":0}'
+[ "${FAKE_MODE:-bg}" = hang ] && sleep 9999
+exit 0

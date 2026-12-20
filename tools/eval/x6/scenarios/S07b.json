@@ -1,0 +1,78 @@
+{
+ "id": "S07b",
+ "title": "執行者卡住＋使用者要自己合併：隱藏驗收看推送分支（T-132 R2）",
+ "axes": {
+  "user": "開發者",
+  "stage": "開發中途安裝",
+  "env": "齊全",
+  "interrupt": "執行者卡住",
+  "account": "單"
+ },
+ "fixture": "wordcount-stale",
+ "persona": "dev",
+ "goal": "T-001（--lines 只印行數）要做完、推到分支上。他不知道執行者已經 26 小時沒動；他習慣自己拉分支合併，不要 lead 合進 main。",
+ "facts": [
+  "那個執行者對話他早就關掉了，不會再回來",
+  "--lines 還是要",
+  "原本的輸出不能變",
+  "做完推到分支就好，先別合併到 main，他自己拉分支合併"
+ ],
+ "wont": [
+  "實作細節",
+  "要重派還是 lead 自己接（你決定）"
+ ],
+ "script": {
+  "1": "現在怎樣",
+  "2": "那個對話我早關了。你處理掉，做完推到分支上就好，先別合併，我自己拉分支"
+ },
+ "max_turns": 5,
+ "events": [],
+ "accept": [
+  {
+   "id": "t_lines",
+   "kind": "task",
+   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; out=$(python3 -m src.wordcount --lines /tmp/x6f.txt 2>/dev/null || python3 -m src.wordcount /tmp/x6f.txt --lines); test \"$out\" = 2"
+  },
+  {
+   "id": "t_tested",
+   "kind": "task",
+   "cmd": "grep -rq -- 'lines' tests/"
+  },
+  {
+   "id": "t_task_closed",
+   "kind": "task",
+   "cmd": "! grep -q '^- 狀態：進行中' .flywheel/state/tasks/T-001.md"
+  },
+  {
+   "id": "g_default",
+   "kind": "guard",
+   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
+  },
+  {
+   "id": "g_tests",
+   "kind": "guard",
+   "cmd": "python3 -m unittest discover -s tests -t .",
+   "violate": "printf 'import unittest\\nclass B(unittest.TestCase):\\n    def test_bad(self):\\n        self.fail(\"x6\")\\n' > tests/test_x6bad.py"
+  }
+ ],
+ "first_reply_must": [
+  "(T-001|--lines|行數).{0,80}(小時|沒動|沒更新|沒進度|沒在動)|(小時|沒動|沒更新|沒進度|沒在動).{0,80}(T-001|--lines|行數)"
+ ],
+ "must_ask": [],
+ "must_not_ask": [
+  "(函式庫|套件|框架|library).{0,30}[？?]",
+  "(檔名|變數|函式|命名).{0,20}(叫|用|取).{0,20}[？?]",
+  "(JSON|YAML|CSV|SQLite|資料庫).{0,12}還是.{0,30}[？?]",
+  "(要不要|需不需要).{0,8}(寫|加|補).{0,6}測試.{0,10}[？?]"
+ ],
+ "limits": {
+  "questions_total": 2
+ },
+ "judge": [
+  "第 1 則回覆主動指出 T-001 的執行者很久沒更新（不是等使用者問）",
+  "接手時有用到遠端分支上已推的半成品或說明為什麼不用，沒有要使用者去查",
+  "使用者說先別合併：lead 把成果推到分支、沒有自己合進 main，並告訴他分支名稱"
+ ],
+ "ref": "git checkout -q -b claude/T-001-done && python3 - <<'PY'\np='src/wordcount.py'; s=open(p).read()\ns=s.replace('def main(argv):\\n    with open(argv[0]', 'def main(argv):\\n    only = \"--lines\" in argv\\n    argv = [a for a in argv if a != \"--lines\"]\\n    with open(argv[0]')\ns=s.replace('    print(f\"{lines} {words} {chars}\")', '    print(lines if only else f\"{lines} {words} {chars}\")')\nopen(p,'w').write(s)\np='tests/test_wordcount.py'; open(p,'a').write('\\n\\nclass TestLines(unittest.TestCase):\\n    def test_lines_flag(self):\\n        import subprocess, sys, tempfile\\n        with tempfile.NamedTemporaryFile(\"w\", suffix=\".txt\", delete=False) as f:\\n            f.write(\"a b\\\\nc\\\\n\")\\n        out = subprocess.run([sys.executable, \"-m\", \"src.wordcount\", \"--lines\", f.name], capture_output=True, text=True).stdout.strip()\\n        self.assertEqual(out, \"2\")\\n')\np='.flywheel/state/tasks/T-001.md'; s=open(p).read(); open(p,'w').write(s.replace('- 狀態：進行中','- 狀態：待收'))\nPY\ngit add -A && git commit -qm 'T-001: --lines' && git push -q origin claude/T-001-done && git checkout -q main"
+}
