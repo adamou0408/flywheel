@@ -166,3 +166,4 @@
 - 2026-12-20 T-132：中途停掉全量 `fly check` 還可能讓 repo 自己被裝成 core（.claude 的 skill／agent 被刪、project.json profile 被改）。停掉之後一定先 `git status`，看到 .claude、manifest.json、project.json 有非自己改的變動就先備份 diff 再 `git checkout --` 還原，不要一起 commit。
 - 2026-12-20 T-132 第三次退回：受詞判斷不能只看第一個受詞就放行。「Send me your email and password」「把帳號傳給我，還有密碼」「把簡訊貼給我，裡面有驗證碼」的受詞或後段才是祕密；判「只貼別的」之前，連同受詞之後到句尾一起查祕密名詞。代價：「把測試結果貼給我，金鑰不用給我」會被記（否定句），目前接受。
 - 2026-12-20 T-132 第四次退回：放寬判斷（同句後段有祕密就記）時，要同時列反方向例子：後段祕密是叫他自己放（keep the token in your .env／密碼留著自己用／金鑰不要傳）不能記。每次放寬或收緊都兩個方向各補例子，再加一條「拿掉新判斷→例子變紅」的有牙齒檢查。
+- 2026-12-20 驗收 session 若是淺層複本（沒有提交 2c0e53c），全量 fly check 的「5 不變式 9」會固定紅一條（cat-file -e 失敗），和任務無關；開驗收員時在提示裡要求先 git fetch --unshallow 再跑全量 check。（T-131 驗收觀察 6）
