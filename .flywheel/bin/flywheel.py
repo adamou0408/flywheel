@@ -1041,11 +1041,18 @@ def remote_pending() -> list:
             if not r.endswith("/HEAD")]
     if not refs:
         return []
+    main = "refs/remotes/origin/main"
+    has_main = main in refs
+    if has_main:  # T-111 R6：分支頂端已是 origin/main 的祖先（已合併）就不算待收
+        merged = set((run("for-each-ref", "--merged", main, "--format=%(refname)", "refs/remotes") or "").split())
+        refs = [r for r in refs if r not in merged]
+        if not refs:
+            return []
     hits = run("grep", "-l", "-E", pat("待收"), *refs, "--", tasks)
-    done = run("grep", "-l", "-E", pat("完成"), "HEAD", "--", tasks)
+    done = run("grep", "-l", "-E", pat("完成"), "HEAD", *([main] if has_main else []), "--", tasks)
     if not hits or done is None:
         return []
-    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}
+    done = {ln.split(":", 1)[1] for ln in done.splitlines() if ":" in ln}  # T-111 R6：HEAD 或 origin/main 上已「完成」
     out = []
     for ln in sorted(set(hits.splitlines())):
         ref, _, path = ln.partition(":")
@@ -4078,7 +4085,7 @@ def cmd_watchdog_prompt(a):
 1. `git fetch`，讀 STATE「並行 session」，跑 `python3 .flywheel/bin/flywheel.py patrol`（T-110：列出待收、卡住、退回待修、OQ 逾期、main 紅）。印「沒有停點」（沒有其他停點也沒有待收 → 立即結束：不寫檔、不推送、不通知）。
 2. lead 還在（get_session 不是 archived／failed／找不到）就 send_message 叫醒後結束，不搶、不封存、不看閒置時間：送出 patrol 輸出整段。get_session 出錯當作還在。send_message 失敗 → 推播（PushNotification）給使用者「有 N 個停點，main 叫不醒」後結束。
 3. lead 不在（沒有未封存的 lead 列，或 get_session 為 archived／failed／找不到）→ 搶 lead：在 origin/main 上把舊 lead 列標「封存」、加一列本段 lead（角色 lead），提交後 `git push origin HEAD:main`（不加 --force）。搶 lead 的提交只改 STATE lead 列，不夾帶其他檔。推送被拒就立即結束，不重試、不做事。
-4. 搶到：照 patrol 每列的建議動作處理。待收：照 watchdog-queue 標「這次收」的件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併。卡住：send_message 叫執行者接著做，找不到執行者 session 就重派。退回待修：把退回原因轉給原執行者。「照預設，改 assumed」：跑 `python3 .flywheel/bin/flywheel.py patrol --apply` 後提交。main 紅：開修 main 的任務單排最前。「要 lead 縮範圍」「等使用者」：不動手，只寫進推播。最後推送 main。
+4. 搶到：照 patrol 每列的建議動作處理。待收：照 patrol 列出的待收件收（每次最多 {n} 件，由舊到新），每件照 resume 第 2 步收件，驗收交給沒寫過該任務的 verifier；開場「已授權」行沒有「驗收後合併」時只驗收不合併。卡住：send_message 叫執行者接著做，找不到執行者 session 就重派。退回待修：把退回原因轉給原執行者。「照預設，改 assumed」：跑 `python3 .flywheel/bin/flywheel.py patrol --apply` 後提交。main 紅：開修 main 的任務單排最前。「要 lead 縮範圍」「等使用者」：不動手，只寫進推播。最後推送 main。
 5. 結束前放 lead（出錯也要放）：把自己的 lead 列標「封存（看門狗收完放掉）」並推送 main。收件途中出錯：已完成的保留，未完成的留「待收」；放 lead 推送也失敗就在通知寫「lead 列沒放掉，請開對話說『接 lead』」。
 6. 推播一則：「看門狗收了 N 件：T-…（通過／退回）；還有 M 件留到下次：T-…」（M 為 0 時不寫後半句；有沒收成的寫明哪件；其他停點的處理與「等使用者」「要 lead 縮範圍」各列一句）。""")
     return 0
@@ -4086,7 +4093,7 @@ def cmd_watchdog_prompt(a):
 
 # ---------------------------------------------------------------- patrol（T-110：飛輪停點清單，specs/stalls.md #1、#2、#4、#7、#9）
 PATROL_MAX_LINES = 40
-PATROL_RISKY = ("不可逆", "花錢", "付費")
+PATROL_RISKY = ("不可逆", "花錢", "付費", "買")  # T-111 R8：加「買」，不分類型
 PATROL_ORDER = ("待收", "卡住", "退回待修", "OQ 逾期", "main 紅")
 
 
@@ -4183,11 +4190,11 @@ def patrol_stuck(skip: set) -> list:
 
 
 def patrol_oq() -> list:
-    """OQ 逾期：open 且期限已過。業務類且預設或問題含不可逆／花錢／付費 → 等使用者；其餘照預設改 assumed。"""
+    """OQ 逾期：open 且期限已過。預設或問題含不可逆／花錢／付費／買（不分類型，T-111 R8）→ 等使用者；其餘照預設改 assumed。"""
     lines, out = read(STATE / "OQ.md").splitlines(), []
     for r in oq_summary()["late"]:
         ln = next((i for i, s in enumerate(lines, 1) if re.match(rf"^\s*\|\s*{re.escape(r['ID'])}\s*\|", s)), 1)
-        risky = r.get("類型") == "業務" and any(w in r.get("預設假設", "") + r.get("問題", "") for w in PATROL_RISKY)
+        risky = any(w in r.get("預設假設", "") + r.get("問題", "") for w in PATROL_RISKY)
         act = "等使用者（不可自動）" if risky else "照預設，改 assumed"
         out.append({"t": oq_deadline(r.get("期限", "")), "key": r["ID"], "auto": not risky,
                     "row": f"OQ 逾期｜{r['ID']}｜.flywheel/state/OQ.md:{ln}｜{act}"})
