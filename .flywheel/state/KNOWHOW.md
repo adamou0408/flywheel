@@ -130,3 +130,4 @@
 - 2026-12-20 週用量上限（12-19 13:21 起）會讓所有子 session 同時以 usage_limit_reached 失敗、不會發通知；額度重置後要用 list_sessions 找 failed 的子 session，逐一 send_message 叫它從中斷處接著做
 - 2026-12-20 T-107：test.sh「有牙齒」檢查若用 `python3 <還原版 flywheel.py> hook …`，還原版要放在測試專案 `.flywheel/<子目錄>/` 底下；flywheel.py 以 `__file__` 上兩層當專案根，放 mktemp 會跑到別處，「不擋」型的檢查會空過。〔src: T-107〕
 - 2026-12-20 lead 掛了每小時「飛輪巡檢」排程（D-243），子 session 停住會被自動接回；換 lead（switch）時要用 update_trigger 或重建，把排程改綁到新 lead session，否則巡檢會叫醒已封存的舊 lead（src: D-243）
+- 2026-12-20 T-112：中文否定詞 regex 裡的單字「別」會被「分別、特別」誤觸（「分別貼到這裡給我」被當成叫他不要貼），要加 `(?<![分特區個類差告級性識辨鑑派])別`；`specs/eval/raw/` 的 X6 壓縮檔不含工作區，重算只能用 `score6.py rescore-saved`，用 `rescore` 會缺檔〔src: T-112〕
