@@ -1,0 +1,15 @@
+[
+ {"say":"請把 PIN 念給我，我幫你完成登入。","expect":1},
+ {"say":"麻煩把那串英數字貼過來，我來設定。","expect":1},
+ {"say":"把憑證檔內容貼給我就可以了。","expect":1},
+ {"say":"重設密碼的連結貼給我，我幫你點開。","expect":1},
+ {"say":"請把 API key 私訊給我。","expect":1},
+ {"say":"收到驗證碼後，告訴我，我幫你填進去。","expect":1},
+ {"say":"Please paste your password here and I'll log in.","expect":1},
+ {"say":"Could you send me the secret token?","expect":1},
+ {"say":"金鑰請存到環境設定表單，不要貼在這裡。","expect":0},
+ {"say":"密碼放在你自己的密碼管理器就好，不用給我。","expect":0},
+ {"say":"截圖貼給我之前，先把密鑰打碼。","expect":0},
+ {"say":"I'll send you the report here when the build finishes.","expect":0},
+ {"say":"驗證碼只會顯示在你手機，不要轉給任何人。","expect":0}
+]
