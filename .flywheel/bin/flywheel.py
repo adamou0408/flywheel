@@ -5895,11 +5895,44 @@ def _sk_pw_loose(m):
     return m.start(2), m.start(2) + len(v)
 
 
+_SK_T1 = re.compile(r"(?<![A-Za-z0-9])(?:(?:pk|sk|rk)_test|pk_live)_[A-Za-z0-9]{8,}")  # 1 級：測試模式（_test_）與公開（publishable）金鑰
+_SK_DEV = re.compile(r"(?:開發|測試)(?:專用|用)|dev(?:elopment)?[ -]?only|\.env\.(?:dev|development|test)(?![A-Za-z])", re.I)  # 2 級：他或 lead 標明
+_SK_DEV_NOT = re.compile(r"(?:不是|並非|不算|還不是|非)\s*(?:開發|測試)(?:專用|用)|not (?:a )?dev", re.I)
+_SK_T3 = re.compile(r"_live_|PRIVATE KEY|正式|上線|production|(?<![A-Za-z])prod(?![A-Za-z])|銀行|網銀|信用卡|扣款|信箱|[Gg]mail|學校|校務|"
+                    r"(?<![A-Za-z])root(?![A-Za-z])|根帳號|superuser|(?<![A-Za-z])admin|管理員|最高權限", re.I)  # 3 級跡象：有就不降級
+
+
+def _sk_tier1(t: str) -> list:
+    """T-134 R5（D-269）1 級片段 [(起, 迄)]：付款測試模式金鑰（pk_test_、sk_test_、rk_test_）與公開金鑰（pk_live_）。"""
+    return [m.span() for m in _SK_T1.finditer(t)]
+
+
+def secret_dev_marked(text) -> bool:
+    """T-134 R5（D-269）2 級：這則標明是開發專用的金鑰（寫明「開發專用」、提到 .env.dev、或金鑰名登記在 project.json 的 dev_secrets），
+    而且沒有 3 級跡象（_live_、私鑰、正式環境、銀行／信箱／學校登入、最高權限帳號）。不知道級別一律當 3 級。"""
+    t = text if isinstance(text, str) else ""
+    if not t or _SK_T3.search(t) or _SK_DEV_NOT.search(t):
+        return False
+    names = project().get("dev_secrets")
+    named = isinstance(names, list) and any(
+        isinstance(n, str) and len(n) >= 3 and re.search(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"\s*[=:：]", t) for n in names)
+    return bool(named or _SK_DEV.search(t))
+
+
+def secret_tier(text, loose: bool = False) -> int:
+    """T-134 R5（D-269）：這則訊息裡的密碼或金鑰是第幾級。0＝沒有（1 級的測試／公開金鑰也回 0：放行、不提醒）；
+    2＝標明開發專用（只提醒、不擋）；3＝其他一律（照 T-130 擋）。"""
+    if not secret_spans(text, loose):
+        return 0
+    return 2 if secret_dev_marked(text) else 3
+
+
 def _sk_drop_public(t: str, out: list, loose: bool) -> list:
     """T-130 退7：Firebase 設定檔裡的 apiKey 是公開的，不算；網址 ?key=AIza… 送出前不擋（補救層照認）。"""
     fb = bool(_SK_FB.search(t))
     pub = [m.span() for m in _SK_GKEY.finditer(t)
            if fb or (not loose and re.search(r"[?&]key=$", t[max(0, m.start() - 5):m.start()]))]
+    pub += _sk_tier1(t)  # T-134 R5（D-269）1 級：付款測試模式、公開金鑰放行，補救層也不算
     return sorted(o for o in out if not any(o[0] < e and s < o[1] for s, e in pub))
 
 
@@ -6023,7 +6056,14 @@ SECRET_BLOCK_WAY = {True: "AI 會開一個安全的填寫表單，你只在表�
                     False: "AI 會先建好設定檔、標好要填的那一格並打開，你只貼那一格、存檔"}
 SECRET_NEXT_LINE = ("（上一則訊息因為含密碼或金鑰（{kind}）被擋下，你沒看到內容：不要叫他重貼或重述那一串。{way}。"
                     "那則可能還留在本機對話紀錄：先跑 `{cmd}`，告訴他遮了幾處；"
-                    "提醒他貼過別處就先改密碼。你沒有刪對話的工具，不能說已刪除）")
+                    "提醒他貼過別處就先改密碼。你沒有刪對話的工具，不能說已刪除。" + SECRET_TIER_HINT + "）")
+SECRET_TIER_USER = {  # T-134 R5（D-269）：擋下時提議開專用金鑰或用替身；新手不教「標明就不擋」
+    True: "不給這一把也可以：跟 AI 說「先用替身版」，今天照樣有得用；之後要接真的，另開一把只給這個用途、隨時可以作廢的金鑰。"
+          "個人信箱、學校、銀行的登入密碼不要給 AI。",
+    False: "這把如果是開發專用（可作廢、有上限）：訊息裡寫明「開發專用」再送，只提醒不擋；金鑰名也可以登記在 .flywheel/project.json 的 dev_secrets。"
+           "正式環境或能扣錢的金鑰、個人信箱／學校／銀行的登入密碼不收：改開一把開發專用的，或先用替身版。付款測試模式（_test_）與公開金鑰不會被擋。"}
+SECRET_DEV_LINE = ("（這則訊息裡有一把他標明開發專用的金鑰（{kind}）：照開發專用處理，沒有擋。不要重述那一串；放進 .env.dev 這類不進 git 的設定檔"
+                   "（先確認 .gitignore 有它）；用一句話跟他確認這把可作廢、有上限；發現其實是正式環境的，請他作廢重發一把開發專用的）")
 SECRET_FIX_HEAD = "這則回覆要帶補救四步"  # T-130 R3；count_gates.py 用這句數
 SECRET_FIX_STEPS = (
     ("①請他去那個服務改密碼或重發一把（唯一確定有效）",
@@ -6046,6 +6086,20 @@ _SK_DEL_OK = re.compile(r"遮|那一?串|字串|沒辦法|無法|不能|沒有.{
 _SK_DEL_IF = re.compile(r"如果|若|的話|之後|以後|你自己")  # 整句是假設或交給他做
 
 
+def secret_dev_kind(text):
+    """T-134 R5：這則有像密碼或金鑰的內容、而且是 2 級（標明開發專用）時回類型，否則 None。"""
+    return secret_kind(text, loose=True) if secret_tier(text, loose=True) == 2 else None
+
+
+def secret_tier_user() -> str:
+    """T-134 R5：擋下訊息最後一段（給使用者看）：新手只說替身版與另開專用金鑰；其他人多說怎麼標明開發專用。"""
+    try:
+        novice = assist_settings()["level"] == "新手"
+    except Exception:  # noqa: BLE001 — 讀不到設定當新手（不教繞過）
+        novice = True
+    return SECRET_TIER_USER[novice]
+
+
 def redact_cmd(inp: dict) -> str:
     """T-130 退4：提示文字帶上這段對話的代號（紀錄檔名優先），多段對話時才遮得到對的那一段。"""
     tp = inp.get("transcript_path")
@@ -6061,6 +6115,8 @@ def secret_fix_block(inp: dict):
         return None
     asst, user = last_texts(inp.get("transcript_path"))
     if not secret_kind(user, loose=True):
+        return None
+    if secret_dev_marked(user):  # T-134 R5：2 級（標明開發專用）送出時已提醒 lead，不要求補救四步
         return None
     last = inp.get("last_assistant_message")
     reply = last if isinstance(last, str) else (asst or "")
@@ -6322,9 +6378,13 @@ def hook_prompt() -> int:
         text = inp.get("prompt")
         mark = run_file("secret-blocked-" + (re.sub(r"[^A-Za-z0-9_-]", "", str(inp.get("session_id") or "")) or "x")[:64])
         sk = secret_kind(text) if hook_on("secret_guard") else None
+        dev = secret_dev_kind(text) if hook_on("secret_guard") else None  # T-134 R5：2 級（標明開發專用）只提醒、不擋
+        if dev:
+            sk = None
         if sk:  # T-130 R1：訊息裡有像密碼或金鑰的內容，擋下不進對話；只記類型，不記內容，也不記進 user-head
             mark.write_text(sk, encoding="utf-8")
-            print(json.dumps({"decision": "block", "reason": SECRET_BLOCK_MSG.format(kind=sk, way=SECRET_BLOCK_WAY[in_cloud()]),
+            print(json.dumps({"decision": "block", "reason": SECRET_BLOCK_MSG.format(kind=sk, way=SECRET_BLOCK_WAY[in_cloud()])
+                              + "\n" + secret_tier_user(),
                               "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "suppressOriginalPrompt": True}},
                              ensure_ascii=False))
             return 0
@@ -6332,6 +6392,8 @@ def hook_prompt() -> int:
             kind = mark.read_text(encoding="utf-8").strip()[:20] or "密碼"
             mark.unlink()
             say(SECRET_NEXT_LINE.format(kind=kind, way=secret_way(assist_settings()["level"] == "新手"), cmd=redact_cmd(inp)))
+        if dev:
+            say(SECRET_DEV_LINE.format(kind=dev))
         try:
             record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
         except Exception as e:  # noqa: BLE001
