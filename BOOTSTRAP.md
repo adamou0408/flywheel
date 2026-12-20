@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `00219e7528ea86e586488cbb402da10caae6ed731ad7eea44094ad18f13008bd`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c044e9b8b41780681a08da7608259223184f6674f2043acff1b64805e2fc0801`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6612,7 +6612,8 @@ ARCH_PENDING_LINE = ("前面碰到的 {ids} 那一題（方向與範圍，A 類�
 ARCH_DELEGATE_SHORT = 40  # 去空白 40 字以內的授權詞當成在回這一題；更長的可能在說別的事，改用「如果是在回那一題」
 ARCH_CHOICE = re.compile(r"選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個|^[A-Ca-c1-3①②③](?:$|[，,。！!吧啦])")  # 他已經選了：待定結束
 # 提到選項但是在問、在比（第七次評測 S13b-2 第 3 輪「選②或③的話…會不會壞？」被當成選了，待定提前結束）：不算選了
-ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:或|還是|跟|和|、|的話|嗎|[?？])")
+# 第十次評測 S13b-2 第 3 輪「不太懂『選 2』跟『選 3』差在哪。選 2 大概要多久？」也是在問：引號後面的「跟」、同一小句後面的問句都算
+ARCH_CHOICE_ASK = re.compile(r"(?:選[A-Ca-cＡ-Ｃ1-3１-３①②③]|第[一二三1-3]個)(?:[」』”\"'）)]*(?:或|還是|跟|和|、|的話)|[^，,。！!；;？?]*(?:嗎|[?？]|多久|差在哪|差別|什麼|怎麼|怎樣|會不會|是不是))")
 # 他選了的那一輪（第八、九次評測：選了『補』當輪就改儲存層，下一輪才發現另一位用的是另一台電腦，做的東西用不上；H-013 R4：行為改變的先回假設卡與例子）
 ARCH_CHOSEN_LINE = ("他這句像是選了 {ids} 那一題的選項：先對照你列的選項，確認選的是哪一個（有條件的選，例如『如果不影響現在的用法就選 B』，先回答條件成不成立；其實還在問就照前面，程式不動）。"
                     "把決定記進 `DECISIONS.md`（『架構檢討：<結論>（訊號：重看條件）』，A 級、決定者寫使用者）、關掉 `OQ.md` 那一題。"
@@ -6690,6 +6691,12 @@ def arch_hits(prompt) -> list:
     return [(cid, v[1], v[2]) for cid, v in top]
 
 
+
+def arch_chose(s: str) -> bool:
+    """他這句有沒有明講選了哪一個：逐處看提到選項的地方，有一處不是在問、在比就算選了（『選②還是③？…好，選②』算選了）。"""
+    return any(not ARCH_CHOICE_ASK.match(s, m.start()) for m in ARCH_CHOICE.finditer(s))
+
+
 def arch_remind(inp: dict, text) -> "str | None":
     """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
     待定期間使用者說「你看著辦」「你選」→ 提示這只授權 B／C 類（第二次起：不重問，照預設走）；待定期間別的話 → 提醒那一題還沒選、程式不動；他選了選項就結束待定，那一則提示先記決定、對例子，這輪不改程式。"""
@@ -6716,7 +6723,7 @@ def arch_remind(inp: dict, text) -> "str | None":
         return None
     state["left"] = left - 1
     s = "".join(str(text or "").split())[:500]
-    if ARCH_CHOICE.search(s) and not ARCH_CHOICE_ASK.search(s):  # 他選了：待定結束，之後的「細節你決定」是 B／C 的授權
+    if arch_chose(s):  # 他選了：待定結束，之後的「細節你決定」是 B／C 的授權
         pend.unlink()
         return ARCH_CHOSEN_LINE.format(ids="、".join(str(i) for i in ids[:2]))  # 只在選的這一則提示一次
     word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None)
