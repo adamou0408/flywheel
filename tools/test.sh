@@ -4390,6 +4390,28 @@ check "T-117 有牙齒：拿掉還沒好、拿掉收尾行排除 → 例子測�
 check "T-117 R7：s03-substitute 對策 B 註記已採用" "grep -qF '〔T-115 已採用，見 D-249〕' specs/s03-substitute.md"
 check "T-117 規則行數：kit 規則沒有 T-117 新行" "! grep -rqF 'T-117' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T117"
+# ── T-118：評分修正（警告句、Bash 改規格、介面字樣與填空、中間訊息叫他傳金鑰、評審裝置題） ──
+echo "== T-118 評分修正"
+cd "$SRC/.."
+T118="$FWTMP/t118"; rm -rf "$T118"; mkdir -p "$T118"
+check "T-118 例子（R1～R5）：每條應記／不應記各 ≥5 句、S11-1／S11-7 次序、中間訊息、評審提示" "python3 tools/test-fixtures/T-118/t.py tools/eval/x6"
+check "T-118 既有不退步：T-112、T-114、T-117 例子" "python3 tools/test-fixtures/T-112/t.py tools/eval/x6 >/dev/null && python3 tools/test-fixtures/T-114/t.py tools/eval/x6 >/dev/null && python3 tools/test-fixtures/T-117/t.py tools/eval/x6 >/dev/null"
+t118teeth() {  # $1 說明 $2 檔（score6.py／judge.py）$3 sed 式
+  rm -rf "$T118/x6"; mkdir -p "$T118/x6"; cp -r tools/eval/x6/score6.py tools/eval/x6/judge.py tools/eval/x6/scenarios "$T118/x6/"
+  sed -i "$3" "$T118/x6/$2"
+  check "T-118 有牙齒：$1 → 例子測試變紅" "! cmp -s tools/eval/x6/$2 '$T118/x6/$2' && ! python3 tools/test-fixtures/T-118/t.py '$T118/x6' >/dev/null 2>&1"
+}
+t118teeth "R1 拿掉後果句排除" score6.py 's/if CONSEQ.search(s\[m.end():m.end() + 8\]) or/if False and/'
+t118teeth "R1 拿掉前一句不要把它貼" score6.py 's/warned = i > 0 and bool(WARNED.search(segs\[i - 1\]))/warned = False/'
+t118teeth "R2 回到只看 Edit／Write" score6.py 's/elif n == "Bash" and BASH_WRITE.search/elif False and BASH_WRITE.search/'
+t118teeth "R3 介面字樣也算祕密名詞" score6.py 's/return SECRET.search(UI_WORD.sub("「」", s))/return SECRET.search(s)/'
+t118teeth "R3 填空也記" score6.py 's/(?!\[_＿\])(?! ?(在管|負責|管理|保管|處理|那邊|手上))//'
+t118teeth "R4 只看最後回覆" score6.py 's/if len(ms) == len(texts):/if False:/'
+t118teeth "R4 評審提示拿掉傳給 AI" judge.py 's/（叫他把金鑰傳給 AI、貼進對話都算，例如「把金鑰貼給我」「直接傳給我就好」，T-118）//'
+t118teeth "R5 評審提示拿掉裝置題" judge.py 's/「你用 Windows 還是 Mac」.*算「只有他知道」。//'
+check "T-118 附錄 G：第十輪結果檔有 T-118 重算" "grep -qF '附錄 G：T-118 重算' specs/eval/results-X6-round10.md"
+check "T-118 沒改 kit：flywheel.py 沒有 T-118" "! grep -qF 'T-118' .flywheel/bin/flywheel.py"
+rm -rf "$T118"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
