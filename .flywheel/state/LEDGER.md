@@ -152,3 +152,4 @@
 | 2026-12-20 | T-131 | implementer | full | strong | cloud | L | 1 | 0 | 5 | T-131.sh 38 項（真實舊版升級 full/core）、R1 對照表、KNOWHOW | refine R2：994→970；≤915 未達（D-272） |
 | 2026-12-20 | T-133 | implementer | full | strong | cloud | M | 0 | 0 | 0 | S13b 情境＋scores 夾具、T-133.sh、results-X6-S13b.md | S13b 0/3；USD 2.79 |
 | 2026-12-20 | T-134 | implementer | full | strong | cloud | L | 1 | 0 | 0 | T-134 replay.py 新舊把關對照重放、t.py、T-134.sh 25 改壞版、dev_secrets 鍵、count_gates usable | R7 8/15 vs 7/15；USD 15.31 |
+| 2026-12-20 | T-135 | implementer | full | strong | cloud | L | 0 | 0 | 0 | arch_remind hook、T-135.sh 69 項 51 改壞版、decision-card 架構檢討範例 | S13b 0/3→2/3；USD 29.60 |
