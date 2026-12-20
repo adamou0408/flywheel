@@ -42,8 +42,8 @@
     },
     ".gitattributes": {
       "created": false,
-      "restore_ok": true,
-      "sha": "6747663eda16866e19826aa0b26ac047e44094ea3a219f6e4cd2a03f7168defa"
+      "restore_ok": false,
+      "sha": "89b76d005232c62280ccfda078da060b3633e87996e911fc4735bbdd357f6d5d"
     }
   },
   "settings_added": {
@@ -51,7 +51,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.71",
+  "version": "0.9.72",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

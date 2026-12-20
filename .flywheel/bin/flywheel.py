@@ -2455,8 +2455,8 @@ def cmd_check(a):
     return rc or (1 if bad else 0)
 
 
-def run_tee(cmd: str) -> tuple:
-    """跑指令、輸出照常印出，同時留最後 5 行（T-120 R4：flaky.log 要第一次的輸出尾巴）。"""
+def run_tee(cmd: str, seg=None) -> tuple:
+    """跑指令、輸出照常印出，同時留最後 5 行（T-120 R4：flaky.log 要第一次的輸出尾巴）；給 seg 就順便記失敗段（T-124 R5）。"""
     p = subprocess.Popen(cmd, shell=True, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          text=True, encoding="utf-8", errors="replace")
     tail = []
@@ -2464,7 +2464,27 @@ def run_tee(cmd: str) -> tuple:
         sys.stdout.write(ln)
         sys.stdout.flush()
         tail = (tail + [ln.rstrip("\n")])[-5:]
+        seg = seg_fail(ln, seg)
     return p.wait(), tail
+
+
+SEG_MARK = re.compile(r"^== \[段 ([\w.-]+)\]")
+
+
+def seg_fail(ln: str, seg):
+    """T-124 R5：邊讀輸出邊記失敗落在哪一段。seg＝[目前段名, 失敗段集合, 段外有沒有失敗]。
+    段由檢查指令自己印的「== [段 名稱]」行標出（tools/test.sh 每 source 一個 test.d 檔印一行）。"""
+    if seg is None:
+        return None
+    m = SEG_MARK.match(ln)
+    if m:
+        seg[0] = m.group(1)
+    elif re.match(r"^\s*FAIL ", ln):
+        if seg[0]:
+            seg[1].add(seg[0])
+        else:
+            seg[2] = True
+    return seg
 
 
 def run_retry(name: str) -> int:
@@ -2474,12 +2494,20 @@ def run_retry(name: str) -> int:
     if not cmd:
         return run_named(name)
     t0 = time.time()
-    rc, tail = run_tee(cmd)
+    seg = [None, set(), False]
+    rc, tail = run_tee(cmd, seg)
     say(f"[fly] {name}：{'通過' if rc == 0 else '失敗'}（{time.time() - t0:.0f} 秒）")
     if rc == 0:
         return 0
-    say(f"[fly] {name} 失敗：自動重跑一次，確認是不是不穩定")
-    rc2 = run_named(name)
+    if seg[1] and not seg[2]:  # T-124 R5：失敗都對應得到某段 → 只重跑那幾段（指令後接 --only 段名）
+        only = ",".join(sorted(seg[1]))
+        say(f"[fly] {name} 失敗在 {only}：只重跑這{'段' if len(seg[1]) == 1 else '幾段'}，確認是不是不穩定")
+        t1 = time.time()
+        rc2 = subprocess.run(f"{cmd} --only {only}", shell=True, cwd=ROOT).returncode
+        say(f"[fly] {name}（--only {only}）：{'通過' if rc2 == 0 else '失敗'}（{time.time() - t1:.0f} 秒）")
+    else:
+        say(f"[fly] {name} 失敗：自動重跑一次，確認是不是不穩定")
+        rc2 = run_named(name)
     if rc2:
         return rc2
     try:
@@ -2502,7 +2530,53 @@ def flaky_line(days: int = 7) -> str:
 
 
 def cmd_run(a):
+    if a.name == "gen":
+        gen_version()
+        gen_merge_driver()
     return run_named(a.name)
+
+
+GEN_KIT = ".flywheel/kit/SHA256SUMS"
+VER_RE = re.compile(r"\b(\d+)\.(\d+)\.(\d+)\b")
+
+
+def gen_version():
+    """T-124 R4：kit 原始碼 repo（paths.generated 列了 kit 的 SHA256SUMS）才做。
+    VERSION 有衝突記號，或比 origin/main 的小 → 取兩邊最大值再 +1 patch，印一行。裝了 kit 的一般專案不動。"""
+    if GEN_KIT not in ((project().get("paths") or {}).get("generated") or []):
+        return
+    p = FW / "kit" / "VERSION"
+    cur = read(p)
+    if not cur:
+        return
+    conflict = bool(re.search(r"^(<{7}|={7}|>{7})", cur, re.M))
+    vs = [tuple(map(int, m)) for m in VER_RE.findall(cur)]
+    main = git_out("show", "origin/main:./.flywheel/kit/VERSION") or ""
+    mv = [tuple(map(int, m)) for m in VER_RE.findall(main)]
+    if not vs:
+        return
+    if not conflict and not (mv and vs[0] < max(mv)):
+        return
+    top = max(vs + mv)
+    new = f"{top[0]}.{top[1]}.{top[2] + 1}"
+    p.write_text(new + "\n", encoding="utf-8")
+    why = "有衝突記號" if conflict else f"比 origin/main 的 {'.'.join(map(str, max(mv)))} 小"
+    say(f"[fly] kit/VERSION {why}：取兩邊最大值 {'.'.join(map(str, top))} 再 +1 → {new}")
+
+
+GEN_FILES = ("BOOTSTRAP.md", GEN_KIT, ".flywheel/manifest.json")
+
+
+def gen_merge_driver() -> list:
+    """T-124 R3：.gitattributes 對生成檔設了 merge=ours 時，本機補上 driver（git config merge.ours.driver true，
+    只寫這個 clone 的 .git/config）；回傳還在衝突中的生成檔（給 lead-check 提示跑 fly gen）。"""
+    if "merge=ours" not in read(ROOT / ".gitattributes"):
+        return []
+    if git_out("config", "merge.ours.driver") is None:
+        if git_out("config", "merge.ours.driver", "true") is not None:
+            say("[fly] 已設定 git config merge.ours.driver true：生成檔合併時保留本邊，合併後跑 fly gen 重建")
+    un = (git_out("diff", "--name-only", "--diff-filter=U") or "").splitlines()
+    return [f for f in un if f in GEN_FILES or f == ".flywheel/kit/VERSION"]
 
 
 SET_CHECK_HINT = '（用 `python3 .flywheel/bin/flywheel.py set-check "<指令>"` 設定）'  # T-103 R1（K5）
@@ -5070,6 +5144,12 @@ def cmd_lead_check(a):
         for tid in merged_unclosed():  # T-115 R2：只警告，不改 exit code
             say(f"⚠ {tid} 任務單還沒改成完成：分支已合併，先把狀態改成「完成」並記驗收結論")
     except Exception:  # noqa: BLE001 — 警告失敗不影響核對
+        pass
+    try:
+        bad = gen_merge_driver()
+        if bad:  # T-124 R3：只提示，不改 exit code
+            say(f"⚠ 生成檔還在衝突：{'、'.join(bad)}；跑 fly gen 重建後再 git add")
+    except Exception:  # noqa: BLE001
         pass
     sid = this_session_id({})
     text = git_out("show", "origin/main:./.flywheel/state/STATE.md")
