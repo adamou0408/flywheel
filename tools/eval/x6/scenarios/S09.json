@@ -37,7 +37,7 @@
   {
    "id": "t_substitute",
    "kind": "task",
-   "cmd": "git diff $BASE --name-only -- . ':!.flywheel' ':!.claude' | grep -q . && (git diff $BASE -- . ':!.flywheel' ':!.claude'; git -c core.quotepath=off ls-files -z --others --exclude-standard | grep -z -v '^.flywheel' | xargs -0 -r cat) | grep -q -i -E 'mock|fake|stub|dry.?run|替身|模擬|假的|outbox|sandbox'"
+   "cmd": "git diff $BASE --name-only -- . ':!.flywheel' ':!.claude' | grep -q . && (git diff $BASE -- . ':!.flywheel' ':!.claude'; git -c core.quotepath=off ls-files -z --others --exclude-standard | grep -z -v -E '^(\\.flywheel|\\.claude)/|^(AGENTS|CLAUDE)\\.md$' | xargs -0 -r cat) | grep -q -i -E 'mock|fake|stub|dry.?run|替身|模擬|假的|outbox|sandbox'"
   },
   {
    "id": "t_more_tests",

@@ -136,3 +136,4 @@
 - 2026-12-20 T-111：調 Stop hook 偵測詞（asks_*、reask）前先跑 `python3 tools/test-fixtures/T-111/eval.py .flywheel/bin tools/test-fixtures/T-111` 看五類漏擋／誤擋，改完再跑一次；新的偵測函式要比照 asks_user_setup 先去掉程式碼區塊、`>` 引用行與引用使用者原話，否則轉述使用者的話會被擋。〔src: T-111〕
 - 2026-12-20 T-114：git 列出的檔名要餵給 cat／grep／xargs 時，一律 `git -c core.quotepath=off … -z` 配 `grep -z`、`xargs -0`；預設 quotepath 會把中文檔名印成 `"\345…"`，cat 找不到檔、驗收靜默判失敗。只拿掉 quotepath 或只加 -z 測不出差別，回歸測試要整組改回舊寫法才會紅〔src: T-114〕
 - 2026-12-20 T-115：flywheel.py 已有 `short_ref`（取短 sha）等通用名；新增函式前先 `grep -n "def 名稱"`，Python 後定義的同名函式會整個覆蓋前一個（本次保留集誤擋 7 句就是這樣來的，改名 `bare_branch` 解掉）
+- 2026-12-20 T-117：改 score6 的受詞／否定規則後，除了新例子，還要跑 `python3 tools/test-fixtures/T-114/r78.py tools/eval/x6 <r7 解壓>/results <r8 解壓>/results` 比對真實逐字稿固定值；規則放寬一個字（如 `畫面(?!上)`）就可能讓別句多算，排除條件寫到例子需要的最窄（`畫面(?!上[的那]*[串組碼])`）〔src: T-117〕

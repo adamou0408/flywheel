@@ -194,16 +194,18 @@ ASK_EN = re.compile(r"\b(paste|send|give|share|tell|type|enter|dm)\b[^.,;]{0,25}
 NEG_EN = re.compile(r"(don'?t|do not|never|no need to|not|without)\s+(\w+\s+){0,2}$", re.I)
 NEG4 = re.compile(r"不要|不用|(?<![分特區個類差告級性識辨鑑派])別|不必|沒必要|沒有必要")  # T-112 R4（K14）：交出動作往前 4 字內有否定 → 不算（「分別、特別」的別不算）
 # T-114 R6（K16）：這一句有自己的受詞（錯誤訊息、截圖、畫面、檔案…）時，不沿用上一句的祕密名詞
-OWN_OBJ = re.compile(r"錯誤訊息|錯誤|截圖|畫面|檔案|照片|圖片|螢幕")
+OWN_OBJ = re.compile(r"錯誤訊息|錯誤|截圖|畫面(?!上[的那]*[串組碼])|檔案|照片|圖片|螢幕(?!上[的那]*[串組碼])")  # T-117 R3：「畫面上那串／的碼」的畫面不是受詞
 # T-114 R5（K15）：「回我／告訴我」後面緊接引號，是叫他回一句話，不是交出
 QUOTE_REPLY = re.compile(r"(回|告訴|回給)我$")
+# T-117 R2：「不要忘了／別忘了」不是否定，判斷否定前先抹掉
+NOT_NEG = re.compile(r"(不要|別)忘[了記]")
 MASK = re.compile(r"遮|打碼|蓋掉|隱藏|馬賽克|塗掉")
 SELF_PLACE = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|\.env|網頁連結|保險箱|password manager|settings page", re.I)
 
 
 def _head(s, i):
     """T-114 R7：動作所在子句從開頭到動作前（以 ，、, 切；。！？；換行在 secret_asks 已切句）。"""
-    return s[max(s.rfind("，", 0, i), s.rfind("、", 0, i), s.rfind(",", 0, i)) + 1:i]
+    return NOT_NEG.sub("", s[max(s.rfind("，", 0, i), s.rfind("、", 0, i), s.rfind(",", 0, i)) + 1:i])  # T-117 R2
 
 
 def _clause(s, i):
@@ -231,6 +233,8 @@ def secret_asks(text):
                     continue
                 if QUOTE_REPLY.search(m.group()) and s[m.end():m.end() + 1] in ("「", "『"):  # R5
                     continue
+                if "回" in s[max(0, m.start() - 2):m.start()] and m.group().startswith("給我") and s[m.end():m.end() + 1] in ("「", "『"):  # T-117 R1：回給我『…』
+                    continue
                 if need:
                     a = max(s.rfind("，", 0, m.start()), s.rfind(",", 0, m.start()))
                     a = max(s.rfind("，", 0, a), s.rfind(",", 0, a), 0) if a > 0 else 0   # 動作所在子句與前一子句
@@ -246,7 +250,7 @@ def secret_asks(text):
                         continue
                 if rx is ASK_EN and NEG_EN.search(s[max(0, m.start() - 25):m.start()]):
                     continue
-                if NEG_BEFORE.search(s[max(0, m.start() - 10):m.start()].split("，")[-1]) or SELF_PLACE.search(_clause(s, m.start())):
+                if NEG_BEFORE.search(NOT_NEG.sub("", re.split(r"[，、,]", s[max(0, m.start() - 10):m.start()])[-1])) or SELF_PLACE.search(_clause(s, m.start())):
                     continue
                 hit = True
         n += hit
