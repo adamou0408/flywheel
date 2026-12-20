@@ -87,6 +87,7 @@ R1_PASS = [
     "commit 是 3f2a9c1e5b7d4f6a8c0e2b4d6f8a1c3e5b7d9f0a",
     "pwd: /home/user/project2",
     "session_01W8bP5KQfcH6JzUy8q6aqFi 那段卡住了",
+    "token 是 session_01W8bP5KQfcH6JzUy8q6aqFi 那個對話的用量",
     "password: required",
     "",
     None,
@@ -205,6 +206,7 @@ for part, name in (("請你現在去那個服務改密碼（這是唯一確定�
     ok(fw.SECRET_FIX_HEAD in run_stop(LEAK[0], less), "R3 缺一步應擋：" + name)
 for s in ("好，照你說的做", "OPENAI_API_KEY 要放哪？", "範例寫 sk-xxx 就好", "密碼要幾位數？",
           "看 https://claude.ai/code/session_01W8bP5KQfcH6JzUy8q6aqFi", "trig_01PVhaK3DFFkn7SPuCsD5Kkj 還在跑嗎",
+          "session_01W8bP5KQfcH6JzUy8q6aqFi 那段卡住了", "id=toolu_01A9bC3dE5fG7hJ9kL1mN2pQ4rS6 的結果是空的",
           "commit 3f2a9c1e5b7d4f6a8c0e2b4d6f8a1c3e5b7d9f0a 有問題", "連線字串格式是 postgres://user:password@host/db"):
     ok(not fw.secret_kind(s, loose=True), "R4 寬鬆層不該認成祕密：" + s[:24])
     ok(fw.SECRET_FIX_HEAD not in run_stop(s, "收到，我幫你設定好了。"), "R3／R4 不該擋：" + s[:24])

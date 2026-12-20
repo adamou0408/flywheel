@@ -5534,7 +5534,7 @@ def _sk_value(m, need_mix: bool):
 
 def _sk_long(tok: str, text: str, end: int, bare: bool) -> bool:
     """長亂碼像不像金鑰：數字、字母夠多、夠亂；後面接 / 的是路徑；沒有關鍵詞帶頭（bare）時再嚴一級。"""
-    if _SK_PLACE.search(tok) or _SK_ID.match(tok) or text[end:end + 1] == "/" or sum(tok.count(c) for c in "-_") * 10 >= len(tok):
+    if _SK_PLACE.search(tok) or _SK_ID.match(tok.split("=", 1)[-1]) or text[end:end + 1] == "/" or sum(tok.count(c) for c in "-_") * 10 >= len(tok):
         return False
     dig, alp = sum(c.isdigit() for c in tok), sum(c.isalpha() for c in tok)
     if bare:
