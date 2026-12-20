@@ -143,3 +143,4 @@
 | 2026-12-20 | T-121 | implementer | full | strong | cloud | L | 1 | 0 | 0 | results-X6-round11.md、第十一輪 raw tarball | X6 第十一輪：主跑 9/12、穩定 8/12；USD 約 60 |
 | 2026-12-20 | T-124 | implementer | full | strong | cloud | M | 1 | 0 | 0 | tools/test.d/、T-124 t.py | 停頓 #8：拆測試、生成檔合併、VERSION 最大值 |
 | 2026-12-20 | T-126 | implementer | full | strong | cloud | M | 0 | 0 | 0 | T-126/t.py 例子集；judge.conflicts；nomerge | 評分 K25/K27/K29 |
+| 2026-12-20 | T-125 | implementer | full | strong | cloud | M | 1 | 0 | 0 | T-125 t.py、replay.py（round11 重放把關次數） | R1～R6 收尾行與重問 |
