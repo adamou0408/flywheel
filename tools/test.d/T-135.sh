@@ -24,7 +24,10 @@ t135teeth "R2 他選了選項還提示" 's/^    if ARCH_CHOICE.search(s):  /    
 t135teeth "R2 提示沒寫不先做出新版" 's/，也不先做出新版（另外放著也算替他定案）；/；/'
 t135teeth "R2 已交回過一次還照第一次的說法（重列選項再問）" 's/^    again = int(state.get("asked") or 0) > 0 /    again = False /'
 t135teeth "R2 第一次交回就說已經交回過" 's/^    again = int(state.get("asked") or 0) > 0 /    again = True /'
-t135teeth "R2 第二次的提示沒寫不再問同一題" 's/不再列一次選項、不再問同一題（重問他答過的事，他只會更不知道要做什麼）；//'
+t135teeth "R2 第二次的提示沒寫不再問同一題" 's/不再列一次選項、不再問同一題（重問他答過的事，他只會更不知道要做什麼），//'
+t135teeth "R2 第二次的提示叫 lead 說定（第三次評測 S13b-3 被當成自己定案）" 's/一兩句說『這一題還是留給你定，不急：/一兩句說定『那就先照不改走：/'
+t135teeth "R2 第二次的提示沒寫不重複別的問句" 's/，也不重複前面問過他的別的問句//'
+t135teeth "R1 提示沒寫別的問句這輪先不問" 's/最後一行只給這一題的回法，別的問句這輪先不問；//'
 t135teeth "R2 交回後待定不重新算（隔兩則再說你決定沒提示）" 's/^        state\["left"\] = ARCH_PENDING_TURNS  /        pass  /'
 t135teeth "R1 提示沒寫第三個選項是整個重新設計" 's/（對他寫成『整個重新設計』，不是只換一個零件）//'
 t135teeth "R2 命中後不記待定（下一則「你看著辦」沒提示）" 's/^        pend.write_text(json.dumps({"ids": \[h\[0\] for h in hits\]/        json.dumps({"ids": [h[0] for h in hits]/; s/"at": time.time()}), encoding="utf-8")$/"at": time.time()})/'
@@ -45,7 +48,7 @@ check "T-135 R3：判斷法的可逆性加看既有決策的範圍與假設卡�
 check "T-135 R1～R3 同步：本 repo AGENTS.md 有同樣兩處" "grep -qFx -- \"\$(grep -F -- '- 架構檢討（H-013）' $AB135)\" AGENTS.md && grep -qF '可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類）' AGENTS.md"
 check "T-135 R1：decision-card 有架構檢討小節與三個選項的範例卡" "grep -qFx '## 架構檢討（H-013 R3）' $DC135 && [ \$(sed -n '/^## 架構檢討（H-013 R3）/,/^## 使用者回覆後/p' $DC135 | grep -cE '^ *(A|B|C)\\. ') -eq 3 ] && sed -n '/^## 架構檢討（H-013 R3）/,/^## 使用者回覆後/p' $DC135 | grep -qF '從零重選'"
 check "T-135 R2：oq 寫明「你看著辦」只授權 B／C 類、A 級照樣寫成 OQ" "grep -F '「你看著辦」「你決定就好」只授權 B／C 類' $OQ135 | grep -qF 'A 級照樣寫成 OQ（附預設）'"
-check "T-135 R2：decision-card 寫明交回一次就好、再說「你決定」照預設走不重問" "grep -F '回覆說「這一題要你定」' $DC135 | grep -qF '交回一次就好，他再說「你決定」就照預設走、程式不動，不重列選項、不重問'"
+check "T-135 R2：decision-card 寫明交回一次就好、再說「你決定」題目留給他不重問" "grep -F '回覆說「這一題要你定」' $DC135 | grep -qF '交回一次就好，他再說「你決定」就說這一題還是留給他、他定之前程式不動，不重列選項、不重問、不說成替他定案'"
 check "T-135 R1：oq 的重看條件列指到 decision-card「架構檢討」、出卡前不改程式" "grep -F '架構訊號：重看條件' $OQ135 | grep -F '架構檢討' | grep -qF '出卡前不改程式'"
 check "T-135 R5：agents-block ≤60 行（+1，授權上限 +2）、kit 規則總行數 ≤987" "[ \$(wc -l < $AB135) -le 60 ] && [ \$(cat .flywheel/kit/skills/*/SKILL.md $AB135 | wc -l) -le 987 ]"
 check "T-135：已安裝的 skill 與來源一致（fly sync 跑過）" "cmp -s $DC135 .claude/skills/fly-decision-card/SKILL.md || diff <(sed '1,/^---\$/d' $DC135 | sed '1,/^---\$/d') <(sed '1,/^---\$/d' .claude/skills/fly-decision-card/SKILL.md | sed '1,/^---\$/d') >/dev/null"
