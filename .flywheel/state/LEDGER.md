@@ -134,3 +134,4 @@
 | 2026-12-20 | T-111 | implementer | full | strong | cloud | L | 0 | 0 | 0 | tools/test-fixtures/T-111 五類保留集與 eval.py、test.sh T-111 段 | 第九輪 kit 對策：兩串代碼、新手申請、按允許、邊界句、REASK 狀態句、patrol 排除已合併 |
 | 2026-12-20 | T-114 | implementer | full | mid | cloud | M | 0 | 0 | 0 | 情境中文檔名修正、judge 附未追蹤檔、score6 K15/K16/否定子句、tools/test-fixtures/T-114 | 評測修正：S03 替身誤判、評審看不到檔、三個評分殘留 |
 | 2026-12-20 | T-115 | implementer | full | strong | cloud | M | 0 | 0 | 0 | tools/test-fixtures/T-115、test.sh T-115 段、lead-check 任務單未關警告 | 新手替身收尾措辭、合併後任務單沒關、改完沒重跑檢查就說完成 |
+| 2026-12-20 | T-117 | implementer | full | mid | cloud | S | 0 | 0 | 0 | tools/test-fixtures/T-117/t.py、test.sh T-117 段 | 評分與把關小尾巴 R1～R7 |
