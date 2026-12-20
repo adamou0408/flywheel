@@ -2624,6 +2624,13 @@ def hook_stop(inp: dict) -> int:
             reasons.append(bb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    for g in (spec_first_block, jargon_block, novice_close_block):  # T-119 R7、R6、R4
+        try:
+            gb = g(inp)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -4124,6 +4131,110 @@ def no_check_block(inp: dict) -> "str | None":
     if mark is not None:
         mark.write_text("1\n", encoding="utf-8")
     return NO_CHECK_REASON
+
+
+NOVICE_CLOSE_REASON = "最後一則要帶『做好了：…｜怎麼用：…｜還差：…』，就算你在回別的話"
+SPEC_FIRST_REASON = "需求變了先改規格再改程式（鐵則 3）：先改 specs/ 裡對應的規格與例子，再改程式"
+JARGON_REASON = "使用者說看不懂『{}』，這則還直接用它：同一句用白話解釋（括號或「就是…」），或改用白話說"
+JARGON_ASK = re.compile(r"看不懂|聽不懂|不懂|不太懂|是什麼|什麼是|什麼叫|是啥|什麼意思")
+_JX = r"(?P<x>[A-Za-z/][\w./:+-]*(?: [A-Za-z][\w.+-]*)*(?: ?[\u4e00-\u9fff]{1,6})?|[\u4e00-\u9fff]{2,10})"
+JARGON_TERM = [re.compile(r"[「『“]([^」』”]{1,20})[」』”]\s*(?:是什麼|是啥|什麼意思|是指)"),
+               re.compile(r"(?:看不懂|不懂|不太懂)[^，。？\n「『“]{0,6}[「『“]([^」』”]{1,20})[」』”]"),
+               re.compile(r"(?:什麼是|什麼叫)\s*" + _JX),
+               re.compile(_JX + r"\s*(?:是什麼|是啥|我不懂|我不太懂|我看不懂)"),
+               re.compile(r"(?:看不懂|不懂|不太懂)\s*" + _JX)]
+JARGON_STOP = ("什麼", "這個", "那個", "意思", "東西", "這些", "那些", "怎樣", "怎麼", "你", "我", "他")
+JARGON_OK = re.compile(r"[（(]|就是|意思是|也就是|像是")
+
+
+def jargon_terms(user) -> list:
+    """T-119 R6：使用者說看不懂時講到的詞 X（引號裡的、「什麼是 X」、「X 是什麼」、「不懂 X」）。"""
+    if not isinstance(user, str) or not JARGON_ASK.search(user):
+        return []
+    out = []
+    for r in JARGON_TERM:
+        for m in r.finditer(user):
+            x = m.group(m.lastindex or 0).strip()
+            if CJK_RE.match(x[:1] or " "):
+                x = re.split(r"那個|這個|你說的|說的|的|說|講", x)[-1]
+            x = re.sub(r"(那些|那個|這些|這個)$", "", x).strip()
+            if len(x) >= 2 and not any(w in x for w in JARGON_STOP) and x not in out:
+                out.append(x)
+    return out
+
+
+def jargon_hit(reply, users) -> "str | None":
+    """T-119 R6：近 6 則使用者訊息說看不懂 X，這則回覆仍有一句用到 X 卻沒在同句解釋 → 回 X。"""
+    if not isinstance(reply, str):
+        return None
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", reply)
+    ss = re.split(r"[。！？!?\n]", text)
+    for u in (users or [])[-6:]:
+        for x in jargon_terms(u):
+            hit = [s for s in ss if x.lower() in s.lower()]
+            defn = re.compile(re.escape(x) + r"[」』”*]*\s*(是|就像|的意思|指的是|指)", re.I)
+            if hit and not any(JARGON_OK.search(s) or defn.search(s) for s in hit):
+                return x  # 這則沒有任何一句解釋過 X
+    return None
+
+
+def jargon_block(inp: dict) -> "str | None":
+    """T-119 R6：使用者說看不懂的詞，之後回覆還直接用 → 每個 session 擋一次；stop_hook_active 放行。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    _, users, last = reask_dialog(inp.get("transcript_path"))
+    text = inp.get("last_assistant_message")
+    x = jargon_hit(text if isinstance(text, str) else last, users)
+    return JARGON_REASON.format(x) if x and once_mark(inp, "jargon") else None
+
+
+def delivered_write(fp: str) -> bool:
+    """T-119 R4：交付寫入＝寫在專案裡、不在 .flywheel／.claude 下、不是 AGENTS.md／CLAUDE.md。
+    只記帳（STATE、GLOSSARY、記憶檔）或寫 /tmp 示範檔不算；.md 交付物（庫存紀錄.md）算。"""
+    fp = str(fp or "").replace("\\", "/")
+    try:
+        rel = Path(fp).resolve().relative_to(ROOT.resolve()).as_posix() if Path(fp).is_absolute() else fp
+    except (ValueError, OSError):
+        return False
+    return bool(rel) and not rel.startswith(("../", ".flywheel/", ".claude/", ".git/")) \
+        and rel.split("/")[-1] not in ("AGENTS.md", "CLAUDE.md")
+
+
+def novice_close_block(inp: dict) -> "str | None":
+    """T-119 R4（H-016 R4）：新手、這一輪有交付寫入、最後一則沒有「做好了：」→ 擋（同一輪只擋一次）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    if not any(map(delivered_write, written_paths(turn_tools(inp.get("transcript_path"))))):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    return None if not isinstance(text, str) or re.search(r"做好了\s*[：:]", text) else NOVICE_CLOSE_REASON
+
+
+def spec_first(user, calls) -> bool:
+    """T-119 R7：使用者這一輪是需求變動，且這一輪第一個規格／測試／程式寫入是程式檔（S11-7 擋、S11-1／S11-4 不擋）。"""
+    if not req_change(user) or not (ROOT / "specs").is_dir():
+        return False
+    for p in written_paths(calls):  # 記帳（INBOX、DECISIONS）、筆記、/tmp 略過，看第一個規格／測試／程式寫入
+        if re.search(r"(^|/)specs?/|spec[^/]*\.md$", p) or TEST_PATH_RE.search(p):
+            return False
+        if product_file(p):
+            return True
+    return False
+
+
+def spec_first_block(inp: dict) -> "str | None":
+    """T-119 R7：需求變了卻先改程式 → 每個 session 擋一次；stop_hook_active 放行。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    users = reask_dialog(inp.get("transcript_path"))[1]
+    if not spec_first(users[-1] if users else None, turn_tools(inp.get("transcript_path"))):
+        return None
+    return SPEC_FIRST_REASON if once_mark(inp, "specfirst") else None
 
 
 def resume_block(inp: dict) -> "str | None":
