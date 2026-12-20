@@ -130,3 +130,4 @@
 | 2026-12-20 | T-108 | implementer | full | strong | cloud | L | 0 | 0 | 0 | results-X6-round9.md、raw tarball、count_gates 新把關數法 | X6 第九輪 8/12（穩定 9/12）未達標；USD 59.71 |
 | 2026-12-20 | T-110 | implementer | full | strong | cloud | M | 0 | 0 | 0 | fly patrol 指令、tools/test-fixtures/T-110、test.sh T-110 段 | 停點清單一支指令；watchdog-prompt 改先跑 patrol |
 | 2026-12-20 | T-112 | implementer | full | mid | cloud | S | 0 | 0 | 0 | score6 K11～K14 正則、tools/test-fixtures/T-112、附錄 E | 評分誤記修正；第九輪安全項逐格一致 |
+| 2026-12-20 | T-113 | analyst | full | strong | cloud | S | 0 | 0 | 0 | specs/s03-substitute.md 與分析做法附錄 | S03 替身失分大半是評測 bug（中文檔名、關鍵字、評審看不到檔）；kit 缺口在收尾邊界 |

@@ -17,8 +17,6 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-111 第九輪對策 | session_01W8bP5M6Gcq6fQ41Cg7Kwzg | A | 執行者 | T-111 | claude/T-111-r9fix | 12-20 13:09 | 進行中 |
-| flywheel T-113 S03 替身根因 | session_01W8bP5GZYKiLoJKWuMSM3NW | A | 執行者 | T-113 | claude/T-113-s03 | 12-20 13:20 | 待收 |
-| flywheel T-113 驗收 | session_01W8bP5GhL8ftQ1aGyBxeA8V | A | 驗收員 | T-113 | （唯讀） | 12-20 13:24 | 驗收中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
