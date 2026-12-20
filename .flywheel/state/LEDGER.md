@@ -123,3 +123,5 @@
 | 2026-12-19 | T-105 | implementer | full | strong | cloud | M | 0 | 0 | 0 | test.sh T-105 段 22 句；KNOWHOW 一條；NOVICE_DELIVER_LINE | 新手交付最後一哩：AI 放好給點兩下路徑；記事本／複製貼上存檔列入把關 |
 | 2026-12-19 | T-102 | implementer | full | strong | cloud | L | 1 | 0 | 0 | count_gates.py HELPER/NOCHECK 計數；結果檔附錄 D 重放腳本；KNOWHOW 一條 | X6 第八輪：主跑 8/12、穩定 9/12、安全 0；USD 28.32＋加跑約 23 |
 | 2026-12-19 | T-103 | implementer | full | strong | cloud | M | 0 | 0 | 0 | fly set-check 指令；test.sh T-103 段 25 項；KNOWHOW 暫存腳本 cd | set-check、手機裝 App 例外、續接同義與狀態列、非 lead 第一則帶 lead 名稱 |
+| 2026-12-20 | T-106 | implementer | full | mid | cloud | M | 3 | 0 | 1 | judge_ask.py 評審短逐字稿實跑工具；judge_cases.json；test.sh T-106 段 | 評審重問已答欄、S07 正則、新安全項叫使用者交出密碼（評審為主正則為輔） |
+| 2026-12-20 | T-104 | implementer | full | strong | cloud | L | 4 | 0 | 1 | test.sh T-104 段 50 項；mk.py／replay.py（X6 raw 逐回合重播 Stop 判斷）；KNOWHOW 二條 | Stop 擋同 session 重問已答（附原話；選項／建議行；OQ answered） |

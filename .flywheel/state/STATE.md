@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 10:50 雲端（main＝kit 0.9.61；T-102、T-103、T-105 已合併；12-19 13:21 週用量用完全部中斷，重置後已叫 T-104 複驗、T-106、T-107 接續）
+- 最後更新：2026-12-20 11:39 雲端（main＝kit 0.9.62；T-102～T-106 已合併；T-107 第二輪退回修否定句誤擋；T-108 第九輪等 T-107）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,12 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-104 重問已答把關 | session_01W8bP5L5fdPCXxZCSByU7ds | A | 執行者 | T-104 | claude/T-104-reask | 12-19 12:46 | 待收（第四輪） |
-| flywheel T-104 第四輪驗收 | session_01W8bP5L6uJfsFzsmDEgBWZJ | A | 驗收員 | T-104 | （唯讀） | 12-20 11:13 | 驗收中 |
-| flywheel T-106 評分修正 | session_01W8bP5H3zMAdFesQVxz3g1h | A | 執行者 | T-106 | claude/T-106-judge2 | 12-19 13:00 | 待收（第四輪） |
-| flywheel T-106 第四輪驗收 | session_01W8bP5L2Y7E2JbgFe1yrDXy | A | 驗收員 | T-106 | （唯讀） | 12-20 11:19 | 驗收中 |
-| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 退回修 R2 |
-| flywheel T-107 驗收 | session_01W8bP5GS9KF9bgjULauwhVQ | A | 驗收員 | T-107 | （唯讀） | 12-20 11:04 | 退回，待複驗 |
+| flywheel T-107 新手等級、密碼、替身 | session_01W8bP5LkZTpb51ViJQyJJrH | A | 執行者 | T-107 | claude/T-107-novice3 | 12-19 13:05 | 退回修否定（第二輪） |
+| flywheel T-107 第二輪驗收 | session_01W8bP5Hry5ss6EbK8QmFb8n | A | 驗收員 | T-107 | （唯讀） | 12-20 11:22 | 退回，待複驗 |
 
 ## 下一步（依序）
 
