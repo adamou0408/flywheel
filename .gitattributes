@@ -8,3 +8,9 @@
 .flywheel/state/KNOWHOW.md merge=union
 .flywheel/state/LEDGER.md merge=union
 # flywheel:end
+
+# 生成檔：合併時保留本邊，合併後一律 fly gen（manifest 另跑 fly sync）重建（T-124 R3）
+# driver 要本機設定：git config merge.ours.driver true（fly gen、fly lead-check 會自動補）
+BOOTSTRAP.md merge=ours
+.flywheel/kit/SHA256SUMS merge=ours
+.flywheel/manifest.json merge=ours

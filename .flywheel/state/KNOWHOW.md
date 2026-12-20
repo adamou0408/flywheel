@@ -89,7 +89,7 @@
 - 2026-12-18 要測跟「今天」有關的判斷（天數門檻、逾期）時，flywheel.py 的指令加 `--today YYYY-MM-DD` 注入日期，不要在測試裡改系統時間；`fly evidence --today` 是範例。加新輸出到既有指令後，先 grep test.sh 有沒有「只印 N 行」這種數行數的舊斷言（T-052 撞到 H-004 R1-例7）（src: T-052）
 - 2026-12-18 test.sh 各段把輸出寫到固定的 `/tmp/*.txt`（如 `/tmp/q_p.txt`）：同機另一個 session 也在跑 test.sh（例如突變測試同時開 3 份）時會互相覆寫，T4q 的 R8 等項目每次紅的不一樣。看到這種「每輪不同項目紅」先 `pgrep -fax 'bash tools/test.sh'`（-x 整行比對，免得算到自己的 bash -c），等其他份跑完再跑 `fly check`；新段的暫存檔用 `mktemp`（T4zh 照做）。`fly board` 的 L0 泳道＝INBOX 未分類計數，原本圖下方的「INBOX 未分類：N 項」已刪（src: T-059）
 - 並行跑 fly check 時 prompt hook 測試（接續語不印 R8、B 類提醒）會時紅時綠；同版本重跑轉綠就不算退回理由，另開任務修測試時序。（src: T-057 驗收 12-19）
-- 多條實作分支都在 tools/test.sh 尾端加段：先 `git show :1:/:2:/:3:` 取三版，用 `git merge-file --union` 合併，再把寫死的 `VERSION = x` 改成「至少 x」；SHA256SUMS、BOOTSTRAP.md、manifest、.claude 投影取任一邊後重跑 gen、sync。（src: T-059 收件 12-19）
+- 多條實作分支都在 tools/test.sh 尾端加段：先 `git show :1:/:2:/:3:` 取三版，用 `git merge-file --union` 合併，再把寫死的 `VERSION = x` 改成「至少 x」；SHA256SUMS、BOOTSTRAP.md、manifest、.claude 投影取任一邊後重跑 gen、sync。（src: T-059 收件 12-19）〔已過時 2026-12-20：T-124 起段放 tools/test.d/T-xxx.sh、生成檔 merge=ours，見下方 T-124 條〕
 - tools/test.sh 寫死 /tmp/ 共 843 處，多份同時跑互相覆寫（偶發紅的原因）。修法：`python3 tools/isolate_tmp.py tools/test.sh` 改成每次執行專用的 $FWTMP/（不用 TT，已有段落拿 TT 當變數）；12-19 在暫存區兩份同時跑都 709/0。要等並行分支全合併後再套，否則聯集合併會留下新舊兩行。（src: lead 12-19）
 - 讀 LEDGER 的「退回次數」「問使用者次數」一律用 `flywheel.count(r, 欄名)`：它會套用行尾〔更正 …：退回 N、問使用者 M〕（多個取最後寫到該欄數字的，「待查」照原值）；不要另寫 `r.get("退回次數")` 正則，test.sh T-069 第 8 項會擋。（src: T-069 12-19）
 - 〔lead 12-19〕isolate_tmp 已套用（0.9.42）；正則只換前面不是字母或 `}` 的 /tmp/，避免改到 `$D53/tmp/` 這類假 TMPDIR 子路徑（T-053 測試踩到）。
@@ -145,3 +145,4 @@
 - 2026-12-20 T-123：減 kit 規則行數時，`tools/test.sh` 有多處把 1063 寫死（`-eq 1063`、`grep 'kit 規則 1063 行'`、`≤1063` 共約 12 處，先 `grep -n 1063 tools/test.sh` 找）；改完 skill 要一起改，否則 `fly check` 紅。`fly rules` 只看 ledger 引用次數，找不到「hook 已強制、文字還在重述」的段落，refine 要另外拿 Stop hook 呼叫的函式清單（`hook_stop` 裡的 *_block）逐條對 skill 文字。〔更正：32 處，第 991～3676 行〕
 - 2026-12-20 T-121：跑 count_gates 之前，先拿它的字樣常數和 `.flywheel/bin/flywheel.py` 的 `*_REASON` 比對。T-116 加的五種擋在 T-119 合併時被蓋掉，沒比對的話，這五種擋會全數成 0，看起來像沒擋過〔src: T-121〕
 - 回報程度（D-258）：只在里程碑回報使用者（每輪評測／驗收結論、達標、要他決定、卡住要他動手）；派工、待收、退回、合併只寫檔。〔lead 12-20〕
+- 2026-12-20 T-124：測試段一張任務單一檔 `tools/test.d/T-xxx.sh`（新增，不改 tools/test.sh）；檔頭照抄既有檔（cd "$SRC/.."、只用 check/ok/bad/fly/kitcopy/mkproj/g），單跑 `bash tools/test.sh --only T-xxx`（逗號可多段）。找寫死的數字（如 1063）要 `grep -rn 1063 tools/test.sh tools/test.d`。生成檔（BOOTSTRAP.md、kit/SHA256SUMS、manifest.json）在 .gitattributes 設 merge=ours：driver 要每個 clone 設一次 `git config merge.ours.driver true`（`fly gen`、`fly lead-check` 會自動補；沒設時 git 照一般文字合併、會衝突），合併後一律 `fly gen`（manifest 另跑 `fly sync`）重建；kit/VERSION 合併衝突或比 origin/main 小時，`fly gen` 自動取兩邊最大 +1（src: T-124）
