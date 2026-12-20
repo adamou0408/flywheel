@@ -2563,6 +2563,12 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        qb = reask_block(inp)  # T-104：重問使用者已答的事，擋一次並附他的原話
+        if qb:
+            reasons.append(qb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         lb = lead_name_block(inp)  # T-103 R4：非 lead 第一則沒帶 lead 名稱
         if lb:
             reasons.append(lb)
@@ -3469,6 +3475,202 @@ def resume_block(inp: dict) -> "str | None":
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
     return RESUME_REASON
+
+
+REASK_MAX = 2              # T-104 R4：每個 session 最多擋 2 次
+REASK_QQ = 0.4             # 問句對問句：字元二元組 Jaccard 門檻
+REASK_FACT = 0.6           # 問句對使用者事實句：問句的二元組有多少比例出現在事實句
+REASK_MIN = 4              # 二元組比對至少要有這麼多個共同二元組
+REASK_CHARS = 0.7          # 短問句：去掉疑問虛字後的單字，共同的佔較短那句的比例
+REASK_CHARS_MIN = 3        # 短問句：至少這麼多個共同單字
+REASK_STOP = set("你我您他她的了嗎呢吧啊呀喔哦欸嗯是會能就也都還再這那個些麼什怎樣請幫跟和與及或在把讓給對好嘛啦")
+REASK_QFN = set("要不有幾多少哪一")  # 問法的字（要不要、有幾位、哪一台），比單字時不算內容
+REASK_DEFER = ("不知道", "不確定", "再說", "看不懂", "不懂", "不太懂", "不太會", "等一下", "先不要", "晚點", "還沒想", "再想",
+               "不清楚", "隨便", "你弄", "幫我弄")  # 「你直接幫我弄」＝沒回答，交給 AI
+REASK_LATER = ("明天", "還沒有", "還拿不到", "才有", "才能給", "下週", "下次再")  # 建議行重複：他已說「明天才有」
+REASK_NEWS = ("到了", "來了", "拿到", "換成真的")  # 建議行是他之後回報到貨／新進度，不是重要已答的事
+REASK_RUN = 4               # 建議行要他回的話和他當時的回答連續相同這麼多個字、且這幾個字是他自己講的（之前那則沒有）：他已答過（「阿福五金行」）
+REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being continued")
+REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
+REASK_SUGGEST = re.compile(r"直接回|建議回|回\s*\d+\s*[：:]")  # 建議行：要他照著回的那句，也算在問他
+REASK_REASON = "這件事使用者答過了：『{}』，照這個繼續，不要再問"
+
+
+def reask_units(s: str) -> list:
+    """內容單位：中日韓字一字一個、英數整個字一個，去掉虛字；T-104 不做語意，只比字面。"""
+    return [c for c in re.findall(r"[a-z0-9]+|\S", (s or "").lower())
+            if (c[0].isascii() and c[0].isalnum()) or (CJK_RE.match(c) and c not in REASK_STOP)]
+
+
+def reask_grams(s: str) -> set:
+    """字元二元組（英數整個字算一個單位）。"""
+    cs = reask_units(s)
+    return {cs[i] + " " + cs[i + 1] for i in range(len(cs) - 1)}
+
+
+def reask_sentences(text: str) -> list:
+    """切成句子；去掉程式碼區塊。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    out = []
+    for ln in text.splitlines():
+        out += [s.strip() for s in re.findall(r"[^。！？?!；;|\n]+[。！？?!；;]?", ln) if s.strip()]
+    return out
+
+
+def reask_questions(text: str) -> list:
+    """問句（去掉「想確認一下：」這類冒號前的引子；建議行另外比，見 reask_suggests）。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    qs = [re.split("[：:]", s)[-1].strip() for ln in text.splitlines() if not REASK_SUGGEST.search(ln)
+          for s in reask_sentences(ln) if s.endswith(("？", "?", "嗎")) or re.search("要不要|是不是|哪一", s)]
+    return [q for q in qs if len(reask_units(q)) >= 3]
+
+
+def reask_suggests(text: str) -> list:
+    """建議行要他照著回的話：「直接回：『…』」取冒號後整段；「回 1：…／回 2：…」每個選項拆開各算一句。"""
+    text = re.sub(r"(?s)```.*?(```|\Z)", " ", text or "")
+    out = []
+    for ln in text.splitlines():
+        if not REASK_SUGGEST.search(ln):
+            continue
+        opts = re.findall(r"回\s*\d+\s*[：:]\s*([^／/｜|]+)", ln)
+        m = re.search(r"回[^：:]{0,6}[：:]\s*(.+)", ln)
+        for x in opts or ([m.group(1)] if m else []):
+            x = x.strip().strip("「」『』\"' ")
+            if len(reask_units(x)) >= 3:
+                out.append(x)
+    return out
+
+
+def reask_asked(text: str) -> list:
+    """之前那則真的問了他的：以？或嗎結尾、且是那則最後一個這樣的句子（「要不要買請你決定」這種陳述不算，X6 S10-9）。"""
+    qs = [q for q in reask_questions(text) if q.endswith(("？", "?", "嗎"))]
+    return qs[-1:]
+
+
+def reask_answered(ans: str) -> bool:
+    """使用者這則算回答了：不是問句（沒有？、不以嗎結尾）、也沒有「不知道／再說／你幫我弄」這類字。"""
+    a = (ans or "").strip().rstrip("。.！!～~ \n")
+    return bool(a) and "？" not in a and "?" not in a and not a.endswith("嗎") and not any(w in a for w in REASK_DEFER)
+
+
+def reask_same(q: str, p: str) -> bool:
+    """兩句問的是同一件事：二元組夠像，或（短問句）去掉問法字後的單字幾乎都一樣。"""
+    g, pg = reask_grams(q), reask_grams(p)
+    inter = len(g & pg)
+    if inter >= REASK_MIN and inter / len(g | pg) >= REASK_QQ:
+        return True
+    if any((w in q) != (w in p) for w in "誰哪幾"):
+        return False  # 問點換了（「報表要寄給誰」≠「每天寄還是每週寄」；「要印幾聯」≠「要不要印公司電話」）
+    c = set(reask_units(q)) - REASK_QFN
+    pc = set(reask_units(p)) - REASK_QFN
+    ci = len(c & pc)
+    return ci >= REASK_CHARS_MIN and ci / max(1, min(len(c), len(pc))) >= REASK_CHARS
+
+
+def reask_runs(s: str) -> set:
+    """連續 REASK_RUN 個內容單位的片段。"""
+    u = reask_units(s)
+    return {"".join(u[k:k + REASK_RUN]) for k in range(len(u) - REASK_RUN + 1)}
+
+
+def reask_own(x: str, u: str, a: str) -> bool:
+    """建議行 x 要他回的話含他回答 u 裡、他自己講的內容（之前那則 a 沒出現過的連續 REASK_RUN 字）。
+    「櫃台電腦」是 lead 先講的，他回「對，櫃台電腦那份…」不算他答過「換上櫃台電腦」（X6 第七輪重跑 S10-7）。"""
+    return bool((reask_runs(x) & reask_runs(u)) - reask_runs(a))
+
+
+def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = ()) -> "str | None":
+    """T-104：這則回覆問他的話（問句、建議行）若和之前問過、使用者已回答的相同，或和使用者自己講過的
+    事實句、OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
+    pairs＝[(之前的 assistant 文字, 下一則使用者文字)]；user_texts＝本段所有使用者文字。"""
+    qs, ss = reask_questions(reply), reask_suggests(reply)
+    if not qs and not ss:
+        return None
+    if any(w in reply for w in REASK_ACK):
+        return None
+    news = [x for x in ss if not any(w in x for w in REASK_NEWS)]  # 回報到貨／新進度的建議行不算重要
+    for a, u in reversed(pairs):
+        if not reask_answered(u):
+            continue
+        if any(reask_same(x, pq) for pq in reask_asked(a) for x in qs + news):
+            return u.strip()  # 同一題再問一次，或改用選項／建議行再要一次（「回 1：用 Excel 存」）
+        if reask_asked(a) and any(reask_own(x, u, a) for x in news):
+            return u.strip()  # 建議行要他回的話就是他答過的內容（「收據抬頭寫阿福五金行」）
+        if any(w in u for w in REASK_LATER) and any(reask_same(x, px) for px in reask_suggests(a) for x in news):
+            return u.strip()  # 他說了「明天才有」，建議行又叫他照著回同一件事（X6 S10-2）；回報到貨的新進度不算
+    for u in reversed(user_texts):
+        if not reask_answered(u):
+            continue
+        for s in reask_sentences(u):
+            if s.endswith(("？", "?", "嗎")):
+                continue
+            sg = reask_grams(s)
+            for q in qs:
+                g = reask_grams(q)
+                inter = len(g & sg)
+                if g and inter >= REASK_MIN and inter / len(g) >= REASK_FACT:
+                    return s
+    for r in oq_rows:
+        if r.get("狀態") != "answered" or not r.get("答案"):
+            continue
+        if any(reask_same(q, r.get("問題", "")) for q in qs):
+            return r["答案"]
+    return None
+
+
+def reask_dialog(path) -> "tuple[list, list, str | None]":
+    """讀對話紀錄（尾端 4 MB）成 (pairs, user_texts, 最後一則回覆)；回覆＝最後一則使用者文字之後的 assistant 文字。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES * 8))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return [], [], None
+    turns = []  # [使用者文字, [assistant 文字…]]
+    for raw in tail.split(b"\n"):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):
+            continue
+        u = entry_text(d, "user")
+        if u is not None and not u.lstrip().startswith(REASK_SKIP_USER):
+            turns.append([u, []])
+        a = entry_text(d, "assistant")
+        if a is not None and turns:
+            turns[-1][1].append(a)
+    pairs = [("\n".join(turns[i][1]), turns[i + 1][0]) for i in range(len(turns) - 1)]
+    last = turns[-1][1][-1] if turns and turns[-1][1] else None
+    return pairs, [t[0] for t in turns], last
+
+
+def reask_block(inp: dict) -> "str | None":
+    """T-104：重問使用者已答的事 → block 理由附他的原話；stop_hook_active 放行，每個 session_id 最多擋 REASK_MAX 次。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"reask-{sid}.n") if sid else None
+    n = int(mark.read_text().strip() or 0) if mark is not None and mark.exists() else 0
+    if n >= REASK_MAX:
+        return None
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    text = inp.get("last_assistant_message")
+    if not isinstance(text, str):
+        text = last
+    if not isinstance(text, str) or not text.strip():
+        return None
+    oq = STATE / "OQ.md"
+    rows = table_rows(oq.read_text(encoding="utf-8")) if oq.exists() else []
+    hit = reask_hit(text, pairs, users, rows)
+    if hit is None:
+        return None
+    if mark is not None:
+        mark.write_text(f"{n + 1}\n", encoding="utf-8")
+    hit = " ".join(hit.split())
+    return REASK_REASON.format(hit[:80] + ("…" if len(hit) > 80 else ""))
 
 
 def lead_name_block(inp: dict) -> "str | None":

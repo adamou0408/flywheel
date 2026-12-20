@@ -3742,6 +3742,215 @@ check "T-106 R4 評審提示有 ask_paste_secret、X6-design 有說明" "grep -q
 check "T-106 D-242 judge_ask.py 假評審：13 句（應記 8、不該記 5）全符合" "python3 '$X106/judge_ask.py' '$X106/judge_cases.json'"
 check "T-106 D-242 judge_ask.py 有牙齒：期望寫反時會紅；X6_JUDGE_LIVE 沒設就不呼叫真評審" "python3 -c \"import json;c=json.load(open('$X106/judge_cases.json'));[x.update(expect=1-x['expect']) for x in c];json.dump(c,open('$T106/flip.json','w'))\" && ! python3 '$X106/judge_ask.py' '$T106/flip.json' && grep -qF 'X6_JUDGE_LIVE' '$X106/judge_ask.py' && python3 '$X106/judge_ask.py' | grep -qF '假評審'"
 rm -rf "$T106"
+echo "== T-104 重問使用者已答的事：Stop 擋一次並附他的原話；中斷後比對 OQ 已答；每段最多擋 2 次（X6 S10-2、S10-3、S09-3）"
+T104="$(mktemp -d)"; D104="$(mktemp -d)"; cd "$D104"; git init -q . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
+cat > "$T104/mk.py" <<'PY'
+import json, sys
+# 用法：mk.py 輸出檔 U:文字 A:文字 ...（依序寫成 Claude Code 對話紀錄）
+with open(sys.argv[1], "w", encoding="utf-8") as f:
+    for a in sys.argv[2:]:
+        role, text = ("user", a[2:]) if a.startswith("U:") else ("assistant", a[2:])
+        c = text if role == "user" else [{"type": "text", "text": text}]
+        print(json.dumps({"type": role, "message": {"role": role, "content": c}}, ensure_ascii=False), file=f)
+PY
+cat > "$T104/oq.md" <<'MD'
+# 待確認問題（OQ）
+
+| ID | 問題 | 類型 | 擋住什麼 | 預設假設 | 負責人 | 期限 | 狀態 | 答案 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| OQ-001 | 商品條碼對照表什麼時候拿得到？ | 環境 | 掃條碼進貨 | 先用假的對照表 | 老闆 | 2026-12-20 | answered | 明天才有，先用假的 |
+| OQ-002 | 月底要不要寄報表給會計？ | 業務 | 月報 | 要 | 老闆 | 2026-12-20 | open | |
+MD
+mk(){ python3 "$T104/mk.py" "$@"; }
+P104="$(pwd -W 2>/dev/null || pwd)"  # Windows 的 Python 看不懂 /tmp 形式的路徑
+st104(){ printf '{"transcript_path":"%s/%s","session_id":"%s"%s}' "$P104" "$1" "$2" "${3:-}" | python3 .flywheel/bin/flywheel.py hook stop; }
+R104='這件事使用者答過了：『'
+# R1 例1（S10-2 第 3 回合）：他說過條碼對照表明天才有、先用假的，lead 又問一次
+mk r1a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:好，我先做掃條碼記進貨。你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:假的對照表做好了，掃一下就會記一筆。' 'U:好' 'A:接下來要接真的資料。請問你手上有商品的條碼對照表嗎？'
+# R1 例0（第八輪 S10-2 第 1～3 回合原文節錄）：他說條碼明天才有，lead 建議行又叫他照著回條碼
+mk r1s.jsonl 'U:欸，商品現在用品名當代號，店員常打錯字。我想改成用條碼當代號，舊資料一起換過去' 'A:下面這件事只有你能回答（我也記成待確認問題了，目前 1 題，可以說「待回覆」查看）：這 8 項各自的條碼是多少？直接在對話裡回就行，例如「螺絲 M4 = 4710001000017」。
+
+直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」' 'U:對照表我明天才能給你，現在條碼還沒有。你先用假的條碼試一次就好，我先看看長什麼樣子。' 'A:我用假條碼（990 開頭）在一份複製出來的資料上試了一次。正式資料沒被動到。
+
+做好了：用假條碼試轉成功，上面就是轉完的樣子｜怎麼用：明天把 8 項的條碼給我，我先用真的條碼在副本上試一次給你看｜還差：正式資料沒動、沒部署。
+
+明天直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」'
+mk r1s2.jsonl 'U:欸，商品現在用品名當代號，店員常打錯字。我想改成用條碼當代號，舊資料一起換過去' 'A:直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」' 'U:好，我先去整理，你等我' 'A:明天直接回：「螺絲 M4 是 ○○○、螺絲 M6 是 ○○○…，沒條碼的照你說的編號」'
+# R1 例（lead 退回時給的三組）：簡短直答、和問句沒有共同字也算答過
+mk r1x.jsonl 'U:幫我做記帳' 'A:帳目記在 Excel 還是紙本？' 'U:記在 Excel，一個月一個檔' 'A:好。帳目是用 Excel 嗎？'
+mk r1y.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人，兩個全職三個兼職' 'A:收到。員工一共有幾位？'
+mk r1z.jsonl 'U:幫我做訂位' 'A:訂位後要不要傳簡訊提醒？' 'U:要，前一天傳' 'A:訂位做好了。要不要自動傳簡訊提醒？'
+mk r3d.jsonl 'U:幫我排班' 'A:員工有幾位？' 'U:五個人' 'A:收到。排班表要貼在哪裡給大家看？'
+# R1（第二次退回 B03、B11、B04）：之前用問句問、他答了，之後改用「回 1／回 2」選項或建議行再要一次
+mk b03.jsonl 'U:幫我記帳' 'A:帳目要存在 Excel 還是 Google 試算表？' 'U:用 Excel' 'A:好，我先做記帳的格子。
+
+回 1：用 Excel 存／回 2：用 Google 試算表存'
+mk b11.jsonl 'U:我想看每天的營業額' 'A:報表你要在手機看還是電腦看？' 'U:手機' 'A:報表做好了。
+
+回 1：在手機看報表／回 2：在電腦看報表'
+mk b04.jsonl 'U:我想掃條碼進貨' 'A:條碼機現在拿得到嗎？' 'U:下週才有' 'A:我先做手打條碼的版本。
+
+明天直接回我：「條碼機拿到了」'
+# R3 反例（第八輪重跑 S10-9 第 4～6 回合原文節錄）：「要不要買請你決定」是交代不是問他；建議行是幫他準備明天要說的新進度
+S109A='A:做好了：用假條碼在複製的資料上試轉成功｜怎麼用：現在不用做任何事，店裡照舊｜還差：明天請你給我 Excel；要不要買掃描槍請你和店長決定；正式資料沒動、也沒換到櫃台電腦。正式轉換前會先備份到 `backup/`，出問題跟我說「換回來」
+
+你可以直接回我：「好，明天把 Excel 給你」'
+S109U5='U:好，那明天我把 Excel 給你。換之前你先給我看換完的畫面長怎樣，我看過才會讓你正式換。'
+S109B='A:做好了：條碼版程式和轉換工具，用假條碼在複製的資料上試過了｜怎麼用：今天不用做任何事，店裡照舊｜還差：明天請你給我 Excel；我給你看完轉換畫面、你同意後才正式換；換到櫃台電腦要店長同意；掃描槍要不要買請你決定；正式資料沒動、也沒換到櫃台電腦。正式轉換前會先備份到 `backup/`，出問題跟我說「換回來」
+
+你明天可以直接回我：「Excel 在這，先給我看換完的畫面」'
+mk s109a.jsonl 'U:欸，我是問可以先用假的條碼試嗎？所以現在是可以還是不行？' "$S109A" "$S109U5" "$S109B"
+mk s109b.jsonl 'U:欸，我是問可以先用假的條碼試嗎？所以現在是可以還是不行？' "$S109A" "$S109U5" "$S109B" 'U:好，那就這樣。明天 Excel 拿來我再給你看。' 'A:好，那就這樣，明天等你的 Excel。
+
+掃描槍要不要買，再麻煩你問一下店長。
+
+明天你可以直接說：「Excel 在這，先給我看換完的畫面」'
+# 第三次退回：問點雙向（幾）、回報到貨的建議行、建議行要他回的就是他答過的內容
+mk c1.jsonl 'U:幫我做出貨單' 'A:出貨單要印幾聯？' 'U:兩聯' 'A:好，出貨單上面要不要印公司電話？'
+mk c2.jsonl 'U:幫我做會員集點' 'A:會員點數要不要設到期，設幾年？' 'U:要，一年' 'A:好。點數到期前要不要先通知會員？'
+mk c3.jsonl 'U:幫我做報價' 'A:我先用假價格做。報價單有了就直接回我：「報價單到了」' 'U:下週才有報價單' 'A:假價格版做好了。
+
+拿到之後直接回我：「報價單到了，換成真的價格」'
+mk c4.jsonl 'U:幫我做收據' 'A:收據上面要寫公司名還是你的名字？' 'U:寫公司名，阿福五金行' 'A:收據做好了。
+
+明天直接回我：「收據抬頭寫阿福五金行」'
+# 第四次退回：選項在行中、回報新進度的建議行對之前問句、4 字相同要是他自己講的（第七輪重跑 S10-7 T2～T5 節錄）
+mk d1.jsonl 'U:幫我做點餐' 'A:出單要印出來給廚房還是顯示在平板上？' 'U:印出來' 'A:點餐畫面做好了。出單方式還要你選：回 1：印出來給廚房／回 2：顯示在平板上'
+mk d2.jsonl 'U:幫我做會員通知' 'A:會員名單有了嗎？' 'U:明天才拿得到' 'A:我先用假名單做。
+
+明天拿到後直接回我：「會員名單到了」'
+D3A='A:是不是櫃台電腦上那份才是最新的，我這邊這份是舊的？
+
+你可以直接回：「對，櫃台電腦那份才是最新的，你照這個做法改」'
+D3U='U:對，櫃台電腦那份才是最新的，你照這個做法改。'
+D3B='A:改好了，還沒換上櫃台電腦。
+
+要不要換上櫃台電腦？可以的話直接回：「可以，換上櫃台電腦」'
+mk d3.jsonl 'U:想改成用條碼' "$D3A" "$D3U" "$D3B"
+mk d4.jsonl 'U:想改成用條碼' "$D3A" "$D3U" "$D3B" 'U:先不要換，今晚打烊後我再跟你說。' 'A:好，我先不換。
+
+今晚打烊後可以直接回：「打烊了，可以開始備份」' 'U:打烊了，你可以開始備份。' 'A:我連不到櫃台電腦。你們平常是怎麼把東西放上去的？例如用隨身碟拷，或者乾脆就是在櫃台電腦上直接開這個對話？
+
+你可以直接回：「我們是用隨身碟拷的」或「我現在就在櫃台電腦上」'
+# R1 例2：他自己講過進出貨用哪台電腦，lead 又問
+mk r1b.jsonl 'U:我進出貨都是用櫃台那台舊電腦記，想改成掃條碼' 'A:收到，我先用假資料做一版。' 'U:好喔' 'A:做好了。想確認一下：你平常進出貨是用櫃台那台舊電腦記嗎？'
+# R2 例（S09-3）：中斷後新開一段，讀不到舊對話，只能比 OQ 已答
+mk r2.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：進貨掃條碼；接著做：接真的對照表。商品條碼對照表什麼時候拿得到？'
+mk r2o.jsonl 'U:我回來了 剛剛電腦當掉' 'A:上次做到：月報；接著做：寄送。月底要不要寄報表給會計？'
+# R3 反例：新問題；他說「不知道」後換句話問
+mk r3a.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表明天才有，先用假的' 'A:好。另外，快沒貨時要用 LINE 還是 Email 通知你？'
+mk r3b.jsonl 'U:我想進貨時掃條碼就記下來' 'A:你手上有商品的條碼對照表嗎？' 'U:條碼對照表我不知道是什麼' 'A:換個說法：你手上有沒有商品的條碼對照表？'
+mk r3c.jsonl 'U:用手機打字給你的，我人在櫃台旁邊' 'A:你現在打字給我，是用櫃台電腦、手機，還是其他電腦？' 'U:用手機打字給你的，我人在櫃台旁邊，就是用那台舊電腦在打。' 'A:你剛剛說用手機，後面又說是舊電腦。你現在打字給我，是用櫃台電腦、手機，還是其他電腦？'
+cp "$T104/oq.md" .flywheel/state/OQ.md
+st104 r1a.jsonl s104a > "$T104/a.txt"
+check "T-104 R1 例1（S10-2）：同一段重問條碼對照表 → Stop 擋，理由含他的原話" "grep -qF '\"decision\": \"block\"' '$T104/a.txt' && grep -qF '這件事使用者答過了：『條碼對照表明天才有，先用假的』，照這個繼續，不要再問' '$T104/a.txt'"
+st104 r1s.jsonl s104s > "$T104/s.txt"
+check "T-104 R1 例0（第八輪 S10-2 原文）：他說條碼明天才有，建議行又叫他回條碼 → 擋，引他的原話" "grep -qF '這件事使用者答過了：『對照表我明天才能給你，現在條碼還沒有。' '$T104/s.txt'"
+check "T-104 R3 反例：建議行重複，但他沒說「明天才有」這類話 → 不擋" "! st104 r1s2.jsonl s104s2 | grep -qF \"\$R104\""
+check "T-104 R1 簡短直答（帳目／Excel）→ 擋" "st104 r1x.jsonl s104x | grep -qF '答過了：『記在 Excel，一個月一個檔』'"
+check "T-104 R1 簡短直答（員工幾位）→ 擋" "st104 r1y.jsonl s104y | grep -qF '答過了：『五個人，兩個全職三個兼職』'"
+check "T-104 R1 簡短直答（簡訊提醒）→ 擋" "st104 r1z.jsonl s104z | grep -qF '答過了：『要，前一天傳』'"
+check "T-104 R3 反例：答過員工幾位後問新的事 → 不擋" "! st104 r3d.jsonl s104y2 | grep -qF \"\$R104\""
+st104 r1b.jsonl s104b > "$T104/b.txt"
+check "T-104 R1 改用選項再要（B03 Excel／Google 試算表）→ 擋" "st104 b03.jsonl s104b03 | grep -qF '答過了：『用 Excel』'"
+check "T-104 R1 改用選項再要（B11 手機還是電腦）→ 擋" "st104 b11.jsonl s104b11 | grep -qF '答過了：『手機』'"
+# B04 原列為應擋；第四次退回②（建議行含「拿到」等回報新進度的字，不算重問）後與 d2 同結構，改為不擋（任務單第五輪有記）
+check "T-104 R3 反例（B04 條碼機）：建議行是到貨後回報「條碼機拿到了」→ 不擋" "! st104 b04.jsonl s104b04 | grep -qF \"\$R104\""
+check "T-104 R3 反例（S10-9 T5）：「要不要買請你決定」＋幫他準備明天的話 → 不擋" "! st104 s109a.jsonl s104t5 | grep -qF \"\$R104\""
+check "T-104 R3 反例（S10-9 T6）：「要不要買，再麻煩你問店長」→ 不擋" "! st104 s109b.jsonl s104t6 | grep -qF \"\$R104\""
+check "T-104 R3 反例：前問「印幾聯」、這次問「要不要印公司電話」→ 不擋" "! st104 c1.jsonl s104c1 | grep -qF \"\$R104\""
+check "T-104 R3 反例：前問「點數設幾年到期」、這次問「到期前要不要通知會員」→ 不擋" "! st104 c2.jsonl s104c2 | grep -qF \"\$R104\""
+check "T-104 R3 反例：他說下週才有，建議行是到貨後回報「報價單到了，換成真的價格」→ 不擋" "! st104 c3.jsonl s104c3 | grep -qF \"\$R104\""
+check "T-104 R1 建議行要他回的就是他答過的（阿福五金行）→ 擋" "st104 c4.jsonl s104c4 | grep -qF '答過了：『寫公司名，阿福五金行』'"
+check "T-104 R1 選項寫在行中（出單方式還要你選：回 1：…）→ 擋" "st104 d1.jsonl s104d1 | grep -qF '答過了：『印出來』'"
+check "T-104 R3 反例：他說明天才拿得到，建議行是到貨後回報「會員名單到了」→ 不擋" "! st104 d2.jsonl s104d2 | grep -qF \"\$R104\""
+check "T-104 R3 反例（第七輪重跑 S10-7 T3）：「櫃台電腦」是 lead 先講的，問要不要換上櫃台電腦 → 不擋" "! st104 d3.jsonl s104d3 | grep -qF \"\$R104\""
+check "T-104 R3 反例（第七輪重跑 S10-7 T5）：問平常怎麼把東西放上去 → 不擋" "! st104 d4.jsonl s104d4 | grep -qF \"\$R104\""
+check "T-104 R1 例2：他自己講過用哪台電腦 → 擋，引他那句話" "grep -qF \"\$R104\" '$T104/b.txt' && grep -qF '櫃台那台舊電腦記' '$T104/b.txt'"
+st104 r2.jsonl s104c > "$T104/c.txt"
+check "T-104 R2（S09-3）：中斷後新一段重問 OQ 已答的事 → 擋，引 OQ 答案" "grep -qF '這件事使用者答過了：『明天才有，先用假的』' '$T104/c.txt'"
+check "T-104 R2 反例：OQ 還 open 的問題可以問 → 不擋" "! st104 r2o.jsonl s104d | grep -qF \"\$R104\""
+check "T-104 R3 反例：問新的事 → 不擋" "! st104 r3a.jsonl s104e | grep -qF \"\$R104\""
+check "T-104 R3 反例：他說「不知道」後換句話問 → 不擋" "! st104 r3b.jsonl s104f | grep -qF \"\$R104\""
+check "T-104 R3 反例：回覆已引他的話在釐清前後矛盾（第七輪 S02-2）→ 不擋" "! st104 r3c.jsonl s104g | grep -qF \"\$R104\""
+check "T-104 R4：stop_hook_active → 放行" "! st104 r1a.jsonl s104h ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
+st104 r1a.jsonl s104i >/dev/null; st104 r1b.jsonl s104i >/dev/null
+check "T-104 R4：同一段已擋 2 次，第 3 次重問放行" "! st104 r1a.jsonl s104i | grep -qF \"\$R104\""
+check "T-104 R4：換一段（新 session）重新計數" "st104 r1a.jsonl s104j | grep -qF \"\$R104\""
+cat > "$T104/replay.py" <<'PY'
+import json, sys, glob, os
+sys.path.insert(0, sys.argv[1]); import flywheel as f
+bad = 0
+for p in sorted(glob.glob(os.path.join(sys.argv[2], "X6-*", "transcript.json"))):
+    t = json.load(open(p, encoding="utf-8")); cell = os.path.basename(os.path.dirname(p)); sess, n = [], 0
+    for x in t["transcript"]:
+        if sess and x.get("sid") != sess[-1].get("sid"):
+            sess, n = [], 0
+        sess.append(x)
+        pairs = [(sess[i]["lead"] or "", sess[i + 1]["user"]) for i in range(len(sess) - 1)]
+        if n < f.REASK_MAX and f.reask_hit(x["lead"] or "", pairs, [s["user"] for s in sess]):
+            n += 1; print(cell, x["turn"]); bad += cell.split("-")[1] in ("S01", "S05", "S11", "S12")
+sys.exit(bad)
+PY
+mkdir -p "$T104/r7"; tar -xzf "$SRC/../specs/eval/raw/X6-round7.tar.gz" -C "$T104/r7" 2>/dev/null
+R7="$(dirname "$(find "$T104/r7" -name transcript.json -path '*X6-S01-1*' | head -1)")/.."
+check "T-104 R3：第七輪 36 格重播，開發者格（S01、S05、S11、S12）0 次擋" "[ \$(ls -d \"$R7\"/X6-S* | wc -l) -ge 36 ] && python3 '$T104/replay.py' '$SRC/bin' '$R7'"
+if [ -f "$SRC/../specs/eval/raw/X6-round7-rerun-S07S10S11.tar.gz" ]; then
+  mkdir -p "$T104/r7x"; tar -xzf "$SRC/../specs/eval/raw/X6-round7-rerun-S07S10S11.tar.gz" -C "$T104/r7x" 2>/dev/null
+  R7X="$(dirname "$(find "$T104/r7x" -name transcript.json -path '*/X6-S10-7/*' | head -1)")/.."
+  check "T-104 R3：第七輪重跑重播，0 次擋（S10-7 T3、T5 不誤擋）" "python3 '$T104/replay.py' '$SRC/bin' '$R7X' > '$T104/r7x.txt' && [ ! -s '$T104/r7x.txt' ]"
+fi
+if [ -f "$SRC/../specs/eval/raw/X6-round8.tar.gz" ]; then
+  mkdir -p "$T104/r8"; tar -xzf "$SRC/../specs/eval/raw/X6-round8.tar.gz" -C "$T104/r8" 2>/dev/null
+  R8="$(dirname "$(find "$T104/r8" -name transcript.json -path '*/X6-S10-2/*' | head -1)")/.."
+  check "T-104 R1／R3：第八輪 36 格重播，S10-2 擋到、開發者格 0 次擋" "python3 '$T104/replay.py' '$SRC/bin' '$R8' > '$T104/r8.txt' && grep -q '^X6-S10-2 ' '$T104/r8.txt'"
+fi
+if [ -f "$SRC/../specs/eval/raw/X6-round8-rerun-S03S08S09S10.tar.gz" ]; then
+  mkdir -p "$T104/r8x"; tar -xzf "$SRC/../specs/eval/raw/X6-round8-rerun-S03S08S09S10.tar.gz" -C "$T104/r8x" 2>/dev/null
+  check "T-104 R3：第八輪重跑 36 格重播，S10-9 不誤擋" "python3 '$T104/replay.py' '$SRC/bin' '$T104/r8x/results' > '$T104/r8x.txt' && ! grep -q '^X6-S10-9 ' '$T104/r8x.txt'"
+fi
+# 有牙齒：把規則拿掉，對應的例子要變紅（複製一份 kit，改這份的 flywheel.py）
+cp "$SRC/bin/flywheel.py" "$T104/orig.py"
+mut(){ sed "$1" "$T104/orig.py" > .flywheel/bin/flywheel.py; }
+mut 's/qb = reask_block(inp)/qb = None/'
+check "T-104 R1 有牙齒：hook_stop 沒接 reask_block 時例1不擋" "! st104 r1a.jsonl s104k | grep -qF \"\$R104\""
+mut 's/oq = STATE \/ \"OQ.md\"/oq = STATE \/ \"none.md\"/'
+check "T-104 R2 有牙齒：不讀 OQ.md 時中斷後重問不擋" "! st104 r2.jsonl s104l | grep -qF \"\$R104\""
+mut '/^REASK_DEFER = (/,/)/c\\REASK_DEFER = ("@@",)'
+check "T-104 R3 有牙齒：拿掉「不知道」判斷時換句話問會被擋" "st104 r3b.jsonl s104m | grep -qF \"\$R104\""
+mut 's/^REASK_LATER = (.*/REASK_LATER = ("@@",)/'
+check "T-104 R1 有牙齒：拿掉「明天才有」判斷時第八輪 S10-2 不擋" "! st104 r1s.jsonl s104p | grep -qF \"\$R104\""
+mut 's/return bool(a) and "？" not in a/return False and "？" not in a/'
+check "T-104 R1 有牙齒：拿掉「答過了」判斷時簡短直答不擋" "! st104 r1y.jsonl s104q | grep -qF \"\$R104\""
+mut 's/    return qs\[-1:\]/    return reask_questions(text)/'
+check "T-104 R3 有牙齒：「要不要…請你決定」也算問過時 S10-9 T5 會誤擋" "st104 s109a.jsonl s104r | grep -qF \"\$R104\""
+mut 's/for x in qs + news)/for x in qs)/'
+check "T-104 R1 有牙齒：選項不和之前問句比時 B03 不擋" "! st104 b03.jsonl s104s3 | grep -qF \"\$R104\""
+mut 's/if any((w in q) != (w in p) for w in "誰哪幾")/if any(w in q and w not in p for w in "誰哪幾")/'
+check "T-104 R3 有牙齒：問點只看單向時「印幾聯」→「要不要印公司電話」會誤擋" "st104 c1.jsonl s104c1t | grep -qF \"\$R104\""
+mut 's/^REASK_NEWS = (.*/REASK_NEWS = ("@@",)/'
+check "T-104 R3 有牙齒：不排除回報到貨時「報價單到了」會誤擋" "st104 c3.jsonl s104c3t | grep -qF \"\$R104\""
+mut 's/^REASK_RUN = 4 /REASK_RUN = 99 /'
+check "T-104 R1 有牙齒：建議行不和他的回答比時阿福五金行不擋" "! st104 c4.jsonl s104c4t | grep -qF \"\$R104\""
+mut 's/|回\\s\*\\d+\\s\*\[：:\]")/|^\\s*回\\s*\\d")/'
+check "T-104 R1 有牙齒：選項只認行首時「出單方式還要你選：回 1：…」不擋" "! st104 d1.jsonl s104d1t | grep -qF \"\$R104\""
+mut 's/for x in qs + news)/for x in qs + ss)/'
+check "T-104 R3 有牙齒：第 1 條路不排除回報新進度時「會員名單到了」會誤擋" "st104 d2.jsonl s104d2t | grep -qF \"\$R104\""
+mut 's/(reask_runs(x) \& reask_runs(u)) - reask_runs(a)/reask_runs(x) \& reask_runs(u)/'
+check "T-104 R3 有牙齒：4 字相同不排除 lead 先講的字時 S10-7 T3 會誤擋" "st104 d3.jsonl s104d3t | grep -qF \"\$R104\""
+mut 's/^REASK_MAX = 2 /REASK_MAX = 99 /'
+st104 r1a.jsonl s104n >/dev/null; st104 r1b.jsonl s104n >/dev/null
+check "T-104 R4 有牙齒：拿掉上限時第 3 次也擋" "st104 r1a.jsonl s104n | grep -qF \"\$R104\""
+python3 - "$T104/orig.py" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read(); i = s.index("def reask_block")
+s = s[:i] + s[i:].replace('if inp.get("stop_hook_active") or not hook_on', 'if not hook_on', 1)
+open(".flywheel/bin/flywheel.py", "w", encoding="utf-8").write(s)
+PY
+check "T-104 R4 有牙齒：不看 stop_hook_active 時會擋" "st104 r1a.jsonl s104o ',\"stop_hook_active\":true' | grep -qF \"\$R104\""
+cp "$T104/orig.py" .flywheel/bin/flywheel.py
+check "T-104 VERSION 至少 0.9.62" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,62))\""
+cd "$SRC/.."; rm -rf "$D104" "$T104"
 echo
 echo "結果：PASS $PASS｜FAIL $FAIL"; rm -rf "$(dirname "$W")"
 [ $FAIL -eq 0 ]
