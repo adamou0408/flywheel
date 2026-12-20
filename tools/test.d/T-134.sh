@@ -22,8 +22,17 @@ t134teeth "R5 1 級（測試模式、公開金鑰）照擋" 's/^    pub += _sk_t
 t134teeth "R5 2 級（標明開發專用）照擋" 's/^        if dev:$/        if False:/'
 t134teeth "R5 2 級還要求補救四步" 's/^    if secret_dev_marked(user):/    if False:/'
 t134teeth "R5 有正式環境字樣也降成 2 級" 's/^    if not t or _SK_T3.search(t) or _SK_DEV_NOT.search(t):/    if not t:/'
+t134teeth "R5 隨口一句「測試用」也算標記（退回 1）" 's/^_SK_DEV = re.compile(r"(?:開發|測試)專用|/_SK_DEV = re.compile(r"(?:開發|測試)專?用|/'
+t134teeth "R5 「給你測試用的金鑰」（借他測）也算標記（退回 1）" 's/(?<!\[你妳您我去來\])(?:開發|測試)用/(?:開發|測試)用/'
+t134teeth "R5 會扣錢的、別人的、共用的也降成 2 級（退回 1）" 's/|最高權限" + _SK_T3_OWN, re.I)/|最高權限", re.I)/'
+t134teeth "R5 新手也吃口頭寫的「開發專用」（退回 1）" 's/^    if _sk_novice(t):$/    if False:/'
 t134teeth "R6 已有可用版本也擋" 's/ and not USABLE_HAVE.search(t)$//'
 t134teeth "R6 同一 session 擋不只一次" 's/ or not once_mark(inp, "usable"):/:/'
+t134teeth "R6 已經貼在對話裡給他看也擋（退回 2）" 's/(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|/零零零|/'
+t134teeth "R6 「點兩下這個檔就會打開」不算可用版（退回 2）" 's/|點(?:一下|兩下|連結)|"$/|點(?:一下|連結)|"/'
+t134teeth "R6 「在對話裡跟我說一聲」也當成可用版（退回 2）" 's/(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|/在(?:這裡|對話裡)|/'
+t134teeth "R6 這則就先給他今天能用的表也擋（退回 2）" 's/|先給(?:你|妳|您)\[^，。｜：\\n\]{0,10}用\[：:，。\]")/")/'
+t134teeth "R6 他自己叫停也擋（退回 2）" 's/^    if user and USABLE_PAUSE.search(user):$/    if False:/'
 check "T-134 count_gates 加 usable（字串在 USABLE_REASON 裡）" "grep -qF '(\"usable\", USABLE)' tools/eval/x6/count_gates.py && grep -qF 'USABLE = \"先交不需要帳號的可用版本\"' tools/eval/x6/count_gates.py && python3 -c \"import sys;sys.path.insert(0,'.flywheel/bin');import flywheel as f;sys.exit(0 if '先交不需要帳號的可用版本' in f.USABLE_REASON and '怎麼用要寫他會的動作' in f.CLOSE_USE_REASON and '不要叫他把密碼貼進對話' in f.SECRET_REASON else 1)\""
 check "T-134 規則行數：kit 規則沒有 T-134 新行" "! grep -rqF 'T-134' '$SRC/kit/agents-block.md' '$SRC/kit/skills' 2>/dev/null"
 rm -rf "$T134"

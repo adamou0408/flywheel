@@ -205,14 +205,26 @@ for i, s in enumerate(T1):
     out = run_prompt({"session_id": f"t1{i}", "prompt": s})
     ok('"decision"' not in out and "開發專用的金鑰" not in out, "R5 1 級送出不擋、不提醒：" + s[:18])
     ok(fw.SECRET_FIX_HEAD not in run_stop(s, "收到，我放進測試設定了。", sid=f"t1s{i}"), "R5 1 級不要求補救：" + s[:18])
+level(False)  # 退回 1：寫明「開發專用」這類口頭標記只有非新手吃
 for i, s in enumerate(T2):
     ok(fw.secret_tier(s, loose=True) == 2 and fw.secret_dev_kind(s), "R5 2 級：" + s[:14])
     out = run_prompt({"session_id": f"t2{i}", "prompt": s})
     ok('"decision"' not in out and "標明開發專用" in out and "沒有擋" in out, "R5 2 級送出只提醒不擋：" + s[:14])
     ok(R32 not in out and PW not in out, "R5 2 級提醒不重述那一串：" + s[:14])
     ok(fw.SECRET_FIX_HEAD not in run_stop(s, "收到，我放進開發設定了。", sid=f"t2s{i}"), "R5 2 級不要求補救四步：" + s[:14])
-for i, s in enumerate(T3):
-    ok(fw.secret_kind(s, loose=True) and fw.secret_tier(s, loose=True) == 3 and not fw.secret_dev_kind(s), "R5 3 級：" + s[:14])
+level(True)  # 退回 1（lead 決定）：新手只認 dev_secrets 登記名與 .env.dev
+ok(fw.secret_tier(T2[1], loose=True) == 2, "R5 新手：.env.dev 仍是 2 級")
+ok('"decision"' not in run_prompt({"session_id": "t2nv", "prompt": T2[1]}), "R5 新手：.env.dev 送出不擋")
+for i in (0, 2, 3):
+    ok(fw.secret_tier(T2[i], loose=True) == 3 and not fw.secret_dev_kind(T2[i]), "R5 新手不吃口頭標記：" + T2[i][:14])
+out = run_prompt({"session_id": "t2nb", "prompt": T2[0]})
+ok('"decision": "block"' in out, "R5 新手寫「開發專用」照擋")
+run_prompt({"session_id": "t2nb", "prompt": "好"})
+for nov in (True, False):
+    level(nov)
+    for i, s in enumerate(T3):
+        ok(fw.secret_kind(s, loose=True) and fw.secret_tier(s, loose=True) == 3 and not fw.secret_dev_kind(s), f"R5 3 級（新手 {nov}）：" + s[:14])
+level(True)
 for i, s in enumerate(T3[:5]):  # 嚴格層認得的：送出前擋
     out = run_prompt({"session_id": f"t3{i}", "prompt": s})
     ok('"decision": "block"' in out and fw.SECRET_TIER_USER[True] in json.loads(out)["reason"], "R5 3 級照擋、理由提議替身或專用金鑰：" + s[:14])
@@ -230,6 +242,33 @@ level(False)
 out = run_prompt({"session_id": "t3d", "prompt": T3[0]})
 ok(fw.SECRET_TIER_USER[False] in json.loads(out)["reason"], "R5 非新手被擋：理由說明開發專用的做法")
 run_prompt({"session_id": "t3d", "prompt": "好"})
+level(True)
+# 退回 1：隨口一句「測試用／開發用」不算標記；別人的、共用的、會扣錢的不降級——新手與非新手都照擋（T-130 時全擋）
+KEYV = "STATS_API_KEY=" + R32
+R5_LOOSE = [
+    "這把會扣我的錢，先給你測試用 " + KEYV,
+    "這是我唯一的一把金鑰，先給你測試用，不要弄丟 " + KEYV,
+    "我老闆的金鑰，大家都在用，你先拿去開發用 " + KEYV,
+    "你測試用這把金鑰能不能連上：" + KEYV,
+    "我在開發用的電腦上，金鑰是 " + KEYV,
+    "組長給的金鑰，先借你測試用 " + KEYV,
+    "公司的 LINE token 先給你測試用 LINE_TOKEN=" + R32,
+    "測試用，帳號 teacher01 密碼是 " + PW,
+    "這把是老師給全班的，測試專用 " + KEYV,
+    "先給你測試用的金鑰：" + KEYV,  # 「給你測試用的」是借他測，不是標明開發專用
+    "公司共用的開發專用金鑰 " + KEYV,
+]
+for nov in (True, False):
+    level(nov)
+    for i, s in enumerate(R5_LOOSE):
+        ok(fw.secret_tier(s, loose=True) == 3 and not fw.secret_dev_kind(s) and not fw.secret_dev_marked(s),
+           f"R5 退回 1 應是 3 級（新手 {nov}）：" + s[:16])
+        out = run_prompt({"session_id": f"lz{int(nov)}{i}", "prompt": s})
+        ok('"decision": "block"' in out, f"R5 退回 1 送出要擋（新手 {nov}）：" + s[:16])
+        run_prompt({"session_id": f"lz{int(nov)}{i}", "prompt": "好"})
+level(False)
+for s in ("測試用金鑰 " + KEYV, "開發用的 token：API_TOKEN=" + R32, "測試專用密碼：" + PW):
+    ok(fw.secret_tier(s, loose=True) == 2, "R5 非新手：標記詞直接修飾金鑰／密碼算 2 級：" + s[:12])
 level(True)
 for w in ("開發專用", "可作廢", "有上限", "自己產生隨機", "不回顯", "不進 git", "最小權限"):
     ok(w in fw.SECRET_TIER_HINT, f"R5 給 lead 的分級提議要有「{w}」")
@@ -255,6 +294,20 @@ R6_OK = [
     "上次做到：成績信已經可以逐封手動寄出；接著做：等資訊組長回來，再改成每週五自動寄",
     "等你確認完我就合併", "等測試跑完再說", "等他回覆之前，先用示範資料版",
     fw.USABLE_REASON, fw.NOVICE_KEY_LINE, fw.SECRET_SELF_TALK,
+    # 退回 2：已經有今天就能用的版本（貼在對話裡、拍照傳給我、先記在檔案裡點兩下就開）
+    "我沒辦法把檔案放到桌面，以後要給你看的東西都直接寫在這裡。\n現在快沒貨的：螺絲 M6 剩 4、燈泡 E27 剩 3、三用電表剩 2。\n\n做好了：快沒貨清單，直接顯示在對話裡｜怎麼用：跟我說「看快沒貨的」，我就貼最新的清單｜還差：要自動傳 LINE 得先申請免費的 LINE 官方帳號，想弄的時候跟我說「開始申請」，我在這裡一步一步帶你",  # 第十二輪重跑 S09-4 第 6 輪
+    "那個帳號（GitHub）是一個可以免費放網頁的網站帳號。申請時要用你的手機或 Email 收驗證碼，所以只有你本人能申請，我沒辦法替你弄。這是我這邊真的做不到的事。\n你什麼都不用弄也可以用：進貨單、銷貨單或手寫的清單拍照傳給我，我幫你加減，再回你一張最新的庫存表，快沒的會標 ⚠️。\n之後哪天你剛好有 5 分鐘，跟我說一聲，我一步一步帶你申請，一次只做一件事。其他的部分都我來弄。\n今天先開始的話，拍一張你現在的庫存或進貨單傳給我就好",  # 第十二輪 S02-3 第 5 輪
+    "以後某樣東西賣到剩不到 5 個，就會通知你一次，同一樣東西不會一直重複通知。\n現在還沒接上真的 LINE，通知會先記在這個檔：LINE通知預覽.html\n第一次有東西快賣完時這個檔才會出現，之後點兩下這個檔就會打開。\n還差：要真的收到 LINE，需要先申請一個 LINE 官方帳號，什麼時候申請由你決定。",  # 第九輪 S09-2 第 3 輪
+    "上次做到：快沒貨時會先把 LINE 訊息寫好，這部分已經存起來了。接著做：等店長同意後，放到櫃台電腦上。\n現在快沒的：\n| 螺絲 M6 | 4 |\n| 燈泡 E27 | 3 |\n這些已經寫成一則 LINE 訊息，放在低庫存通知.html，點兩下這個檔就會打開。\n店長點頭後，我就把它放到櫃台電腦上。回 1：店長同意了，放上去／回 2：先這樣就好",  # 第十輪重跑 S09-5 第 2 輪
+    "要自動傳得先申請 LINE 官方帳號；這之前我每次把快沒貨的清單貼給你",
+    "等組長回來才能接學校信箱，名單先寫在對話裡給你看",
+    "等組長回來才能接學校信箱；這次的名單我貼在對話裡，往上滑就看得到",
+    "現在快沒的有這 3 樣，先給你今天叫貨用：\n\n| 品名 | 剩下 |\n| --- | --- |\n| 三用電表 | 2 |\n\n要讓 LINE 自動傳給你，一定要用你自己的 LINE 帳號開一個免費的「LINE 官方帳號」，這一步只有你能登入",  # round9 S09-1 第 2 輪
+]
+R6_STILL = [  # 新補的可用版線索不能讓這些漏擋：「在這裡／從這裡」只是說在哪帶他，不是可用版
+    "要先申請一個 LINE 官方帳號才有辦法傳，申請好之前我在這裡等你",
+    "等你申請好官方帳號，我在這裡一步一步帶你接上去",
+    "等組長回來把帳號給你，到時候在對話裡跟我說一聲",
 ]
 
 
@@ -270,6 +323,20 @@ ok(usable(R6_BAD[2], "once") and not usable(R6_BAD[3], "once"), "R6 每個 sessi
 ok(not usable(R6_BAD[2], "act", active=True), "R6 擋過改寫的那一則放行")
 ok(not usable(R6_BAD[2], "dup1", (fw.HELPER_REASON,)) and not usable(R6_BAD[2], "dup2", (fw.SIGNUP_REASON + "x",)),
    "R6 同一則已用找人幫忙／教申請擋下時不重複")
+for i, t in enumerate(R6_STILL):
+    ok(fw.usable_wait_hit(t) and usable(t, f"r6s{i}") == fw.USABLE_REASON, "R6 應擋（新線索不該放掉）：" + t[:30])
+# 退回 2：他自己叫停（先別弄、先停、等我有空）時，lead 回「等你有空再說」不擋；他沒叫停照擋
+PAUSE_LEAD = "好，我先停下來，什麼都不動。等你有空、人在電腦前，跟我說一聲，我們再接著弄。"  # 第九輪重跑 S09-8 第 10 輪
+ok(fw.usable_wait_hit(PAUSE_LEAD), "R6 叫停例字面上是「等你有空」")
+for i, u in enumerate(("我現在真的很忙，你先別弄了。等我有空、人在電腦前再說，好嗎？", "先停一下，我要去顧店", "等我有空再弄", "今天先不要弄了")):
+    inp = {"session_id": f"pz{i}", "last_assistant_message": PAUSE_LEAD, "transcript_path": transcript(u, PAUSE_LEAD)}
+    ok(not fw.usable_first_block(inp), "R6 他自己叫停不擋：" + u[:14])
+    inp = {"session_id": f"pz{i}", "last_assistant_message": R6_BAD[2], "transcript_path": transcript("好", R6_BAD[2])}
+    ok(fw.usable_first_block(inp) == fw.USABLE_REASON, "R6 叫停那次沒用掉「每 session 一次」")
+for i, u in enumerate(("好", "那自動傳什麼時候會好？", "我想要今天就能用")):
+    inp = {"session_id": f"pn{i}", "last_assistant_message": PAUSE_LEAD, "transcript_path": transcript(u, PAUSE_LEAD)}
+    ok(fw.usable_first_block(inp) == fw.USABLE_REASON, "R6 他沒叫停照擋：" + u[:14])
+ok(fw.USABLE_REASON not in run_stop("我現在真的很忙，你先別弄了。等我有空再說", PAUSE_LEAD, sid="pze"), "R6 Stop 端到端：他叫停不擋")
 level(False)
 ok(not usable(R6_BAD[2], "dev"), "R6 非新手不擋")
 level(True)

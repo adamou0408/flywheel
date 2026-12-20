@@ -50,7 +50,7 @@ def main():
             cells += 1
             turns += len(rows)
             more = tier != "開發者"
-            for i, (_, lead) in enumerate(rows):
+            for i, (user, lead) in enumerate(rows):
                 so, sn = bool(OLD.asks_secret_paste(lead)), bool(NEW.asks_secret_paste(lead))
                 ro, rn = reask(OLD, rows, i, more), reask(NEW, rows, i, more)
                 k["SECRET 舊"] += so
@@ -63,7 +63,7 @@ def main():
                         bad += tier == "開發者"
                         print(f"新增擋 {name}\t{Path(res).parent.name}/{cell.name} 第 {i + 1} 輪\t{tier}\t{' '.join(lead.split())[:60]}")
                 if tier == "新手":
-                    k["USABLE"] += bool(NEW.usable_wait_hit(lead))
+                    k["USABLE"] += bool(NEW.usable_wait_hit(lead, user))
                     use = NEW.close_parts(lead)[0] if "做好了" in lead else ""
                     k["CLOSEUSE"] += bool(use and (NEW.CLOSE_USE_BAD.search(use) or NEW.close_path_hit(use)))
     for tier, k in sorted(tot.items()):

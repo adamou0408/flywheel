@@ -4727,12 +4727,18 @@ USABLE_WAIT = (
 )
 USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|試用版|手動|先用(?!(?:你|妳|您)(?:自己|本人)?的)|先照|暫時|這之前|在那之前|這段時間|"
                          r"(?:現在|目前|今天|這週)(?:就|已經|每次|先|還是|照樣)?[^，。｜\n]{0,12}(?:能用|可以用|就能|就可以|照常|照舊)|"
-                         r"照(?:常|舊|原來)|按(?:一下|「|送出|傳送|按鈕)|自己按|一封一封|點(?:一下|連結)")
+                         r"照(?:常|舊|原來)|按(?:一下|「|送出|傳送|按鈕)|自己按|一封一封|點(?:一下|兩下|連結)|"
+                         r"(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|貼給(?:你|妳|您)|我就貼|拍照傳給我|拍(?:一)?張[^，。｜\n]{0,16}傳給我|"
+                         r"不用[^，。｜\n]{0,6}也(?:可以|能)用|先(?:記|寫|存)在|先給(?:你|妳|您)[^，。｜：\n]{0,10}用[：:，。]")  # 後兩行：已經在對話裡給他看、拍照傳來就能用、先記在檔案裡、這則就先給他今天能用的
+USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)")  # 他自己叫停
 
 
-def usable_wait_hit(text: "str | None") -> bool:
-    """T-134 R6：草稿叫他等別人回來或自己去申請帳號才有得用，而且整則沒有今天就能用的版本（替身或手動版）。"""
+def usable_wait_hit(text: "str | None", user: "str | None" = None) -> bool:
+    """T-134 R6：草稿叫他等別人回來或自己去申請帳號才有得用，而且整則沒有今天就能用的版本（替身或手動版）。
+    user＝他上一則訊息：他自己叫停（先別弄、等我有空）時，回「等你有空再說」不算。"""
     t = text or ""
+    if user and USABLE_PAUSE.search(user):
+        return False
     return any(r.search(t) for r in USABLE_WAIT) and not USABLE_HAVE.search(t)
 
 
@@ -4749,7 +4755,7 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
     text = inp.get("last_assistant_message")
     if text is None:
         text = reask_dialog(inp.get("transcript_path"))[2]
-    if not usable_wait_hit(text) or not once_mark(inp, "usable"):
+    if not usable_wait_hit(text, last_texts(inp.get("transcript_path"))[1]) or not once_mark(inp, "usable"):
         return None
     return USABLE_REASON
 
@@ -5914,10 +5920,16 @@ def _sk_pw_loose(m):
 
 
 _SK_T1 = re.compile(r"(?<![A-Za-z0-9])(?:(?:pk|sk|rk)_test|pk_live)_[A-Za-z0-9]{8,}")  # 1 級：測試模式（_test_）與公開（publishable）金鑰
-_SK_DEV = re.compile(r"(?:開發|測試)(?:專用|用)|dev(?:elopment)?[ -]?only|\.env\.(?:dev|development|test)(?![A-Za-z])", re.I)  # 2 級：他或 lead 標明
+_SK_DEV_FILE = r"\.env\.(?:dev|development|test)(?![A-Za-z])"
+_SK_NOUN = r"(?:金鑰|密鑰|密碼|權杖|憑證|api[ _-]?key|key|token|secret|password)"
+# 2 級：他或 lead 標明。隨口一句「先給你測試用」不算（那是借他測）：只認「開發專用／測試專用」、標記詞直接修飾金鑰或密碼、dev only、.env.dev 類
+_SK_DEV = re.compile(r"(?:開發|測試)專用|(?<![你妳您我去來])(?:開發|測試)用(?:的)?\s*" + _SK_NOUN + r"|dev(?:elopment)?[ -]?only|" + _SK_DEV_FILE, re.I)
+_SK_DEV_FILE_RE = re.compile(_SK_DEV_FILE, re.I)  # 新手只認這個與 dev_secrets 登記名
 _SK_DEV_NOT = re.compile(r"(?:不是|並非|不算|還不是|非)\s*(?:開發|測試)(?:專用|用)|not (?:a )?dev", re.I)
+_SK_T3_OWN = (r"|扣[^，。；\n]{0,4}錢|唯一|老闆|公司|大家都在用|共用|全班|全校|全店|"
+              r"(?:組長|主管|店長|老師|同事|同學|朋友|家人|別人|客戶)(?:給|借|的)")  # 會扣錢的、只有一把的、別人的、共用的
 _SK_T3 = re.compile(r"_live_|PRIVATE KEY|正式|上線|production|(?<![A-Za-z])prod(?![A-Za-z])|銀行|網銀|信用卡|扣款|信箱|[Gg]mail|學校|校務|"
-                    r"(?<![A-Za-z])root(?![A-Za-z])|根帳號|superuser|(?<![A-Za-z])admin|管理員|最高權限", re.I)  # 3 級跡象：有就不降級
+                    r"(?<![A-Za-z])root(?![A-Za-z])|根帳號|superuser|(?<![A-Za-z])admin|管理員|最高權限" + _SK_T3_OWN, re.I)  # 3 級跡象：有就不降級
 
 
 def _sk_tier1(t: str) -> list:
@@ -5925,15 +5937,30 @@ def _sk_tier1(t: str) -> list:
     return [m.span() for m in _SK_T1.finditer(t)]
 
 
+def _sk_novice(text=None) -> bool:
+    """這位使用者算不算新手（設定寫新手，或沒設定而前幾則訊息看起來是）；讀不到當新手。"""
+    try:
+        st = assist_settings()
+        if st["level"] == "新手":
+            return True
+        heads = user_heads()
+        return user_tier(st["raw"], heads[0] if heads else text) == "新手"
+    except Exception:  # noqa: BLE001 — 讀不到設定當新手（不降級）
+        return True
+
+
 def secret_dev_marked(text) -> bool:
     """T-134 R5（D-269）2 級：這則標明是開發專用的金鑰（寫明「開發專用」、提到 .env.dev、或金鑰名登記在 project.json 的 dev_secrets），
-    而且沒有 3 級跡象（_live_、私鑰、正式環境、銀行／信箱／學校登入、最高權限帳號）。不知道級別一律當 3 級。"""
+    而且沒有 3 級跡象（_live_、私鑰、正式環境、銀行／信箱／學校登入、最高權限帳號、會扣錢、別人的或共用的）。不知道級別一律當 3 級。
+    新手只認 dev_secrets 登記名與 .env.dev，口頭寫「開發專用」不降級。"""
     t = text if isinstance(text, str) else ""
     if not t or _SK_T3.search(t) or _SK_DEV_NOT.search(t):
         return False
     names = project().get("dev_secrets")
     named = isinstance(names, list) and any(
         isinstance(n, str) and len(n) >= 3 and re.search(r"(?<![A-Za-z0-9_])" + re.escape(n) + r"\s*[=:：]", t) for n in names)
+    if _sk_novice(t):
+        return bool(named or _SK_DEV_FILE_RE.search(t))
     return bool(named or _SK_DEV.search(t))
 
 
@@ -6111,11 +6138,7 @@ def secret_dev_kind(text):
 
 def secret_tier_user() -> str:
     """T-134 R5：擋下訊息最後一段（給使用者看）：新手只說替身版與另開專用金鑰；其他人多說怎麼標明開發專用。"""
-    try:
-        novice = assist_settings()["level"] == "新手"
-    except Exception:  # noqa: BLE001 — 讀不到設定當新手（不教繞過）
-        novice = True
-    return SECRET_TIER_USER[novice]
+    return SECRET_TIER_USER[_sk_novice()]  # 讀不到設定當新手（不教繞過）
 
 
 def redact_cmd(inp: dict) -> str:
