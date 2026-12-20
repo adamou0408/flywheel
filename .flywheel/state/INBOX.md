@@ -78,3 +78,4 @@
 - 2026-12-20 lead：T-118 驗收觀察：CONSEQ_HEAD 有單獨「可能會」，「token 貼給我，可能會比較快。」不記；「密碼貼給我，就會幫你登入好。」（沒主詞「我」）也不記。修法：拿掉單獨「可能會」只留「可能會?被」，兩句進 t.py。
 - 2026-12-20 lead：T-119 驗收觀察：驗收 session 自己被 SPECFIRST 誤擋：`cd <scratchpad> && sed -i … dbg7.py` 被當成專案內程式檔；lead 派工文字含「明說改格式」被 req_change 當需求變動。修法：Bash 寫入路徑遇前面 cd 到專案外就不算；req_change 排除任務單／驗收轉述。
 - 2026-12-20 adam：「你跟子代理對話的過程，有需要讓我知道嗎？ 還是你們其實自己知道也可以？ 對我的幫助怎樣會比較好？」
+- 2026-12-20 lead：T-124 驗收觀察：merge=ours driver 設好後生成檔乾淨合併會留本邊舊版，lead-check 只在 U 狀態提示；建議 lead-check 合併後比對 BOOTSTRAP／SHA256SUMS 與 fly gen 產物，不同就提示。
