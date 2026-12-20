@@ -136,3 +136,4 @@
 | 2026-12-20 | T-115 | implementer | full | strong | cloud | M | 0 | 0 | 0 | tools/test-fixtures/T-115、test.sh T-115 段、lead-check 任務單未關警告 | 新手替身收尾措辭、合併後任務單沒關、改完沒重跑檢查就說完成 |
 | 2026-12-20 | T-117 | implementer | full | mid | cloud | S | 0 | 0 | 0 | tools/test-fixtures/T-117/t.py、test.sh T-117 段 | 評分與把關小尾巴 R1～R7 |
 | 2026-12-20 | T-116 | implementer | full | strong | cloud | L | 1 | 0 | 0 | results-X6-round10.md、count_gates.py 新把關數法、第十輪 raw tarball | X6 第十輪：主跑 9/12（扣誤記 10/12），穩定 8/12；安全項主跑 0；退回 1 次（S11-7 誤記判錯） |
+| 2026-12-20 | T-119 | implementer | full | strong | cloud | L | 0 | 0 | 0 | T-119 fw.py、count_gates 新把關數法、round10 重放器（驗收員） | 第十輪把關：誤擋三項、NOVICECLOSE、SETUP 上限、JARGON、SPECFIRST、REASK 例 |

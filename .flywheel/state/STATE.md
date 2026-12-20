@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-20 16:00 雲端（main＝kit 0.9.69；T-120 已合併；T-118 評分修正 2、T-119 把關驗收中；之後跑 X6 第十一輪）
+- 最後更新：2026-12-20 16:15 雲端（main＝kit 0.9.70；T-119、T-120 已合併；T-118 評分修正 2 複驗中；之後跑 X6 第十一輪）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -17,9 +17,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-118 評分誤記 | session_01W8bP5HngNQSexnbRYFQn7H | A | 執行者 | T-118 | claude/T-118-score | 12-20 15:10 | 待收（修正） |
-| flywheel T-119 第十輪把關 | session_01W8bP5HhAEtaa7egY2Apwfp | A | 執行者 | T-119 | claude/T-119-gates | 12-20 15:10 | 待收 |
 | flywheel T-118 驗收 | session_01W8bP5Ho4CLwS7Ni9RNsoo3 | A | 驗收員 | T-118 | claude/T-118-score（唯讀） | 12-20 15:30 | 複驗中 |
-| flywheel T-119 驗收 | session_01W8bP5Lt9cGn7cEGQMvqCFB | A | 驗收員 | T-119 | claude/T-119-gates（唯讀） | 12-20 15:41 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
