@@ -142,3 +142,4 @@
 | 2026-12-20 | T-122 | implementer | full | strong | cloud | S | 1 | 0 | 0 | T-122 t.py | 後果詞可能會、SPECFIRST 多段 cd、req_change 排除詞 |
 | 2026-12-20 | T-121 | implementer | full | strong | cloud | L | 1 | 0 | 0 | results-X6-round11.md、第十一輪 raw tarball | X6 第十一輪：主跑 9/12、穩定 8/12；USD 約 60 |
 | 2026-12-20 | T-124 | implementer | full | strong | cloud | M | 1 | 0 | 0 | tools/test.d/、T-124 t.py | 停頓 #8：拆測試、生成檔合併、VERSION 最大值 |
+| 2026-12-20 | T-126 | implementer | full | strong | cloud | M | 0 | 0 | 0 | T-126/t.py 例子集；judge.conflicts；nomerge | 評分 K25/K27/K29 |
