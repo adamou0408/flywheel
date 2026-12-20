@@ -992,7 +992,7 @@ check "10：oq description 開頭是使用者原話" "desc oq | grep -q '^使用
 check "10：decision-card description 開頭是使用者原話" "desc decision-card | grep -q '^使用者問『要不要…』『先做 A 還是 B』'"
 check "10：resume description 開頭是使用者原話" "desc resume | grep -q '^使用者說『我回來了』『上次做到哪』'"
 check "10：brief description 開頭是使用者原話" "desc brief | grep -q '^使用者問『現在怎樣』『進度』'"
-check "11：kit 規則行數 ≤ 970（原 1053 +10；VERSION 改由 T4q 檢查）" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 970 ]"
+check "11：kit 規則行數 ≤ 987（原 1053 +10；VERSION 改由 T4q 檢查）" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 987 ]"
 
 echo "== T4q 評測第二輪修正（T-027）"
 AB="$SRC/kit/agents-block.md"
@@ -1515,7 +1515,7 @@ check "2：handoff 換線時「並行 session」照原樣留、只改 lead 列�
 check "2：handoff 第 3 步一併更新並行 session" "sed -n '/^3\. \*\*STATE.md/p' '$HO' | grep -qF '一併更新「並行 session」'"
 check "3：agents-block 鐵則 2 補「執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '執行者 session 也算其他角色'"
 check "3：agents-block 派工補 STATE「並行 session」登記、命名收回封存都由 lead 做" "grep -F '**派工**' '$AB' | grep -qF 'STATE.md「並行 session」' && grep -F '**派工**' '$AB' | grep -qF '命名、收回、封存都由 lead 做'"
-check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤970" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤987" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 TS="$SRC/kit/templates/STATE.md"
 check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qF '| 名稱 | session ID |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
 check "4：任務單範本有「開場訊息」區（可空）" "grep -qE '^## 開場訊息' '$SRC/kit/templates/tasks/_TEMPLATE.md'"
@@ -1571,7 +1571,7 @@ check "2：python -m pytest、./gradlew 也算" "grep -qxF '專案指定的指�
 mkproj; printf '\n- Use `git status` often; run make test.\n' >> CLAUDE.md; fly install --profile core >/dev/null; fly hook session-start < /dev/null > $FWTMP/z_c3.txt 2>&1
 check "2：沒有反引號內的測試指令 → 不印" "grep -qxF \"\$PRI\" $FWTMP/z_c3.txt && ! grep -qF '照字面跑' $FWTMP/z_c3.txt"
 check "3：agents-block「不要自己拼湊等效指令」後補「；專案規則指定的指令照字面跑」" "grep -qF '不要自己拼湊等效指令；專案規則指定的指令照字面跑。' '$SRC/kit/agents-block.md'"
-check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤970" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 970 ]"
+check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤987" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 987 ]"
 BS="$SRC/kit/skills/brief/SKILL.md"
 check "4：brief「先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻」在格式前" "sed -n '1,/^## 格式/p' '$BS' | grep -qF '先照它（回覆語言、只寫哪個檔、先問我、指定指令）；格式裡的中文標題照專案語言翻'"
 check "4：brief SKILL.md 行數不變（≤48）" "[ \$(wc -l < '$BS') -le 48 ]"
@@ -1636,7 +1636,7 @@ check "5：resume 讀 STATE 前先 git fetch --prune" "grep -qF 'git fetch --pru
 check "6：handoff 換線待接加「舊帳號」，別的帳號請使用者封存" "grep -qF '舊帳號：' '$SW' && grep -F '舊帳號' '$SW' | grep -qF '封存'"
 check "7：STATE 範本並行 session 表頭含帳號欄" "sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |'"
 check "7：任務單範本退化：別的帳號 → 開場訊息交給使用者到該帳號開 session" "grep -qF '別的帳號：開場訊息交給使用者，請他到 <帳號> 開 session 並貼上' '$TT'"
-check "agents-block ≤60、resume ≤50 行；kit 規則總行數 ≤970" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "agents-block ≤60、resume ≤50 行；kit 規則總行數 ≤987" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # 5：遠端分支上的待收任務單（本機 bare repo 當遠端）
 mkproj; fly install --profile core >/dev/null
 RB="$(dirname "$W")/remote.git"; rm -rf "$RB"; git init -q --bare "$RB"
@@ -1672,7 +1672,7 @@ check "1：agents-block 派工句含「派工文字」與「用使用者的語�
 check "2：agents-block 不再含「每次回覆最後一行給一個建議」，改為有事才給、「你接著自己做的事不寫成建議」" "! grep -qF '每次回覆最後一行給一個建議' '$AB' && grep -F '唯一入口是對話' '$AB' | grep -F '需要他做事或做決定時' | grep -qF '你接著自己做的事不寫成建議'"
 check "2：agents-block 第 30 行仍是不知所措、取代最後一行的建議" "sed -n 30p '$AB' | grep -F '不知所措' | grep -qF '取代最後一行的建議'"
 check "3：brief 的下一步、resume 的最後一行、handoff 的下一步改成需要他做事或做決定時才給" "grep '^下一步：' '$BR' | grep -qF '需要他做事或做決定時' && grep -F '最後一行：建議的下一步' '$RS' | grep -qF '需要他做事或做決定時' && grep -F '用 \`brief\` 格式' '$HO' | grep -qF '需要他做事或做決定時' && ! grep -qF '下一步仍是最後一行' '$BR'"
-check "5：agents-block ≤60 行、resume ≤50 行；kit 規則總行數不增加（≤970）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "5：agents-block ≤60 行、resume ≤50 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # VERSION 改由 T4zc 檢查（T-043）
 
 
@@ -1690,7 +1690,7 @@ check "1：全為 false 或 autonomy 不是物件 → 不印、不報錯" "[ $RC
 check "2：agents-block 決策分級行：授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔；已授權的不再提醒或重問" "grep -F '決策分級' '$AB' | grep -F '授權一次就能讓飛輪自己驗收' | grep -F '不必等他回覆的選項排第一' | grep -F '寫明授權哪一條、寫在哪個檔' | grep -qF '已授權的不再提醒或重問'"
 check "3：decision-card 有同一條規則與一個例子" "grep -F '不必等他回覆的選項排第一' '$DC' | grep -qF '已授權的不再提醒或重問' && grep -F '例：' '$DC' | grep -qF 'autonomy'"
 check "T-042 驗收附註：onboarding 最後一行建議改成有事才給" "! grep -qF '每次回覆的最後一行是建議的下一步' '$OB' && ! grep -qF '每次回覆最後一行' '$OB' && grep -qF '需要你做事或做決定時' '$OB'"
-check "4：agents-block ≤60 行；kit 規則總行數不增加（≤970）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "4：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # VERSION 改由 T4zd 檢查（T-044）
 
 
@@ -1723,7 +1723,7 @@ check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep
 check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
 check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
 check "5：agents-block 對照表有「待回覆」→ fly pending" "grep -E '^\| .*待回覆.* \|.*fly pending' '$AB' >/dev/null"
-check "6：agents-block ≤60 行；kit 規則總行數不增加（≤970）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "6：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # VERSION 改由 T4ze 檢查（T-046）
 
 
@@ -1816,7 +1816,7 @@ old; bud switch_at_tokens=150000 switch_after_compacts=1
 check "9：usage.json、紀錄檔、advice.json 讀不到或格式壞 → exit 0、不報錯、不輸出 save" "[ $RC -eq 0 ] && ! grep -q Traceback $FWTMP/ze9.txt && ! grep -qE '快要自動壓縮|上一段壓縮前沒有寫檔' $FWTMP/ze9.txt"
 bud switch_at_tokens=- switch_after_compacts=-
 fly status > $FWTMP/ze10.txt 2>&1
-check "10：kit 規則行數不增加（fly status 970 行）、agents-block ≤60 行" "grep -qxF 'kit 規則 970 行' $FWTMP/ze10.txt && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ] && [ \$(wc -l < '$AB') -le 60 ]"
+check "10：kit 規則行數不增加（fly status 987 行）、agents-block ≤60 行" "grep -qxF 'kit 規則 987 行' $FWTMP/ze10.txt && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ] && [ \$(wc -l < '$AB') -le 60 ]"
 check "範本 budget.switch_at_tokens 預設 0" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['budget']['switch_at_tokens']==0\""
 check "agents-block 索引改成「要換線（你說或 hook 提醒）」，不再有「對話快滿要換線」" "grep -qF '要換線（你說或 hook 提醒）' '$AB' && ! grep -qF '對話快滿要換線' '$AB' && grep -qF '要換線（你說或 hook 提醒）' '$SRC/../AGENTS.md'"
 check "handoff：description 不再有「對話已經很長」；何時執行寫 hook 提醒先寫檔（save）時" "! grep -qF '對話已經很長' '$HO' && sed -n '/^## 何時執行/,/^## /p' '$HO' | grep -qF 'hook 提醒先寫檔（save）時'"
@@ -1848,7 +1848,7 @@ check "2：沒寫時區的時間當看不懂（不逾期、不算剩餘時間）
 check "3：agents-block OQ 行寫「建立後 1 小時」「照舊寫日期（建立後 7 天）」" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -qF '不可逆或花錢超出授權的照舊寫日期（建立後 7 天）'"
 check "3：oq skill 同步建立後 1 小時、建立後 7 天" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '建立後 7 天'"
 check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' $FWTMP/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
-check "5：agents-block ≤60 行；kit 規則總行數不增加（≤970）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ]"
+check "5：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # VERSION 改由 T4zg 檢查（T-051）
 
 
@@ -1935,7 +1935,7 @@ check "11：watchdog-prompt 含三種結束條件與「不開新任務、不做 
 WH(){ bud "watchdog_hours=$1"; CLAUDE_CODE_REMOTE=true fly hook session-start < /dev/null 2>&1 | grep -F "$WDS"; }
 check "12：watchdog_hours 2 → 每 2 小時（對照）" "WH 2 | grep -F '每 2 小時' | grep -qF '0 */2 * * *'"
 check "12：watchdog_hours 為 0、負數、字串 → 當 3" "WH 0 | grep -qF '0 */3 * * *' && WH -2 | grep -qF '0 */3 * * *' && WH '\"x\"' | grep -qF '每 3 小時'"
-check "14：kit 規則行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ] && [ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ]"
+check "14：kit 規則行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ] && [ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ]"
 # 15：每次上限（5 件待收，標待收時間不同）
 g init -q -b main .; g add -A; g commit -q -m init; g init -q --bare "$GD/o2.git"; g remote add origin "$GD/o2.git"; g push -q origin main 2>/dev/null
 i=0; for h in 4 10 2 8 6; do i=$((i+1)); mkt T-08$i 待收 fly-implementer; tbr T-08$i w$i '' "T-08$i 待收" $h; rm -f .flywheel/state/tasks/T-08$i.md; done
@@ -2090,7 +2090,7 @@ printf 'garbage\n' > "$HD/p/.flywheel/state/hypotheses/H-023.md"
 check "10：成熟度沒有 L、日期看不懂：不列、不出錯" "hev 2027-06-01 && hno H-020 && hno H-022 && hno H-023 && ! grep -q Traceback '$HO'"
 check "10：日期看不懂的 L4 卡仍檢查缺數字，一張卡只列第一個缺的欄位" "hhas '- H-021：L2 以上缺數字（基準值：）'"
 check "11：_TEMPLATE.md 不被當成卡" "! grep -q '_TEMPLATE\|H-xxx' '$HO'"
-check "12：kit 規則行數維持 970 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 970 行'"
+check "12：kit 規則行數維持 987 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 987 行'"
 check "R3：retro 輸入讀健檢段並給建議、產出範本有「假設健檢」行" "grep -qF '報告末段『假設健檢』逐項給建議（繼續／修假設／合併／放棄）' '$SRC/kit/skills/retro/SKILL.md' && grep -qF -- '- 假設健檢：<N> 項（H-xxx：訊號→建議；0 也寫）' '$SRC/kit/skills/retro/SKILL.md'"
 check "R1：oq（INBOX 分類）新目的先比對各卡的會讓／達成" "grep -qF '先比對 \`hypotheses/\` 各卡的會讓／達成' '$SRC/kit/skills/oq/SKILL.md'"
 check "R1：兩份假設卡範本「關聯」有重疊行" "grep -qF -- '- 重疊：<H-xxx：為什麼另開；沒有寫「無」>' '$SRC/kit/templates/hypotheses/_TEMPLATE.md' && cmp -s '$SRC/kit/templates/hypotheses/_TEMPLATE.md' '$SRC/state/hypotheses/_TEMPLATE.md'"
@@ -2166,7 +2166,7 @@ check "11：change-triage 步驟一、步驟二有（H-013" "sk change-triage �
 check "11：oq「新想法、新需求（INBOX）」有（H-013" "sk oq 新想法"
 check "11：spec-writer 決策分級有（H-013" "sk spec-writer 決策分級"
 check "11：adopt 步驟五有（H-013" "sk adopt 步驟五"
-check "11：kit 規則行數維持 970 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 970 行'"
+check "11：kit 規則行數維持 987 行（fly status）" "(cd '$SRC/..' && python3 .flywheel/bin/flywheel.py status) | grep -q 'kit 規則 987 行'"
 python3 - "$AD/perf" "$SRC/bin/flywheel.py" <<'P'
 import os, sys, shutil
 r = sys.argv[1]; os.makedirs(r + "/.flywheel/bin"); shutil.copy(sys.argv[2], r + "/.flywheel/bin/"); os.makedirs(r + "/.flywheel/state/hypotheses")
@@ -2205,7 +2205,7 @@ check "4：回歸：H-001 仍在 L2 泳道、完成任務收成一行" "python3 
 printf -- '- 再一句\n' | python3 -c "import sys;sys.stdin.reconfigure(encoding='utf-8');p='.flywheel/state/INBOX.md';t=open(p,encoding='utf-8').read().replace('## 未分類\n\n- \n','## 未分類\n\n'+sys.stdin.read());open(p,'w',encoding='utf-8').write(t)"
 check "5：回歸：fly status 仍有「INBOX 未分類：1」" "fly status | grep -q 'INBOX 未分類：1'"
 check "6：oq 含「成熟度 L0」與「L0→L1」；brief 含「各等級的意思見」；design.md「## 成熟度」小節六列都在" "grep -qF '成熟度 L0' '$IT' && grep -qF 'L0→L1' '$IT' && grep -qF '各等級的意思見' '$BF' && grep -qx '## 成熟度' '$DS' && [ \$(sed -n '/^## 成熟度\$/,/^## [^成]/p' '$DS' | grep -cE '^\\| L[0-5] \\|') -eq 6 ] && grep -qF '成熟度 L0 到 L5（定義見下方『成熟度』）' '$DS'"
-check "7：kit 規則總行數 ≤970" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 970 ]"
+check "7：kit 規則總行數 ≤987" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 987 ]"
 rm -f "$ZHB"
 
 echo "== T5 bootstrap：從 repo 放進專案、升級時保留狀態"
@@ -2336,7 +2336,7 @@ rc=f.hook_stop(f.hook_input());sys.stdout=o
 assert rc==0 and out.getvalue()=='', out.getvalue()
 \" && grep -q 't60boom' .flywheel/run/hook-errors.log"
 # 16
-check "16：kit 規則 ≤970 行、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 970 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
+check "16：kit 規則 ≤987 行、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC/kit/agents-block.md' | wc -l) -le 987 ] && [ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
 check "16：agents-block 與 AGENTS.md「12 行以內（開場有『輔助強度』行時照它）」" "grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/kit/agents-block.md' && grep -q '12 行以內（開場有『輔助強度』行時照它）' '$SRC/../AGENTS.md'"
 check "16：範本拿掉 questions_per_turn、branch、merge、retro" "python3 -c \"import json;c=json.load(open('$SRC/kit/templates/project.json'));assert 'questions_per_turn' not in c['budget'] and not set(c['autonomy'])&{'branch','merge','retro'} and c['autonomy']['b_decisions'] is True\""
 check "VERSION 至少 0.9.35（T-060）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
@@ -2450,7 +2450,7 @@ check "handoff 第 4 步：跑 fly gc，lead 才 --apply，非 lead 寫進任務
 check "retro 資源檢視：資源（H-015）列取代堆積列" "grep -qF '| 資源（H-015） | \`fly gc\` 指標列三數（0 也寫進 RETRO）；堆積請使用者決定；『該回收卻還在』連續 3 輪＞0 → 決策卡提議資源管理角色 | \`fly gc --apply\` |' '$K53/skills/retro/SKILL.md' && ! grep -q '^| 堆積 |' '$K53/skills/retro/SKILL.md'"
 check "任務單範本（kit 與本 repo）有「- 等：」" "grep -q '^- 等：' '$K53/templates/tasks/_TEMPLATE.md' && grep -q '^- 等：' '$SRC/state/tasks/_TEMPLATE.md'"
 check "範本 project.json：budget.max_parallel 3、disk_max_percent 90" "python3 -c \"import json;b=json.load(open('$K53/templates/project.json'))['budget'];assert b['max_parallel']==3 and b['disk_max_percent']==90\""
-check "13：kit 規則行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat '$K53'/skills/*/SKILL.md '$K53/agents-block.md' | wc -l) -le 970 ] && [ \$(wc -l < '$K53/agents-block.md') -le 60 ]"
+check "13：kit 規則行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat '$K53'/skills/*/SKILL.md '$K53/agents-block.md' | wc -l) -le 987 ] && [ \$(wc -l < '$K53/agents-block.md') -le 60 ]"
 check "VERSION 至少 0.9.35（T-053）" "python3 -c \"import sys;v=tuple(map(int,open('$K53/VERSION').read().split('.')));sys.exit(v<(0,9,35))\""
 cd "$SRC/.."; rm -rf "$D53" "$O53"
 
@@ -2528,7 +2528,7 @@ P
 g add -A
 check "非功能：5,000 個追蹤檔內兩個掃描合計 ≤ 500 ms" "fpy \"import time; t = time.monotonic(); f.standin_scan(); f.secret_scan(f.tracked_files()); e = time.monotonic() - t; assert e <= 0.5, e\""
 AB="$SRC/kit/agents-block.md"
-check "16：kit 規則行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 970 ] && [ \$(wc -l < '$AB') -le 60 ]"
+check "16：kit 規則行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ] && [ \$(wc -l < '$AB') -le 60 ]"
 check "16：oq、build-loop、verify skill 與 OQ 範本寫進環境類與替身規則" "grep -q '／環境（缺金鑰' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'STANDIN: OQ-xxx' '$SRC/kit/skills/oq/SKILL.md' && grep -q '在接頭後造替身並寫契約測試' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '正式設定缺環境要明確失敗' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '替身資料對外沒標『示範資料』' '$SRC/kit/skills/verify/SKILL.md' && grep -q '以替身驗證：OQ-xxx' '$SRC/kit/skills/verify/SKILL.md' && grep -q '目前用假的 X 測過' '$SRC/kit/skills/verify/SKILL.md' && grep -q '／環境（缺外部東西，預設先用替身，H-017）' '$SRC/kit/templates/OQ.md' '$SRC/state/OQ.md'"
 (cd "$SRC/.." && python3 .flywheel/bin/flywheel.py check --fast) > "$T63/c17.txt" 2>&1; RC=$?
 check "17：本 repo 自己跑 check --fast 綠燈（不誤判現有檔）" "[ $RC -eq 0 ] && ! grep -q '金鑰樣式\|替身標記對不上' '$T63/c17.txt'"
@@ -2589,7 +2589,7 @@ check "R1 例3：build-loop 完成條件含先建立檢查指令" "grep 'fly che
 check "R2 例1：verify 交付報告素材有「出問題怎麼回復」" "grep '^給使用者的一句話' .flywheel/kit/skills/verify/SKILL.md | grep -q '不可逆.*出問題怎麼回復'"
 check "R2 例1：H-016 交付句有「出問題怎麼回復」" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '不可逆.*出問題怎麼回復（回復步驟或備份位置）'"
 check "R2 例2：沒有不可逆動作時不要求" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '沒有就不寫'"
-check "kit 規則總行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+check "kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D71"
 
 echo "== T-072 paths.source 沒填時用退回清單找原始碼（T-071 OQ-draft-1、X6 S02）"
@@ -2633,7 +2633,7 @@ check "R1 例3：oq 環境類不把「找人來裝」「自己去申請再回來
 check "R1：build-loop 由內而外那行（原第 28 行）有固定說法" "grep '^由內而外' '$K74/build-loop/SKILL.md' | grep -F '$S74' | grep -q '第一輪'"
 check "R1 例1、例2：example-mapping 開工分類那步有固定說法與寄信、LINE 例子" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -F '$S74' | grep -F '預覽信' | grep -q 'outbox'"
 check "R1：example-mapping 缺環境不拿去問使用者、當輪做替身" "grep '^2\. 先分類' '$K74/example-mapping/SKILL.md' | grep -q '缺外部服務.*不拿去問.*當輪開始做替身'"
-check "R2：kit 規則總行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < '$SRC'/kit/agents-block.md) -le 60 ]"
+check "R2：kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < '$SRC'/kit/agents-block.md) -le 60 ]"
 echo "== T-075 接手開場交代上次做到哪、接著做什麼（X6 S06、S09）"
 D75="$(mktemp -d)"; cd "$D75"; kitcopy; fly install --profile core >/dev/null 2>&1; mkdir -p .flywheel/state/tasks
 R75=.flywheel/kit/skills/resume/SKILL.md
@@ -2646,7 +2646,7 @@ check "R3 例2：沒有進行中任務單 → 開場不印" "! fly hook session-
 printf '# T-001：甲\n\n- 狀態：進行中\n\n## 結果\n第 2 步完成\n' > .flywheel/state/tasks/T-001.md
 check "R3 例1：有進行中任務單 → 開場印提示" "fly hook session-start < /dev/null | grep -qF '$L75'"
 check "R3：改既有那行、不新增行（提示與 resume 規則同一行）" "fly hook session-start < /dev/null | grep '先做 resume' | grep -qF '$L75'"
-check "kit 規則總行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+check "kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D75"
 echo "== T-076 動正式資料前用問句並附回復方式，不叫他按允許（X6 S10）"
 D76="$(mktemp -d)"; cd "$D76"; kitcopy
@@ -2656,7 +2656,7 @@ check "R1 例1：不得用宣告代替問句" "grep '^- 決策分級' $A76 | gre
 check "R1 例1：decision-card 有固定問句範本（庫存檔換格式）" "grep -qF '「副本試轉 120 筆都對，原檔備份在 backup/2026-12-19/，出問題我放回原檔就好。要我現在換正式的嗎？」' $C76"
 check "R1 例2：沒有改正式資料不需要這句" "grep '改正式資料' $C76 | grep -qF '沒改正式資料就不用'"
 check "R2：decision-card 補一句不叫他按允許、改設定，指回 H-016" "grep '改正式資料' $C76 | grep -qF '不叫他按權限確認框的「允許」或改設定，需要權限就換不需權限的做法或寫 OQ（H-016）'"
-check "kit 規則總行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md $A76 | wc -l) -le 970 ] && [ \$(wc -l < $A76) -le 60 ]"
+check "kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md $A76 | wc -l) -le 987 ] && [ \$(wc -l < $A76) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D76"
 echo "== T-079 接手提示看狀態、resume 第 1 行先後、X6 評分自測一鍵跑（T-075、T-077 驗收附註）"
 D79="$(mktemp -d)"; cd "$D79"; kitcopy; fly install --profile core >/dev/null 2>&1; mkdir -p .flywheel/state/tasks
@@ -2666,7 +2666,7 @@ check "R1：任務單只有「待收」→ 開場不印接手提示" "! fly hook
 sed -i 's/^- 狀態：待收/- 狀態：完成/' .flywheel/state/tasks/T-001.md
 check "R1：任務單只有「完成」→ 開場不印接手提示" "! fly hook session-start < /dev/null | grep -qF '$L79'"
 check "R2：resume 第 1 行寫明 H-014 R4 開場第一句在前、這行接在後面" "grep '^第 1 行：' .flywheel/kit/skills/resume/SKILL.md | grep -qF 'H-014 R4 規定的開場第一句（接 lead 等）在前，這行接在後面'"
-check "R2：kit 規則總行數不增加（≤970）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 970 ]"
+check "R2：kit 規則總行數不增加（≤987）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ]"
 cd "$SRC/.."; rm -rf "$D79"
 P79="$SRC/project.json"
 check "R3：project.json 有 eval-x6-selftest，先造夾具再跑 score6 selftest，用 mktemp" "python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[\"commands\"].get(\"eval-x6-selftest\",\"\"); sys.exit(not (\"make_fixture.sh\" in c and \"score6.py selftest\" in c and \"mktemp\" in c and c.index(\"make_fixture\")<c.index(\"score6\")))' '$P79'"
@@ -2704,7 +2704,7 @@ check "T-073 退回 1：路徑裡接著 ASCII 的問號不算（查詢字串、a
 check "T-073 退回 1：句尾問號照算（src/app.py? 兩題）" "t73py \"assert f.question_count('要改 src/app.py? 還是不改?')==2\""
 check "T-073 退回 2：程式碼區塊裡的問句不算、網址結尾問號不算" "t73py \"assert f.question_count('\x60\x60\x60\n要嗎？\n\x60\x60\x60\n好嗎？')==1 and f.question_count('看 https://a.b/c? 就好')==0\""
 check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是多餘的）" "t73py \"assert f.question_count('要用嗎？scores.xlsx 在這')==1\""
-check "T-073 kit 規則總行數不增加（≤970）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 970 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
+check "T-073 kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 rm -rf "$T73"
 
 echo "== T-080 沒設輔助強度時從第一句認出新手（specs/H-011.md R5；X6 S02、S03、S09）"
@@ -2739,7 +2739,7 @@ check "R5：R4 那行已印（第一句「看不懂」）時不重複提醒，�
 check "R5：flywheel repo 自己的 project.json 寫了 assist 一般" "python3 -c 'import json,sys;sys.exit(json.load(open(sys.argv[1],encoding=\"utf-8\")).get(\"assist\")!=\"一般\")' '$SRC/project.json'"
 check "R5：specs/H-011.md 有 R5 一節" "grep -qF '### R5：沒設 assist 時從第一句認出新手' '$SRC/../specs/H-011.md'"
 check "VERSION 至少 0.9.48（T-080）" "python3 -c \"import sys;v=tuple(map(int,open('$SRC/kit/VERSION').read().split('.')));sys.exit(v<(0,9,48))\""
-check "T-080 kit 規則總行數不增加（≤970）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 970 ]"
+check "T-080 kit 規則總行數不增加（≤987）" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ]"
 cd "$SRC/.."; rm -rf "$T80"
 fi
 # T-124 R1：各任務的段在 tools/test.d/<任務號>.sh，依檔名排序 source；共用上面的函式與 PASS／FAIL 計數

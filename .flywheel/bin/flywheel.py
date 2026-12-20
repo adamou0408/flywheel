@@ -6408,6 +6408,128 @@ def cmd_redact_transcript(a):
     return 0
 
 
+# ── T-135：架構檢討（H-013 R3）：使用者的話碰到 DECISIONS「重看條件」或假設卡「不做的事」→ 提示出決策卡；只提示、不擋送出 ──
+ARCH_SYN = (("同一時間", "同時"), ("一起", "同時"), ("一塊", "同時"), ("兩個人", "多人"), ("多個人", "多人"), ("幾個人", "多人"),
+            ("兩人", "多人"), ("兩位", "多人"), ("多位", "多人"), ("幾位", "多人"))  # 同義詞換成代表詞（長的在前）
+ARCH_STOP = ("使用者", "開發者", "可以", "現在", "什麼", "怎麼", "需要", "一下", "幫我", "希望", "想要", "應該", "或者", "如果", "因為", "所以",
+             "時候", "之後", "以後", "已經", "一個", "就好", "可能", "能夠", "功能", "資料", "檔案", "程式", "系統", "支援", "處理", "使用",
+             "自動", "問題", "方式", "東西", "部分", "目前", "其他", "任何", "所有", "以上", "以下", "超過", "直接", "進行", "提供", "專案",
+             "內容", "時間", "工作", "原本", "輸出", "結果", "規則", "任務", "對話", "回覆", "檢查")  # 太泛的詞不算命中
+ARCH_STOP_CH = set("的了是在要會也就都和或與及把被讓給我你他她它們這那個嗎呢吧啊喔哦啦很再又還才只有沒不")
+ARCH_DEAD = re.compile(r"〔(?:已推翻|推翻|已過時|作廢|已取消)")
+ARCH_MIN = 3  # 共同字數門檻：一段 3 字以上，或兩段各 2 字
+ARCH_HIT_LINE = ("這句話可能碰到 {hits}：先對照原文，真的碰到就是架構檢討（方向與範圍，A 類）：這輪不改程式、不換技術（`src/` 等原始碼只讀），"
+                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選，各寫他看得到的差別；"
+                 "決策卡同一回合寫進 `OQ.md`（三個選項、預設『不改／先繞過』、期限照 OQ 規則）；沒碰到就照常做")
+ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一句說明>』，"
+ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算")
+ARCH_DELEGATE_LINE = ("他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）：不改程式（`src/` 等原始碼只讀）、不換技術；"
+                      "先做可逆、不改範圍的部分（記錄、草稿；示範版另放，不動現有程式），確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；"
+                      "預設『不改／先繞過』；期限照 OQ 規則），回覆說『這一題要你定』並列出三個選項，最後一行給他可以直接照著回的一句話")
+ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
+
+
+def arch_norm(text: str) -> tuple:
+    """回 (中日韓片段清單, 英數詞集合)：去括號內容、同義詞換代表詞、去掉太泛的詞與虛字。"""
+    s = re.sub(r"（[^（）]*）|\([^()]*\)|〔[^〔〕]*〕", " ", str(text)).lower()
+    for a, b in ARCH_SYN:
+        s = s.replace(a, b)
+    for w in ARCH_STOP:
+        s = s.replace(w, " ")
+    words = set(re.findall(r"[a-z][a-z0-9_]{2,}", s))
+    segs = re.findall(r"[\u4e00-\u9fff]+", "".join(" " if c in ARCH_STOP_CH else c for c in s))
+    return [g for g in segs if len(g) >= 2], words
+
+
+def arch_score(cond: str, prompt_norm: tuple) -> int:
+    """條件與使用者的話共同的字數：共同子字串每段至少 2 字才算；共同的英數詞每個算 2。"""
+    segs, words = arch_norm(cond)
+    psegs, pwords = prompt_norm
+    hay = "\x00".join(psegs)
+    n = 2 * len(words & pwords)
+    for g in segs:
+        hit = [False] * len(g)
+        for i in range(len(g) - 1):
+            for j in range(len(g), i + 1, -1):
+                if g[i:j] in hay:
+                    hit[i:j] = [True] * (j - i)
+                    break
+        n += sum(hit)
+    return n
+
+
+def arch_conditions() -> list:
+    """回 [(ID, 種類, 原文)]：DECISIONS.md 各列的「重看條件：…」與假設卡「## 不做的事」各條；已推翻、已過時的不算。"""
+    out = []
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did = (r.get("ID") or "").strip()
+        cells = [str(v) for v in r.values()]
+        if not re.fullmatch(r"D-\d+", did) or any(ARCH_DEAD.search(c) for c in cells):
+            continue
+        for c in cells:
+            m = re.search(r"重看條件[：:]\s*([^|]+)", c)
+            if m and m.group(1).strip():
+                out.append((did, "重看條件", m.group(1).strip()))
+                break
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        m = re.search(r"(?ms)^##\s*不做的事\s*$(.*?)(?=^##\s|\Z)", c["text"])
+        if not hid or not m:
+            continue
+        for ln in m.group(1).splitlines():
+            b = re.match(r"\s*[-*]\s+(.+)", ln)
+            if b and not ARCH_DEAD.search(b.group(1)):
+                out.append((hid.group(0), "不做的事", b.group(1).strip()))
+    return out
+
+
+def arch_hits(prompt) -> list:
+    """使用者的話碰到哪些條件：回 [(ID, 種類, 原文)]，分數高的在前，同一 ID 只留一筆，最多 2 筆。"""
+    if not isinstance(prompt, str) or not prompt.strip():
+        return []
+    pn = arch_norm(prompt[:500])
+    best = {}
+    for cid, kind, cond in arch_conditions():
+        n = arch_score(cond, pn)
+        if n >= ARCH_MIN and n > best.get(cid, (0,))[0]:
+            best[cid] = (n, kind, cond)
+    top = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))[:2]
+    return [(cid, v[1], v[2]) for cid, v in top]
+
+
+def arch_remind(inp: dict, text) -> "str | None":
+    """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
+    待定期間使用者說「你看著辦」→ 提示這只授權 B／C 類。"""
+    pend = run_file("arch-pending.json")
+    state = {}
+    try:
+        state = json.loads(read(pend) or "{}")
+    except ValueError:
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    hits = [h for h in arch_hits(text) if once_mark(inp, "arch-" + h[0])]
+    if hits:
+        pend.write_text(json.dumps({"ids": [h[0] for h in hits], "left": ARCH_PENDING_TURNS, "at": time.time()}), encoding="utf-8")
+        did = next((h[0] for h in hits if h[1] == "重看條件"), None)
+        short = lambda c: c if len(c) <= 40 else c[:40] + "…"  # noqa: E731
+        return ARCH_HIT_LINE.format(hits="、".join(f"{h[0]} 的{'重看條件' if h[1] == '重看條件' else '不做的事'}「{short(h[2])}」" for h in hits),
+                                    note=ARCH_NOTE.format(did=did) if did else "")
+    ids, left = state.get("ids"), state.get("left")
+    if not (isinstance(ids, list) and ids and isinstance(left, int) and left > 0
+            and time.time() - float(state.get("at") or 0) <= ARCH_PENDING_MIN * 60):
+        if pend.exists():
+            pend.unlink()
+        return None
+    state["left"] = left - 1
+    pend.write_text(json.dumps(state), encoding="utf-8")
+    s = "".join(str(text or "").split())
+    word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None) if len(s) <= 40 else None
+    if not word:
+        return None
+    return ARCH_DELEGATE_LINE.format(word=word, ids="、".join(str(i) for i in ids[:2]))
+
+
 def hook_prompt() -> int:
     """每則使用者訊息前給 main 判斷法提醒，偵測到不知所措（R8）、B 類、一次問完時各多一行（T-028）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
     inp = {}
@@ -6461,9 +6583,16 @@ def hook_prompt() -> int:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
             say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
-        if looks_lost(text):
+        arch = None
+        try:
+            arch = arch_remind(inp, text)  # T-135 R4：碰到重看條件／不做的事 → 出決策卡；「你看著辦」只授權 B／C
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("prompt", e)
+        if arch:
+            say(arch)
+        if looks_lost(text) and not arch:
             say(LOST_REMINDER)
-        if isinstance(text, str) and any(w in text for w in B_WORDS):
+        if isinstance(text, str) and any(w in text for w in B_WORDS) and not arch:  # 命中時不說「直接採用」
             say(B_REMINDER)
         if isinstance(text, str) and any(w in text for w in ASK_WORDS):
             say(ASK_REMINDER)

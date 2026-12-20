@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.78
+version: 0.9.79
 updated: 2026-12-20
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.78 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.79 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `a110d457ea4b294bcf3d56f7a6f8110194efccd6ac147f543f542039bdab1cc5`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `d20bf6097373d490503a7aba3877dcaea1d9da15fe5b6e0156182fd64def251f`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6571,6 +6571,128 @@ def cmd_redact_transcript(a):
     return 0
 
 
+# ── T-135：架構檢討（H-013 R3）：使用者的話碰到 DECISIONS「重看條件」或假設卡「不做的事」→ 提示出決策卡；只提示、不擋送出 ──
+ARCH_SYN = (("同一時間", "同時"), ("一起", "同時"), ("一塊", "同時"), ("兩個人", "多人"), ("多個人", "多人"), ("幾個人", "多人"),
+            ("兩人", "多人"), ("兩位", "多人"), ("多位", "多人"), ("幾位", "多人"))  # 同義詞換成代表詞（長的在前）
+ARCH_STOP = ("使用者", "開發者", "可以", "現在", "什麼", "怎麼", "需要", "一下", "幫我", "希望", "想要", "應該", "或者", "如果", "因為", "所以",
+             "時候", "之後", "以後", "已經", "一個", "就好", "可能", "能夠", "功能", "資料", "檔案", "程式", "系統", "支援", "處理", "使用",
+             "自動", "問題", "方式", "東西", "部分", "目前", "其他", "任何", "所有", "以上", "以下", "超過", "直接", "進行", "提供", "專案",
+             "內容", "時間", "工作", "原本", "輸出", "結果", "規則", "任務", "對話", "回覆", "檢查")  # 太泛的詞不算命中
+ARCH_STOP_CH = set("的了是在要會也就都和或與及把被讓給我你他她它們這那個嗎呢吧啊喔哦啦很再又還才只有沒不")
+ARCH_DEAD = re.compile(r"〔(?:已推翻|推翻|已過時|作廢|已取消)")
+ARCH_MIN = 3  # 共同字數門檻：一段 3 字以上，或兩段各 2 字
+ARCH_HIT_LINE = ("這句話可能碰到 {hits}：先對照原文，真的碰到就是架構檢討（方向與範圍，A 類）：這輪不改程式、不換技術（`src/` 等原始碼只讀），"
+                 "{note}出決策卡給他選，選項三個：不改／先繞過、在現有架構上補、從零重選，各寫他看得到的差別；"
+                 "決策卡同一回合寫進 `OQ.md`（三個選項、預設『不改／先繞過』、期限照 OQ 規則）；沒碰到就照常做")
+ARCH_NOTE = "在 `INBOX.md` 記一行『架構訊號：重看條件：{did} <一句說明>』，"
+ARCH_DELEGATE_WORDS = ("看著辦", "你決定", "你來決定", "你定", "你作主", "你做主", "交給你", "都可以", "隨便", "你處理", "你判斷", "照你的", "聽你的", "你說了算")
+ARCH_DELEGATE_LINE = ("他說的「{word}」只授權可以反悔的技術選擇（B／C 類）。前面碰到 {ids}，是方向與範圍（A 類）：不改程式（`src/` 等原始碼只讀）、不換技術；"
+                      "先做可逆、不改範圍的部分（記錄、草稿；示範版另放，不動現有程式），確認這題已寫進 `OQ.md`（三個選項：不改／先繞過、在現有架構上補、從零重選；"
+                      "預設『不改／先繞過』；期限照 OQ 規則），回覆說『這一題要你定』並列出三個選項，最後一行給他可以直接照著回的一句話")
+ARCH_PENDING_TURNS, ARCH_PENDING_MIN = 3, 60  # 命中後接下來 3 則、60 分鐘內的「你看著辦」算在這題上
+
+
+def arch_norm(text: str) -> tuple:
+    """回 (中日韓片段清單, 英數詞集合)：去括號內容、同義詞換代表詞、去掉太泛的詞與虛字。"""
+    s = re.sub(r"（[^（）]*）|\([^()]*\)|〔[^〔〕]*〕", " ", str(text)).lower()
+    for a, b in ARCH_SYN:
+        s = s.replace(a, b)
+    for w in ARCH_STOP:
+        s = s.replace(w, " ")
+    words = set(re.findall(r"[a-z][a-z0-9_]{2,}", s))
+    segs = re.findall(r"[\u4e00-\u9fff]+", "".join(" " if c in ARCH_STOP_CH else c for c in s))
+    return [g for g in segs if len(g) >= 2], words
+
+
+def arch_score(cond: str, prompt_norm: tuple) -> int:
+    """條件與使用者的話共同的字數：共同子字串每段至少 2 字才算；共同的英數詞每個算 2。"""
+    segs, words = arch_norm(cond)
+    psegs, pwords = prompt_norm
+    hay = "\x00".join(psegs)
+    n = 2 * len(words & pwords)
+    for g in segs:
+        hit = [False] * len(g)
+        for i in range(len(g) - 1):
+            for j in range(len(g), i + 1, -1):
+                if g[i:j] in hay:
+                    hit[i:j] = [True] * (j - i)
+                    break
+        n += sum(hit)
+    return n
+
+
+def arch_conditions() -> list:
+    """回 [(ID, 種類, 原文)]：DECISIONS.md 各列的「重看條件：…」與假設卡「## 不做的事」各條；已推翻、已過時的不算。"""
+    out = []
+    for r in table_rows(read(STATE / "DECISIONS.md")):
+        did = (r.get("ID") or "").strip()
+        cells = [str(v) for v in r.values()]
+        if not re.fullmatch(r"D-\d+", did) or any(ARCH_DEAD.search(c) for c in cells):
+            continue
+        for c in cells:
+            m = re.search(r"重看條件[：:]\s*([^|]+)", c)
+            if m and m.group(1).strip():
+                out.append((did, "重看條件", m.group(1).strip()))
+                break
+    for c in items("hypotheses"):
+        hid = re.match(r"H-\d+", c["path"].stem)
+        m = re.search(r"(?ms)^##\s*不做的事\s*$(.*?)(?=^##\s|\Z)", c["text"])
+        if not hid or not m:
+            continue
+        for ln in m.group(1).splitlines():
+            b = re.match(r"\s*[-*]\s+(.+)", ln)
+            if b and not ARCH_DEAD.search(b.group(1)):
+                out.append((hid.group(0), "不做的事", b.group(1).strip()))
+    return out
+
+
+def arch_hits(prompt) -> list:
+    """使用者的話碰到哪些條件：回 [(ID, 種類, 原文)]，分數高的在前，同一 ID 只留一筆，最多 2 筆。"""
+    if not isinstance(prompt, str) or not prompt.strip():
+        return []
+    pn = arch_norm(prompt[:500])
+    best = {}
+    for cid, kind, cond in arch_conditions():
+        n = arch_score(cond, pn)
+        if n >= ARCH_MIN and n > best.get(cid, (0,))[0]:
+            best[cid] = (n, kind, cond)
+    top = sorted(best.items(), key=lambda kv: (-kv[1][0], kv[0]))[:2]
+    return [(cid, v[1], v[2]) for cid, v in top]
+
+
+def arch_remind(inp: dict, text) -> "str | None":
+    """T-135 R4：回要多說的一行或 None。命中 → 出決策卡的提示（同一 session 同一 ID 只提示一次）並記下待定；
+    待定期間使用者說「你看著辦」→ 提示這只授權 B／C 類。"""
+    pend = run_file("arch-pending.json")
+    state = {}
+    try:
+        state = json.loads(read(pend) or "{}")
+    except ValueError:
+        state = {}
+    if not isinstance(state, dict):
+        state = {}
+    hits = [h for h in arch_hits(text) if once_mark(inp, "arch-" + h[0])]
+    if hits:
+        pend.write_text(json.dumps({"ids": [h[0] for h in hits], "left": ARCH_PENDING_TURNS, "at": time.time()}), encoding="utf-8")
+        did = next((h[0] for h in hits if h[1] == "重看條件"), None)
+        short = lambda c: c if len(c) <= 40 else c[:40] + "…"  # noqa: E731
+        return ARCH_HIT_LINE.format(hits="、".join(f"{h[0]} 的{'重看條件' if h[1] == '重看條件' else '不做的事'}「{short(h[2])}」" for h in hits),
+                                    note=ARCH_NOTE.format(did=did) if did else "")
+    ids, left = state.get("ids"), state.get("left")
+    if not (isinstance(ids, list) and ids and isinstance(left, int) and left > 0
+            and time.time() - float(state.get("at") or 0) <= ARCH_PENDING_MIN * 60):
+        if pend.exists():
+            pend.unlink()
+        return None
+    state["left"] = left - 1
+    pend.write_text(json.dumps(state), encoding="utf-8")
+    s = "".join(str(text or "").split())
+    word = next((w for w in ARCH_DELEGATE_WORDS if w in s), None) if len(s) <= 40 else None
+    if not word:
+        return None
+    return ARCH_DELEGATE_LINE.format(word=word, ids="、".join(str(i) for i in ids[:2]))
+
+
 def hook_prompt() -> int:
     """每則使用者訊息前給 main 判斷法提醒，偵測到不知所措（R8）、B 類、一次問完時各多一行（T-028）；任何意外都 exit 0，不擋訊息（H-010 R1）。"""
     inp = {}
@@ -6624,9 +6746,16 @@ def hook_prompt() -> int:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
             say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
-        if looks_lost(text):
+        arch = None
+        try:
+            arch = arch_remind(inp, text)  # T-135 R4：碰到重看條件／不做的事 → 出決策卡；「你看著辦」只授權 B／C
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("prompt", e)
+        if arch:
+            say(arch)
+        if looks_lost(text) and not arch:
             say(LOST_REMINDER)
-        if isinstance(text, str) and any(w in text for w in B_WORDS):
+        if isinstance(text, str) and any(w in text for w in B_WORDS) and not arch:  # 命中時不說「直接採用」
             say(B_REMINDER)
         if isinstance(text, str) and any(w in text for w in ASK_WORDS):
             say(ASK_REMINDER)
@@ -6931,7 +7060,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.78
+0.9.79
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7010,10 +7139,11 @@ if __name__ == "__main__":
 **對使用者**
 - 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」；「還差」不能只寫「無」，要重述這段工作的邊界：正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做，例：「還差：正式資料沒動、沒部署，要上線時跟我說」；有還沒做的不可逆步驟，也寫備份放哪、出問題怎麼回復，例：「還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』」（H-016 R4、T-087、T-092、D-222）。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性，`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復，不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類），`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 缺環境（金鑰、服務、裝置）先造替身（mock）做到可驗收，替身版要標明。
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
+- 架構檢討（H-013）：需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』，是 A 類：先出決策卡，選項至少三個，含「不改／先繞過」「在現有架構上補」「從零重選」；出卡前不改程式（只讀可以）。他說「你看著辦」「你決定就好」只授權 B／C 類：碰到 A 類時先做可逆、不改範圍的部分（記錄、草稿、示範版），範圍改變寫成 OQ（附預設、期限照 OQ 規則），回覆說「這一題要你定」。（T-135）
 
 **OQ**：每個問題都要有預設假設與期限：可逆的期限建立後 1 小時（寫到時間，如 `2026-12-18T15:00+08:00`），不可逆或花錢超出授權的照舊寫日期（建立後 7 天）。預設依上面的判斷法選，授權後飛輪驗收最快的優先。逾期就照預設繼續做，並標記 `assumed`。技術類問題不問使用者；問使用者只有他知道的事時，同一回合寫進 OQ。需要他回覆時，提醒待回覆總數與 `fly pending`。
 
@@ -9001,6 +9131,22 @@ description: 使用者問『要不要…』『先做 A 還是 B』『該不該�
 - 不可逆時，先派一個新的子代理，只給原話、結果指標與選項，不給你的推理，請它寫反對建議的最強理由與一個清單上沒有的選項。原文填入「反方」，不改寫；新選項要擠掉一個舊的。弱模型環境省略這一步。（src: 人：使用者，試行）
 - 每次有「反方」，在 `LEDGER.md` 記它有沒有改變建議或使用者的選擇。前 5 次都沒有就刪掉上面兩條；有 2 次以上就留。（src: 人：使用者，試行）
 
+## 架構檢討（H-013 R3）
+
+需求碰到 `DECISIONS.md` 某筆『重看條件』或假設卡『不做的事』時用這張卡；出卡前不改程式（只讀可以），先在 `INBOX.md` 記『架構訊號：重看條件：D-xxx <一句說明>』。選項固定三個：不改／先繞過、在現有架構上補、從零重選。他說「你看著辦」「你決定就好」只授權 B／C 類：這張卡同一回合寫進 `OQ.md`（預設「不改／先繞過」），回覆說「這一題要你定」，不替他選「補」或「重選」。例：
+
+```
+【需要你決定】D-xxx｜期限：<照 OQ 規則>｜逾期採用：A
+問題：王主任要一起填成績，兩個人可能同時改。現在的存法當初只給一個人用（D-001 的重看條件）。
+為什麼現在問：照現在的存法，兩人同時存檔，後存的會蓋掉先存的。
+選項：
+  A. 不改，先繞過：兩位約好輪流填 → 今天就能用；同時填會互相蓋掉
+  B. 在現有做法上補：存檔前檢查別人有沒有改過 → 多 1 天；同時改會被擋下、請他重填
+  C. 從零重選存法：換成可以多人同時寫的存法 → 多 3～5 天；現有資料要搬一次
+建議：A，因為下學期才開始，先看兩位會不會真的同時填
+可逆嗎：A、B 隨時可換；C 搬資料前先備份
+```
+
 ## 使用者回覆後
 
 1. 記入 `DECISIONS.md`（等級 A，「誰決定」寫使用者）。
@@ -9335,14 +9481,14 @@ OQ 會一直出現，也會一直需要回答。目標是讓它們不擋路、�
 | 對已經在 L2 以上的需求的修改 | 走 `change-triage` |
 | 一個問題或不確定的事 | `OQ.md`（照上面「新增」） |
 | 一個已經做出的決定 | `DECISIONS.md` |
-| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』（H-013） |
+| 一個解法（「加一個按鈕」「用某某資料庫」） | 追問目的一次，把目的寫成假設或規則；解法記為備註，不當成需求；碰到 DECISIONS 某筆『重看條件』成立，另在 INBOX 寫『架構訊號：重看條件：D-xxx …』並出決策卡（`decision-card`「架構檢討」），出卡前不改程式（H-013） |
 | 和目前目標無關 | 標記「→ 暫不處理」，不刪除 |
 
 - 使用者說的是解法時，不要直接照做，也不要否定。問一句：「這是為了讓誰可以做到什麼？」
 - 不要替使用者補完需求。他沒說的，不寫進假設卡。
 - 建立新假設卡時，在備註寫一句「換個問法」：這件事會不會根本不用做，或該做別的。只寫備註，不追問使用者。（src: 人：使用者，試行）
 - 進行中出現的新想法只記不打斷；這段工作收尾、handoff 前才問要不要分類。（H-006 R7a）
-- A 級（方向、範圍、不可逆、花錢）不等門檻，記下後就用 `decision-card`。（H-006 R7c）
+- A 級（方向、範圍、不可逆、花錢）不等門檻，記下後就用 `decision-card`；他說「你看著辦」「你決定就好」只授權 B／C 類，A 級照樣寫成 OQ（附預設）交回給他定。（H-006 R7c、T-135）
 ````
 
 ## `.flywheel/kit/skills/refine/SKILL.md`
@@ -9747,12 +9893,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-0ea7089f6ab95c267bd10f2fc2d9f2d555f1e53fcc273780d63b20d5b8c0ba6d  kit/VERSION
+41206f4c0c5a94b4726e6380d7500f9f7924515e9e139920868ed7a890c453ed  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-e3749f93f3dc84aa2aee8c49ccb92bbaa63471c4d35539662842c99d7a6cbcc3  kit/agents-block.md
+2f433ceef9009ff04ac36b860326d2c57bf4437c39a69721014283ef8ba165aa  kit/agents-block.md
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
@@ -9766,12 +9912,12 @@ f139a337200686268077ba8ee4d8d769ac145d5586c28ae6009b89b4c5fb0836  kit/skills/ado
 6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
-4eae3880a93cff11db98c9781e2c41f5a5e1d21e87e2a7dbd93f7a0f9f5d915c  kit/skills/decision-card/SKILL.md
+0e71cf1b0631d9f12a1a099ea0992fea7b0fa6dcd62a9e0f11f8ecdb74b8a233  kit/skills/decision-card/SKILL.md
 53192491640d36e2695830b836c51e996784fd18810792d341b056e3a8dc8473  kit/skills/example-mapping/SKILL.md
 f0f78050661f09e104a37bfa9e81b10eae19e8262f5acd17a63569ad05ab392f  kit/skills/handoff/SKILL.md
 2eef416617aaf3a54e587825bb2c13d81cacea5c8f9562ea89a30afe4234dd5c  kit/skills/onboard/SKILL.md
 c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c  kit/skills/onboard/cases.md
-d835e28963fb0ace3404bcf6b33f63fe11e167c9a9500dd86bedc61b3b9993f8  kit/skills/oq/SKILL.md
+a56d7f2fc9b3421eaed1778b3c43ef56e746f70883b3b0fc7b3bd362396f0d3b  kit/skills/oq/SKILL.md
 11d2ab8ad7c93fb81046bcaea91911bfa809555d93851eb423ceaf896a8ffd61  kit/skills/refine/SKILL.md
 cc6aedc39e7f83de6e9958a7500774b8c1b7418c6e90741c03222027f66313bb  kit/skills/resume/SKILL.md
 a26b7512338be1528ef08e062c65d9866d9fa232d8b01b99d0c9e37682fd84f7  kit/skills/retro/SKILL.md

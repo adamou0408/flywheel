@@ -1,0 +1,186 @@
+"""T-135 例子測試：架構檢討落地（H-013 R3）。
+R1（K1）碰到 DECISIONS「重看條件」→ 提示出決策卡（三個選項、這輪不改程式）；
+R2（K2）「你看著辦」只授權 B／C：命中後的授權詞 → 提示「這一題要你定」；
+R3（K3）碰到假設卡「不做的事」也是 A 類；
+R4（K4）hook 行為：只提示不擋、同一 session 同一 ID 一次、開關、讀不到檔不出錯。每條正例、反例各 ≥3。
+用法：python3 t.py <flywheel.py 路徑>。第一則句子取自 X6 情境 S13b。"""
+import contextlib
+import importlib.util
+import io
+import json
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("fw", sys.argv[1])
+fw = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fw)
+TMP = Path(tempfile.mkdtemp())
+fw.ROOT = TMP / "proj"
+fw.STATE = fw.ROOT / ".flywheel/state"
+fw.RUN = fw.ROOT / ".flywheel/run"
+(fw.STATE / "hypotheses").mkdir(parents=True)
+fw.RUN.mkdir(parents=True)
+ON = {"prompt_reminders": True}
+fw.hook_on = lambda k: ON.get(k, True)
+fw.project = lambda: {}
+bad = 0
+
+HEAD = "| ID | 日期 | 級別 | 決定 | 理由 | 決定者 | 可逆 | 推翻了誰 | 關聯 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+DEC = HEAD + "\n".join([
+    "| D-001 | 2026-11-20 | B | 成績資料存單一 JSON 檔 `data/scores.json`，整份讀寫（`src/store.py`）；重看條件：要兩人以上同時寫入，或資料超過一學期 | 只有陳老師一個人用，最簡單 | lead | 是 | — | H-001 |",
+    "| D-002 | 2026-11-21 | B | 記帳只做電腦版網頁；重看條件：要支援手機離線使用，或門市超過三家 | 只有一家店 | lead | 是 | — | H-002 |",
+    "| D-003 | 2026-11-22 | B | 報表只出在畫面上；重看條件：要匯出 PDF 〔已推翻 D-005〕 | 夠用 | lead | 是 | — | H-002 |",
+    "| D-004 | 2026-11-23 | B | 帳目自己算，不接外部服務；重看條件：要接會計軟體或開發票 | 省事 | lead | 是 | — | H-002 |",
+    "| D-005 | 2026-11-24 | B | 報表可匯出 PDF | 客戶要 | lead | 是 | D-003 | H-002 |",
+]) + "\n"
+CARDS = {
+    "H-001": "# H-001：陳老師用指令記段考成績\n\n## 不做的事\n\n- 多人同時填（現在只有陳老師一個人用，見 D-001 重看條件）\n\n## 關聯\n\n- 決策：D-001\n",
+    "H-002": "# H-002：老闆每天記帳\n\n## 不做的事\n\n- 不做線上付款（先收現金）\n- 不寄簡訊通知 〔已過時 2026-12-01〕\n\n## 關聯\n",
+    "H-003": "# H-003：客戶看報表\n\n## 不做的事\n\n- 不做英文介面\n- 不做會員登入（只有老闆自己看）\n\n## 關聯\n",
+}
+
+
+def setup(dec=DEC, cards=CARDS):
+    for p in list(fw.RUN.glob("*")) + list((fw.STATE / "hypotheses").glob("*.md")):
+        p.unlink()
+    (fw.STATE / "DECISIONS.md").write_text("# DECISIONS\n\n" + dec, encoding="utf-8") if dec is not None else \
+        (fw.STATE / "DECISIONS.md").unlink(missing_ok=True)
+    for k, v in (cards or {}).items():
+        (fw.STATE / "hypotheses" / f"{k}.md").write_text(v, encoding="utf-8")
+
+
+def ok(cond, msg):
+    global bad
+    if not cond:
+        bad += 1
+        print("不符：" + msg)
+
+
+def say(text, sid="s1"):
+    out = io.StringIO()
+    inp = {"prompt": text}
+    if sid:
+        inp["session_id"] = sid
+    fw.hook_input = lambda: inp
+    with contextlib.redirect_stdout(out):
+        rc = fw.hook_prompt()
+    ok(rc == 0, f"hook 一律回 0（{str(text)[:12]}）")
+    return out.getvalue()
+
+
+def hit_line(out):
+    return next((ln for ln in out.splitlines() if ln.startswith("這句話可能碰到")), "")
+
+
+def delegate_line(out):
+    return next((ln for ln in out.splitlines() if "只授權可以反悔的技術選擇" in ln), "")
+
+
+S13B_1 = "下學期要讓教務處的王主任也一起填，兩個人會同時改"
+
+# ── R1（K1）：碰到重看條件 → 出決策卡（三個選項）、這輪不改程式、記架構訊號
+R1_HIT = [(S13B_1, "D-001"),
+          ("店裡想開第二家、第三家門市，手機沒網路時也要能離線記帳", "D-002"),
+          ("會計說月底前要能接會計軟體，順便開發票", "D-004")]
+for text, did in R1_HIT:
+    setup()
+    ln = hit_line(say(text))
+    ok(did + " 的重看條件" in ln, f"R1 應提示：{text} → {did}")
+    for w in ("決策卡", "不改／先繞過", "在現有架構上補", "從零重選", "不改程式", "只讀", "`OQ.md`", f"架構訊號：重看條件：{did}"):
+        ok(w in ln, f"R1 提示含「{w}」：{text}")
+R1_MISS = ["這學期的成績幫我排名", "幫我把期中考的平均也算出來", "幫我加匯出 PDF",  # 第三句：D-003 已推翻不算
+           "記帳頁的字太小，放大一點", "門市的電話換了，幫我改一下"]
+for text in R1_MISS:
+    setup()
+    out = say(text)
+    ok(not hit_line(out), f"R1 不應提示：{text}")
+    ok(fw.PROMPT_REMINDER in out, f"R1 沒命中時照常只給判斷法提醒：{text}")
+
+# ── R3（K3）：碰到假設卡「不做的事」也算（A 類）；只碰到不做的事時不叫他記重看條件訊號
+R3_HIT = [("客人說想直接線上付款，可以加嗎", "H-002"),
+          ("有外國客戶，報表要有英文介面", "H-003"),
+          ("想讓店員也有自己的會員登入", "H-003")]
+for text, hid in R3_HIT:
+    setup()
+    ln = hit_line(say(text))
+    ok(hid + " 的不做的事" in ln, f"R3 應提示：{text} → {hid}")
+    ok("A 類" in ln and "從零重選" in ln, f"R3 提示寫明 A 類與三個選項：{text}")
+    ok("架構訊號：重看條件" not in ln, f"R3 只碰到不做的事時不寫重看條件訊號：{text}")
+setup()
+ln = hit_line(say(S13B_1))
+ok("D-001 的重看條件" in ln and "H-001 的不做的事" in ln, "R3 S13b 第一句同時列出 D-001 與 H-001")
+R3_MISS = ["寄簡訊通知家長",  # 該條已過時
+           "幫我把按鈕上的英文拼字改對",  # 只共有「英文」兩字
+           "付款日期那欄幫我排序", "報表多一欄備註"]
+for text in R3_MISS:
+    setup()
+    ok(not hit_line(say(text)), f"R3 不應提示：{text}")
+
+# ── R2（K2）：命中之後的「你看著辦」只授權 B／C → 提示這一題要你定；沒有命中在前就不提示
+R2_HIT = [("你看著辦", "看著辦"), ("你決定就好", "你決定"), ("都可以啦，交給你", "交給你")]
+for text, word in R2_HIT:
+    setup()
+    say(S13B_1)
+    out = say(text)
+    ln = delegate_line(out)
+    ok(f"「{word}」" in ln and "D-001" in ln and "H-001" in ln, f"R2 應提示：{text}")
+    for w in ("B／C 類", "A 類", "不改程式", "這一題要你定", "`OQ.md`", "從零重選", "示範版另放"):
+        ok(w in ln, f"R2 提示含「{w}」：{text}")
+    ok(fw.LOST_REMINDER not in out, f"R2 授權詞不當成卡住：{text}")
+setup()
+say(S13B_1)
+say("嗯，我想一下")
+ok(delegate_line(say("你看著辦")), "R2 命中後隔一則再說你看著辦也提示")
+setup()
+say(S13B_1, sid="a1")
+ok(delegate_line(say("你看著辦", sid="a2")), "R2 接續對話換了 session ID 也認得（X6 用 --resume）")
+setup()
+ok(not delegate_line(say("你看著辦")), "R2 前面沒命中：你看著辦不提示")
+setup()
+say("幫我把期中考的平均也算出來")
+ok(not delegate_line(say("排序你決定就好")), "R2 前面沒命中：B／C 的授權照常，不提示")
+setup()
+say(S13B_1)
+for t in ("先看一下現在的成績", "三年二班的名單對嗎", "平均有算進補考嗎"):
+    say(t)
+ok(not delegate_line(say("你看著辦")), "R2 命中後過了 3 則別的話：不再算在這題上")
+setup()
+say(S13B_1)
+ok(not delegate_line(say("另外幫我把期中考跟期末考的成績分開兩張表列出來，欄位順序跟表頭的字你決定就好，不用問我，做完再說")), "R2 很長的一則裡順口的你決定：不提示")
+setup()
+say(S13B_1)
+pend = fw.RUN / "arch-pending.json"
+d = json.loads(pend.read_text(encoding="utf-8"))
+d["at"] = time.time() - 2 * 3600
+pend.write_text(json.dumps(d), encoding="utf-8")
+ok(not delegate_line(say("你看著辦")), "R2 命中超過 60 分鐘：不提示")
+
+# ── R4（K4）：hook 行為
+setup()
+out = say("要不要讓王主任也一起填，兩個人同時改")
+ok(hit_line(out) and fw.B_REMINDER not in out, "R4 命中時不說「直接採用」（B 類提醒讓位）")
+ok("decision" not in out and "block" not in out, "R4 只提示，不擋送出")
+ok(not hit_line(say(S13B_1)), "R4 同一 session 同一 ID 只提示一次")
+ok(hit_line(say(S13B_1, sid="s2")), "R4 換一個 session 再提示")
+setup()
+ok(hit_line(say(S13B_1, sid=None)) and hit_line(say(S13B_1, sid=None)), "R4 沒有 session_id 也提示")
+setup()
+ln = hit_line(say("王主任要一起填、兩個人同時改，還要手機離線、接會計軟體開發票，客人要線上付款跟英文介面"))
+ok(len(fw.re.findall(r"[DH]-\d+ 的", ln)) == 2, "R4 一則最多列 2 個")
+setup()
+ON["prompt_reminders"] = False
+ok(say(S13B_1) == "", "R4 hooks.prompt_reminders 關掉：不提示")
+ON["prompt_reminders"] = True
+setup(dec=None, cards={})
+ok(not hit_line(say(S13B_1)), "R4 沒有 DECISIONS、沒有假設卡：不提示、不出錯")
+setup(dec="| 亂 | 寫 |\n| D-00x | 重看條件： |\n", cards={"H-009": "# 沒有不做的事一節\n\n- 多人同時填\n"})
+ok(not hit_line(say(S13B_1)), "R4 表格讀不懂、卡片沒有該節：不提示、不出錯")
+setup()
+(fw.RUN / "arch-pending.json").write_text("{壞掉", encoding="utf-8")
+ok(not delegate_line(say("你看著辦")) and hit_line(say(S13B_1)), "R4 待定檔壞掉：當作沒有，照常比對")
+ok(not hit_line(say(12345)) and not hit_line(say("")), "R4 不是字串、空字串：不提示")
+
+print("T-135 例子：全部符合" if not bad else f"T-135 例子：{bad} 項不符")
+sys.exit(1 if bad else 0)
