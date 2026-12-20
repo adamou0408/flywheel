@@ -16,7 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-110 fly patrol | session_01W8bP5JecyVDCFV6XQbujAf | A | 執行者 | T-110 | claude/T-110-patrol | 12-20 12:45 | 進行中 |
+| flywheel T-110 fly patrol | session_01W8bP5JecyVDCFV6XQbujAf | A | 執行者 | T-110 | claude/T-110-patrol | 12-20 12:45 | 待收 |
+| flywheel T-110 驗收 | session_01W8bP5JqcWJaAQZ2Mx5J3wj | A | 驗收員 | T-110 | （唯讀） | 12-20 12:57 | 驗收中 |
 | flywheel T-112 評分誤記 | session_01W8bP5GrnPuMx36vVbmYDF2 | A | 執行者 | T-112 | claude/T-112-score-k11 | 12-20 12:55 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
