@@ -17,9 +17,10 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-125 收尾內容把關 | session_01W8bP5GjMRjxK6Ztd2GB2M6 | A | 執行者 | T-125 | claude/T-125-close | 12-20 17:11 | 待收 |
-| flywheel T-127 只報里程碑 | session_01W8bP5GPPd5V1UdhuBJr2fm | A | 執行者 | T-127 | claude/T-127-report | 12-20 17:38 | 進行中 |
+| flywheel T-127 只報里程碑 | session_01W8bP5GPPd5V1UdhuBJr2fm | A | 執行者 | T-127 | claude/T-127-report | 12-20 17:38 | 待收 |
 | flywheel T-128 refine R1 | session_01W8bP5LRcvhCHjbAPDLvAfN | A | 執行者 | T-128 | claude/T-128-refine-r1 | 12-20 17:51 | 進行中 |
 | flywheel T-125 驗收 | session_01W8bP5J3qwP9UzdueNfVX29 | A | 驗收員 | T-125 | claude/T-125-close（唯讀） | 12-20 17:52 | 進行中 |
+| flywheel T-127 驗收 | session_01W8bP5HQriYTsQUnKNCym5j | A | 驗收員 | T-127 | claude/T-127-report（唯讀） | 12-20 18:00 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
