@@ -318,6 +318,8 @@ def _obj_plain(s, m):
         o = b.group(1)
     if _sec(o) or OBJ_PRON.search(o):
         return False
+    if _sec(s[m.end():]):  # T-132 第三次退回：受詞不是祕密，但同句後面又要密碼（and password／還有密碼／裡面有驗證碼）照記
+        return False
     return bool(re.search(r"\w", OBJ_FILL.sub("", o)))
 
 
