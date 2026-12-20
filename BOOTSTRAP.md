@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.73
+version: 0.9.74
 updated: 2026-12-20
 files: 50
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.73 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.74 的全部 50 個檔案（17 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c7a3df9821f2ff325fa26815fe1ebcad8b177b761d68c7ac3628ad981f1025a4`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0623d872cfd7d6bcc283e5317d41e864336d015d8496667e24d58777cd066a56`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -183,7 +183,7 @@ fly uninstall           移除（保留 .flywheel/）
   evidence [--since 時間] [--transcripts 資料夾]  從這一輪的對話紀錄數出 5 種訊號與位置，給 retro 用
   board           產生 .flywheel/state/BOARD.md（圖表）
   check [--fast]  先掃金鑰樣式與替身標記，再執行 project.json 設定的檢查指令（失敗自動重跑一次，轉綠記為不穩定）
-  set <鍵> <值>   改 project.json 的 assist、autonomy.<子鍵>、commands.<名稱>（值照 JSON 解析）
+  set <鍵> <值>   改 project.json 的 assist、report、autonomy.<子鍵>、commands.<名稱>（值照 JSON 解析）
   standin         列出替身中的環境類 OQ、標記位置與換真條件（H-017）
   gen | run <名稱>  執行 project.json 的 commands.<名稱>
   gc              把已完成的任務單移到 archive
@@ -1350,7 +1350,8 @@ def status_lines(hook: bool = False) -> list:
     oq = oq_summary()
     lines = [
         f"fly {version()}｜profile {man.get('profile', '未安裝')}｜target {man.get('target', '-')}"
-        f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}",
+        f"｜模式 {cfg.get('mode', 'full')}｜階段 {cfg.get('stage', 'unknown')}"
+        f"｜回報 {'只報里程碑' if report_level() == 'milestone' else '逐項'}（report={report_level()}）",  # T-127 R5
         f"時期：{field(st, '目前時期') or '-'}｜本輪目標：{field(st, '本輪目標') or '-'}",
         "任務單：" + ("｜".join(f"{k} {v}" for k, v in sorted(by.items())) or "無"),
         "需求成熟度：" + ("｜".join(f"{k}×{v}" for k, v in sorted(hyp.items())) or "無"),
@@ -2761,7 +2762,7 @@ def cmd_set_check(a):
     return 0
 
 
-SET_KEYS = "assist、autonomy.<子鍵>、commands.<名稱>"
+SET_KEYS = "assist、report（milestone｜verbose）、autonomy.<子鍵>、commands.<名稱>"
 
 
 def set_value(raw: str):
@@ -2775,17 +2776,20 @@ def set_value(raw: str):
 def cmd_set(a):
     """T-120 R2（specs/stalls.md #5）：kit 要 AI 改的設定走 `fly set`，不用 Edit project.json（沿用 set-check 寫法，D-230）。"""
     parts = a.key.split(".")
-    ok = (parts == ["assist"] or (len(parts) == 2 and parts[0] in ("autonomy", "commands") and re.fullmatch(r"[\w-]+", parts[1])))
+    if parts == ["report"] and a.value not in REPORT_LEVELS:
+        say(f"report 只能設 {'／'.join(REPORT_LEVELS)}：沒有寫入")  # T-127 R1
+        return 2
+    ok = (parts in (["assist"], ["report"]) or (len(parts) == 2 and parts[0] in ("autonomy", "commands") and re.fullmatch(r"[\w-]+", parts[1])))
     if not ok:
         say(f"不能用 set 改 {a.key}：可設的鍵只有 {SET_KEYS}")
         return 2
     val = set_value(a.value)
-    if parts[0] in ("assist", "commands") and not isinstance(val, str):
+    if parts[0] in ("assist", "report", "commands") and not isinstance(val, str):
         val = a.value  # 這兩類一律是字串（例：commands.x 設 "1" 仍存字串）
     p = FW / "project.json"
     raw = read(p)
     cfg = load_json(p, {})
-    box = cfg if parts == ["assist"] else cfg.setdefault(parts[0], {})
+    box = cfg if len(parts) == 1 else cfg.setdefault(parts[0], {})
     if not isinstance(box, dict):
         say(f"project.json 的 {parts[0]} 不是物件：沒有寫入")
         return 2
@@ -3009,6 +3013,12 @@ def hook_stop(inp: dict) -> int:
         lb = lead_name_block(inp)  # T-103 R4：非 lead 第一則沒帶 lead 名稱
         if lb:
             reasons.append(lb)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
+        rpb = report_block(inp)  # T-127（D-258）：report=milestone 時 lead 轉述子 session 進度，擋一次
+        if rpb:
+            reasons.append(rpb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     if reasons == [ENGLISH_HEAD_REASON.split("，直接給結論")[0]]:
@@ -5005,6 +5015,87 @@ def lead_name_block(inp: dict) -> "str | None":
     return f"這段不是 lead：第一則開頭照抄「這段不是主要工作線（lead：{lead['名稱']}），我只做 {own_task(sid)}，做完交回 lead。」"
 
 
+REPORT_LEVELS = ("milestone", "verbose")
+REPORT_REASON = "report=milestone：這類進度只寫檔，不轉述；里程碑才回報"
+RELAY_WORDS = ("待收", "派驗收", "驗收員", "退回", "已合併", "合併", "複驗", "已派", "派工", "開工", "還在跑", "進行中")
+QUIET_WORDS = ("沒事要處理", "沒有要處理", "不用處理", "沒有新事")
+MILESTONE_RE = re.compile(r"\d+\s*/\s*\d+|達標|做好了：|？|\?\s*$|你要|請你|需要你|跟我說|回 ?1|錯誤|卡住|失敗|紅燈|出錯|超出授權", re.M)
+
+
+def report_level() -> str:
+    """T-127 R1（D-258）：project.json 的 report；沒有這鍵或值不對都當 milestone。"""
+    v = project().get("report")
+    return v if v in REPORT_LEVELS else "milestone"
+
+
+SYSTEM_ORIGINS = ("task-notification", "peer")
+SYSTEM_TURNS = ("task_notification", "peer", "scheduled", "system")
+
+
+def turn_from_system(d: dict) -> bool:
+    """T-127 退回修正：真實紀錄裡通知是普通 user 字串，只在欄位不同。只認已知的系統來源（黑名單），
+    沒看過的值當使用者；textNotTyped 真人訊息也會有，不當訊號。
+    實數（lead 紀錄）：打字 origin.kind=human、promptSource=sdk、turnOrigin=human／sdk；通知 task-notification／system／task_notification；其他 session 是 peer。"""
+    o = d.get("origin")
+    kind = o.get("kind") if isinstance(o, dict) else None
+    return kind in SYSTEM_ORIGINS or d.get("promptSource") == "system" or d.get("turnOrigin") in SYSTEM_TURNS
+
+
+def notify_turn(path) -> bool:
+    """T-127 R2、R4：這一輪的觸發是通知（其他 session 訊息、背景工作、排程），不是使用者打字。
+    看對話紀錄尾端最後一則非 tool_result 的 user：isMeta／isSynthetic、turn_from_system 欄位、含 NOT USER INPUT、或去掉 system-reminder 後是空的或以 < [SYSTEM 開頭。"""
+    try:
+        p = Path(path)
+        size = p.stat().st_size
+        with p.open("rb") as f:
+            f.seek(max(0, size - TAIL_BYTES))
+            tail = f.read()
+    except (OSError, TypeError, ValueError):
+        return False
+    for raw in reversed(tail.split(b"\n")):
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("type") != "user" or d.get("isSidechain"):
+            continue
+        c = (d.get("message") or {}).get("content") if isinstance(d.get("message"), dict) else None
+        if isinstance(c, list):
+            if any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+                continue
+            c = "\n".join(b.get("text", "") for b in c if isinstance(b, dict) and isinstance(b.get("text"), str))
+        if not isinstance(c, str) or c.lstrip().startswith("Stop hook feedback"):
+            continue
+        if d.get("isMeta") or d.get("isSynthetic") or "NOT USER INPUT" in c or turn_from_system(d):
+            return True
+        rest = re.sub(r"(?s)<system-reminder>.*?</system-reminder>", "", c).strip()
+        return not rest or (rest.startswith(("<", "[SYSTEM")) and not rest.startswith("<pasted_content"))
+    return False
+
+
+def progress_relay(text) -> bool:
+    """T-127 R2、R3：回覆是轉述子 session 進度（含待收／派驗收／退回／合併／複驗等字樣，或只有 ≤1 行、沒事要處理），且不是里程碑。"""
+    if not isinstance(text, str) or not text.strip() or MILESTONE_RE.search(text):
+        return False
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return len(lines) <= 1 or any(w in text for w in RELAY_WORDS + QUIET_WORDS)
+
+
+def report_block(inp: dict) -> "str | None":
+    """T-127 R2～R4：report=milestone、lead session、通知觸發的這一輪只是在轉述進度 → 擋一次（stop_hook_active 放行）。"""
+    if inp.get("stop_hook_active") or report_level() != "milestone":
+        return None
+    sid = this_session_id(inp)
+    if other_lead(sid) or is_listed_non_lead(sid) or is_listed_non_lead(inp.get("session_id")):
+        return None
+    if not notify_turn(inp.get("transcript_path")):
+        return None
+    text = inp.get("last_assistant_message")
+    if not isinstance(text, str):
+        text = last_texts(inp.get("transcript_path"))[0]
+    return REPORT_REASON if progress_relay(text) else None
+
+
 def assist_words(text) -> "str | None":
     """使用者要更白話回 "weaker"、要更專業回 "stronger"、都沒有回 None（H-011 R4）。"""
     if not isinstance(text, str):
@@ -5891,7 +5982,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.73
+0.9.74
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -7386,6 +7477,7 @@ src/domain/ 不可 import 外部套件。輸出順序：測試 → 實作 → �
   "profile": "core",
   "stage": "unknown",
   "mode": "full",
+  "report": "milestone",
   "commands": {
     "check_fast": "",
     "check": "",
@@ -8807,7 +8899,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-efae64108ef260c70e75e0685b08d4e23b34274742dece47654275ef30a734bc  kit/VERSION
+ca7e6bd69b1c34253e8aa3b9d81dacf2d8cc203a31af6599682ad00a8cd8233e  kit/VERSION
 015ed9dd3522a40a65a7470138af8aaccbbe163073ee1609686288e947db5dee  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
@@ -8850,7 +8942,7 @@ df17e7c8b138029303f5b0f53e56e3c9d2e3da3cfa5a8dc894d2ccebe65d7c77  kit/templates/
 745980918a2e12de98343746ffeda8310a3b895a82c984ee4e8cf244f3f11f42  kit/templates/RETRO.md
 0ccaa34292c48520a79e085ac888d972dda874eb2bf971a8257aacfbdf832109  kit/templates/STATE.md
 078cd2edba78ba236871058bedbbcbfd58ed3d1cd8ce37bf0bc794aed464018d  kit/templates/hypotheses/_TEMPLATE.md
-3010fa88a2039d1fea4dbaee75df661b9127ca2d249cc19f81f8102b72b25750  kit/templates/project.json
+16fe48cbb75f1b49c17e3241991a3d944bff63caddc5519da017e45008addc45  kit/templates/project.json
 aa257383245750093ef1ca787beecf254e3550de70c71c843e4fa10b4af4f9df  kit/templates/tasks/_TEMPLATE.md
 28e23d4b81ed43635d541edb664a48a89dadc586f05bd03c2da5f83a68525ae1  local/skills/README.md
 ````

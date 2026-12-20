@@ -3,6 +3,7 @@
   "profile": "core",
   "stage": "unknown",
   "mode": "full",
+  "report": "milestone",
   "commands": {
     "check_fast": "",
     "check": "",

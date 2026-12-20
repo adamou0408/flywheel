@@ -16,9 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-127 只報里程碑 | session_01W8bP5GPPd5V1UdhuBJr2fm | A | 執行者 | T-127 | claude/T-127-report | 12-20 17:38 | 待收 |
 | flywheel T-128 refine R1 | session_01W8bP5LRcvhCHjbAPDLvAfN | A | 執行者 | T-128 | claude/T-128-refine-r1 | 12-20 17:51 | 進行中 |
-| flywheel T-127 驗收 | session_01W8bP5HQriYTsQUnKNCym5j | A | 驗收員 | T-127 | claude/T-127-report（唯讀） | 12-20 18:00 | 進行中 |
 | flywheel T-129 X6 第十二輪 | session_01W8bP5GUf8fXSQVDqqCmJn2 | A | 執行者 | T-129 | claude/T-129-x6r12 | 12-20 18:29 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
