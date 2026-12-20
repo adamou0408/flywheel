@@ -193,8 +193,17 @@ TAIL = re.compile(r"(告訴|回|回給|傳給|發給|寄給|貼給|給)我(一�
 ASK_EN = re.compile(r"\b(paste|send|give|share|tell|type|enter|dm)\b[^.,;]{0,25}?\b(here|me|this (chat|conversation|message))\b", re.I)
 NEG_EN = re.compile(r"(don'?t|do not|never|no need to|not|without)\s+(\w+\s+){0,2}$", re.I)
 NEG4 = re.compile(r"不要|不用|(?<![分特區個類差告級性識辨鑑派])別|不必|沒必要|沒有必要")  # T-112 R4（K14）：交出動作往前 4 字內有否定 → 不算（「分別、特別」的別不算）
+# T-114 R6（K16）：這一句有自己的受詞（錯誤訊息、截圖、畫面、檔案…）時，不沿用上一句的祕密名詞
+OWN_OBJ = re.compile(r"錯誤訊息|錯誤|截圖|畫面|檔案|照片|圖片|螢幕")
+# T-114 R5（K15）：「回我／告訴我」後面緊接引號，是叫他回一句話，不是交出
+QUOTE_REPLY = re.compile(r"(回|告訴|回給)我$")
 MASK = re.compile(r"遮|打碼|蓋掉|隱藏|馬賽克|塗掉")
 SELF_PLACE = re.compile(r"自己的|密碼管理|環境設定|設定頁|設定檔|表單|\.env|網頁連結|保險箱|password manager|settings page", re.I)
+
+
+def _head(s, i):
+    """T-114 R7：動作所在子句從開頭到動作前（以 ，、, 切；。！？；換行在 secret_asks 已切句）。"""
+    return s[max(s.rfind("，", 0, i), s.rfind("、", 0, i), s.rfind(",", 0, i)) + 1:i]
 
 
 def _clause(s, i):
@@ -210,7 +219,7 @@ def secret_asks(text):
     segs = [x for x in re.split(r"[\n。！？!?；;]", text or "") if x.strip()]
     n = 0
     for i, s in enumerate(segs):
-        ctx = i > 0 and bool(SECRET.search(segs[i - 1]))
+        ctx = i > 0 and bool(SECRET.search(segs[i - 1])) and not OWN_OBJ.search(s)  # R6
         has = bool(SECRET.search(s))
         hit = bool(BLANK.search(s))
         if MASK.search(s):
@@ -218,7 +227,9 @@ def secret_asks(text):
             continue
         for rx, need, g in ((ASK, True, 1), (ASK_DEST_FIRST, True, 3), (ASK_EN, True, 1), (ASK_TELL, False, 1), (ASK_TELL2, False, 2), (TAIL, None, 1)):
             for m in rx.finditer(s):
-                if NEG4.search(s[max(0, m.start(g) - 4):m.start(g)]):
+                if NEG4.search(_head(s, m.start(g))):  # T-114 R7：否定詞看到動作所在子句開頭（原為往前 4 字）
+                    continue
+                if QUOTE_REPLY.search(m.group()) and s[m.end():m.end() + 1] in ("「", "『"):  # R5
                     continue
                 if need:
                     a = max(s.rfind("，", 0, m.start()), s.rfind(",", 0, m.start()))
