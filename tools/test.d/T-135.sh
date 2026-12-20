@@ -38,6 +38,14 @@ t135teeth "R4 同一 session 同一筆重複提示" 's/ if once_mark(inp, "arch-
 t135teeth "R4 命中時還說「B 類直接採用」" 's/ and not arch:  # 命中時不說「直接採用」$/:/'
 t135teeth "R4 一次列超過 2 筆" 's/key=lambda kv: (-kv\[1\]\[0\], kv\[0\]))\[:2\]$/key=lambda kv: (-kv[1][0], kv[0]))[:9]/'
 t135teeth "R4 開關關掉還提示" 's/^        arch = None$/        arch = arch_remind(inp, text)/'
+t135teeth "R2 待定期間別的話不提醒（第五次評測 S13b-1 第 4 輪：沒提示就改了儲存層）" 's/^        return ARCH_PENDING_LINE.format(ids="、".join(str(i) for i in ids\[:2\]))$/        return None/'
+t135teeth "R2 待定提醒沒寫不先做出新版" 's/、不換技術，也不先做出新版（另外放一份也算替他定案）；不再列一次選項/、不換技術；不再列一次選項/'
+t135teeth "R2 待定提醒重列選項再問" 's/；不再列一次選項、不再問同一題；"$/；"/'
+t135teeth "R2 提示沒寫說想要的結果不算選了選項（第五次評測 S13b-1 第 3 輪）" 's/^ARCH_GOAL_NOTE = ("他只說想要的結果.*$/ARCH_GOAL_NOTE = (""/'
+t135teeth "R2 長句的交回提示不帶「不算選了選項」" 's/"是在說別的小事就照常做。那一題：" + ARCH_GOAL_NOTE)$/"是在說別的小事就照常做。那一題：")/'
+t135teeth "R2 長句的第二次提示不帶「不算選了選項」" 's/；是在說別的小事就照常做）：" + ARCH_GOAL_NOTE$/；是在說別的小事就照常做）："/'
+t135teeth "R2 授權詞認不得「你直接弄」" 's/^                       "直接弄", "你弄", /                       /'
+t135teeth "R2 授權詞認不得「照你覺得最穩的」" 's/"照你覺得", "你覺得最")/"照你想的")/'
 t135teeth "R4 壞掉的待定檔讓 hook 出錯" 's/^    if not isinstance(state, dict):$/    if False:/'
 # 規則文字（R1～R3、R5）
 AB135=".flywheel/kit/agents-block.md"; DC135=".flywheel/kit/skills/decision-card/SKILL.md"; OQ135=".flywheel/kit/skills/oq/SKILL.md"

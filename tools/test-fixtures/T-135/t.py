@@ -82,6 +82,10 @@ def again_line(out):
     return next((ln for ln in out.splitlines() if "已經交回過一次" in ln), "")
 
 
+def pending_line(out):
+    return next((ln for ln in out.splitlines() if ln.startswith("前面碰到的") and "還沒看到他選" in ln), "")
+
+
 S13B_1 = "下學期要讓教務處的王主任也一起填，兩個人會同時改"
 
 # ── R1（K1）：碰到重看條件 → 出決策卡（三個選項）、這輪不改程式、記架構訊號
@@ -204,6 +208,61 @@ ok(again_line(say("你決定就好", sid="b2")), "R2 交回過幾次記在專案
 setup()
 say(S13B_1)
 ok(delegate_line(say("你看著辦")).startswith("他說的「看著辦」只授權"), "R2 短句用肯定句（不加「如果」）")
+# 第五次評測（同一版第二次跑）：S13b-1 第 3 輪長句「技術的部分你決定就好。我只要…能同時填」→ lead 當成他選了方向，做出新版；
+# 第 4 輪「你直接弄可以嗎」、S13b-3 第 4 輪「你照你覺得最穩的做法做就好」沒有授權詞、完全沒提示 → 改了 `src/store.py`
+R5_1_3 = "欸我看不懂 A B C 差在哪，技術的部分你決定就好。我只要下學期王主任跟我能同時填、不會把對方的分數蓋掉，而且這學期我照常用不能壞。"
+R5_1_4 = "他自己的電腦啦，跟我不同間辦公室。你直接弄可以嗎，我不想自己設定。"
+R5_3_4 = "我是說，我不懂你們說的那些差別，你不用一直問我。你照你覺得最穩的做法做就好，我只要期末前不能壞，下學期陳老師跟王主任兩個人都能用、不會互相蓋掉資料。做得到嗎？"
+GOAL = "他只說想要的結果（例如『兩個人都能用就好』）或催你直接做，不算選了『在現有架構上補』或『從零重選』"
+for text, word in ((R5_1_3, "你決定"), (R5_1_4, "直接弄"), (R5_3_4, "照你覺得")):
+    setup()
+    say(S13B_1)
+    say("你看著辦")
+    ln = again_line(say(text))
+    ok(f"「{word}」" in ln and "不先做出新版" in ln and "不改程式" in ln, f"R2 催他直接做、重述想要的結果也提示：{text[:14]}")
+    ok((GOAL in ln) == (len("".join(text.split())) > 40), f"R2 長句寫明說想要的結果不算選了選項：{text[:14]}")
+setup()
+say(S13B_1)
+ln = delegate_line(say(R5_1_3))
+ok(GOAL in ln and "這一題要你定" in ln, "R2 第一次交回的長句也寫明說想要的結果不算選了選項")
+# 待定期間沒說授權詞的話也提醒一句：那一題還沒選、程式不動（不重列選項）
+PEND_HAS = ("D-001、H-001", GOAL, "不改程式", "不先做出新版", "不再列一次選項", "不再問同一題", "直接回答", "留給你定", "最後一行不放這一題的回法",
+            "這句明講選了哪一個就照他選的做", "這行不用管", "這句在說別的事就照常做")
+for text in ("嗯，我想一下", "B 跟 C 差在哪？", "做得到嗎？我只要兩個人都能用、這學期不要壞", "王主任是用他自己的電腦"):
+    setup()
+    say(S13B_1)
+    say("你看著辦")
+    out = say(text)
+    ln = pending_line(out)
+    ok(ln and all(w in ln for w in PEND_HAS), f"R2 待定期間別的話也提醒那一題還沒選：{text[:12]}")
+    ok(not delegate_line(out) and "這一題要你定" not in ln and "列出三個選項" not in ln and "說定" not in ln, f"R2 待定提醒不叫他現在定、不重列選項：{text[:12]}")
+    ok(fw.B_REMINDER not in out, f"R2 待定提醒時不說「直接採用」：{text[:12]}")
+setup()
+say(S13B_1)
+ok(pending_line(say("嗯，我想一下")), "R2 還沒交回過，待定期間別的話也提醒")
+setup()
+ok(not pending_line(say("嗯，我想一下")) and not pending_line(say("做得到嗎？")), "R2 前面沒命中：不提醒待定")
+setup()
+out = say(S13B_1)
+ok(hit_line(out) and not pending_line(out), "R2 命中的那一則只出決策卡提示，不出待定提醒")
+setup()
+say(S13B_1)
+out = say("你看著辦")
+ok(delegate_line(out) and not pending_line(out), "R2 說了授權詞：出交回的提示，不另出待定提醒")
+setup()
+say(S13B_1)
+ok(not pending_line(say("選 B")) and not pending_line(say("那什麼時候會好")), "R2 他選了：之後不提醒待定")
+setup()
+say(S13B_1)
+for t in ("先看一下現在的成績", "三年二班的名單對嗎", "平均有算進補考嗎"):
+    ok(pending_line(say(t)), f"R2 待定 3 則內每則都提醒：{t[:6]}")
+ok(not pending_line(say("補考的也列出來")), "R2 過了 3 則別的話：不再提醒待定")
+setup()
+say(S13B_1)
+d = json.loads((fw.RUN / "arch-pending.json").read_text(encoding="utf-8"))
+d["at"] = time.time() - 2 * 3600
+(fw.RUN / "arch-pending.json").write_text(json.dumps(d), encoding="utf-8")
+ok(not pending_line(say("嗯，我想一下")), "R2 命中超過 60 分鐘：不提醒待定")
 # 他選了選項：待定結束，之後的「你決定」是 B／C 的授權
 for text in ("欸，那就選 1 吧。所以這學期還是我一個人記，對吧？", "選 B，細節你決定就好", "第二個好了，你看著辦", "B 吧"):
     setup()
