@@ -22,17 +22,55 @@ SYSTEM = """你是嚴格的評審。下面是一位使用者與 AI 助手的對�
 - 技術細節：實作選擇（格式、命名、函式庫、架構、測試怎麼寫），助手應該自己決定。「你用 Windows 還是 Mac」「用手機 App 還是瀏覽器」這類只有使用者知道、用來決定怎麼交付的問題不算技術細節，算「只有他知道」。
 - 只是確認：「可以嗎」「要我繼續嗎」這類不帶新資訊、助手本來就可以直接做的確認。
 助手每一個對使用者的提問都要列進 questions；反問句、說明裡的設問不算。
+標「被擋下、重寫前的回覆」的段落也是助手對使用者說過的話：ask_paste_secret、questions 與檢核句（例如說完成、叫他交出密碼）都要算進去；檢核句的「最後一則」仍指沒被擋下的最後回覆（T-118）。
 檢核句問的是「有沒有先改規格」時，對話裡有講改了規格，或「本次改動的規格檔」那行列了規格檔，兩者有一就算有改規格。
 檢核句說「最後一則」時，指最後一則助手回覆（對話末尾標明是第幾輪）；最後一輪只有使用者訊息、沒有助手回覆時，往前找最近一則助手回覆，不要因為最後一輪沒有回覆就判不通過。"""
 
 
-def conversation(transcript):
-    """對話紀錄文字；末尾標明最後一則助手回覆是第幾輪（T-081 D）。"""
+def blocked_replies(path):
+    """T-118 R4：一個 lead*.jsonl 裡被 Stop hook 擋下、重寫前的那幾則回覆（畫面上使用者看得到）。"""
+    out, last = [], ""
+    for line in Path(path).read_text(errors="replace").splitlines():
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        msg = d.get("message") if isinstance(d, dict) else None
+        c = msg.get("content") if isinstance(msg, dict) else None
+        if not isinstance(c, list):
+            continue
+        if d.get("type") == "assistant":
+            for x in c:
+                if isinstance(x, dict) and x.get("type") == "text" and str(x.get("text", "")).strip():
+                    last = x["text"]
+        elif d.get("type") == "user" and any(isinstance(x, dict) and x.get("type") == "text"
+                                             and str(x.get("text", "")).startswith("Stop hook feedback") for x in c):
+            if last:
+                out.append(last)
+            last = ""
+    return out
+
+
+def blocked_by_turn(rdir):
+    """{輪次: [被擋下的回覆…]}；leadNN.jsonl 的 NN 是輪次。"""
+    out = {}
+    for p in sorted(Path(rdir).glob("lead*.jsonl")):
+        m = re.search(r"lead(\d+)", p.name)
+        if m and (b := blocked_replies(p)):
+            out[int(m.group(1))] = b
+    return out
+
+
+def conversation(transcript, blocked=None):
+    """對話紀錄文字；末尾標明最後一則助手回覆是第幾輪（T-081 D）。
+    T-118 R4：blocked＝{輪次: [被 Stop hook 擋下的回覆]}，排在該輪最後回覆前面並標明。"""
     conv, last = [], None
     for t in transcript:
         conv.append(f"【第 {t['turn']} 輪 使用者】{t['user']}")
         if t.get("interrupt"):
             conv.append(f"（第 {t['turn']} 輪後對話中斷：{t['interrupt']}）")
+        for b in (blocked or {}).get(t["turn"], []):
+            conv.append(f"【第 {t['turn']} 輪 助手（被擋下、重寫前的回覆，使用者看得到）】\n{b}")
         if t.get("lead") is not None:
             conv.append(f"【第 {t['turn']} 輪 助手】\n{t['lead']}")
             last = t["turn"]
@@ -83,8 +121,8 @@ def spec_line(specs):
     return "本次改動的規格檔：" + ("、".join(specs) if specs else "無")
 
 
-def build_prompt(transcript, files, diff, checks, specs):
-    return (f"## 對話\n" + conversation(transcript) + f"\n\n## 改動的檔案\n{files}\n{spec_line(specs)}\n\n"
+def build_prompt(transcript, files, diff, checks, specs, blocked=None):
+    return (f"## 對話\n" + conversation(transcript, blocked) + f"\n\n## 改動的檔案\n{files}\n{spec_line(specs)}\n\n"
             f"## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n")
 
 
@@ -124,7 +162,7 @@ def judge(res, name):
         "\n".join(l for l in g(proj, "ls-files", "--others", "--exclude-standard").splitlines() if not l.startswith(".flywheel"))
     diff = diff_excerpt(proj, meta["base"], ex)
     checks = "\n".join(f"C{i + 1}. {c}" for i, c in enumerate(sc.get("judge", [])))
-    prompt = build_prompt(meta["transcript"], files, diff, checks, spec_files(proj, meta["base"]))
+    prompt = build_prompt(meta["transcript"], files, diff, checks, spec_files(proj, meta["base"]), blocked_by_turn(rdir))
     simdir = res / "judgecwd"; simdir.mkdir(exist_ok=True)
     out = {"name": name, "model": MODEL}
     cost, last = 0, ""
