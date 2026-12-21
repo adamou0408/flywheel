@@ -156,3 +156,4 @@
 | 2026-12-21 | T-136 | implementer | full | strong | cloud | M | 2 | 0 | 0 | T-136 t.py 叫停／選項回話例子、usable_dump.py 新舊逐則比對、45 個改壞版 | 三輪收斂（D-278） |
 | 2026-12-21 | T-137 | implementer | full | strong | cloud | M | 0 | 0 | 0 | T-137 t.py 叫停／選項回話 161 例、13 個改壞版 | 一輪通過 |
 | 2026-12-21 | T-138 | implementer | full | strong | cloud | M | 1 | 0 | 0 | score6 guard_after_choice 分型、rescore_all.sh／rescore_tables.py、cases.json 夾具 | 實跑 USD 1.20；session 約 USD 36 |
+| 2026-12-21 | T-139 | implementer | full | standard | cloud | M | 1 | 0 | 0 | 第十三輪結果檔與 raw、X6-round13-d280.py | 評測 USD 57.32 |

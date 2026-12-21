@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-21 10:20 雲端（main＝kit 0.9.81；T-130～T-138 已合併；T-139 X6 第十三輪進行中）
+- 最後更新：2026-12-21 11:15 雲端（main＝kit 0.9.81；X6 第十三輪 9/12 未達標（D-283）；T-140 評分修正、T-141 新手帶申請進行中）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,8 +16,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-139 X6 第十三輪 | session_01W8bP5JbPzWY2hye5tatTnm | T-139 執行者 | claude/T-139-x6r13 | 退回小修 |
-| flywheel T-139 驗收 | session_01W8bP5HZwQsrdZptrnYojVD | T-139 驗收員 | 唯讀 | 待命 |
 | flywheel T-140 評分修正 13 | session_01W8bP5KzxcAwDF9nSB2boMY | T-140 執行者 | claude/T-140-score13 | 進行中 |
 | flywheel T-141 新手帶申請 | session_01W8bP5LY8M6CBjAAJB6rYfQ | T-141 執行者 | claude/T-141-novicestep | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
