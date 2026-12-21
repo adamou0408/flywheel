@@ -31,17 +31,20 @@ CLOSESTAND = "這次交的是替身版"  # T-125 R3：CLOSE_STAND_REASON
 REPORT = "report=milestone：這類進度只寫檔"  # T-127：REPORT_REASON（lead 轉述子 session 進度）
 SECRETFIX = "這則回覆要帶補救四步"  # T-130 R3：SECRET_FIX_HEAD（他這一輪貼了像密碼的內容，回覆缺補救四步或說已刪除）
 USABLE = "先交不需要帳號的可用版本"  # T-134 R6：USABLE_REASON（新手要等別人或自己申請帳號、沒有可用版本）
+REASKDUNNO = "這題他說過不知道"  # T-125：REASK_DUNNO_REASON（原本沒數，T-139 補；另列，不併入 reask）
+REASKPLAIN = "他說看不懂：『"  # T-125：REASK_PLAIN_REASON（同上）
+ENGLISH = "回覆開頭是英文"  # ENGLISH_HEAD_REASON（同上）
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
          ("allow", ALLOW), ("boundary", BOUNDARY), ("taskopen", TASKOPEN),
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
          ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
-         ("usable", USABLE))
+         ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
-           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "autonovice": 0, "after2": None}
+           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [], "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         for ln in open(f, encoding="utf-8"):
