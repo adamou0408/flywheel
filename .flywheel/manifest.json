@@ -5,7 +5,7 @@
     ".claude/skills/fly-build-loop/SKILL.md": "89d9c93a453a73df6b52e1fc09af1e2e3704edcacf3ad296184cf76c7b0de5ff",
     ".claude/skills/fly-change-triage/cases.md": "e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855",
     ".claude/skills/fly-change-triage/SKILL.md": "c353389a790b76eb21ef5ccdd9feb8526ec82ee8bb1a062ebe48eda6e0661d0d",
-    ".claude/skills/fly-decision-card/SKILL.md": "24d9ca5706cb17f867633a65e63aa4db334204eedac6644a32ddaf38d087d86b",
+    ".claude/skills/fly-decision-card/SKILL.md": "01c17719a541111640a81b4b9f4059b40d272392b31fd815f4dd8fb23990cc9a",
     ".claude/skills/fly-example-mapping/SKILL.md": "c4d36d5ed36080bcea3b732741640a6d55b009acac46d61068e739afc93fc87a",
     ".claude/skills/fly-handoff/SKILL.md": "db455a79e17935016c291c7c1b13e2d9ecf57c3fcf8f3205de230fb8691f1d10",
     ".claude/skills/fly-onboard/cases.md": "c6bdf8b8bf63cc2a4733562b0bd5759d8098e8f360551a72aabcac0e3b821f9c",
@@ -26,7 +26,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": false,
-      "sha": "89b62953371dc3a439c40d8e7b686726208ee4a18f3d6856e9ca22a033bbaadf"
+      "sha": "454a52509d71c430e856c9edb708b9fb38992b987225b6249b2d1031ce5e7497"
     },
     "CLAUDE.md": {
       "created": true,
@@ -49,7 +49,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.81",
+  "version": "0.9.82",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

@@ -21,7 +21,7 @@ check "T-111 R1：channel secret、user ID 與 token 同句、share … with me�
 # 例3（R2）：新手第一次教申請就擋
 a111 新手
 t107tr "$O111/s1.jsonl" "收到，先做替身版。" "$SU1"
-check "T-111 例3（R2）：新手 session 第一則就教申請帳號 → 擋，要求停在替身版、收尾還差提一次" "TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版，不教申請步驟'"
+check "T-111 例3（R2）：新手 session 第一則就教申請帳號 → 擋，要求這則只留一步（T-141 R1 改；原：停在替身版、不教申請步驟）" "TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則只留一步'"
 check "T-111 R2：同一 session 第二次 → 不再擋" "! TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版'"
 t107tr "$O111/s2.jsonl" "收到，先做替身版。" "做好了：替身版提醒｜怎麼用：打開網頁｜還差：要接真的 LINE 時再申請帳號"
 check "T-111 例3（R2）：收尾「還差：要接真的 LINE 時再申請帳號」→ 不擋" "! TP='$O111/s2.jsonl' ST107 n2 | grep -qF '這則停在替身版'"

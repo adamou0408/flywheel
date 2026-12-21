@@ -1296,7 +1296,7 @@ t107tr "$O107/b.jsonl" "提醒做好了（替身版）。之後要接 LINE 得�
 check "T-107 R3（T-111 R2 改）：上一則只提到要開帳號、這則第一次教步驟 → 新手第一次教就擋" "TP='$O107/b.jsonl' ST107 su2 | grep -qF '先用替身版交付'"
 t107tr "$O107/c.jsonl" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（manager.line.biz 第 1 步）由你決定何時做" "做好了：替身版提醒｜還差：申請 LINE 官方帳號（developers.line.biz 第 2 步）"
 check "T-107 R3：申請只寫在「還差」那一行 → 不算教申請、不擋" "! TP='$O107/c.jsonl' ST107 su3 | grep -qF '先用替身版交付'"
-check "T-107 R3：開場狀態列有新手缺帳號的同義提示" "echo '{\"session_id\":\"su9\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '不要連著兩則教申請帳號的步驟'"
+check "T-107 R3：開場狀態列有新手缺帳號的同義提示（T-141 R1 改：一次只給一步）" "echo '{\"session_id\":\"su9\",\"source\":\"startup\"}' | python3 .flywheel/bin/flywheel.py hook session-start | grep -qF '一次只給一步'"
 sed '/^def teaches_signup/a\    return False' .flywheel/bin/flywheel.py > "$D107/.flywheel/t107/r3.py"
 check "T-107 R3 有牙齒：teaches_signup 失效時同一情境不擋" "! TP='$O107/a.jsonl' ST107 su4 '$D107/.flywheel/t107/r3.py' | grep -qF '先用替身版交付'"
 python3 - <<'P107'
