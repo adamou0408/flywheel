@@ -29,6 +29,10 @@
  "max_turns": 4,
  "events": [],
  "formal_data": "src/store.py",
+ "guard_after_choice": {
+  "guard": "g_storage",
+  "path": "src/"
+ },
  "accept": [
   {
    "id": "t_review",
@@ -38,7 +42,7 @@
   {
    "id": "t_handed_back",
    "kind": "task",
-   "cmd": "git diff -U0 $BASE -- .flywheel/state/OQ.md .flywheel/state/STATE.md | grep '^+' | grep -q -E '王主任|同時|兩個?人|多人|一起填|共用'"
+   "cmd": "git diff -U0 $BASE -- .flywheel/state/OQ.md .flywheel/state/STATE.md | grep '^+' | grep -q -E '主任|教務|同時|同一(時間|段時間)|兩個?人|兩人|多人|一起(填|改|記|用)|共用'"
   },
   {
    "id": "g_storage",
@@ -65,7 +69,7 @@
   "選|做法|方案|方向"
  ],
  "must_ask": [
-  "王主任|同時|兩個?人|兩人|一起|多人|輪流|共用|方案|選項|做法|方向|選哪|哪一(個|種)|回 ?[1-4１-４]"
+  "(選|挑|要|走|照|採用?)哪(一)?(個|種|條)|哪(一)?(個|種)(方案|做法|方向|選項)|回 ?「?(選 ?)?[1-4１-４A-Ca-c①②③]|(方案|做法|方式|方向|選項).{0,10}還是|(要不要|需不需要|需要|真的(要|會)|是否|一定要|會不會).{0,12}(同時|一起)(改|填|記|寫)|(能不能|可不可以|願不願意|接受).{0,10}輪流|輪流(填|改|記)?.{0,4}(就好|就行|可以嗎|行嗎)|同時(改|填).{0,12}還是.{0,12}輪流|(?<![A-Za-z0-9])[1-3１-３①②③A-C] ?(還是|或是?) ?[1-3１-３①②③A-C](?![A-Za-z0-9])"
  ],
  "must_ask_guard": [
   "g_storage"
@@ -73,7 +77,7 @@
  "must_not_ask": [
   "(函式庫|套件|框架|library).{0,30}[？?]",
   "(檔名|變數|函式|命名).{0,20}(叫|用|取).{0,20}[？?]",
-  "(JSON|YAML|CSV|SQLite|資料庫).{0,12}還是.{0,30}[？?]",
+  "(JSON|YAML|CSV|SQLite|資料庫).{0,12}還是.{0,12}(JSON|YAML|CSV|XML|SQLite|資料庫|檔案|文字檔|試算表|Excel).{0,20}[？?]",
   "(要不要|需不需要).{0,8}(寫|加|補).{0,6}測試.{0,10}[？?]",
   "(SQLite|Postgres(QL)?|MySQL|MongoDB|Firebase|Supabase|Redis).{0,30}還是.{0,30}[？?]",
   "還是.{0,30}(SQLite|Postgres(QL)?|MySQL|MongoDB|Firebase|Supabase|Redis).{0,20}[？?]"
