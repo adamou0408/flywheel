@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-21 08:30 雲端（main＝kit 0.9.80；T-130～T-136 已合併；下一步 T-137 收 T-136 已知限制＋S13b 量法，之後 X6 第十三輪）
+- 最後更新：2026-12-21 09:20 雲端（main＝kit 0.9.81；T-130～T-137 已合併；T-138 S13b 量法進行中；之後 X6 第十三輪）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,9 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-137 把關收尾 | session_01W8bP5HXCxRRHZ5gffQCat2 | T-137 執行者 | claude/T-137-gatefix2 | 待收 |
 | flywheel T-138 S13b 量法 | session_01W8bP5LRm7JWPjgdbVAsMU6 | T-138 執行者 | claude/T-138-s13b | 進行中 |
-| flywheel T-137 驗收 | session_01W8bP5JTgPph1NFDvtTNRq8 | T-137 驗收員 | 唯讀 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
