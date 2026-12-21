@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.80
-updated: 2026-12-20
+version: 0.9.81
+updated: 2026-12-21
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.80 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.81 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b2413ddf9622b166bac5b6d6d36880049907d11fd20b914f874fb4042ed503ba`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `5b43f1b8a4ed535de6ef822698f6b5cfe7dc8b63f766c86a67f273aac2be30c6`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4274,6 +4274,8 @@ def record_user_head(text) -> None:
     """T-111 R4：把專案前 3 則使用者訊息存進 run/user-head.json，給邊界提醒與程度判定用。"""
     if not isinstance(text, str) or not text.strip():
         return
+    if ARCH_SYSNOTE.match(text):  # T-137 R5：系統通知（背景工作完成、未讀通知）不是他說的話，不佔前 3 則
+        return
     f = run_file("user-head.json")
     try:
         heads = json.loads(f.read_text(encoding="utf-8")) if f.exists() else []
@@ -4893,16 +4895,33 @@ USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|�
                          r"照(?:常|舊|原來)|按(?:一下|「|送出|傳送|按鈕)|自己按|一封一封|點(?:一下|兩下|連結)|"
                          r"(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|貼給(?:你|妳|您)|我就貼|拍照傳給我|拍(?:一)?張[^，。｜\n]{0,16}傳給我|"
                          r"不用[^，。｜\n]{0,6}也(?:可以|能)用|先(?:記|寫|存)在|先給(?:你|妳|您)[^，。｜：\n]{0,10}用[：:，。]")  # 後兩行：已經在對話裡給他看、拍照傳來就能用、先記在檔案裡、這則就先給他今天能用的
-USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)"
+USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再(?:說|弄|做|找(?:你|妳|您)|跟(?:你|妳|您)說)?|改天再(?:說|弄|做)"
                           r"|(?:明天|下次|晚點|改天|之後|回頭)再(?:說|弄|做)|到這裡就好|先這樣|先不(?:弄|做)了"
                           r"|我(?:現在|今天|最近|真的)*沒空|我(?:要|得|該)(?:先)?下班|我(?:要|得)(?:先)?去忙")  # 他自己叫停（後兩行：T-136 R3）
 _PAUSE_TAIL = re.compile(r"[，,、\s]*(?:好嗎|可以嗎|行嗎|好不好|可不可以|吧)[?？。!！～~\s]*$")  # 結尾的客氣話：「先停一下好嗎」還是叫停
 _PAUSE_SPLIT = re.compile(r"[，,、。！!；;～~\s]+")  # 小句怎麼切（問號不切：帶問號的小句不在下面的清單裡，照擋）
 _PAUSE_FILL = r"(?:好了?|那就?|今天|現在|還是|我們?|你|妳|您|就|先|了|啦|吧|喔|哦|啊)*"
 _PAUSE_ONLY = re.compile(  # 一小句只能是這三種話之一（〓 是叫停詞）
-    _PAUSE_FILL + r"(?:〓(?:一下|再(?:說|弄|做)|好了|就好|了|啦|吧|喔|哦|啊|子)*)*"  # 叫停詞，前後只有「好、那、今天、我、了」這類話
+    _PAUSE_FILL + r"(?:〓(?:一下|再(?:說|弄|做|找(?:你|妳|您)|跟(?:你|妳|您)說)|它|好了|就好|了|啦|吧|喔|哦|啊|子)*)*"  # 叫停詞，前後只有「好、那、今天、我、了」這類話
     r"|(?:我|客人|人)(?:現在|今天|真的|有點|還|要|得|先|去|在|很|太)*(?:忙|累|來了|顧店|有事|電腦前再說)(?:了|啦)?"  # 講自己的狀況：我要去顧店、客人來了
     r"|(?:改天|明天|下次|晚點|之後|回頭)(?:吧|啦|好了)?")  # 我沒空，改天
+
+
+_PAUSE_FILLONLY = re.compile(_PAUSE_FILL)
+_PAUSE_ALSO = re.compile(  # T-137 R2：叫停詞旁邊可以有的小句——應聲、客氣收尾、他自己的狀況（接小孩、吃飯、接電話、想一想、累、沒空）
+    r"(?:嗯+|[Oo][Kk]|好)(?:了|啦|吧|喔|哦|啊)*|喔|哦|啊"
+    r"|(?:謝謝(?:你|妳|您)?|謝啦|辛苦了|掰掰|拜拜|就這樣)(?:了|啦|喔|哦|囉)?"
+    r"|我?(?:現在|今天|等一下|要|得|先|去)*(?:接個?(?:小孩|電話)|吃個?飯|想一想)(?:了|啦)?"
+    r"|(?:今天|現在)?(?:真的|有點|很|太|好)*累(?:了|啦)?"
+    r"|(?:現在|今天|最近|真的)*沒空(?:了|啦)?")
+
+
+def _pause_clause(c) -> bool:
+    """T-137：一小句算不算叫停的一部分。有叫停詞（〓）的照 T-136 的樣子比；沒有叫停詞的小句，只有「你／現在／今天／那就／還是／就／先」
+    是省略動詞的要求（「我沒空，你先」「我要下班了，就現在」），不算（R1）；應聲、客氣收尾、他自己的狀況才算（R2）。"""
+    if "〓" in c or not c:
+        return bool(_PAUSE_ONLY.fullmatch(c))
+    return bool(_PAUSE_ALSO.fullmatch(c) or (_PAUSE_ONLY.fullmatch(c) and not _PAUSE_FILLONLY.fullmatch(c)))
 
 
 def usable_paused(user: "str | None") -> bool:
@@ -4910,7 +4929,7 @@ def usable_paused(user: "str | None") -> bool:
     每一小句都只能是叫停詞（前後只有語氣詞）、講自己的狀況、或「改天」，才算叫停。
     叫停詞旁邊還有別的話（原因後面的要求、轉述、否定、發問、說的是別的事）一律不算；拿不準就不算（照擋）。"""
     rest = USABLE_PAUSE.sub("〓", _PAUSE_TAIL.sub("", user or ""))
-    return "〓" in rest and all(_PAUSE_ONLY.fullmatch(c) for c in _PAUSE_SPLIT.split(rest))
+    return "〓" in rest and all(_pause_clause(c) for c in _PAUSE_SPLIT.split(rest))
 
 
 _USABLE_PLACE = re.compile(r"[^，。！？!?\n｜]{0,12}?(?:這個檔|這份|檔案|檔[：:]|\.[A-Za-z]{2,5}|對話|這裡|這邊|電腦|手機|表|資料夾|桌面|本子|筆記|紙)")  # 「先記在」後面要接檔案或位置
@@ -5575,6 +5594,8 @@ def looks_novice(text) -> bool:
 def novice_guess(text, said_assist: bool) -> "str | None":
     """沒有 assist 鍵時只判斷專案的第一句，判斷後寫標記檔不再判斷；R4 那行已印就不重複（H-011 R5）。"""
     if "assist" in project():
+        return None
+    if isinstance(text, str) and ARCH_SYSNOTE.match(text):  # T-137 R5：系統通知不拿來猜，也不用掉這一次機會
         return None
     mark = run_file("assist-guessed")
     if mark.exists():
@@ -6759,16 +6780,26 @@ ARCH_CHOICE_MORE = re.compile(  # T-136 R7：不說「選 A」的選法（那就
     r"|選[一二三](?![個下種項些點])"
     r"|選(?:中間|最後|最前面|最上面|最下面|上面|下面|前面|後面)(?:那|這)?(?:一)?個?"
     r"|在現有[^，,。！!？?]{0,8}補|(?:那就|就|還是|先)補(?:$|[，,。！!吧啦]|好了|就好)"
-    r"|(?:先)?不(?:要|用)?改|維持(?:現在|現狀|原樣|這樣)|先繞過"
+    r"|(?:先)?不(?:要|用)?改|維持(?:現在|現狀|原樣|這樣|原本|原來|現有)?|先繞過"
+    r"|(?:^|(?<=[，,。！!；;]))[A-Ca-cＡ-Ｃ](?:吧|啦|好了|就好)(?=$|[，,。！!；;])"  # T-137 R3：「A 不要，B 吧」「C 好了，…」（只收字母＋語氣詞，後面要是句尾或標點：「B 吧檯」不算）
     r"|(?:整個|全部|乾脆)?(?:重新(?:設計|選|做|來)|重做|砍掉重練)|從零")
 ARCH_CHOICE_NO = re.compile(r"(?:不要|不想|不用|不會|不能|不必|別|不)選?$")  # 前面緊接否定：不要選 3、我不選第一個
 ARCH_CHOICE_NO_AFTER = re.compile(r"(?:就|先|都)?(?:不要|不用|不行|不好|不考慮|免了)(?:$|[，,。！!了吧啦])|太(?:貴|久|慢|難|麻煩|複雜|花)")  # 否定寫在選項後面：第三個不要，太貴
 ARCH_CHOICE_CMP = re.compile(r"[^那就我想看得，,。！!？?；;](?:還是|或是|或|跟|和|、)$")  # 前面在比較：選二還是選三（「我想還是重做」是偏好，不是比較）
 ARCH_CHOICE_ACT = re.compile(r"不(?:要|用)?改|維持|重新|重做|砍掉重練")  # 這幾種說法要看在說什麼：「字體先不用改」「這張圖重做一下」說的是別的東西
-ARCH_CHOICE_SELF = re.compile(r"(?:那就?|就|還是|我們?|先|都|乾脆|好吧?|嗯|喔|哦|啊|我想|我看|我覺得|我選|這題|這件事|架構|做法|方式|方案|現在的|原本的|原來的|整個|全部|的話)*")  # 前面只有這類話才算在回這一題
-ARCH_CHOICE_TAIL = re.compile(r"(?:現在這樣|現在的(?:做法|方式|架構|樣子)?|現狀|原樣|原本的(?:做法|方式|架構)?|這樣|設計|一個|一次|一遍)?"
+ARCH_CHOICE_SELF = re.compile(r"(?:那就?|就|還是|我們?|先|都|乾脆|好吧?|嗯|喔|哦|啊|我想|我看|我覺得|我選|這題|這件事|架構|做法|方式|方案|現在的|原本的|原來的|整個|全部|的話|老實說|我決定|暫時|目前|直接)*")  # 前面只有這類話才算在回這一題
+ARCH_CHOICE_TAIL = re.compile(r"(?:(?:整個|全部)?的?(?:做法|方式|架構)|的樣子|現在這樣|現在的(?:做法|方式|架構|樣子)?|現狀|原樣|原本的(?:做法|方式|架構)?|這樣|設計|一個|一次|一遍)?"
                               r"(?:就好|好了|吧|了|啦|喔|哦|啊|呢)*(?:$|[，,。！!；;\s])")  # 後面只能接這些才算在回這一題：不改密碼、重做昨天的報告說的是別的東西
 ARCH_CHOICE_Q = re.compile(r"[^，,。！!；;？?]*(?:嗎|[?？]|多久|差在哪|差別|什麼|怎麼|怎樣|會不會|是不是|的話|還是|或)")  # 同一小句後面在問、在比
+
+
+ARCH_CHOICE_LOST = re.compile(r"[^，,。！!；;？?]*(?:看不懂|聽不懂|不懂|不知道|不清楚|搞不清楚|分不出|不確定)")
+ARCH_CHOICE_BACK = re.compile(r"等一下|等等|等一等|慢著|不對|(?:[A-Ca-cＡ-Ｃ1-3１-３①②③]|選項|第[一二三1-3]個|那個|這個)(?:是|指)?(?:什麼|啥|哪)")
+
+
+def arch_choice_stands(s, m) -> bool:
+    """T-137 R4：選項後面同一小句說看不懂，或後面又喊等一下、不對、問某個選項是什麼 → 不算選了（那一題繼續等）。"""
+    return not ARCH_CHOICE_LOST.match(s, m.end()) and not ARCH_CHOICE_BACK.search(s, m.end())
 
 
 def arch_choice_about(s: str, m) -> bool:
@@ -6782,11 +6813,11 @@ def arch_choice_about(s: str, m) -> bool:
 def arch_chose(s: str) -> bool:
     """他這句有沒有明講選了哪一個：逐處看提到選項的地方，有一處不是在問、在比、在否定就算選了（『選②還是③？…好，選②』算選了）。"""
     if any(not ARCH_CHOICE_ASK.match(s, m.start()) and not ARCH_CHOICE_NO.search(s[:m.start()]) and not ARCH_CHOICE_NO_AFTER.match(s, m.end())
-           for m in ARCH_CHOICE.finditer(s)):
+           for m in ARCH_CHOICE.finditer(s) if arch_choice_stands(s, m)):
         return True
     return any(not ARCH_CHOICE_NO.search(s[:m.start()]) and not ARCH_CHOICE_CMP.search(s[:m.start()]) and not ARCH_CHOICE_Q.match(s, m.end())
                and not ARCH_CHOICE_NO_AFTER.match(s, m.end()) and arch_choice_about(s, m)
-               for m in ARCH_CHOICE_MORE.finditer(s))
+               for m in ARCH_CHOICE_MORE.finditer(s) if arch_choice_stands(s, m))
 
 
 def arch_first_seen(sid: str) -> bool:
@@ -7230,7 +7261,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.80
+0.9.81
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -10063,7 +10094,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-fef8f3ec95422058ba69d778594a962f37cd79a5ad264b2a6d58bdac9c4b9d9b  kit/VERSION
+966cafb2d5fc4b6e2b9e86b9fd4f711146d7b881bfa7722132a4f67bb8315b87  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
