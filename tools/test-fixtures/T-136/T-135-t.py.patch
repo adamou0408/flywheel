@@ -1,0 +1,23 @@
+--- a/tools/test-fixtures/T-135/t.py	2026-12-20 22:34:01.519435120 +0000
++++ b/tools/test-fixtures/T-135/t.py	2026-12-20 22:34:01.529282799 +0000
+@@ -357,5 +357,20 @@
+ ok(not delegate_line(say("你看著辦")) and hit_line(say(S13B_1)), "R4 待定檔壞掉：當作沒有，照常比對")
+ ok(not hit_line(say(12345)) and not hit_line(say("")), "R4 不是字串、空字串：不提示")
+ 
++# T-136 R7 連帶：三個改壞版（太泛的詞、引號裡的選項接「跟」、不是物件的待定檔）以前是靠暫存目錄裡 auto_set_novice 出錯才紅，補上自己的例子
++for t in ("這份資料超過我的想像，先幫我看一下", "檔案超過三個的話幫我處理一下", "系統支援手機嗎"):
++    setup()
++    ok(not hit_line(say(t)), f"R1 只對到太泛的詞不提示：{t[:8]}")
++for t in ("「選 2」跟原本的做法我分不出來，你再講一次", "你說的『選 B』和現在這樣我搞不清楚", "「選 2」、原本的做法，我都看不懂"):
++    setup()
++    say(S13B_1)
++    o = say(t)
++    ok(pending_line(o) and not chosen_line(o), f"R2 引號裡的選項後面接「跟、和、、」是在比，不算選了：{t[:10]}")
++for body in ("[1, 2]", '"字串"', "3"):
++    setup()
++    (fw.RUN / "arch-pending.json").write_text(body, encoding="utf-8")
++    ok(not delegate_line(say("你看著辦")) and not (fw.RUN / "hook-errors.log").exists(), f"R4 待定檔不是物件（{body}）：當作沒有，hook 不出錯")
++    ok(hit_line(say(S13B_1)), f"R4 待定檔不是物件（{body}）：之後照常比對")
++
+ print("T-135 例子：全部符合" if not bad else f"T-135 例子：{bad} 項不符")
+ sys.exit(1 if bad else 0)
