@@ -16,8 +16,9 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-137 把關收尾 | session_01W8bP5HXCxRRHZ5gffQCat2 | T-137 執行者 | claude/T-137-gatefix2 | 進行中 |
+| flywheel T-137 把關收尾 | session_01W8bP5HXCxRRHZ5gffQCat2 | T-137 執行者 | claude/T-137-gatefix2 | 待收 |
 | flywheel T-138 S13b 量法 | session_01W8bP5LRm7JWPjgdbVAsMU6 | T-138 執行者 | claude/T-138-s13b | 進行中 |
+| flywheel T-137 驗收 | session_01W8bP5JTgPph1NFDvtTNRq8 | T-137 驗收員 | 唯讀 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 每 3 小時 |
 
 ## 下一步（依序）
