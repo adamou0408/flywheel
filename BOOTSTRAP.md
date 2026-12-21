@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `588ad0de289de2fc33d05bab60452c44d9624f4897ecbdd855157409551a1ea9`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `b2413ddf9622b166bac5b6d6d36880049907d11fd20b914f874fb4042ed503ba`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4894,32 +4894,23 @@ USABLE_HAVE = re.compile(r"替身|示範|模擬|假資料|範例資料|試寄|�
                          r"(?:寫|貼|顯示|列|放)在(?:這裡|對話裡)|貼給(?:你|妳|您)|我就貼|拍照傳給我|拍(?:一)?張[^，。｜\n]{0,16}傳給我|"
                          r"不用[^，。｜\n]{0,6}也(?:可以|能)用|先(?:記|寫|存)在|先給(?:你|妳|您)[^，。｜：\n]{0,10}用[：:，。]")  # 後兩行：已經在對話裡給他看、拍照傳來就能用、先記在檔案裡、這則就先給他今天能用的
 USABLE_PAUSE = re.compile(r"先(?:別|不要|不用)(?:再)?(?:弄|做|動|管|忙)|(?:別|不要)(?:再)?弄了|先停|停一下|先暫停|等我有空|我有空再|改天再(?:說|弄|做)"
-                          r"|(?:明天|下次|晚點|改天|之後|回頭)再(?:說|弄|做)|到這裡就好|先這樣(?=$|[吧啦了喔哦子，,。！!\s]|就好|好了)|先不(?:弄|做)了"
-                          r"|我(?:現在|今天|最近|真的)*沒空(?=$|[了吧啦，,。！!\s])|我(?:要|得|該)(?:先)?下班(?!前|時|的時候|後|以前|之前|以後)|我(?:要|得)(?:先)?去忙")  # 他自己叫停（後兩行：T-136 R3）
-_PAUSE_Q = re.compile(r"嗎|[?？]|的話|如果|要是|萬一|會不會|是不是|能不能|怎麼|怎樣|什麼|多久")  # 小句在問、在假設：不是叫停
-_PAUSE_TAG = re.compile(r"(?:一下|一會兒?)?(?:了|吧|啦)?(?:好嗎|可以嗎|行嗎|好不好|可不可以)")  # 「先停一下好嗎」是客氣的叫停
-_PAUSE_NO = re.compile(r"(?:不要|不想|不用|不能|不可以|不是|別(?![的人]))[^，,。！!？?；;\n]{0,2}$")  # 「不要明天再弄」
-_PAUSE_SAID = re.compile(r"(?<![跟和對給])(?:你|妳|您|他|她)(?:剛剛?|剛才|上次|之前|不是)?(?:說|講|提到)|(?:店長|老闆娘?|主管|組長|老師|客人)(?:說|講)")  # 轉述別人的話
-_PAUSE_SEND = re.compile(r"[寄傳送發放存貼]$")  # 「寄到這裡就好」說的是寄到哪
+                          r"|(?:明天|下次|晚點|改天|之後|回頭)再(?:說|弄|做)|到這裡就好|先這樣|先不(?:弄|做)了"
+                          r"|我(?:現在|今天|最近|真的)*沒空|我(?:要|得|該)(?:先)?下班|我(?:要|得)(?:先)?去忙")  # 他自己叫停（後兩行：T-136 R3）
+_PAUSE_TAIL = re.compile(r"[，,、\s]*(?:好嗎|可以嗎|行嗎|好不好|可不可以|吧)[?？。!！～~\s]*$")  # 結尾的客氣話：「先停一下好嗎」還是叫停
+_PAUSE_SPLIT = re.compile(r"[，,、。！!；;～~\s]+")  # 小句怎麼切（問號不切：帶問號的小句不在下面的清單裡，照擋）
+_PAUSE_FILL = r"(?:好了?|那就?|今天|現在|還是|我們?|你|妳|您|就|先|了|啦|吧|喔|哦|啊)*"
+_PAUSE_ONLY = re.compile(  # 一小句只能是這三種話之一（〓 是叫停詞）
+    _PAUSE_FILL + r"(?:〓(?:一下|再(?:說|弄|做)|好了|就好|了|啦|吧|喔|哦|啊|子)*)*"  # 叫停詞，前後只有「好、那、今天、我、了」這類話
+    r"|(?:我|客人|人)(?:現在|今天|真的|有點|還|要|得|先|去|在|很|太)*(?:忙|累|來了|顧店|有事|電腦前再說)(?:了|啦)?"  # 講自己的狀況：我要去顧店、客人來了
+    r"|(?:改天|明天|下次|晚點|之後|回頭)(?:吧|啦|好了)?")  # 我沒空，改天
 
 
 def usable_paused(user: "str | None") -> bool:
-    """T-136 R3：他上一則是不是自己叫停。叫停詞逐處看它所在的小句：在問（嗎、？）、在假設（的話、如果）、
-    在否定（不要…再弄）、在轉述（你剛說…之後再說）、或說的是別的事（寄到這裡就好）都不算；「先停一下好嗎」這種客氣問法算。"""
-    u = user or ""
-    for m in USABLE_PAUSE.finditer(u):
-        a = max(u.rfind(c, 0, m.start()) for c in "，,。！!？?；;\n") + 1
-        e = next((i for i in range(m.end(), len(u)) if u[i] in "，,。！!？?；;\n"), len(u))
-        head, tail = u[a:m.start()], u[m.end():e]
-        asked = u[e:e + 1] in ("?", "？") or _PAUSE_Q.search(head + m.group(0) + tail)
-        if asked and not (_PAUSE_TAG.fullmatch(tail) and not _PAUSE_Q.search(head)):
-            continue
-        if _PAUSE_NO.search(head) or _PAUSE_SAID.search(head):
-            continue
-        if m.group(0) == "到這裡就好" and _PAUSE_SEND.search(head):
-            continue
-        return True
-    return False
+    """T-136 R3：他上一則是不是自己叫停。看整則，不逐小句放行：去掉結尾的客氣話、把叫停詞換成 〓 之後，
+    每一小句都只能是叫停詞（前後只有語氣詞）、講自己的狀況、或「改天」，才算叫停。
+    叫停詞旁邊還有別的話（原因後面的要求、轉述、否定、發問、說的是別的事）一律不算；拿不準就不算（照擋）。"""
+    rest = USABLE_PAUSE.sub("〓", _PAUSE_TAIL.sub("", user or ""))
+    return "〓" in rest and all(_PAUSE_ONLY.fullmatch(c) for c in _PAUSE_SPLIT.split(rest))
 
 
 _USABLE_PLACE = re.compile(r"[^，。！？!?\n｜]{0,12}?(?:這個檔|這份|檔案|檔[：:]|\.[A-Za-z]{2,5}|對話|這裡|這邊|電腦|手機|表|資料夾|桌面|本子|筆記|紙)")  # 「先記在」後面要接檔案或位置
@@ -4962,7 +4953,7 @@ def usable_wait_hit(text: "str | None", user: "str | None" = None) -> bool:
     user＝他上一則訊息：他自己叫停（先別弄、等我有空）時，回「等你有空再說」不算。"""
     t = text or ""
     if user and USABLE_PAUSE.search(user):
-        if usable_paused(user):  # T-136 R3：有叫停詞還要看它所在的小句
+        if usable_paused(user):  # T-136 R3：有叫停詞還要整則都是叫停的話
             return False
     wait = any(r.search(t) for r in USABLE_WAIT)
     t = usable_strip(t)  # T-136 R2、R4：講以後的、沒說放哪的線索不算
@@ -6775,16 +6766,17 @@ ARCH_CHOICE_NO_AFTER = re.compile(r"(?:就|先|都)?(?:不要|不用|不行|不�
 ARCH_CHOICE_CMP = re.compile(r"[^那就我想看得，,。！!？?；;](?:還是|或是|或|跟|和|、)$")  # 前面在比較：選二還是選三（「我想還是重做」是偏好，不是比較）
 ARCH_CHOICE_ACT = re.compile(r"不(?:要|用)?改|維持|重新|重做|砍掉重練")  # 這幾種說法要看在說什麼：「字體先不用改」「這張圖重做一下」說的是別的東西
 ARCH_CHOICE_SELF = re.compile(r"(?:那就?|就|還是|我們?|先|都|乾脆|好吧?|嗯|喔|哦|啊|我想|我看|我覺得|我選|這題|這件事|架構|做法|方式|方案|現在的|原本的|原來的|整個|全部|的話)*")  # 前面只有這類話才算在回這一題
-ARCH_CHOICE_OBJ = re.compile(r"(?:這|那|哪)(?:個|張|份|頁|裡|邊|些)|字|按鈕|圖|照片|顏色|標題|封面|欄位|表|版面|頁面|畫面|名字|名稱|檔|成|[大小](?:一)?[點些]")  # 後面接別的受詞或補語：不改字體、重新做大一點
+ARCH_CHOICE_TAIL = re.compile(r"(?:現在這樣|現在的(?:做法|方式|架構|樣子)?|現狀|原樣|原本的(?:做法|方式|架構)?|這樣|設計|一個|一次|一遍)?"
+                              r"(?:就好|好了|吧|了|啦|喔|哦|啊|呢)*(?:$|[，,。！!；;\s])")  # 後面只能接這些才算在回這一題：不改密碼、重做昨天的報告說的是別的東西
 ARCH_CHOICE_Q = re.compile(r"[^，,。！!；;？?]*(?:嗎|[?？]|多久|差在哪|差別|什麼|怎麼|怎樣|會不會|是不是|的話|還是|或)")  # 同一小句後面在問、在比
 
 
 def arch_choice_about(s: str, m) -> bool:
-    """T-136 R7：「不改、維持、重做」說的是不是這一題。同一小句裡前面只有「那就、我想、還是」這類話、後面沒接別的受詞才算。"""
+    """T-136 R7：「不改、維持、重做」說的是不是這一題。同一小句裡前面只有「那就、我想、還是」這類話、後面只接「現在這樣、一個」這類話或語氣詞才算。"""
     if not ARCH_CHOICE_ACT.search(m.group(0)):
         return True
     a = max(s.rfind(c, 0, m.start()) for c in "，,。！!？?；;") + 1
-    return bool(ARCH_CHOICE_SELF.fullmatch(s[a:m.start()])) and not ARCH_CHOICE_OBJ.match(s, m.end())
+    return bool(ARCH_CHOICE_SELF.fullmatch(s[a:m.start()])) and bool(ARCH_CHOICE_TAIL.match(s, m.end()))
 
 
 def arch_chose(s: str) -> bool:
