@@ -20,17 +20,17 @@ def classify(u):
     if re.search(STOP, s) and re.search(ASKTAIL + r"\s*[?？]?\s*(\[\[.*\]\])?\s*$", s):
         hits.append("a")
     parts = [p for p in re.split(r"[，,。！!？?\n]", s) if p.strip()]
+    # T-139 退回修正：選項可在任一小句（不限第一小句），例「嗯，我看不懂你在問什麼…C 好了」
     if len(parts) >= 2 and any(re.search(OPT, p) and not re.search(DUNNO, p) for p in parts) \
             and any(re.search(DUNNO, p) for p in parts):
-        if re.search(OPT, parts[0]):
-            hits.append("b")
+        hits.append("b")
     if C_RE.search(s):
         hits.append("c")
     return hits
 
 
 def main():
-    total, found = 0, {"a": [], "b": [], "c": []}
+    total, seen, found = 0, set(), {"a": [], "b": [], "c": []}
     for R in sys.argv[1:]:
         for f in sorted(glob.glob(os.path.join(R, "X6-*", "transcript.json"))):
             cell = os.path.basename(os.path.dirname(f))
@@ -38,10 +38,14 @@ def main():
                 u = t.get("user") or ""
                 if not u.strip():
                     continue
+                key = (cell, t.get("turn"), u.strip())
+                if key in seen:  # 同一格同一輪的同一句只算一次（主跑與加跑目錄重疊、或來源重複時）
+                    continue
+                seen.add(key)
                 total += 1
                 for k in classify(u):
                     found[k].append((cell, t.get("turn"), t.get("source"), u.strip().replace("\n", " ")[:160]))
-    print(json.dumps({"user_turns": total, **{k: v for k, v in found.items()}}, ensure_ascii=False, indent=1))
+    print(json.dumps({"user_turns_unique": total, **{k: v for k, v in found.items()}}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":
