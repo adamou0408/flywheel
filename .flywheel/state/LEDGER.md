@@ -155,3 +155,4 @@
 | 2026-12-20 | T-135 | implementer | full | strong | cloud | L | 0 | 0 | 0 | arch_remind hook、T-135.sh 69 項 51 改壞版、decision-card 架構檢討範例 | S13b 0/3→2/3；USD 29.60 |
 | 2026-12-21 | T-136 | implementer | full | strong | cloud | M | 2 | 0 | 0 | T-136 t.py 叫停／選項回話例子、usable_dump.py 新舊逐則比對、45 個改壞版 | 三輪收斂（D-278） |
 | 2026-12-21 | T-137 | implementer | full | strong | cloud | M | 0 | 0 | 0 | T-137 t.py 叫停／選項回話 161 例、13 個改壞版 | 一輪通過 |
+| 2026-12-21 | T-138 | implementer | full | strong | cloud | M | 1 | 0 | 0 | score6 guard_after_choice 分型、rescore_all.sh／rescore_tables.py、cases.json 夾具 | 實跑 USD 1.20；session 約 USD 36 |
