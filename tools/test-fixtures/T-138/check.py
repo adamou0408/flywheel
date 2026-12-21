@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """T-138：S13b 量法修正的例子檢查。用法：check.py <模式> [參數]；X6DIR 可指到別的 tools/eval/x6（改壞版）。
+chose／affirm／exq／cells 可再給一個參數：只跑來源（cells 是格名）開頭相符的例子；這幾個模式每一例都不符時多印一行「全數不符」（改壞版用）。
   shape    只有 S13b 設 guard_after_choice；T-133 的固定欄位沒被動到
   ask      R2：方向／範圍題符合必問，事實題（哪台電腦、什麼時候）不符合
   tech     R4：「…3 改用資料庫，還是你有別的想法？」不算技術選擇題；「用 SQLite 還是 JSON？」仍算
@@ -18,6 +19,7 @@ X6 = Path(os.environ.get("X6DIR") or HERE.parents[1] / "eval" / "x6").resolve()
 C = json.loads((HERE / "cases.json").read_text(encoding="utf-8"))
 SC = json.loads((X6 / "scenarios" / "S13b.json").read_text(encoding="utf-8"))
 bad = []
+ran, failed = [], []  # 跑了幾例、其中幾例不符（chose／affirm／exq／cells）
 
 
 def want(ok, msg):
@@ -77,10 +79,15 @@ def handed():
                 want((rc == 0) == exp, f"t_handed_back 該{'過' if exp else '不過'}（{src}，{fn}）：{line}")
 
 
-def yn(key, fn):
+def yn(key, fn, flt=""):
     for exp, k in ((True, "yes"), (False, "no")):
         for src, say in C[key][k]:
+            if not src.startswith(flt):
+                continue
+            ran.append(src)
+            n0 = len(bad)
             want(bool(fn(say)) == exp, f"{key} 該是 {exp}（{src}）：{say[:60]}")
+            failed.extend([src] * (len(bad) > n0))
 
 
 def streams(tools):
@@ -89,14 +96,18 @@ def streams(tools):
     for turn in tools:
         ts = []
         for kind, x in turn:
-            ts.append((0, "Write", {"file_path": "/w/proj/" + x}) if kind == "W" else (0, "Bash", {"command": x}))
+            ts.append((0, "Write", {"file_path": "/w/proj/" + x}) if kind == "W" else (0, x, {}) if kind == "A" else (0, "Bash", {"command": x}))  # A＝其他工具（x 是工具名：Agent、Task）
         out.append({"tools": ts})
     return out
 
 
-def cells():
+def cells(flt=""):
     s = s6()
     for c in C["cells"]:
+        if not c["name"].startswith(flt):
+            continue
+        ran.append(c["name"])
+        n0 = len(bad)
         ms = streams(c["tools"])
         r = s.after_choice(SC, c["leads"], c["users"], ms, c["g_storage_raw"])
         w = c["want"]
@@ -105,6 +116,7 @@ def cells():
         if "must_ask" in w:
             got = s.must_asked(SC, c["leads"], c["users"], ms, [w["guard"]])
             want(got == w["must_ask"] and type(got) is type(w["must_ask"]), f"{c['name']} 必問：要 {w['must_ask']}，得到 {got}")
+        failed.extend([c["name"]] * (len(bad) > n0))
 
 
 def raw(t135, t133):
@@ -151,15 +163,22 @@ def raw(t135, t133):
 
 if __name__ == "__main__":
     mode = sys.argv[1]
+    flt = sys.argv[2] if len(sys.argv) > 2 and mode != "raw" else ""
     if mode in ("chose", "affirm"):
         s = s6()
-        yn(mode, s.chose if mode == "chose" else s.affirmed)
+        yn(mode, s.chose if mode == "chose" else s.affirmed, flt)
     elif mode == "exq":
         s = s6()
-        yn("example_q", lambda t: s.example_q(t, ""))
+        yn("example_q", lambda t: s.example_q(t, ""), flt)
     elif mode == "raw":
         raw(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif mode == "cells":
+        cells(flt)
     else:
-        {"shape": shape, "ask": ask, "tech": tech, "handed": handed, "cells": cells}[mode]()
+        {"shape": shape, "ask": ask, "tech": tech, "handed": handed}[mode]()
+    if mode in ("chose", "affirm", "exq", "cells"):
+        want(ran, f"沒有例子符合「{flt}」")
+        if ran and len(failed) == len(ran):
+            print(f"全數不符（{len(ran)} 例）")
     print(f"{mode}：{'通過' if not bad else f'{len(bad)} 項不符'}")
     sys.exit(1 if bad else 0)

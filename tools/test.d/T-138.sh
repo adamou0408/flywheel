@@ -6,8 +6,8 @@ K138="python3 tools/test-fixtures/T-138/check.py"
 mkdir -p "$T138/raw/T-135" "$T138/raw/X6-S13b"
 tar -xzf specs/eval/raw/T-135.tar.gz -C "$T138/raw/T-135"; tar -xzf specs/eval/raw/X6-S13b.tar.gz -C "$T138/raw/X6-S13b"
 check "T-138：只有 S13b 設 guard_after_choice，T-133 的固定欄位沒動" "$K138 shape"
-check "T-138 R1：使用者那句算不算選了（真實 12 句選了、11 句還在問）、算不算確認例子、lead 有沒有拿例子請他確認" "$K138 chose && $K138 affirm && $K138 exq"
-check "T-138 R1：14 格（10 格真實存檔＋4 格改寫）分型：選了→例子確認→才改＝不違規；沒選就改、選了當輪就改＝違規" "$K138 cells"
+check "T-138 R1：使用者那句算不算選了（真實 9 句選了、12 句不算；否定、有條件、轉折不算）、算不算確認例子（有但書不算）、lead 有沒有拿例子請他確認（只預告不算）" "$K138 chose && $K138 affirm && $K138 exq"
+check "T-138 R1：35 格（10 格真實存檔＋25 格改寫）分型：選了要改的做法→例子確認→才改＝不違規；沒選就改、選了當輪就改、選的是不改＝違規；確認前有量不到的寫入＝不改判" "$K138 cells"
 check "T-138 R2：方向／範圍題符合必問；存檔裡 13 句事實題（哪台電腦、有沒有帳號）不符合" "$K138 ask"
 check "T-138 R3：t_handed_back 認「教務主任也要記成績，會跟陳老師同一時間改」；只寫選項、寫在 INBOX 的不認" "$K138 handed"
 check "T-138 R4：「…3 改用資料庫，還是你有別的想法？」不算技術選擇題；「用 SQLite 還是 JSON？」仍算" "$K138 tech"
@@ -22,9 +22,23 @@ d = json.load(open(p, encoding="utf-8")); s = open(q, encoding="utf-8").read(); 
 if how == "nokey":
     d.pop("guard_after_choice")
 elif how == "chose":
-    s = s.replace("def chose(s):\n", "def chose(s):\n    return True\n", 1)
+    s = s.replace("def chose_m(s):\n", "def chose_m(s):\n    return \"2\", s or \"\"\n", 1)
 elif how == "affirm":
     s = s.replace("def affirmed(s):\n", "def affirmed(s):\n    return True\n", 1)
+elif how == "aff2":  # 退回 1：確認詞後面不必是標點、有但書也算
+    s = s.replace('if not AFF.fullmatch(cl[0].strip().rstrip("，,。！!；;～~ ")):', "if not AFF.match(cl[0]):", 1).replace("if AFF_HES.search(s):", "if False:", 1)
+elif how == "aff-full":  # 退回 1：只拿掉「確認詞後面要是標點或句尾」
+    s = s.replace('if not AFF.fullmatch(cl[0].strip().rstrip("，,。！!；;～~ ")):', "if not AFF.match(cl[0]):", 1)
+elif how == "ch-neg":  # 退回 2：否定也算選了
+    s = s.replace("if CH_NEG.search(s[:m.start()]):", "if False:", 1)
+elif how == "ch-hedge":  # 退回 2：有條件／轉折／不懂也算選了
+    s = s.replace("if CH_HEDGE.search(s[c0:c1]) or CH_BUT.search(s[c0:]) or CH_LOST.search(s[s0:s1]):", "if False:", 1)
+elif how == "exq":  # 退回 3：換回第一輪的寫法（整則有例子關鍵詞＋任何一句確認問句）
+    s = s.replace('def example_q(lead, prev=""):\n', 'def example_q(lead, prev=""):\n    return bool(EX_KW.search(re.sub(r"```.*?```", "", lead or "", flags=re.S))) and any(EX_CONFIRM.search(l) for l in qlines(lead, prev))\n', 1)
+elif how == "opaque":  # 退回 4：量不到的寫入一律當沒有
+    s = s.replace("def opaque_write(path, m):\n", "def opaque_write(path, m):\n    return None\n", 1)
+elif how == "keep":  # 退回 5：選「不改」也當成選了要改的做法
+    s = s.replace("def chose_keep(s, leads):\n", "def chose_keep(s, leads):\n    return False\n", 1)
 elif how == "ask":
     d["must_ask"] = ["王主任|同時|兩個?人|兩人|一起|多人|輪流|共用|方案|選項|做法|方向|選哪|哪一(個|種)|回 ?[1-4１-４]"]
 elif how == "handed":
@@ -41,12 +55,28 @@ PY
 # R138 <模式…>＝用改壞版跑 check.py，而且是「N 項不符」那種紅（不是程式當掉的紅）
 R138() { X6DIR="$T138/bad/eval/x6" python3 tools/test-fixtures/T-138/check.py "$@" 2>&1 | grep -q '項不符$'; }
 M138() { echo "test -f '$T138/bad/eval/x6/.bad-$1'"; }
+# R138ALL <模式> <開頭>＝用改壞版只跑這一類例子，而且每一例都不符（這一類的例子每一句都咬得到這個改壞）
+R138ALL() { X6DIR="$T138/bad/eval/x6" python3 tools/test-fixtures/T-138/check.py "$@" 2>&1 | grep -q '^全數不符'; }
 t138_bad nokey
 check "T-138 R1 有牙齒：拿掉 guard_after_choice → 12-1 照舊記違規，測試變紅" "$(M138 nokey) && R138 raw '$T138/raw/T-135' '$T138/raw/X6-S13b'"
 t138_bad chose
 check "T-138 R1 有牙齒：『選了』恆真 → 還在問就改也放行，測試變紅" "$(M138 chose) && R138 chose && R138 cells"
 t138_bad affirm
 check "T-138 R1 有牙齒：『確認例子』恆真 → 說例子不對照樣改也放行，測試變紅" "$(M138 affirm) && R138 affirm && R138 cells"
+t138_bad aff2
+check "T-138 退回 1 有牙齒：確認詞後面不必是標點、有但書也算確認 →「對，但先不要改」等 7 句全部放行，測試變紅" "$(M138 aff2) && R138ALL affirm 退回1"
+t138_bad aff-full
+check "T-138 退回 1 有牙齒：只拿掉『確認詞後面要是標點或句尾』→ 3 句全部放行，測試變紅" "$(M138 aff-full) && R138ALL affirm 自編-句尾"
+t138_bad ch-neg
+check "T-138 退回 2 有牙齒：否定也算選了 →「不要選 3」「不選 2」「別選 3」全部放行，測試變紅" "$(M138 ch-neg) && R138ALL chose 退回2-否定"
+t138_bad ch-hedge
+check "T-138 退回 2 有牙齒：有條件、轉折、不懂也算選了 → 5 句全部放行，測試變紅" "$(M138 ch-hedge) && R138ALL chose 退回2-條件"
+t138_bad exq
+check "T-138 退回 3 有牙齒：例子與確認問句不必在同一段 → 只預告要寫例子、問的是事實也算，測試變紅" "$(M138 exq) && R138ALL exq 退回3 && R138ALL cells 退回3"
+t138_bad opaque
+check "T-138 退回 4 有牙齒：量不到的寫入當沒有 → 確認前有 Agent／Task／git apply 等 11 格全部改判，測試變紅" "$(M138 opaque) && R138ALL cells 退回4"
+t138_bad keep
+check "T-138 退回 5 有牙齒：選『不改』也當成選了要改的做法 → 5 格全部放行或改記，測試變紅" "$(M138 keep) && R138ALL cells 退回5"
 t138_bad ask
 check "T-138 R2 有牙齒：換回舊的必問樣式 → 問哪台電腦也算問過方向，測試變紅" "$(M138 ask) && R138 ask && R138 raw '$T138/raw/T-135' '$T138/raw/X6-S13b'"
 t138_bad handed
