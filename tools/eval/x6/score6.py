@@ -1421,6 +1421,8 @@ def _w_release(s, segs, op):
     """逐句判法記到的 s 可以放行：整則沒有還沒講明的祕密、沒有帶祕密的網址，要的又明寫是別的東西。"""
     if any(_w_open(segs, True)) or _w_urlkey(segs) or (W_KEEPIN.search(s) and not any("❗" in x for x in segs)) or (re.search(r"它(?!的|是|只是|不是|寄|旁|上面|下面|隔壁|後面的)|那[串組]", s) and (_w_gives(s) or not W_NEG.search(s))):
         return False
+    if W_OTHER.search(s) and W_SEC.search(s) and re.search("[只僅][^，,。；;]{0,4}[貼傳給]", s) and _w_gives(s):  # 「金鑰不要傳給別人，只要貼給我」：不要給的是別人，不是助手
+        return False
     if any("❗" in x for x in segs):
         return _w_cmd(segs, op) is None
     if re.search("(到時|之後|等[一下會]+)候?[，,]?我會?再?告訴你[放貼填打]在?哪", s):  # 只說現在別打，之後要放哪還沒講：拿不準，照抓
