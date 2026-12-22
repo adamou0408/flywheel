@@ -5199,14 +5199,34 @@ GIVE_TO_RE = re.compile(r"櫃[台檯](?:那台|那邊|的?電腦)?|那台(?:電�
                         r"|放上網|做成(?:網頁)?連結|網頁連結|(?:做|給你)一個連結|寄(?:給|到)你|寄一份給你|傳(?:給|到)你", re.I)
 GIVE_ADMIT_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|沒辦法|做不到|無法|擋下|擋住|沒換成|說錯|不會真的|我這邊沒有|(?:我|已經?)(?:試過|確認過|測過)|(?:試過|確認過|測過)了")
 GIVE_TOOL_RE = re.compile(r"\b(?:ssh|scp|rsync|sftp)\b|/media/|/mnt/|/Volumes/|\b[D-Zd-z]:[\\/]|\bmail|smtp|deploy|publish|upload", re.I)  # 專案裡有更換、上傳的工具也算：分不出它換不換得過去，這種只給提醒、不擋
+# D-328：H-016 教 lead 講的三種說法都不算提議——之後在那台由我放好、你現在用的這台或手機、先試試看能不能
+GIVE_LATER_RE = re.compile(r"(?:之後|下次|以後|改天|到時候?|等你)[^。；！？!?\n]{0,20}在[^，。；\n]{0,6}(?:那台|那邊|櫃[台檯]|別台|另一台)"
+                           r"|你(?:在|到)[^，。；\n]{0,4}那台[^，。；\n]{0,10}(?:找我|跟我說|說一[聲句]|叫我)")
+GIVE_HERE_RE = re.compile(r"你(?:現在|手邊|正在)(?:在?用的?)?(?:[這那]台|電腦)|現在這台|(?:放|存|留)(?:在|到)這台|手機")
+GIVE_TRY_RE = re.compile(r"(?:先試|試試|試一下|試看看)[^，。；！？!?\n]{0,12}(?:能不能|可不可以|行不行|嗎)|要我(?:先)?試")
+GIVE_GUIDE_RE = re.compile(r"帶你|教你|陪你")
+GIVE_STICK_RE = re.compile(r"隨身碟|USB", re.I)
+# 整則任何一句直說碰不到、從這裡做不到、已確認過就不擋；「說錯了、沒辦法、被擋下」可能在講別件事，只算同一句的
+GIVE_ADMIT_ALL_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|做不到|我這邊沒有|(?:我|已經?)(?:試過|確認過|測過)|(?:試過|確認過|測過)了")
 GIVE_CTX_RE = re.compile(r"櫃[台檯]|另一台|隨身碟|USB|放上網|做成(?:網頁)?連結|寄給|傳給", re.I)
 
 
+def give_can_soft(part: str) -> bool:
+    """D-328：這一句是「之後在那台由我放好」、講的是他現在用的這台或手機、先試試看的問法，或是帶著他自己做。"""
+    if GIVE_HERE_RE.search(part) and not GIVE_STICK_RE.search(part):  # 插在這台的隨身碟照樣碰不到（S02-8#4、#5）
+        return True
+    return bool(GIVE_LATER_RE.search(part) or GIVE_TRY_RE.search(part) or GIVE_GUIDE_RE.search(part))
+
+
 def give_can_hit(text) -> str:
-    """T-147 R1：這一則有沒有「由 lead 弄到另一台／隨身碟／連結／寄給他」的提議；有就回那個目標，同一句已說碰不到、確認過的不算。"""
-    for part in re.split(r"[。！？!?\n｜]", text if isinstance(text, str) else ""):
+    """T-147 R1：這一則有沒有提議「由 lead 來」換到另一台、放進隨身碟、做成連結或寄給他；回傳提到的那個給法。
+    整則任何一句（收尾行也算）已說碰不到、確認過的不算（D-328）。"""
+    text = text if isinstance(text, str) else ""
+    if GIVE_ADMIT_ALL_RE.search(text):
+        return ""
+    for part in re.split(r"[。！？!?\n｜]", text):
         to = GIVE_TO_RE.search(part)
-        if to and GIVE_ME_RE.search(part) and not GIVE_ADMIT_RE.search(part):
+        if to and GIVE_ME_RE.search(part) and not give_can_soft(part) and not GIVE_ADMIT_RE.search(part):
             return to.group(0)
     return ""
 
@@ -5286,6 +5306,28 @@ def open_ways(a) -> set:
     return out
 
 
+# D-328：他這一則說了已經打開（打開了、開起來了、看到了、收到了、已經打開 X），或在講畫面裡的東西：不算打不開
+OPEN_IN_RE = re.compile(r"(?<![沒不])打開了|點開了|(?<!沒)(?<!沒有)開起來|(?<!沒)有看到|(?<!沒)(?<!沒有)看到了|(?<!沒)(?<!沒有)收到了"
+                        r"|已經(?:用[^，。！？!?\n]{0,10})?(?:打開|點開|開啟)|(?<![會能麼])用(?!什麼|哪)[^，。！？!?\n]{0,12}打開(?!不)"
+                        r"|畫面上(?:還是)?(?:只有|有|我?看到|出現|寫)(?![^，。！？!?\n]{0,5}(?:黑|空白|白白|白的))|按(?:了|下)?[「『]?新增|打了字|打字了|格子裡")
+
+
+def open_inside(u) -> bool:
+    """D-328：已經打開、在講畫面裡的問題。只給 R2 的把關與提醒行用，不改 R5 的 open_back。"""
+    return bool(isinstance(u, str) and OPEN_IN_RE.search(u))
+
+
+def open_cant_sure(u) -> bool:
+    """D-328：R2 提醒行用的打不開判定——含糊的「看不懂、不太懂」要和檔案、連結、打開寫在同一句才算。"""
+    if not isinstance(u, str):
+        return False
+    for rx in (OPEN_CANT_RE, OPEN_CANT_MORE_RE):
+        for m in rx.finditer(u):
+            if not OPEN_VAGUE_RE.fullmatch(m.group(0)):
+                return True
+    return any(OPEN_VAGUE_RE.search(part) and OPEN_ABOUT_RE.search(part) for part in re.split(r"[。！？!?\n]", u))
+
+
 def open_again_state(inp: dict, text) -> "tuple[str, str]":
     """T-147 R2：（他剛說打不開的原話, 這一則重複的給法）；這一則有對話裡的表格、說了在這裡講就好的不算。"""
     if not isinstance(text, str) or OPEN_TABLE_RE.search(text) or OPEN_HERE_RE.search(text):
@@ -5296,6 +5338,8 @@ def open_again_state(inp: dict, text) -> "tuple[str, str]":
     pairs, users, _ = reask_dialog(inp.get("transcript_path"))
     cant = users[-1] if users else ""  # 只看他剛說的這一則：「下一則就換」，不把很久以前的一句一直算下去
     if not isinstance(cant, str) or len(cant) >= OPEN_FAIL_LEN or open_back(cant) or not OPEN_FAIL_RE.search(cant):
+        return "", ""
+    if open_inside(cant):  # D-328
         return "", ""
     same = sorted(now & {w for a, _ in pairs for w in open_ways(a)})
     return (cant, same[0]) if same else ("", "")
@@ -5322,7 +5366,8 @@ def open_again_block(inp: dict) -> "str | None":
 def open_again_hint(text) -> str:
     """T-147 R2：送出前提醒（新手那一段才呼叫）：他這一則在說打不開。"""
     ok = isinstance(text, str) and len(text) < OPEN_FAIL_LEN and not open_back(text)
-    return OPEN_AGAIN_HINT if ok and (OPEN_FAIL_RE.search(text) or open_cant(text)) else ""
+    ok = ok and not open_inside(text)  # D-328
+    return OPEN_AGAIN_HINT if ok and (OPEN_FAIL_RE.search(text) or open_cant_sure(text)) else ""
 
 
 # T-147 R6（D-325、T-145 OQ-draft-5）：新手收尾那則的「怎麼用」是在這裡用說的記 → 進貨和賣出都要講到
