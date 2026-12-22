@@ -16,6 +16,8 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
+| flywheel T-140 評分修正 13（續） | session_01W8bP5KryPqQqzc7Wb8WoAv | A | T-140 執行者 | T-140 | claude/T-140-score13 | 12-22 11:29 | 進行中 |
+| flywheel T-141 新手帶申請（續） | session_01W8bP5M9vQ46fXetRTz3GXd | A | T-141 執行者 | T-141 | claude/T-141-novicestep | 12-22 11:29 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
