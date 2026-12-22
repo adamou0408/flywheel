@@ -2847,6 +2847,12 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        ob = open_how_block(inp)  # T-145 R1：新手交付過可以打開的東西，之後每一則收尾都重述點哪裡打開
+        if ob:
+            reasons.append(ob)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
@@ -2874,6 +2880,8 @@ def hook_stop(inp: dict) -> int:
         print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
     elif reasons:
         print(json.dumps({"decision": "block", "reason": "；".join(reasons) + "。直接給結論，不要提到提醒或檢查"}, ensure_ascii=False))
+    else:
+        open_turn_end(inp)  # T-145 R2：沒被擋＝這一輪收尾了
     return 0
 
 
@@ -5032,6 +5040,69 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
     return USABLE_REASON
 
 
+OPEN_HOW_MAX = 2  # T-145 R1：每段對話最多擋 2 次
+OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
+                   "和怎麼記、怎麼操作；只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
+OPEN_HOW_HINT = ("他打開來用的東西已經交過：這一則結尾也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
+                 "只說「跟我說一聲」不算；你正在問他問題的那一則不用")
+OPEN_GIVEN_RE = re.compile(r"\]\(file://|\[[^\]\n]*(?:打開|開啟)[^\]\n]*\]\(https?://|[點按]兩下|打開「[^」\n]{1,20}」")  # 交付過：貼過打開的連結、說過點兩下哪個檔
+OPEN_SAYS_RE = re.compile(OPEN_GIVEN_RE.pattern + r"|(?<!沒)(?<!再)打開[^，。｜\n]{0,10}(?:表|網頁|頁面|檔|連結)|連結[^，。｜\n]{0,6}(?:打開|開)"
+                          r"|點[^，。｜\n]{0,10}(?:連結|圖示|捷徑)")  # 這一則有沒有說點哪裡打開（寬一點：拿不準就不擋）
+OPEN_EXT_RE = re.compile(r"\.(?:html?|xlsx?|pdf|docx?|pptx?)$", re.I)  # 他會打開來用的檔；程式、資料檔、筆記不算
+OPEN_DECLINE_RE = re.compile(r"不(?:要|用|想)(?:再)?[^，。！？!?\n]{0,6}(?:網頁|頁面|表|檔|連結|打開|開)|用(?:說|講)的|(?:跟|和|給)你(?:講|說|報)(?:一下)?(?:數字|數量)")  # 他說不要打開、用講的就好（S02-9）
+
+
+def open_how_state(inp: dict, prompt=None) -> "tuple[bool, bool]":
+    """T-145 R1：（這段對話交付過他打開來用的東西, 他說過不要打開）。prompt 是送出前那一則使用者訊息（Stop 端不傳：
+    這時對話紀錄最後一則回覆就是正在把關的這一則，不算「之前交付過」）。"""
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp) if tp else ([], [], None)
+    said = [a for a, _ in pairs] + ([last] if prompt is not None else [])
+    given = any(isinstance(a, str) and OPEN_GIVEN_RE.search(a) for a in said) or any(
+        OPEN_EXT_RE.search(p) and delivered_write(p) for p in written_paths(session_tools(tp)))
+    declined = any(isinstance(u, str) and OPEN_DECLINE_RE.search(u) for u in list(users) + [prompt])
+    return given, declined
+
+
+def open_how_block(inp: dict) -> "str | None":
+    """T-145 R1（S02-2、-3、-4、-6、-7）：新手、這段對話交付過他打開來用的東西、他沒說不要 → 之後每一則收尾（有收尾行，
+    或沒有收尾行又不是在問他）都要重述點哪裡打開；只說「回到這裡說一句」不算。每段對話最多擋 OPEN_HOW_MAX 次；
+    正在一步一步帶他申請帳號時，沒有收尾行的那一則不擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if not isinstance(text, str) or not text.strip() or status_only(text) or OPEN_SAYS_RE.search(text):
+        return None
+    if not re.search(r"做好了\s*[：:]", text) and (question_count(text) > 0 or signup_mark("guide")):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    given, declined = open_how_state(inp)
+    if not given or declined:
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid:
+        cnt = run_file(f"openhow-{sid}.n")
+        n = len(cnt.read_text(encoding="utf-8").split()) if cnt.exists() else 0
+        if n >= OPEN_HOW_MAX:
+            return None
+        cnt.write_text("1\n" * (n + 1), encoding="utf-8")
+    return OPEN_HOW_REASON
+
+
+def open_how_hint(inp, text) -> str:
+    """T-145 R1：送出前先提醒（新手那一段才呼叫）；讀不到就不加。"""
+    try:
+        given, declined = open_how_state(inp if isinstance(inp, dict) else {}, text if isinstance(text, str) else "")
+        return OPEN_HOW_HINT if given and not declined else ""
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("prompt", e)
+        return ""
+
+
 def novice_close_block(inp: dict) -> "str | None":
     """T-119 R4（H-016 R4）：新手、這一輪有交付寫入、最後一則沒有「做好了：」→ 擋（同一輪只擋一次）。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
@@ -5133,6 +5204,64 @@ def spec_first_block(inp: dict) -> "str | None":
     return SPEC_FIRST_REASON if once_mark(inp, "specfirst") else None
 
 
+OPEN_TURN_HOURS = 24  # T-145 R2：記號的時間上限（專案層級的記號不以 session 當鍵，要有上限）；可用 budget.open_turn_hours 改
+OPEN_TURN_LINE = ("上一段對話送出訊息後沒收尾就停了（可能被關掉或中斷）：先看檔案核對做到哪，"
+                  "第一則第一行照填「上次做到：…；接著做：…」，之後才報結果")  # T-145 R2（S06-1、-8、-9：工作區乾淨也要交代）
+
+
+def open_turn_sid(inp) -> str:
+    return "".join(str(inp.get("session_id") or "").split()) if isinstance(inp, dict) else ""
+
+
+def open_turn_start(inp) -> None:
+    """T-145 R2：使用者送出訊息時記下「這一輪還沒收尾」（哪一段對話、幾點）；寫不進去不影響 hook。"""
+    try:
+        sid = open_turn_sid(inp)
+        if sid:
+            run_file("openturn.json").write_text(json.dumps(
+                {"session": sid, "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("prompt", e)
+
+
+def open_turn_end(inp) -> None:
+    """T-145 R2：這一輪正常收尾（Stop 沒被擋）就把自己的記號拿掉；別段對話的記號不動。"""
+    try:
+        sid = open_turn_sid(inp)
+        old = load_json(RUN / "openturn.json", {})
+        if sid and isinstance(old, dict) and "".join(str(old.get("session") or "").split()) == sid:
+            (RUN / "openturn.json").unlink(missing_ok=True)
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("stop", e)
+
+
+def open_turn_seen(sid: str) -> bool:
+    return bool(sid) and run_file(f"openturn-{sid}.on").exists()
+
+
+def open_turn_line(inp) -> str:
+    """T-145 R2：新對話開場（startup／clear／沒寫來源）看到別段對話留下、還在時間上限內的記號＝上一段沒收尾就斷了：
+    回提示行，並記下這段對話第一則要交代「上次做到」（resume_block 看）。resume／compact（對話紀錄還在）、自己的記號、太舊或壞掉的記號回空字串。"""
+    try:
+        if not isinstance(inp, dict) or inp.get("source") not in ("startup", "clear", None):
+            return ""
+        sid = open_turn_sid(inp)
+        old = load_json(RUN / "openturn.json", {})
+        other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
+        at = parse_ts(old.get("at")) if other else None
+        if not other or other == sid or at is None:
+            return ""
+        hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
+        if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
+            return ""
+        if sid:
+            run_file(f"openturn-{sid}.on").write_text("1\n", encoding="utf-8")
+        return OPEN_TURN_LINE
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
 def resume_block(inp: dict) -> "str | None":
     """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單、或開場時工作區有未提交檔案（T-091 R4）時要含「上次做到」，否則回 block 理由。
     非 lead 對話（第一則使用者訊息含 NOT_LEAD_WORDS 任一）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
@@ -5156,6 +5285,8 @@ def resume_block(inp: dict) -> "str | None":
         return None
     if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
         return None
+    if open_turn_seen(sid):  # T-145 R2：上一段對話沒收尾就斷了，工作區乾淨、沒有任務單也要交代
+        return RESUME_REASON
     dm = dirty_mark_path(inp)  # T-091 R4：X6 第五輪 S06 三格都沒有任務單，只有開場時未提交的檔案
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
@@ -7106,6 +7237,7 @@ def hook_prompt() -> int:
             say(SECRET_NEXT_LINE.format(kind=kind, way=secret_way(assist_settings()["level"] == "新手"), cmd=redact_cmd(inp)))
         if dev:
             say(SECRET_DEV_LINE.format(kind=dev))
+        open_turn_start(inp)  # T-145 R2：這一輪開始了，Stop 放行時才拿掉
         try:
             record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
             signup_note_user(text)  # T-141 R1
@@ -7127,6 +7259,9 @@ def hook_prompt() -> int:
             say(NOVICE_KEY_LINE)
             if signup_context(inp, text):  # T-141 R1；修 2：只在缺帳號的語境加
                 say(NOVICE_SIGNUP_LINE)
+            oh = open_how_hint(inp, text)  # T-145 R1
+            if oh:
+                say(oh)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -7194,6 +7329,8 @@ def cmd_hook(a):
             nl = ""
         dl = dirty_line()
         rl = RESUME_TOP_LINE if dl and inp.get("source") in ("startup", "clear", None) else ""  # T-100 R3（D-229）：中斷續接
+        ol = open_turn_line(inp)  # T-145 R2：上一段沒收尾（不必有未提交的檔案）
+        rl = rl or ol
         try:
             nl = "\n".join(x for x in (rebind_line(sid), nl) if x)  # T-120 R1：開場第一段
         except Exception as e:  # noqa: BLE001
@@ -7239,6 +7376,7 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         doing = bool(dl) or any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增；T-091 R4：未提交檔案也算做到一半
+        doing = doing or bool(ol)  # T-145 R2
         say(reply_english_prefix() + ("第一則第一行照填「上次做到：…；接著做：…」；" if doing else "")  # T-097 R2：續接提示一開頭就給範本
             + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
             + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
