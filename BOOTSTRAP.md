@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9362b67f643f9d919cf0f0ef57d73c42f4c239431c15c4736b456068dd15ba7b`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3843471af4f8fead567834e258d4bb1d3c295f03a167c883f65d3ea7fbe51b7d`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6143,7 +6143,27 @@ def inbox_quotes(days: int = 1) -> list:
     return out
 
 
+DIALOG_MEMO = None  # T-147：Stop 指令進行中才是 dict（dialog_memo_start），其他時候每次重讀
+
+
+def dialog_memo_start() -> None:
+    """T-147：一次 Stop 指令裡各條把關共用同一份讀好的對話紀錄（原本每條各讀一次，5 MB 紀錄檔要多花一倍時間）。"""
+    global DIALOG_MEMO
+    DIALOG_MEMO = {}
+
+
 def reask_dialog(path) -> "tuple[list, list, str | None]":
+    """reask_dialog_read 的結果；Stop 指令進行中同一路徑只讀一次，回傳清單的副本。"""
+    memo = DIALOG_MEMO
+    if memo is None or not isinstance(path, str):
+        return reask_dialog_read(path)
+    if path not in memo:
+        memo[path] = reask_dialog_read(path)
+    pairs, users, last = memo[path]
+    return list(pairs), list(users), last
+
+
+def reask_dialog_read(path) -> "tuple[list, list, str | None]":
     """讀對話紀錄（尾端 4 MB）成 (pairs, user_texts, 最後一則回覆)；回覆＝最後一則使用者文字之後的 assistant 文字。"""
     try:
         p = Path(path)
@@ -7793,6 +7813,7 @@ def cmd_hook(a):
     if a.event == "prompt":
         return hook_prompt()
     if a.event == "stop":
+        dialog_memo_start()  # T-147：這個程序只跑這一次 Stop，紀錄檔不會變
         return hook_stop(hook_input())
     if a.event == "permission":
         return hook_permission()

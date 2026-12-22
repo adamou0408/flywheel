@@ -430,5 +430,33 @@ if all(hasattr(fw, n) for n in ("GIVE_CAN_REASON", "OPEN_AGAIN_REASON", "TELL_BO
 else:
     ok(False, "R8 還沒有 T-147 的理由與提醒常數")
 
+# 速度：一次 Stop 指令裡各條把關共用同一份讀好的紀錄；其他時候（例子、開場、送出前）每次重讀
+if has("dialog_memo_start") and has("reask_dialog_read"):
+    mp = transcript(["幫我記庫存", "做好了：甲", "打不開"])
+    ok(fw.DIALOG_MEMO is None, "讀紀錄：平常不該共用（DIALOG_MEMO 應為 None）")
+    ok(fw.reask_dialog(mp)[1] == ["幫我記庫存", "打不開"], "讀紀錄：平常讀到兩則使用者訊息")
+    Path(mp).write_text(Path(mp).read_text(encoding="utf-8") + json.dumps(
+        {"type": "user", "message": {"role": "user", "content": "還是打不開"}}, ensure_ascii=False) + "\n", encoding="utf-8")
+    ok(len(fw.reask_dialog(mp)[1]) == 3, "讀紀錄：平常檔案變了就要重讀")
+    fw.dialog_memo_start()
+    first = fw.reask_dialog(mp)
+    first[1].append("改到回傳值")
+    Path(mp).write_text("", encoding="utf-8")
+    ok(len(fw.reask_dialog(mp)[1]) == 3, "讀紀錄：Stop 指令裡同一路徑只讀一次，回傳的是副本")
+    ok(fw.reask_dialog(None) == ([], [], None), "讀紀錄：沒有路徑照舊回空")
+    fw.DIALOG_MEMO = None
+    ok(fw.reask_dialog(mp)[1] == [], "讀紀錄：共用關掉後又每次重讀")
+    args = type("A", (), {"event": "stop"})()
+    with contextlib.redirect_stdout(io.StringIO()):
+        old_in, sys.stdin = sys.stdin, io.StringIO("{}")
+        try:
+            fw.cmd_hook(args)
+        finally:
+            sys.stdin = old_in
+    ok(isinstance(fw.DIALOG_MEMO, dict), "讀紀錄：Stop 指令開頭要開共用")
+    fw.DIALOG_MEMO = None
+else:
+    ok(False, "還沒有一次 Stop 只讀一次紀錄的共用")
+
 print("T-147 例子：" + ("全部符合" if not bad else f"{bad} 項不符"))
 sys.exit(1 if bad else 0)

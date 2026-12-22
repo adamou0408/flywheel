@@ -59,3 +59,8 @@ t147cg "R8 統計認不得只講一半的理由" 's/^TELLBOTH = "收尾那一則
 t147cg "R8 統計認不得提議提醒行" 's/("givecanline", "提議由你換到另一台/("givecanline", "提議由你換到另一臺/'
 t147cg "R8 統計認不得換給法提醒行" 's/("openagainline", "他說打不開：/("openagainline", "他說打不開:/'
 t147cg "R8 統計認不得沒收尾提示行" 's/("openturnline", "上一段對話送出訊息後/("openturnline", "上一段對話送出訊息之後/'
+# 速度：一次 Stop 指令只讀一次對話紀錄
+t147teeth "讀紀錄 Stop 指令不開共用" 's/^        dialog_memo_start()  # T-147.*$/        pass/'
+t147teeth "讀紀錄 平常也共用" 's/^DIALOG_MEMO = None  # T-147.*$/DIALOG_MEMO = {}/'
+t147teeth "讀紀錄 共用時仍每次重讀" 's/^    if memo is None or not isinstance(path, str):$/    if True:/'
+t147teeth "讀紀錄 回傳不是副本" 's/^    return list(pairs), list(users), last$/    return memo[path]/'
