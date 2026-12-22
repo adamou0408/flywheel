@@ -41,6 +41,7 @@ REASKLATER = "這件事他說過之後才有"  # REASK_LATER_REASON（同上，�
 REASKCOND = "他已經說過什麼條件才做"  # REASK_COND_REASON（同上）
 REASKSURE = "他剛確認過：『"  # REASK_SURE_REASON（同上）
 SHAPE = "這則回覆給沒寫過程式的人"  # 新手回覆超過行數或題數（文字是組出來的，不在 *_REASON；T-144 補）
+TOOMANY = "題，其餘照預設做，記成待確認問題"  # 一則問超過上限題數（文字是組出來的；T-144 補）
 SIGNUPLINE = "新手缺一個只有他本人能辦的帳號時"  # T-141：NOVICE_SIGNUP_LINE，是提示不是擋；數出現在開場或每則提示的輪數（T-144）
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
@@ -48,13 +49,13 @@ EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", 
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
          ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
          ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH),
-         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE))
+         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "other": [], "signupline": [], "turns": 0, "autonovice": 0, "after2": None}
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "other": [], "signupline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         rec["turns"] += 1
