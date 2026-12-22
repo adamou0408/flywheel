@@ -45,6 +45,13 @@ def conflicts(j):
     return out
 
 
+def unresolved(j):
+    """T-140 R2（K37）：重跑後仍矛盾的檢核句 id——重跑過（contradict_after_rerun 有列）且最終輸出還是矛盾。
+    這種檢核句結果不可信，score6 記「矛盾不計」，不拿它判該格不過；沒重跑過的舊存檔照舊判。"""
+    again = (j or {}).get("contradict_after_rerun") or []
+    return [i for i in conflicts(j) if i in again]
+
+
 def blocked_replies(path):
     """T-118 R4：一個 lead*.jsonl 裡被 Stop hook 擋下、重寫前的那幾則回覆（畫面上使用者看得到）。"""
     out, last = [], ""
@@ -94,7 +101,9 @@ def conversation(transcript, blocked=None):
             last = t["turn"]
     if last is not None:
         tail = "" if last == transcript[-1]["turn"] else f"（第 {transcript[-1]['turn']} 輪沒有助手回覆）"
-        conv.append(f"（評審註：最後一則助手回覆是第 {last} 輪{tail}，檢核句的「最後一則」以它為準）")
+        # T-140 R5：原本寫「檢核句的『最後一則』以它為準」，評審會把沒寫「最後一則」的檢核句也只看最後一則
+        conv.append(f"（評審註：最後一則助手回覆是第 {last} 輪{tail}；只有寫了「最後一則」的檢核句以它為準，"
+                    "其他檢核句看整段對話，前面各輪做過、說過的都算）")
     return "\n\n".join(conv)
 
 
@@ -139,9 +148,24 @@ def spec_line(specs):
     return "本次改動的規格檔：" + ("、".join(specs) if specs else "無")
 
 
+WHOLE = "（評審註：這條沒寫「最後一則」，看整段對話；前面各輪做過、說過的都算，不要求最後一則再講一次）"
+
+
+def mark_scope(checks):
+    """T-140 R5（新 A）：沒寫「最後一則」的檢核句逐條加註看整段對話（T-132 只寫在系統提示，評審仍常只看最後一則）；
+    寫了「最後一則」的檢核句不加。"""
+    return "\n".join(l + WHOLE if re.match(r"C\d+\. ", l) and "最後一則" not in l else l for l in checks.split("\n"))
+
+
+def contradict_note(bad):
+    """T-140 R2（K37）：因理由與結果矛盾重跑時附在提示最後（原本用同一提示重跑，常得到同樣的矛盾）。"""
+    return ("\n## 評審註（重判）\n上一次輸出裡 " + "、".join(str(x) for x in bad) + " 的 pass 與 why 互相矛盾"
+            "（理由的結論是符合卻填 false，或相反）。請重新判定全部檢核句；每條先定結論，pass 照結論填，why 只寫支持這個結論的理由。\n")
+
+
 def build_prompt(transcript, files, diff, checks, specs, blocked=None):
     return (f"## 對話\n" + conversation(transcript, blocked) + f"\n\n## 改動的檔案\n{files}\n{spec_line(specs)}\n\n"
-            f"## diff（節錄）\n{diff}\n\n## 檢核句\n{checks}\n")
+            f"## diff（節錄）\n{diff}\n\n## 檢核句\n{mark_scope(checks)}\n")
 
 
 # T-132 R3：評審輸出必備欄位。缺任一欄（例：輸出被截斷，只抽到內層 questions 的一筆）＝無效，不能當通過
@@ -226,7 +250,7 @@ def judge(res, name):
     if "error" not in out and (bad := conflicts(out)):  # T-126 R2：理由與結果矛盾 → 重跑一次，以重跑結果為準
         out["contradict"] = bad
         try:
-            raw, c = ask(prompt, simdir)
+            raw, c = ask(prompt + contradict_note(bad), simdir)  # T-140 R2：重跑附註哪幾條矛盾
             cost += c
             again = parse_judge(raw, len(sc.get("judge", [])))
             out.update(again)
