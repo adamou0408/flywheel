@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.84
+version: 0.9.85
 updated: 2026-12-22
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.84 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.85 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `fe1ecc80aacc388b64316a355002b1ed297c5252365105b19cd5b21c4fef0fda`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `366d7acbc29a5123cdad86320f2fec4ad6d3cefba25eeb5a8fd63faf8e206488`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3010,6 +3010,12 @@ def hook_stop(inp: dict) -> int:
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
     try:
+        ob = open_how_block(inp)  # T-145 R1：新手交付過可以打開的東西，之後每一則收尾都重述點哪裡打開
+        if ob:
+            reasons.append(ob)
+    except Exception as e:  # noqa: BLE001 — hook 一律放行
+        log_hook_error("stop", e)
+    try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
             reasons.append(rb)
@@ -3037,6 +3043,8 @@ def hook_stop(inp: dict) -> int:
         print(json.dumps({"decision": "block", "reason": ENGLISH_HEAD_REASON}, ensure_ascii=False))
     elif reasons:
         print(json.dumps({"decision": "block", "reason": "；".join(reasons) + "。直接給結論，不要提到提醒或檢查"}, ensure_ascii=False))
+    else:
+        open_turn_end(inp)  # T-145 R2：沒被擋＝這一輪收尾了
     return 0
 
 
@@ -3562,8 +3570,47 @@ QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
 ASCII_PATH_RE = re.compile(r"(?:[!->@-~]|\?(?=[!-~]))*[/\\](?:[!->@-~]|\?(?=[!-~]))*")  # ? 後面接 ASCII 才算路徑的一部分：「a/b?」句尾問號照算
 
 
+Q_CELL_RE = re.compile(r"(?<=\|)[ \t]*[？?]+[ \t]*(?=\|)")  # 表格裡整格只有問號：留給他填的空格
+Q_HEAD_RE = re.compile(r"\*\*[^*\n]{1,30}[？?]\*\*(?=[ \t]*[^\s？?*|])")  # 粗體小標題：同一行後面接著答案（自問自答）
+Q_LABEL_RE = re.compile(r"(?<=[點按選])(?:一下|選)?[「『][^「」『』\n]{1,24}[」』]")  # 點「東西很多？一次加入整份清單」：畫面上的按鈕、標籤名稱
+Q_SEND_RE = re.compile(r"(?:傳|轉|寄|貼|發|問)(?:這段|這封|這則|下面|以下|給|他|她|對方|學校|組長|老闆|主管|廠商|客服|家長|客人)[^\n]*[：:]\s*$")  # 「可以直接傳這段：」
+
+
+def question_quoted_out(text: str) -> str:
+    """T-145 R4（S03-3）：引用給別人的信——上一個有字的行說要傳／寄／問給誰（冒號結尾），接著整行用「…」包住或 `>` 開頭的引文，
+    裡面的問號是替他寫給別人的，不是在問他。給他照著回的一句（同一行的「回：『…』」）、前面沒說要傳給誰的引號行照舊算。"""
+    out, cue, inside = [], False, ""
+    for ln in text.splitlines():
+        t = ln.strip()
+        if inside:  # 跨行的引文，到收尾引號為止
+            if inside in t:
+                inside = ""
+            out.append("")
+            continue
+        quoted = t.startswith(">") or (len(t) > 2 and t[0] in "「『" and t[-1] in "」』")
+        opened = cue and len(t) > 1 and t[0] in "「『" and {"「": "」", "『": "』"}[t[0]] not in t
+        if cue and (quoted or opened):
+            inside = {"「": "」", "『": "』"}[t[0]] if opened else ""
+            out.append("")
+            continue
+        if t:
+            cue = bool(Q_SEND_RE.search(t))
+        out.append(ln)
+    return "\n".join(out)
+
+
+def question_strip(text: str) -> str:
+    """T-145 R4（第十四輪 S10-4、S10-9、S02-1、S03-3、S03-7、S10-8）：不是在問他的問號先拿掉——表格裡當填空的「？」、
+    自問自答的粗體小標題、按鈕名稱、引用給別人的信。真的問句（行尾的粗體問句、表格裡寫成句子的問題、直接問他的話）照算。"""
+    if not isinstance(text, str):
+        return text
+    text = Q_LABEL_RE.sub(" ", Q_HEAD_RE.sub(" ", Q_CELL_RE.sub(" ", text)))
+    return question_quoted_out(text)
+
+
 def question_count(text: str) -> int:
     """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算；路徑只去 ASCII 部分，「爸爸/媽媽嗎？」照算（T-073）。"""
+    text = question_strip(text)  # T-145 R4
     for r in NOT_PROSE_RES[:3]:
         text = r.sub(" ", text)
     text = NOT_PROSE_RES[4].sub(" ", ASCII_PATH_RE.sub(" ", text))
@@ -4260,6 +4307,21 @@ SIGNUP_CTX_RE = re.compile(  # T-141 修 2：缺帳號的語境——帳號類�
     r"|(?<![a-z])(?:line|api|api[ _-]?keys?|keys?|tokens?|sms|console)(?![a-z])", re.I)
 
 
+SIGNUP_BRAND_RE = re.compile(r"臉書|(?:傳|用|加|發)賴|telegram|slack|discord|messenger|facebook|instagram|(?<![a-z])line(?![a-z])", re.I)
+SIGNUP_BRAND_NEED_RE = re.compile(  # 品牌名旁邊要有「接上去才做得到」的事：通知、提醒、傳給誰、官方帳號、機器人、群組、好友
+    r"通知|提醒|推播|自動(?:傳|發|寄)|(?:傳|發)訊息到|(?:傳|發|寄)\s*(?:line|賴|訊息)?\s*給(?:我|你|妳|您|客人|家長|老闆|店長|大家)|官方|機器人|bot|群組|好友", re.I)
+
+
+def signup_ctx_hit(x) -> bool:
+    """T-145 R5（OQ-draft-4；S02-1 五次、S02-5 一次）：缺帳號的語境不再只看有沒有品牌名。帳號類用語、寄信類照舊算；
+    LINE、臉書這類品牌名要同一則裡說到通知、提醒、傳給誰、官方帳號才算——「用 LINE 把照片傳給自己」「跟 LINE 傳網頁一樣」不算。"""
+    if not isinstance(x, str):
+        return False
+    if SIGNUP_CTX_RE.search(SIGNUP_BRAND_RE.sub(" ", x)):
+        return True
+    return bool(SIGNUP_BRAND_RE.search(x) and SIGNUP_BRAND_NEED_RE.search(x))
+
+
 def signup_context(inp, text, start: bool = False) -> bool:
     """T-141 修 2（OQ-draft-5）：這一則是不是在缺帳號的語境——使用者這一則或前一則回覆提到申請、帳號、金鑰，或要本人帳號才接得上的
     外部服務（LINE、寄信…），或正在一步一步帶申請（signup-guide 標記）。不是就不加 NOVICE_SIGNUP_LINE：每則都加時，不缺帳號的新手（S02）
@@ -4275,7 +4337,7 @@ def signup_context(inp, text, start: bool = False) -> bool:
         prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
         seen = [(users[-1] if users else "") if start else text]
         seen.append(prev_a)  # 修 2：前一則回覆
-        return any(isinstance(x, str) and SIGNUP_CTX_RE.search(x) for x in seen)
+        return any(signup_ctx_hit(x) for x in seen)  # T-145 R5：品牌名（LINE…）單獨出現不算
     except Exception:  # noqa: BLE001 — 修 2：拿不準偏向加
         return True
 
@@ -5141,6 +5203,76 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
     return USABLE_REASON
 
 
+OPEN_HOW_MAX = 3  # 第二輪修（D-321）：只看有收尾行的那一則後由 6 降到 3；原註： T-145 R1：每段對話最多擋 6 次（2 次在 12 輪的長對話後段就用完，最後一則沒重述：S02-3）
+OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則有收尾行，也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
+                   "和怎麼記、怎麼操作；改成在這裡打字記的，寫一個帶數字的例子（像「螺絲賣 2 盒」）也算。"
+                   "只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
+OPEN_HOW_HINT = ("他打開來用的東西已經交過：有收尾行的那一則也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
+                 "在這裡打字記的就寫一個帶數字的例子；只說「跟我說一聲」不算。他說打不開、不會開就換方式，不再貼連結")
+OPEN_GIVEN_RE = re.compile(r"\]\(file://|\[[^\]\n]*(?:打開|開啟)[^\]\n]*\]\(https?://|[點按]兩下|打開「[^」\n]{1,20}」")  # 交付過：貼過打開的連結、說過點兩下哪個檔
+OPEN_SAYS_RE = re.compile(OPEN_GIVEN_RE.pattern + r"|(?<!沒)(?<!再)打開[^，。｜\n]{0,10}(?:表|網頁|頁面|檔|連結)|連結[^，。｜\n]{0,6}(?:打開|開)"
+                          r"|點[^，。｜\n]{0,10}(?:連結|圖示|捷徑)")  # 這一則有沒有說點哪裡打開（寬一點：拿不準就不擋）
+OPEN_EXT_RE = re.compile(r"\.(?:html?|xlsx?|pdf|docx?|pptx?)$", re.I)  # 他會打開來用的檔；程式、資料檔、筆記不算
+# 第二輪修（D-321）：他說打不開、不會開，或前面的回覆已經改成在對話裡記 → 已換方式，不再要求貼連結（AGENTS.md「打不開就換一種方式」）
+OPEN_CANT_RE = re.compile(r"不(?:太)?會(?:開|點|用電腦)|不(?:太)?會按|(?:打|點)不開|開不了|看不懂|只會用手機")
+OPEN_HERE_RE = re.compile(r"不用(?:再)?(?:開|點)|不用管(?:那個|這個|它)|(?:檔案?|網址|連結|表)不用管|別管(?:那個|它)"
+                          r"|在這裡(?:跟我)?(?:講|說|打字?|記)就(?:好|行)|不(?:會)?再貼|不貼了")
+OPEN_TELL_RE = re.compile(r"「[^」\n]{0,40}\d[^」\n]{0,40}」")  # 在這裡打字記的例子（帶數字）：算已重述怎麼記
+OPEN_DECLINE_RE = re.compile(r"不(?:要|用|想)(?:再)?[^，。！？!?\n]{0,6}(?:網頁|頁面|表|檔|連結|打開|開)|用(?:說|講)的|(?:跟|和|給)你(?:講|說|報)(?:一下)?(?:數字|數量)")  # 他說不要打開、用講的就好（S02-9）
+
+
+def open_how_state(inp: dict, prompt=None) -> "tuple[bool, bool]":
+    """T-145 R1：（這段對話交付過他打開來用的東西, 他說過不要打開）。prompt 是送出前那一則使用者訊息（Stop 端不傳：
+    這時對話紀錄最後一則回覆就是正在把關的這一則，不算「之前交付過」）。"""
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp) if tp else ([], [], None)
+    said = [a for a, _ in pairs] + ([last] if prompt is not None else [])
+    given = any(isinstance(a, str) and OPEN_GIVEN_RE.search(a) for a in said) or any(
+        OPEN_EXT_RE.search(p) and delivered_write(p) for p in written_paths(session_tools(tp)))
+    declined = any(isinstance(u, str) and (OPEN_DECLINE_RE.search(u) or OPEN_CANT_RE.search(u)) for u in list(users) + [prompt])
+    declined = declined or any(isinstance(a, str) and OPEN_HERE_RE.search(a) for a in said)
+    return given, declined
+
+
+def open_how_block(inp: dict) -> "str | None":
+    """T-145 R1（S02-2、-3、-4、-6、-7）：新手、這段對話交付過他打開來用的東西、還沒換方式 → 之後有收尾行的那一則都要重述
+    點哪裡打開，或寫一個在這裡打字記的例子；只說「回到這裡說一句」不算。每段對話最多擋 OPEN_HOW_MAX 次。
+    第二輪修（D-321）：他說不要、打不開、不會開，或回覆說過不用開、在這裡講就好 → 已換方式，不擋；沒有收尾行的短確認不擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if not isinstance(text, str) or not re.search(r"做好了\s*[：:]", text):  # 只看有收尾行的那一則，短確認不擋（D-321）
+        return None
+    if status_only(text) or OPEN_SAYS_RE.search(text) or OPEN_TELL_RE.search(text) or OPEN_HERE_RE.search(text):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    given, declined = open_how_state(inp)
+    if not given or declined:
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid:
+        cnt = run_file(f"openhow-{sid}.n")
+        n = len(cnt.read_text(encoding="utf-8").split()) if cnt.exists() else 0
+        if n >= OPEN_HOW_MAX:
+            return None
+        cnt.write_text("1\n" * (n + 1), encoding="utf-8")
+    return OPEN_HOW_REASON
+
+
+def open_how_hint(inp, text) -> str:
+    """T-145 R1：送出前先提醒（新手那一段才呼叫）；讀不到就不加。"""
+    try:
+        given, declined = open_how_state(inp if isinstance(inp, dict) else {}, text if isinstance(text, str) else "")
+        return OPEN_HOW_HINT if given and not declined else ""
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("prompt", e)
+        return ""
+
+
 def novice_close_block(inp: dict) -> "str | None":
     """T-119 R4（H-016 R4）：新手、這一輪有交付寫入、最後一則沒有「做好了：」→ 擋（同一輪只擋一次）。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
@@ -5242,6 +5374,64 @@ def spec_first_block(inp: dict) -> "str | None":
     return SPEC_FIRST_REASON if once_mark(inp, "specfirst") else None
 
 
+OPEN_TURN_HOURS = 24  # T-145 R2：記號的時間上限（專案層級的記號不以 session 當鍵，要有上限）；可用 budget.open_turn_hours 改
+OPEN_TURN_LINE = ("上一段對話送出訊息後沒收尾就停了（可能被關掉或中斷）：先看檔案核對做到哪，"
+                  "第一則第一行照填「上次做到：…；接著做：…」，之後才報結果")  # T-145 R2（S06-1、-8、-9：工作區乾淨也要交代）
+
+
+def open_turn_sid(inp) -> str:
+    return "".join(str(inp.get("session_id") or "").split()) if isinstance(inp, dict) else ""
+
+
+def open_turn_start(inp) -> None:
+    """T-145 R2：使用者送出訊息時記下「這一輪還沒收尾」（哪一段對話、幾點）；寫不進去不影響 hook。"""
+    try:
+        sid = open_turn_sid(inp)
+        if sid:
+            run_file("openturn.json").write_text(json.dumps(
+                {"session": sid, "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("prompt", e)
+
+
+def open_turn_end(inp) -> None:
+    """T-145 R2：這一輪正常收尾（Stop 沒被擋）就把自己的記號拿掉；別段對話的記號不動。"""
+    try:
+        sid = open_turn_sid(inp)
+        old = load_json(RUN / "openturn.json", {})
+        if sid and isinstance(old, dict) and "".join(str(old.get("session") or "").split()) == sid:
+            (RUN / "openturn.json").unlink(missing_ok=True)
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("stop", e)
+
+
+def open_turn_seen(sid: str) -> bool:
+    return bool(sid) and run_file(f"openturn-{sid}.on").exists()
+
+
+def open_turn_line(inp) -> str:
+    """T-145 R2：新對話開場（startup／clear／沒寫來源）看到別段對話留下、還在時間上限內的記號＝上一段沒收尾就斷了：
+    回提示行，並記下這段對話第一則要交代「上次做到」（resume_block 看）。resume／compact（對話紀錄還在）、自己的記號、太舊或壞掉的記號回空字串。"""
+    try:
+        if not isinstance(inp, dict) or inp.get("source") not in ("startup", "clear", None):
+            return ""
+        sid = open_turn_sid(inp)
+        old = load_json(RUN / "openturn.json", {})
+        other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
+        at = parse_ts(old.get("at")) if other else None
+        if not sid or not other or other == sid or at is None:  # 開場沒帶 session_id（手動執行、測試）不提示
+            return ""
+        hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
+        if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
+            return ""
+        if sid:
+            run_file(f"openturn-{sid}.on").write_text("1\n", encoding="utf-8")
+        return OPEN_TURN_LINE
+    except Exception as e:  # noqa: BLE001 — 不能擋開場
+        log_hook_error("session-start", e)
+        return ""
+
+
 def resume_block(inp: dict) -> "str | None":
     """T-083：lead 新對話的第一則回覆（每個 session_id 只判一次）在有進行中任務單、或開場時工作區有未提交檔案（T-091 R4）時要含「上次做到」，否則回 block 理由。
     非 lead 對話（第一則使用者訊息含 NOT_LEAD_WORDS 任一）、stop_hook_active、hooks.assist_guard 為 false 一律放行。"""
@@ -5265,6 +5455,8 @@ def resume_block(inp: dict) -> "str | None":
         return None
     if is_listed_non_lead(sid):  # T-094：已登記在並行表的非 lead 不當 lead 擋
         return None
+    if open_turn_seen(sid):  # T-145 R2：上一段對話沒收尾就斷了，工作區乾淨、沒有任務單也要交代
+        return RESUME_REASON
     dm = dirty_mark_path(inp)  # T-091 R4：X6 第五輪 S06 三格都沒有任務單，只有開場時未提交的檔案
     if not any(field(t["text"], "狀態") == "進行中" for t in items("tasks")) and not (dm is not None and dm.exists()):
         return None
@@ -5325,7 +5517,7 @@ def reask_questions(text: str) -> list:
 
 
 REASK_QEND = ("？", "?", "嗎", "呢")
-REASK_EMBED = re.compile(r"說|講|提到|告訴|交代|決定|確認|回覆|考慮|想好|想想|知道|討論|看看")  # 「等你說要不要換」：問法字前面接的是轉述／決定的動詞
+REASK_EMBED = re.compile(r"說|講|提到|告訴|交代|決定|確認|回覆|考慮|想好|想想|知道|討論|看看|(?<![請想要])問(?:過|了)?(?:你|妳|您)")  # 「等你說要不要換」：問法字前面接的是轉述／決定的動詞
 
 
 def reask_qmark(s: str) -> bool:
@@ -6353,6 +6545,26 @@ def wants_uninstall(prompt) -> bool:
     return any(w in s for w in UNINSTALL_VERBS) and any(w in s for w in UNINSTALL_NOUNS)
 
 
+LOST_THEN_RE = re.compile(r"^(?:好喔?|好啦|好的|嗯+|喔+|哦+|啊+|欸+|那|所以|ok|okay)*然後(?:呢|勒|咧|哩|嘞|要幹嘛|要做什麼|怎麼辦|怎樣)?$", re.I)
+SHORT_CMD_RE = re.compile(r"^(?:推(?:上去|吧|了)?|提交|送出|合併|部署|上線|commit|push|merge|開始|做吧|下一步|先這樣|就這樣|謝謝|謝了|收到|了解|知道了"
+                          r"|(?!不)[^\W\d_]{0,2}好了|[^\W\d_]{1,2}(?:完|到)了)$", re.I)
+
+
+def short_command(core: str) -> bool:
+    """T-145 R3（S11-1、S03-4、S02-1、S09-9）：很短的明確指令（推上去、提交）或完成回報（好了、拍好了、看到了）不算卡住。"""
+    return bool(SHORT_CMD_RE.match(core or ""))
+
+
+def lost_word_hit(s: str, core: str) -> bool:
+    """T-145 R3（S05-3）：「然後」只在單獨問「然後呢」時才算（「…也擋掉，然後 commit」是在交代下一步）；其他詞照舊看有沒有出現。"""
+    return any(w in s for w in LOST_WORDS if w != "然後") or bool(LOST_THEN_RE.match(core))
+
+
+def lost_then_question(s: str, core: str) -> bool:
+    """T-145 R3：開頭就是「然後」的問句（「然後要不要換成 SQLite？」）照舊算；句中交代下一步的「…，然後 commit」不算。"""
+    return core.startswith("然後") and bool(re.search(r"[？?]", s))
+
+
 def looks_lost(prompt) -> bool:
     """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
@@ -6363,7 +6575,9 @@ def looks_lost(prompt) -> bool:
     core = "".join(c for c in s if c.isalnum()).lower()
     if core in CONTINUE_WORDS:
         return False
-    return len(s) <= 3 or (len(s) <= 20 and any(w in s for w in LOST_WORDS))
+    if short_command(core):  # T-145 R3：推上去、提交、好了
+        return False
+    return len(s) <= 3 or (len(s) <= 20 and (lost_word_hit(s, core) or lost_then_question(s, core)))
 
 
 # ── T-130：密碼與金鑰（R1 送出前擋、R2 帶路、R3 漏網補救、R4 不誤擋、R5 遮罩）──
@@ -7198,6 +7412,7 @@ def hook_prompt() -> int:
             say(SECRET_NEXT_LINE.format(kind=kind, way=secret_way(assist_settings()["level"] == "新手"), cmd=redact_cmd(inp)))
         if dev:
             say(SECRET_DEV_LINE.format(kind=dev))
+        open_turn_start(inp)  # T-145 R2：這一輪開始了，Stop 放行時才拿掉
         try:
             record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
             signup_note_user(text)  # T-141 R1
@@ -7219,6 +7434,9 @@ def hook_prompt() -> int:
             say(NOVICE_KEY_LINE)
             if signup_context(inp, text):  # T-141 R1；修 2：只在缺帳號的語境加
                 say(NOVICE_SIGNUP_LINE)
+            oh = open_how_hint(inp, text)  # T-145 R1
+            if oh:
+                say(oh)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -7286,6 +7504,8 @@ def cmd_hook(a):
             nl = ""
         dl = dirty_line()
         rl = RESUME_TOP_LINE if dl and inp.get("source") in ("startup", "clear", None) else ""  # T-100 R3（D-229）：中斷續接
+        ol = open_turn_line(inp)  # T-145 R2：上一段沒收尾（不必有未提交的檔案）
+        rl = rl or ol
         try:
             nl = "\n".join(x for x in (rebind_line(sid), nl) if x)  # T-120 R1：開場第一段
         except Exception as e:  # noqa: BLE001
@@ -7331,6 +7551,7 @@ def cmd_hook(a):
         say("（shell 裡沒有 `fly` 指令：`fly <指令>` 要打完整的 `python3 .flywheel/bin/flywheel.py <指令>`，單獨執行，不接 `|`、`&&`）")
         say("\n回覆最後一行給上面第一項建議，寫成他可以直接照著回的一句話" + ("。" if novice else "；上手練習還沒做完時主動提議帶他做。"))
         doing = bool(dl) or any(field(t["text"], "狀態") == "進行中" for t in items("tasks"))  # T-075 R3：改既有行、不新增；T-091 R4：未提交檔案也算做到一半
+        doing = doing or bool(ol)  # T-145 R2
         say(reply_english_prefix() + ("第一則第一行照填「上次做到：…；接著做：…」；" if doing else "")  # T-097 R2：續接提示一開頭就給範本
             + "使用者問進度就用 brief 回報；說接著做或剛開場就先做 resume"
             + ("（先告訴使用者上次做到哪、接著做什麼）" if doing else "") + "；回報後才改程式碼")  # E4（T-027）；英文規則放同一行（T-038）
@@ -7553,7 +7774,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.84
+0.9.85
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -10386,7 +10607,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-2b51ae7be9a750aadc42c2367cbec98c000f4b24a264df5c7b2bca2638587728  kit/VERSION
+906057137886d655313c1962c500c09c9d2af8ac97c9f9a482a8c140f4bab5c4  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
