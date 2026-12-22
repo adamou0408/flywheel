@@ -165,3 +165,4 @@
 | 2026-12-22 | T-146 | implementer | full | standard | cloud | M | 3 | 0 | 0 | score6 R2 成果處再驗、R3 收斂白名單、swap_agreed、K42、run_one 存 workstate、T-146.sh、rescore.py | 評審重判 USD 0.77；R1 撤回 |
 | 2026-12-22 | T-145 | implementer | full | strong | cloud | M | 1 | 0 | 0 | flywheel.py R1～R5 把關、T-145.sh、blocks.py、r1actual.py、replay.py、r1-noblock.json | 評測 USD 28.05（授權 30） |
 | 2026-12-22 | T-147 | implementer | full | strong | cloud | M | 1 | 0 | 0 | flywheel.py R1～R7 把關、count_gates 新理由、T-147.sh、t.py、重放報告 | 未實跑評測 |
+| 2026-12-22 | T-148 | implementer | full | standard | cloud | L | 6 | 0 | 0 | 對抗句庫 314 則（dev/holdout）、score6 第二層判法＋放行白名單、放行待看欄、T-148.sh、check.py、catch/release.json | 未花評審費；保留集看過 10 次 |
