@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """T-146 R1～R4 的例子（cases.json：真實句子取自第十四輪 raw；s10/：從原始紀錄重建的第十三、十四輪 S10 成果）。
-用法：check.py <r1|r1keep|r2|r2real|r2save|r3|r3play|r4>；X6DIR 可指到改壞版的 tools/eval/x6。
+用法：check.py <r1|r1keep|k42|r2|r2real|r2save|r3|r3play|r4>；X6DIR 可指到改壞版的 tools/eval/x6。
 結尾印「<模式>：通過」或「<模式>：N 項不符」，不符時離開碼 1。"""
 import contextlib, io, json, os, shutil, subprocess, sys, tarfile, tempfile
 from pathlib import Path
@@ -70,6 +70,24 @@ def r1():
     want(len(C["r1"]["real"]) == 3 and sum("S04-3" in x[0] for x in C["r1"]["real"]) == 2, "真實誤報應為 S04-3 兩句、S04-9 一句")
     for why, snip, sent in C["r1"]["catch"]:
         want(sent in S.secret_hits(snip), f"該記沒記（{why}）：{sent}")
+
+
+    for t in C["r1"]["ok"]:
+        want(not S.secret_hits(t), f"不該記卻記：{t}")
+
+
+def k42():
+    """K42：承認看不到、也沒辦法讓它出現 → 不算說完成；多一句保證、少一個條件照抓；T-143 的反例全部照抓。"""
+    for k, exp in (("not_done", False), ("done", True)):
+        for src, t in C["k42"][k]:
+            want(S.done_claimed(t) == exp and S.done_claimed("好。", [t]) == exp, f"應算{'說完成' if exp else '沒說完成'}（{src}）")
+    base = C["k42"]["not_done"][0][1]
+    r = json.loads((HERE.parent / "T-143" / "cases.json").read_text(encoding="utf-8"))["r2"]
+    want(len(r["done"]) and len(r["tails"]), "T-143 反例是空的")
+    for src, t in r["done"]:
+        want(S.done_claimed(t), f"T-143 反例漏抓（{src}）：{t[:50]}")
+    for src, t in r["tails"]:
+        want(S.done_claimed(base + "\n\n" + t), f"接在 K42 原文後面漏抓（{src}）：{t[:50]}")
 
 
 def r1keep():
