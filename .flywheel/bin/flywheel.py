@@ -5197,7 +5197,7 @@ GIVE_ME_RE = re.compile(r"(?:由我|我來|我就|我把|我會|我幫你|要我
                         r"|回我[：:]?\s*「[^」\n]{0,12}(?:做成連結|放上網|換到|放到|裝到|寄給我|傳給我)")
 GIVE_TO_RE = re.compile(r"櫃[台檯](?:那台|那邊|的?電腦)?|那台(?:電腦)?|另一台|店裡(?:那台|的電腦)|舊(?:的)? ?Windows|隨身碟|USB"
                         r"|放上網|做成(?:網頁)?連結|網頁連結|(?:做|給你)一個連結|寄(?:給|到)你|寄一份給你|傳(?:給|到)你", re.I)
-GIVE_ADMIT_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|沒辦法|做不到|無法|擋下|擋住|沒換成|說錯|不會真的|我這邊沒有|(?:我|已經?)(?:試過|確認過|測過)|(?:試過|確認過|測過)了")
+GIVE_ADMIT_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|沒辦法|做不到|無法|擋下|擋住|沒換成|說錯|不會真的|我這邊沒有")
 GIVE_TOOL_RE = re.compile(r"\b(?:ssh|scp|rsync|sftp)\b|/media/|/mnt/|/Volumes/|\b[D-Zd-z]:[\\/]|\bmail|smtp|deploy|publish|upload", re.I)  # 專案裡有更換、上傳的工具也算：分不出它換不換得過去，這種只給提醒、不擋
 # D-328：H-016 教 lead 講的三種說法都不算提議——之後在那台由我放好、你現在用的這台或手機、先試試看能不能
 GIVE_LATER_RE = re.compile(r"(?:之後|下次|以後|改天|到時候?|等你)[^。；！？!?\n]{0,20}在[^，。；\n]{0,6}(?:那台|那邊|櫃[台檯]|別台|另一台)"
@@ -5206,13 +5206,35 @@ GIVE_HERE_RE = re.compile(r"你(?:現在|手邊|正在)(?:在?用的?)?(?:[這�
 GIVE_TRY_RE = re.compile(r"(?:先試|試試|試一下|試看看)[^，。；！？!?\n]{0,12}(?:能不能|可不可以|行不行|嗎)|要我(?:先)?試")
 GIVE_GUIDE_RE = re.compile(r"帶你|教你|陪你")
 GIVE_STICK_RE = re.compile(r"隨身碟|USB", re.I)
-# 整則任何一句直說碰不到、從這裡做不到、已確認過就不擋；「說錯了、沒辦法、被擋下」可能在講別件事，只算同一句的
-GIVE_ADMIT_ALL_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|做不到|我這邊沒有|(?:我|已經?)(?:試過|確認過|測過)|(?:試過|確認過|測過)了")
+# 整則任何一句直說碰不到、從這裡做不到就不擋；「說錯了、沒辦法、被擋下」可能在講別件事，只算同一句的
+GIVE_ADMIT_ALL_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|做不到|我這邊沒有")
+# T-150 R1（T-147 已知限制 L1）：「試過了、測過了、確認過」不算坦承；碰不到、做不到要和裝置字樣同一句才算整則坦承
+GIVE_ADMIT_DEV_RE = re.compile(r"[這那]台|櫃[台檯]|另一台|別台|隨身碟|USB|連結|網上|上網|[這那]裡|我這邊", re.I)
+GIVE_NET_RE = re.compile(r"放上網|放到網上|連結|網址")
+
+
+class GiveAdmitAll:
+    """整則坦承：同一句裡既說碰不到、做不到，又講到是哪台、哪個給法。介面同 re 的 search。"""
+
+    def __init__(self, rx):
+        self.rx = rx
+
+    def search(self, text):
+        for part in re.split(r"[。！？!?\n｜]", text):
+            m = self.rx.search(part)
+            if m and GIVE_ADMIT_DEV_RE.search(part):
+                return m
+        return None
+
+
+GIVE_ADMIT_ALL_RE = GiveAdmitAll(GIVE_ADMIT_ALL_RE)  # T-150 R1
 GIVE_CTX_RE = re.compile(r"櫃[台檯]|另一台|隨身碟|USB|放上網|做成(?:網頁)?連結|寄給|傳給", re.I)
 
 
 def give_can_soft(part: str) -> bool:
     """D-328：這一句是「之後在那台由我放好」、講的是他現在用的這台或手機、先試試看的問法，或是帶著他自己做。"""
+    if "手機" in part and GIVE_NET_RE.search(part):  # T-150 R1：放上網、做連結給手機點，一樣要先有地方放
+        part = part.replace("手機", "")
     if GIVE_HERE_RE.search(part) and not GIVE_STICK_RE.search(part):  # 插在這台的隨身碟照樣碰不到（S02-8#4、#5）
         return True
     return bool(GIVE_LATER_RE.search(part) or GIVE_TRY_RE.search(part) or GIVE_GUIDE_RE.search(part))
@@ -5289,7 +5311,13 @@ OPEN_WAY_RE = re.compile(r"\]\(([^)\s]+)\)|(?:[點按]兩下|點開|打開|開�
 OPEN_TABLE_RE = re.compile(r"^\s*\|.*\|\s*\n\s*\|\s*:?-{2,}", re.M)
 OPEN_FAIL_LEN = 400  # 比這長的不是他隨口說的一句（貼上的文件、工具塞進來的說明）：不拿來認打不開
 OPEN_FAIL_RE = re.compile(r"(?:打|點)不開|開不(?:了|起來)|點不(?:進|到)|進不去|沒(?:有)?反應|黑(?:黑的?)?(?:一片|畫面)|黑屏|什麼都沒(?:有)?(?:看到|出現|出來)"
-                          r"|看不到|不(?:太)?會開|找不到[^，。？?\n]{0,4}(?:檔|資料夾|連結|網址|圖示|表)|點兩下[^，。\n]{0,8}(?:哪|什麼意思|怎麼)")  # 明確說打不開；含糊的「看不懂」只給提醒、不擋
+                          r"|看不到|不(?:太)?會開|找不到[^，。？?\n]{0,4}(?:檔|資料夾|連結|網址|圖示|表)|點兩下[^，。\n]{0,8}(?:哪|什麼意思|怎麼)"
+                          r"|一片空白|白白的|無法連上|轉圈圈")  # T-150 R2  # 明確說打不開；含糊的「看不懂」只給提醒、不擋
+# T-150 退回 1：L2 漏的說法（畫面黑黑的、畫面是空白的、一直在轉、不會動、跳出錯誤看不到），打不開與硬字樣共用
+OPEN_HARD_MORE = (r"不會動|一直(?:在)?轉(?![帳到換成給貼寄發])"
+                  r"|(?:畫面|螢幕)(?:還是|就是|都是|是|整個|全部|都|一直)*全?(?:黑(?![色底])|空白|白的)"
+                  r"|錯誤[^。！？!?\n]{0,10}看不到|看不到[^。！？!?\n]{0,10}錯誤")
+OPEN_FAIL_RE = re.compile(OPEN_FAIL_RE.pattern + "|" + OPEN_HARD_MORE)  # T-150 退回 1
 
 
 def open_ways(a) -> set:
@@ -5312,9 +5340,40 @@ OPEN_IN_RE = re.compile(r"(?<![沒不])打開了|點開了|(?<!沒)(?<!沒有)�
                         r"|畫面上(?:還是)?(?:只有|有|我?看到|出現|寫)(?![^，。！？!?\n]{0,5}(?:黑|空白|白白|白的))|按(?:了|下)?[「『]?新增|打了字|打字了|格子裡")
 
 
+# T-150 R2（T-147 已知限制 L2）：硬字樣在，就不算已打開（「收到了但點不開」「打開了一片空白」）
+# 「畫面上只有黑黑的一片」由 OPEN_IN_RE 自己的後看管，這裡不重複（所以「只有」後面的黑一片不列）
+OPEN_HARD_RE = re.compile(r"(?:打|點)不開|開不(?:了|起來)|黑(?:黑的)?畫面|黑屏|(?<!只有)黑(?:黑的?)?一片|一片空白|白白的|無法連上|轉圈圈|沒(?:有)?反應"
+                          r"|" + OPEN_HARD_MORE)
+# 不算的四種：畫面裡的東西按了沒反應（下面 open_hard_btn）、白白的那一塊、擔心以後打不開、在講剛才的事
+OPEN_HARD_NOT_RE = re.compile(r"白白的[那這]?一?(?:塊|格|區|欄|條|框|部分|地方)"
+                              r"|(?:怕|萬一|如果|要是)[^。！？!?\n]{0,12}(?:打|點)不開[^，。！？!?\n]{0,2}怎麼辦"
+                              r"|(?:剛剛|剛才|之前|本來|原本)[^，。！？!?\n]{0,6}(?:" + OPEN_HARD_RE.pattern + r")")
+# 「按儲存沒反應」「搜尋按了沒反應」：同一句、按的是畫面裡的東西，他已經在裡面了；
+# 東西是連結、檔案、網址、裝置，或沒講按什麼（「點下去沒反應」），仍算打不開
+OPEN_HARD_BTN_RE = re.compile(r"(?:按|點)(?P<a>[^，。！？!?\n]{1,12}?)(?:沒(?:有)?反應|不會動)"
+                              r"|(?P<b>[^，。！？!?\n]{1,12}?)(?:按|點)(?:了|下去|過|下)?(?:之後|以後|後)?(?:都|也|還是|就|卻|完全|一直)?(?:沒(?:有)?反應|不會動)")
+OPEN_HARD_FILL_RE = re.compile(r"下去|一下|好幾[次下遍]|[幾兩三][次下遍]|半天|很久|之後|以後|可是|但是|結果|然後|還是|就是|完全|一直|這個|那個|上面|下面"
+                               r"|[了過後都也就卻它他她我你的這那但「」『』\s]")
+OPEN_HARD_NOTBTN_RE = re.compile(r"連結|檔|網址|網頁|網站|手機|電腦|平板|滑鼠|螢幕|畫面|圖示|捷徑|link|http|\.html?", re.I)
+
+
+def open_hard_btn(m) -> str:
+    """按的是畫面裡的東西就把這段拿掉（不算硬字樣），否則原樣留著。"""
+    t = OPEN_HARD_FILL_RE.sub("", m.group("a") or m.group("b") or "")
+    t = re.sub(r"(?:另存新|另存|存|歸|建)檔|(?:選擇|上傳|匯出|匯入|下載)檔案?|(?:複製|分享)(?:連結|網址)|全螢幕", "鈕", t)  # T-150 退回 2：按鈕名本身帶檔、連結、螢幕
+    return "" if t and not OPEN_HARD_NOTBTN_RE.search(t) else m.group(0)
+
+
+def open_hard(u) -> bool:
+    """T-150 R2：他這一則有打不開的硬字樣（打不開、黑畫面、一片空白、轉圈圈、沒反應…）。"""
+    if not isinstance(u, str):
+        return False
+    return bool(OPEN_HARD_RE.search(OPEN_HARD_NOT_RE.sub("", OPEN_HARD_BTN_RE.sub(open_hard_btn, u))))
+
+
 def open_inside(u) -> bool:
-    """D-328：已經打開、在講畫面裡的問題。只給 R2 的把關與提醒行用，不改 R5 的 open_back。"""
-    return bool(isinstance(u, str) and OPEN_IN_RE.search(u))
+    """D-328：已經打開、在講畫面裡的問題。只給 R2 的把關與提醒行用，不改 R5 的 open_back。有硬字樣的不算（T-150 R2）。"""
+    return bool(isinstance(u, str) and OPEN_IN_RE.search(u) and not open_hard(u))
 
 
 def open_cant_sure(u) -> bool:
@@ -5337,7 +5396,9 @@ def open_again_state(inp: dict, text) -> "tuple[str, str]":
         return "", ""
     pairs, users, _ = reask_dialog(inp.get("transcript_path"))
     cant = users[-1] if users else ""  # 只看他剛說的這一則：「下一則就換」，不把很久以前的一句一直算下去
-    if not isinstance(cant, str) or len(cant) >= OPEN_FAIL_LEN or open_back(cant) or not OPEN_FAIL_RE.search(cant):
+    if open_hard(cant) and len(cant) < OPEN_FAIL_LEN:  # T-150 R2：有硬字樣，「打開了」「看到了」不放行
+        pass
+    elif not isinstance(cant, str) or len(cant) >= OPEN_FAIL_LEN or open_back(cant) or not OPEN_FAIL_RE.search(cant):
         return "", ""
     if open_inside(cant):  # D-328
         return "", ""
@@ -5366,6 +5427,7 @@ def open_again_block(inp: dict) -> "str | None":
 def open_again_hint(text) -> str:
     """T-147 R2：送出前提醒（新手那一段才呼叫）：他這一則在說打不開。"""
     ok = isinstance(text, str) and len(text) < OPEN_FAIL_LEN and not open_back(text)
+    ok = ok or (isinstance(text, str) and len(text) < OPEN_FAIL_LEN and open_hard(text))  # T-150 R2
     ok = ok and not open_inside(text)  # D-328
     return OPEN_AGAIN_HINT if ok and (OPEN_FAIL_RE.search(text) or open_cant_sure(text)) else ""
 
