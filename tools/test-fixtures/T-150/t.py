@@ -202,6 +202,13 @@ for u in IN_OK2:
     ok(fw.open_inside(u), f"R2 仍算已打開（{u}）")
     ok(fw.OPEN_AGAIN_HINT not in run_prompt([U1, A_LINK, u]), f"R2 仍算已打開 → 不提醒（{u}）")
     ok(fw.open_again_block(stop_inp([U1, A_LINK, u, A_AGAIN])) is None, f"R2 仍算已打開 → 再給同一個連結不擋（{u}）")
+# ── 退回第 2 次（lead 指定補丁，D-340）：按鈕名本身帶「檔、連結、螢幕」字，仍是畫面裡的東西 ──
+IN_OK3 = ["打開了，可是按存檔沒反應", "看到了，複製連結按了沒反應", "打開了，按存檔的時候沒有反應"]
+for u in IN_OK3:
+    clear_marks()
+    ok(fw.open_inside(u), f"R2 仍算已打開（{u}）")
+    ok(fw.OPEN_AGAIN_HINT not in run_prompt([U1, A_LINK, u]), f"R2 仍算已打開 → 不提醒（{u}）")
+    ok(fw.open_again_block(stop_inp([U1, A_LINK, u, A_AGAIN])) is None, f"R2 仍算已打開 → 再給同一個連結不擋（{u}）")
 L2B = [
     "看到連結了，可是按下去沒反應", "點下去沒反應", "我點了連結沒反應",  # 反例：沒講按什麼、按的是連結
     "打開了但是整個畫面黑黑的", "已經打開了，可是畫面是空白的", "我點開了，畫面全黑", "連結有看到，手機點了一直在轉", "有看到你傳的，可是我點了它不會動", "打開了，可是跳出錯誤，看不到表",

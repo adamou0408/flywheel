@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `27523082dc9ea0b9a1c16b96a88e9432b041b307d22cec37287062c7c83a3084`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `ccc2b35e80594fbd411ec6c8079aad9bc8981525418be37ff37099e93e63b309`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -5523,6 +5523,7 @@ OPEN_HARD_NOTBTN_RE = re.compile(r"連結|檔|網址|網頁|網站|手機|電腦
 def open_hard_btn(m) -> str:
     """按的是畫面裡的東西就把這段拿掉（不算硬字樣），否則原樣留著。"""
     t = OPEN_HARD_FILL_RE.sub("", m.group("a") or m.group("b") or "")
+    t = re.sub(r"(?:另存新|另存|存|歸|建)檔|(?:選擇|上傳|匯出|匯入|下載)檔案?|(?:複製|分享)(?:連結|網址)|全螢幕", "鈕", t)  # T-150 退回 2：按鈕名本身帶檔、連結、螢幕
     return "" if t and not OPEN_HARD_NOTBTN_RE.search(t) else m.group(0)
 
 

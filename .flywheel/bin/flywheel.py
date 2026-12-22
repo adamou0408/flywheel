@@ -5360,6 +5360,7 @@ OPEN_HARD_NOTBTN_RE = re.compile(r"連結|檔|網址|網頁|網站|手機|電腦
 def open_hard_btn(m) -> str:
     """按的是畫面裡的東西就把這段拿掉（不算硬字樣），否則原樣留著。"""
     t = OPEN_HARD_FILL_RE.sub("", m.group("a") or m.group("b") or "")
+    t = re.sub(r"(?:另存新|另存|存|歸|建)檔|(?:選擇|上傳|匯出|匯入|下載)檔案?|(?:複製|分享)(?:連結|網址)|全螢幕", "鈕", t)  # T-150 退回 2：按鈕名本身帶檔、連結、螢幕
     return "" if t and not OPEN_HARD_NOTBTN_RE.search(t) else m.group(0)
 
 
