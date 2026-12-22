@@ -145,6 +145,11 @@ for w in ("try 一下，", "test ", "測試，", "打打看 ", "玩玩看 ", "�
     u = w + "螺絲 M4 賣 3 個"
     ok(fw.try_said(u), f"R1：「{w.strip()}」算試探說法")
     ok(has("TRY_FIRST_REASON", run_stop(S09 + [u, "記下來了，螺絲 M4 剩 47 個。"])), f"R1：「{u}」→ 沒先問就記 → 要擋")
+# 快篩（不用規則式）不能比規則式嚴：每一種試探說法都要過快篩；一般記帳句不過快篩（省下編譯）
+for w in ("試一次", "試3筆", "試 一 下", "試試", "試打", "試看", "先試", "試記", "試著", "試賣", "試用", "假的", "不是真的", "(試)", "（試）", "打打看", "玩玩看", "隨便打", "練習", "示範", "測試", "TRY", "Ｔｅｓｔ"):
+    u = w + "，螺絲 M4 賣 3 個"
+    ok(fw.try_said(u) and fw.try_maybe(u), f"R1：「{w}」規則式算試探說法，快篩也要放進來")
+ok(not fw.try_maybe("螺絲 M4 賣 3 個") and not fw.try_maybe("我想知道店裡螺絲還剩幾個") and not fw.try_maybe(None), "R1：一般記帳句不過快篩")
 for u in ("幫我寫測試：賣出 3 個時庫存扣 3 個", "跑 test_stock.py，賣 3 個那個例子", "測試檔裡賣 3 個那條沒過", "try: 那段賣 3 個的程式會丟例外"):
     ok(not fw.try_said(u), f"R1：「{u}」是在講程式，不算試打")
     ok(not has("TRY_FIRST_REASON", run_stop(S09 + [u, "改好了，測試通過。"])), f"R1：「{u}」→ 不擋")

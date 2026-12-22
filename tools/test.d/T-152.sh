@@ -68,6 +68,7 @@ t152teeth "R5 拿掉否定豁免" 's/^    spans = \[m.span() for rx in KEY_NEG_R
 t152teeth "R5 空白不算換子句" 's/^KG = r"(?:\[^,，/KG = r"(?:[ ]|[^,，/'
 t152teeth "R5 金鑰不放這裡也擋（驗收 C）" 's/(?:這裡|這邊|裡面|那裡|那邊)", re.I))/(?:zzzz)", re.I))/'
 t152teeth "R5 連結網址裡的檔名也算" 's/|\\\]\\(\[^)\\n\]\*\\)|(?:%\[0-9A-Fa-f\]{2})+\[\\w.\\-\]\*|/|/'
+t152teeth "R1 快篩漏掉一種說法會被抓到" 's/^TRY_HINT_CH = "試假真打玩練示"/TRY_HINT_CH = "試假真打玩示"/'
 t152teeth "R5 點兩下這個檔就會打開也算" 's/ and m.group(1)\[0\] not in "這那"), "")/), "")/'
 t152teeth "R5 只列出完整路徑讓他打開也算" 's/ if body\[m.end(1):m.end(1) + 1\] != "\\0" and / if /'
 t152teeth "R5 明說貼進完整路徑的檔不算" 's/\[ \\t\]?\[`「『\]?" + KEY_FILE),/[ \\t]?" + KEY_FILE),/'

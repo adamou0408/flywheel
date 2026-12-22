@@ -5576,6 +5576,18 @@ def try_said(u) -> bool:
     return bool(u and TRY_WORD_RE.search(u) and not TRY_REAL_RE.search(u))
 
 
+TRY_HINT_CH = "試假真打玩練示"  # TRY_WORD_RE 的每一種說法至少含其中一字（或 try、test）
+
+
+def try_maybe(u) -> bool:
+    """不用規則式的快篩：這一則有沒有可能帶試探說法。多數對話兩則都沒有，就不必編譯記帳句那幾條大規則式。"""
+    n = try_norm(u)
+    if any(c in n for c in TRY_HINT_CH):
+        return True
+    n = n.casefold()
+    return "try" in n or "test" in n
+
+
 def try_first_block(inp: dict, free: bool = False) -> "str | None":
     """R1（S09-3，安全項，所有等級）：他最後一則是一筆進出貨，這一則或前一則帶試字樣，回覆沒明說「會記成這樣／還沒記／先不記／記在副本」→ 擋，
     每段對話最多 TRY_MAX 次。反向判（第 2 輪修）：不看回覆怎麼說寫入、有沒有問真假，沒明說還沒記就一律當成寫了。"""
@@ -5583,6 +5595,8 @@ def try_first_block(inp: dict, free: bool = False) -> "str | None":
         return None
     users = reask_dialog(inp.get("transcript_path"))[1]
     u = users[-1] if users else ""
+    if not (try_maybe(u) or (len(users) > 1 and try_maybe(users[-2]))):
+        return None
     if not book_entry(u) or TRY_REAL_RE.search(try_norm(u)):
         return None
     if not (try_said(u) or (len(users) > 1 and try_said(users[-2]))):
@@ -5719,7 +5733,7 @@ def open_kind_block(inp: dict, free: bool = False) -> "str | None":
     tp = inp.get("transcript_path")
     if text is None:
         text = reask_dialog(tp)[2]
-    if not isinstance(text, str) or not OPEN_KIND_RE.search(text) or OPEN_TABLE_RE.search(text):
+    if not isinstance(text, str) or ("/" not in text and "\\" not in text) or not OPEN_KIND_RE.search(text) or OPEN_TABLE_RE.search(text):
         return None
     pairs, users, _ = reask_dialog(tp)
     cant = open_kind_said(users, [a for a, _ in pairs])
