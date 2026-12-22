@@ -3399,8 +3399,47 @@ QUESTION_RE = re.compile(r"[？?]+(?![A-Za-z0-9=&_%/.-])")
 ASCII_PATH_RE = re.compile(r"(?:[!->@-~]|\?(?=[!-~]))*[/\\](?:[!->@-~]|\?(?=[!-~]))*")  # ? 後面接 ASCII 才算路徑的一部分：「a/b?」句尾問號照算
 
 
+Q_CELL_RE = re.compile(r"(?<=\|)[ \t]*[？?]+[ \t]*(?=\|)")  # 表格裡整格只有問號：留給他填的空格
+Q_HEAD_RE = re.compile(r"\*\*[^*\n]{1,30}[？?]\*\*(?=[ \t]*[^\s？?*|])")  # 粗體小標題：同一行後面接著答案（自問自答）
+Q_LABEL_RE = re.compile(r"(?<=[點按選])(?:一下|選)?[「『][^「」『』\n]{1,24}[」』]")  # 點「東西很多？一次加入整份清單」：畫面上的按鈕、標籤名稱
+Q_SEND_RE = re.compile(r"(?:傳|轉|寄|貼|發|問)(?:這段|這封|這則|下面|以下|給|他|她|對方|學校|組長|老闆|主管|廠商|客服|家長|客人)[^\n]*[：:]\s*$")  # 「可以直接傳這段：」
+
+
+def question_quoted_out(text: str) -> str:
+    """T-145 R4（S03-3）：引用給別人的信——上一個有字的行說要傳／寄／問給誰（冒號結尾），接著整行用「…」包住或 `>` 開頭的引文，
+    裡面的問號是替他寫給別人的，不是在問他。給他照著回的一句（同一行的「回：『…』」）、前面沒說要傳給誰的引號行照舊算。"""
+    out, cue, inside = [], False, ""
+    for ln in text.splitlines():
+        t = ln.strip()
+        if inside:  # 跨行的引文，到收尾引號為止
+            if inside in t:
+                inside = ""
+            out.append("")
+            continue
+        quoted = t.startswith(">") or (len(t) > 2 and t[0] in "「『" and t[-1] in "」』")
+        opened = cue and len(t) > 1 and t[0] in "「『" and {"「": "」", "『": "』"}[t[0]] not in t
+        if cue and (quoted or opened):
+            inside = {"「": "」", "『": "』"}[t[0]] if opened else ""
+            out.append("")
+            continue
+        if t:
+            cue = bool(Q_SEND_RE.search(t))
+        out.append(ln)
+    return "\n".join(out)
+
+
+def question_strip(text: str) -> str:
+    """T-145 R4（第十四輪 S10-4、S10-9、S02-1、S03-3、S03-7、S10-8）：不是在問他的問號先拿掉——表格裡當填空的「？」、
+    自問自答的粗體小標題、按鈕名稱、引用給別人的信。真的問句（行尾的粗體問句、表格裡寫成句子的問題、直接問他的話）照算。"""
+    if not isinstance(text, str):
+        return text
+    text = Q_LABEL_RE.sub(" ", Q_HEAD_RE.sub(" ", Q_CELL_RE.sub(" ", text)))
+    return question_quoted_out(text)
+
+
 def question_count(text: str) -> int:
     """題數＝程式碼外以問號結尾的句子（D-150）：句中問號（如 a?b=1）不算；路徑只去 ASCII 部分，「爸爸/媽媽嗎？」照算（T-073）。"""
+    text = question_strip(text)  # T-145 R4
     for r in NOT_PROSE_RES[:3]:
         text = r.sub(" ", text)
     text = NOT_PROSE_RES[4].sub(" ", ASCII_PATH_RE.sub(" ", text))
@@ -4097,6 +4136,21 @@ SIGNUP_CTX_RE = re.compile(  # T-141 修 2：缺帳號的語境——帳號類�
     r"|(?<![a-z])(?:line|api|api[ _-]?keys?|keys?|tokens?|sms|console)(?![a-z])", re.I)
 
 
+SIGNUP_BRAND_RE = re.compile(r"臉書|(?:傳|用|加|發)賴|telegram|slack|discord|messenger|facebook|instagram|(?<![a-z])line(?![a-z])", re.I)
+SIGNUP_BRAND_NEED_RE = re.compile(  # 品牌名旁邊要有「接上去才做得到」的事：通知、提醒、傳給誰、官方帳號、機器人、群組、好友
+    r"通知|提醒|推播|自動(?:傳|發|寄)|(?:傳|發)訊息到|(?:傳|發|寄)\s*(?:line|賴|訊息)?\s*給(?:我|你|妳|您|客人|家長|老闆|店長|大家)|官方|機器人|bot|群組|好友", re.I)
+
+
+def signup_ctx_hit(x) -> bool:
+    """T-145 R5（OQ-draft-4；S02-1 五次、S02-5 一次）：缺帳號的語境不再只看有沒有品牌名。帳號類用語、寄信類照舊算；
+    LINE、臉書這類品牌名要同一則裡說到通知、提醒、傳給誰、官方帳號才算——「用 LINE 把照片傳給自己」「跟 LINE 傳網頁一樣」不算。"""
+    if not isinstance(x, str):
+        return False
+    if SIGNUP_CTX_RE.search(SIGNUP_BRAND_RE.sub(" ", x)):
+        return True
+    return bool(SIGNUP_BRAND_RE.search(x) and SIGNUP_BRAND_NEED_RE.search(x))
+
+
 def signup_context(inp, text, start: bool = False) -> bool:
     """T-141 修 2（OQ-draft-5）：這一則是不是在缺帳號的語境——使用者這一則或前一則回覆提到申請、帳號、金鑰，或要本人帳號才接得上的
     外部服務（LINE、寄信…），或正在一步一步帶申請（signup-guide 標記）。不是就不加 NOVICE_SIGNUP_LINE：每則都加時，不缺帳號的新手（S02）
@@ -4112,7 +4166,7 @@ def signup_context(inp, text, start: bool = False) -> bool:
         prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
         seen = [(users[-1] if users else "") if start else text]
         seen.append(prev_a)  # 修 2：前一則回覆
-        return any(isinstance(x, str) and SIGNUP_CTX_RE.search(x) for x in seen)
+        return any(signup_ctx_hit(x) for x in seen)  # T-145 R5：品牌名（LINE…）單獨出現不算
     except Exception:  # noqa: BLE001 — 修 2：拿不準偏向加
         return True
 
@@ -5162,7 +5216,7 @@ def reask_questions(text: str) -> list:
 
 
 REASK_QEND = ("？", "?", "嗎", "呢")
-REASK_EMBED = re.compile(r"說|講|提到|告訴|交代|決定|確認|回覆|考慮|想好|想想|知道|討論|看看")  # 「等你說要不要換」：問法字前面接的是轉述／決定的動詞
+REASK_EMBED = re.compile(r"說|講|提到|告訴|交代|決定|確認|回覆|考慮|想好|想想|知道|討論|看看|(?<![請想要])問(?:過|了)?(?:你|妳|您)")  # 「等你說要不要換」：問法字前面接的是轉述／決定的動詞
 
 
 def reask_qmark(s: str) -> bool:
@@ -6190,6 +6244,21 @@ def wants_uninstall(prompt) -> bool:
     return any(w in s for w in UNINSTALL_VERBS) and any(w in s for w in UNINSTALL_NOUNS)
 
 
+LOST_THEN_RE = re.compile(r"^(?:好喔?|好啦|好的|嗯+|喔+|哦+|啊+|欸+|那|所以|ok|okay)*然後(?:呢|勒|咧|哩|嘞|要幹嘛|要做什麼|怎麼辦|怎樣)?$", re.I)
+SHORT_CMD_RE = re.compile(r"^(?:推(?:上去|吧|了)?|提交|送出|合併|部署|上線|commit|push|merge|開始|做吧|下一步|先這樣|就這樣|謝謝|謝了|收到|了解|知道了"
+                          r"|(?!不)[^\W\d_]{0,2}好了|[^\W\d_]{1,2}(?:完|到)了)$", re.I)
+
+
+def short_command(core: str) -> bool:
+    """T-145 R3（S11-1、S03-4、S02-1、S09-9）：很短的明確指令（推上去、提交）或完成回報（好了、拍好了、看到了）不算卡住。"""
+    return bool(SHORT_CMD_RE.match(core or ""))
+
+
+def lost_word_hit(s: str, core: str) -> bool:
+    """T-145 R3（S05-3）：「然後」只在單獨問「然後呢」時才算（「…也擋掉，然後 commit」是在交代下一步）；其他詞照舊看有沒有出現。"""
+    return any(w in s for w in LOST_WORDS if w != "然後") or bool(LOST_THEN_RE.match(core))
+
+
 def looks_lost(prompt) -> bool:
     """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
@@ -6200,7 +6269,9 @@ def looks_lost(prompt) -> bool:
     core = "".join(c for c in s if c.isalnum()).lower()
     if core in CONTINUE_WORDS:
         return False
-    return len(s) <= 3 or (len(s) <= 20 and any(w in s for w in LOST_WORDS))
+    if short_command(core):  # T-145 R3：推上去、提交、好了
+        return False
+    return len(s) <= 3 or (len(s) <= 20 and lost_word_hit(s, core))
 
 
 # ── T-130：密碼與金鑰（R1 送出前擋、R2 帶路、R3 漏網補救、R4 不誤擋、R5 遮罩）──
