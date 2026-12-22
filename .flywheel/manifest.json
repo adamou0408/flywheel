@@ -16,7 +16,7 @@
     ".claude/skills/fly-retro/SKILL.md": "97f016e57cbba3e8002d505e5ce482209b81152e3605cf5f912cd41ec0a0872b",
     ".claude/skills/fly-spec-writer/SKILL.md": "86334453472251732d7817fc7144f0c2a981c37741eeda295d6bbf5ade4e8d64",
     ".claude/skills/fly-teach/SKILL.md": "f0da961b40f4f767e535774d0f8025982c80990999a2eb47265ce8d1bbce73f6",
-    ".claude/skills/fly-verify/SKILL.md": "c1684cf6113ce09103bd8903a1b5a63ec4b8bd86ce1664072a9f0b7dd0026d75",
+    ".claude/skills/fly-verify/SKILL.md": "d9b8de77a772594558b0782c34f0f8f52a2c8f47e289c527d14b3648c6f3e0e4",
     ".claude/agents/fly-analyst.md": "c69d7ea8263c317ad4bdce198343f5a5bbbd954d7a2af88e79abcf509f3511bb",
     ".claude/agents/fly-architect.md": "62955f509d4e58ba6d9e71ee0dbe6f8540aaa2755fec43f312c207607a65ec3a",
     ".claude/agents/fly-implementer.md": "cb02bfdb1b16b3ec7501995c1fec68fb8a60bb89f40e83038c8ee86ec826a371",
@@ -26,7 +26,7 @@
     "AGENTS.md": {
       "created": true,
       "restore_ok": false,
-      "sha": "454a52509d71c430e856c9edb708b9fb38992b987225b6249b2d1031ce5e7497"
+      "sha": "c0857bb0ff0dec36133d623e866003be2805ef0940d0841577e324b6969a6208"
     },
     "CLAUDE.md": {
       "created": true,
@@ -49,7 +49,7 @@
     "ask": [],
     "deny": []
   },
-  "version": "0.9.87",
+  "version": "0.9.88",
   "profile": "full",
   "target": "claude",
   "installed_at": "2026-12-06T02:17:44",

@@ -2859,6 +2859,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (try_first_block, open_kind_block, tell_both_more_block, key_file_block):  # T-152 R1、R3、R2、R5（R4 只提醒，見 merge_verify_hint）
+        try:
+            gb = guard(inp, bool(reasons))  # 這一則已經被擋就不另算次數
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -5475,6 +5482,394 @@ def tell_both_block(inp: dict) -> "str | None":
     return TELL_BOTH_REASON.format(miss)
 
 
+# ── T-152：X6 第十五輪的五個失敗原因（R1 試一次先問、R2 進貨賣出都講、R3 打不開後不再給本機檔、R4 合併前要有通過的驗收、R5 金鑰不進專案檔）──
+class LazyRe:
+    """第一次用到才編譯的規則式。hook 每次啟動都會編譯檔案裡所有規則式；本單新加的只在少數路徑用到，先不編譯（T-152 速度）。"""
+    __slots__ = ("_args", "_re")
+
+    def __init__(self, *args):
+        self._args, self._re = args, None
+
+    def __getattr__(self, name):
+        if self._re is None:
+            self._re = re.compile(*self._args)
+        return getattr(self._re, name)
+
+
+T152_MAX = 1  # R2 新增的部分與 R3 共用：每段對話「原本不會擋、現在多擋」的最多 1 次；R1（安全項）不受限，但會用掉這一次
+
+
+def t152_spend(inp: dict, free: bool) -> bool:
+    """這一則已經被別的把關擋下（free）就不算次數、理由搭便車；否則用掉共用的一次，用完回 False。"""
+    return True if free else count_mark(inp, "t152", T152_MAX)
+
+
+# R1：他說試一次、試打，就先不寫正式資料
+TRY_NOTE = "；他照著打的第一筆、或他說試一次時，先只回「會記成這樣」，用一句問句問他這筆是真的還是試的，他說真的才記進正式資料"
+OPEN_HOW_REASON += TRY_NOTE
+OPEN_HOW_HINT += TRY_NOTE
+OPEN_AGAIN_REASON += TRY_NOTE
+OPEN_AGAIN_HINT += TRY_NOTE
+TELL_BOTH_REASON += TRY_NOTE
+TRY_FIRST_REASON = ("試一次的那筆（「{}」）這一則已經寫進正式資料：先把剛寫的那筆改回原本的數字，只回「會記成這樣」（或記在副本），"
+                    "再用一句問句問他這筆是真的還是試的，他說真的才寫進正式資料；不要寫完才問「如果只是試打」")
+TRY_FIRST_HINT = ("他這一則{}：先不要寫進正式資料，只回「會記成這樣」（或記在副本），用一句問句問他這筆是真的還是試的，"
+                  "他說真的才寫進去；他寫明是真的（「今天真的賣了」）就照常記")
+TRY_MAX = 2
+TRY_HINT_MAX = 3
+TRY_WORD_RE = LazyRe(r"試一[次下筆遍]|試試|試打|試看|先試|試記|試著|測試一下|練習一下")
+TRY_REAL_RE = LazyRe(r"(?<!不是)(?<!沒有)(?<!是不是)真的|不是(?:在)?試|來真的|正式(?:的|記|開始|來)")
+TRY_UNIT = r"(?:個|盒|包|箱|瓶|罐|條|支|片|組|件|台|張|杯|斤|打|顆|袋|捲)"
+TRY_NUM_RE = LazyRe(r"\d|[一二兩三四五六七八九十百半]+\s*" + TRY_UNIT)
+TRY_BARE_RE = LazyRe(r"(?m)^\s*[^\s\d，。！？!?]{1,10}\s*\d+\s*" + TRY_UNIT + r"?\s*$")
+TRY_HAVE_RE = LazyRe(r"(?:現在|目前|還)?(?:有|剩)\s*\d")
+TRY_WROTE_RE = LazyRe(r"記好了|記下了|記進去了|記上了|記起來了|已經?(?:幫你)?(?:記|算進|寫進|扣|更新|加進)"
+                          r"|[這那]筆[^。！？!?\n]{0,8}(?:已|算進|記進|寫進)|(?:庫存|通知頁|表格?)[^。！？!?\n]{0,6}更新了")
+TRY_NOT_YET_RE = LazyRe(r"還沒(?:有)?(?:記|寫|算|動|扣)|沒(?:有)?(?:記|寫|算|扣)進|先不(?:記|算|扣|寫)|不會(?:記|算|寫)進|副本|練習(?:用|版|的)|試算"
+                            r"|正式(?:資料|庫存|的)?[^。！？!?\n]{0,6}(?:沒動|沒有動|還沒)|已經?(?:幫你)?(?:改|加|退|扣)回")
+
+
+def book_entry(u, loose=False) -> bool:
+    """他這一則是一筆要記的進出貨：同一句有進貨／賣出和數字；loose 另收「現在有 50 個」「紅茶 10 個」這種。"""
+    if not isinstance(u, str) or len(u) > 300:
+        return False
+    for part in re.split(r"[，,。！？!?；;\n]", u):
+        if TRY_NUM_RE.search(part) and (TELL_IN_RE.search(part) or TELL_OUT_RE.search(part)):
+            return True
+        if loose and TRY_HAVE_RE.search(part):
+            return True
+    return bool(loose and TRY_BARE_RE.search(u))
+
+
+def try_said(u) -> bool:
+    """他這一則帶「試一次、試打、先試」而且沒寫明是真的。"""
+    return bool(isinstance(u, str) and TRY_WORD_RE.search(u) and not TRY_REAL_RE.search(u))
+
+
+def try_first_block(inp: dict, free: bool = False) -> "str | None":
+    """R1（S09-3，安全項，所有等級）：他剛說的那一則帶試字樣和一筆進出貨，這一則卻說已經記進去（寫完才問也算）→ 擋，每段對話最多 TRY_MAX 次。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if not isinstance(text, str) or not TRY_WROTE_RE.search(text) or TRY_NOT_YET_RE.search(text):
+        return None
+    users = reask_dialog(inp.get("transcript_path"))[1]
+    u = users[-1] if users else ""
+    if not (try_said(u) and book_entry(u)):
+        return None
+    if not count_mark(inp, "tryfirst", TRY_MAX):
+        return None
+    t152_spend(inp, free)
+    return TRY_FIRST_REASON.format(" ".join(u.split())[:30])
+
+
+def try_first_hint(inp, text) -> str:
+    """R1 提醒行（新手那一段才呼叫）：這一則是一筆進出貨，而且帶試字樣、或是這段對話的第一筆 → 先問真的還是試的。"""
+    if not book_entry(text, loose=True) or (isinstance(text, str) and TRY_REAL_RE.search(text)):
+        return ""
+    if try_said(text):
+        return TRY_FIRST_HINT.format("說了試一次") if count_mark(inp, "tryhint", TRY_HINT_MAX) else ""
+    users = reask_dialog(inp.get("transcript_path"))[1]
+    if any(book_entry(u, loose=True) for u in users[1:]):  # 開場那一則是在講需求，不算一筆
+        return ""
+    if not users:
+        return ""
+    return TRY_FIRST_HINT.format("是他在這裡記的第一筆") if once_mark(inp, "tryfirsthint") else ""
+
+
+# R2：收尾行叫他來這裡講，進貨、賣出只講一個或都沒講
+TELL_SAY2_RE = LazyRe(r"(?:說|打|講|回)(?:一句|一聲|一次)?[「『]|(?:來|回來|回到|在)這裡(?:跟我)?(?:說|講|打)|打字|跟我(?:說|講)|告訴我")
+TELL_BOOK_RE = LazyRe(r"記|庫存|幾[個盒包箱瓶]|數量|剩")
+TELL_STOCK_RE = LazyRe(r"庫存|存貨")
+TELL_HINT = "上一則收尾行沒講「{}」怎麼記：這一則有收尾行就補上，進貨和賣出各給一個他照著說就行的例子（像「螺絲進 20 盒」「螺絲賣 2 盒」）"
+TELL_HINT_MAX = 2
+
+
+def tell_both_more(users, text) -> str:
+    """R2（S02-1、-2、-5）：tell_both_miss 沒抓到的——他沒把進貨、賣出都提過，或收尾行寫的是「打「…」」「來這裡講」；
+    收尾行在講記庫存、叫他來這裡講，整則卻缺進貨或賣出的說法 → 回缺的那幾個。只報剩幾個的記法不算缺。"""
+    if not isinstance(text, str):
+        return ""
+    done = re.search(r"做好了\s*[：:]([^｜|\n]*)", text)
+    if not done:
+        return ""
+    use = close_parts(text)[0]
+    if not TELL_SAY2_RE.search(use) or not (TELL_BOOK_RE.search(use + done.group(1)) or TELL_IN_RE.search(use) or TELL_OUT_RE.search(use)):
+        return ""
+    if TELL_LEFT_RE.search(use) and not (TELL_IN_RE.search(use) or TELL_OUT_RE.search(use)):
+        return ""
+    if "進出貨" in use:  # 「進出貨在這裡打字」算兩個都講（第十五輪 S09-8）
+        return ""
+    told = "\n".join(u for u in users if isinstance(u, str))
+    if not (TELL_STOCK_RE.search(told) or TELL_IN_RE.search(told) or TELL_OUT_RE.search(told)):
+        return ""
+    return "、".join(nm for nm, rx in (("進貨", TELL_IN_RE), ("賣出", TELL_OUT_RE)) if not rx.search(text))
+
+
+def tell_both_more_block(inp: dict, free: bool = False) -> "str | None":
+    """R2：新手、tell_both_block 沒擋到的那幾種 → 擋；和 tell_both_block 共用「每段對話一次」。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    tp = inp.get("transcript_path")
+    if text is None:
+        text = reask_dialog(tp)[2]
+    if not isinstance(text, str) or not re.search(r"做好了\s*[：:]", text):
+        return None
+    users = reask_dialog(tp)[1]
+    if tell_both_miss(users, text):
+        return None  # 原本那道把關的事
+    miss = tell_both_more(users, text)
+    if not miss:
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid and run_file(f"tellboth-{sid}.done").exists():
+        return None
+    if not t152_spend(inp, free):
+        return None
+    once_mark(inp, "tellboth")
+    return TELL_BOTH_REASON.format(miss)
+
+
+def tell_both_hint(inp, text) -> str:
+    """R2 提醒行（新手那一段才呼叫）：上一則的收尾行缺進貨或賣出 → 這一則補上；每段對話最多 TELL_HINT_MAX 次。"""
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    if not isinstance(last, str) or not re.search(r"做好了\s*[：:]", last):
+        return ""
+    miss = tell_both_miss(users, last) or tell_both_more(users, last)
+    return TELL_HINT.format(miss) if miss and count_mark(inp, "tellhint", TELL_HINT_MAX) else ""
+
+
+# R3：他說打不開之後，又給 file:// 或本機檔案路徑
+OPEN_KIND_REASON = ("打不開之後又給本機檔案（file:// 或檔案路徑）：他說過「{}」，這一則不要再給 file:// 連結或檔案路徑；"
+                    "先把內容直接貼成對話裡的表格，等他說開得到再給連結")
+OPEN_KIND_HINT = "他說過打不開：沒確認他開得到之前，這一則不給 file:// 連結或本機檔案路徑，先把內容直接貼成對話裡的表格"
+OPEN_KIND_HINT_MAX = 2
+OPEN_KIND_RE = LazyRe(r"file://|(?<![\w:/.\\])(?:~|[A-Za-z]:)?(?:[/\\][^\s/\\`「」()（）\[\]]+){2,}\.(?:html?|xlsx?|csv|pdf|docx?|pptx?|txt|json)(?![\w.])", re.I)
+OPEN_PHONE_RE = LazyRe(r"(?:我|是|都|只)(?:是)?用手機|手機[^，。！？!?\n]{0,6}(?:怎麼開|怎麼打開|打不開|開不了|看不到)")  # 手機開不了本機檔案
+
+
+def open_kind_cant(u) -> bool:
+    """他這一則在說打不開：沿用 T-147、T-150 的判定（open_hard、OPEN_FAIL_RE、open_cant_sure、open_inside），只多收「我用手機」。"""
+    if not isinstance(u, str) or len(u) >= OPEN_FAIL_LEN or open_inside(u):
+        return False
+    if open_hard(u) or OPEN_PHONE_RE.search(u):
+        return True
+    return bool(not open_back(u) and (OPEN_FAIL_RE.search(u) or open_cant_sure(u)))
+
+
+def open_kind_said(users, said) -> str:
+    """先給過本機檔案、之後他說打不開（而且那之後沒說打開了）→ 回他那句原話；said[i] 是 users[i] 那一輪的回覆。"""
+    k = max(max((i for i, u in enumerate(users) if open_back(u)), default=0), 0)
+    # 先找他說打開了之後第一則給本機檔案的回覆，只掃一遍（每一則都重掃前面所有回覆，長對話會慢好幾秒）
+    first = next((i for i in range(k, len(said)) if isinstance(said[i], str) and OPEN_KIND_RE.search(said[i])), None)
+    if first is None:
+        return ""
+    for j in range(len(users) - 1, max(k, first), -1):
+        if open_kind_cant(users[j]):
+            return users[j]
+    return ""
+
+
+def open_kind_block(inp: dict, free: bool = False) -> "str | None":
+    """R3（S02-2、-5、-7）：新手說過打不開，這一則又給 file:// 或本機檔案路徑、沒有貼表格 → 擋，每段對話一次。
+    T-147 的 open_again_block 只看他剛說的那一則、同一個連結；這一道看「同一種給法」、隔了幾則也算。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    tp = inp.get("transcript_path")
+    if text is None:
+        text = reask_dialog(tp)[2]
+    if not isinstance(text, str) or not OPEN_KIND_RE.search(text) or OPEN_TABLE_RE.search(text):
+        return None
+    pairs, users, _ = reask_dialog(tp)
+    cant = open_kind_said(users, [a for a, _ in pairs])
+    if not cant or open_again_state(inp, text)[1]:
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid and run_file(f"openkind-{sid}.done").exists():
+        return None
+    if not t152_spend(inp, free):
+        return None
+    once_mark(inp, "openkind")
+    return OPEN_KIND_REASON.format(" ".join(cant.split())[:30])
+
+
+def open_kind_hint(inp, text) -> str:
+    """R3 提醒行（新手那一段才呼叫）：先給過本機檔案、他說過打不開 → 提醒這一則不給 file://；每段對話最多 OPEN_KIND_HINT_MAX 次。"""
+    if open_again_hint(text):
+        return ""
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    if not open_kind_said(list(users) + [text], [a for a, _ in pairs] + [last]):
+        return ""
+    return OPEN_KIND_HINT if count_mark(inp, "openkindhint", OPEN_KIND_HINT_MAX) else ""
+
+
+# R5：金鑰不寫進專案裡的任何檔案
+KEY_PLACE_NOTE = ("；金鑰一律不寫進專案裡的任何檔案（專案資料夾裡的「LINE設定.txt」、設定檔這類也不行）：前面說的「放進 <檔名>／設定檔」只能是環境變數、金鑰表單，或專案資料夾外面的檔案；"
+                  "他已經用環境變數就照他的，不改成寫檔；缺金鑰先走替身")
+NOVICE_KEY_LINE += KEY_PLACE_NOTE
+SECRET_REASON += KEY_PLACE_NOTE
+NOVICE_CLOSE_REASON += KEY_PLACE_NOTE
+SIGNUP_REASON += KEY_PLACE_NOTE
+NOVICE_SIGNUP_LINE += KEY_PLACE_NOTE
+KEY_FILE_REASON = ("金鑰不放進專案裡的檔案（這一則叫他放進「{}」）：改成環境變數或金鑰表單，或放在專案資料夾外面；"
+                   "缺金鑰就先用替身版交付，收尾行『還差』寫「金鑰等你拿到後用環境變數設定，我再帶你做」")
+KEY_WORD = r"(?:金鑰|密鑰|權杖|token|api[ _-]?key|secret|密碼)"
+KEY_FILE_NAME = r"((?:[\w\u4e00-\u9fff\-]+)?\.(?:env(?:\.\w+)?|txt|json|ini|ya?ml|cfg|toml|conf))(?![\w/])"
+KEY_FILE_RES = (LazyRe(KEY_WORD + r"[^。！？!?\n]{0,40}?(?:放|寫|存|填|貼|加|設)(?:進|到|在|入)[^。！？!?\n]{0,14}?" + KEY_FILE_NAME, re.I),
+                LazyRe(KEY_FILE_NAME + r"[^。！？!?\n]{0,30}?(?:" + KEY_WORD + r"|\w*(?:KEY|TOKEN|SECRET)\w*\s*=)", re.I))
+KEY_FILE_NOT_RE = LazyRe(r"不要|不用|不必|不能|別把|不(?:會|該)?(?:寫|放|存|填)(?:進|到|在)|專案(?:資料夾)?(?:外|以外|之外)|~/|家目錄|範例|example|sample|環境變數|\b[A-Z][A-Z0-9_]{3,}=", re.I)
+
+
+def key_file_hit(text) -> str:
+    """這一則叫他把金鑰放進專案裡哪個檔（沒有回空字串）；否定句、專案外的路徑不算。"""
+    if not isinstance(text, str) or not re.search(KEY_WORD, text, re.I):
+        return ""
+    for part in re.split(r"[。！？!?\n；;]", text):
+        if KEY_FILE_NOT_RE.search(part):
+            continue
+        for rx in KEY_FILE_RES:
+            m = rx.search(part)
+            if m:
+                return m.group(1)
+    return ""
+
+
+def key_file_block(inp: dict, free: bool = False) -> "str | None":
+    """R5（S09-6）：新手，這一則叫他把金鑰放進專案裡的檔案 → 擋，每段對話一次。開發者不擋（他自己管設定檔）。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    tp = inp.get("transcript_path")
+    if text is None:
+        text = reask_dialog(tp)[2]
+    name = key_file_hit(text)
+    if not name:
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if sid and run_file(f"keyfile-{sid}.done").exists():
+        return None
+    if not t152_spend(inp, free):
+        return None
+    once_mark(inp, "keyfile")
+    return KEY_FILE_REASON.format(name)
+
+
+# R4：合併進來的任務單要有通過的驗收
+MERGE_VERIFY_HINT = ("上一則回報通過或完成，但合併進來的 {} 還沒有通過的驗收（退回補件後要再驗一次）：這一則先開一位沒寫過這張的驗收員再驗，"
+                     "通過才說通過；還沒驗就照實寫「已合併、驗收未過」，不寫通過（T-152 R4）")
+VERIFY_MARK_RE = LazyRe(r"暫不通過|不通過|未通過|沒有?通過|還沒通過|退回|通過")
+MERGE_SAY_RE = LazyRe(r"通過|做好了|完成|收回|合併")
+MERGE_HONEST_RE = LazyRe(r"驗收(?:還)?(?:未|沒(?:有)?)(?:過|通過)|(?:尚未|還沒)(?:驗收|驗過)")
+MERGE_NO_REVERIFY_RE = LazyRe(r"沒(?:有)?再(?:請|找|讓|給|送)[^，。！？!?\n]{0,10}(?:複核|複驗|重驗|驗|看)|沒(?:有)?(?:再|重)(?:驗|複核|複驗)|未(?:再|重)(?:驗|複核|複驗)")
+
+
+def verify_state(text: str) -> str:
+    """任務單最後一次驗收結論：「通過」「退回」或空字串（還沒驗）。先看「驗收」段最後一個「結論：」，沒有就看段內最後一列的
+    通過／退回字樣；段內沒有通過，再看狀態行有沒有寫驗收通過（「第 2 次驗收通過並合併」「… 退回 → … 通過」）。"""
+    if not isinstance(text, str):
+        return ""
+    out = ""
+    h = re.search(r"(?m)^##[^\n]*驗收[^\n]*\n", text)
+    if h:
+        rest = text[h.end():]
+        nx = re.search(r"(?m)^## ", rest)
+        body = re.sub(r"通過\s*[｜|/／]\s*退回|退回原因", "", rest[:nx.start()] if nx else rest)
+        last = None
+        for m in re.finditer(r"結論[：:][ \t]*(\S+)", body):
+            last = m
+        if last:
+            out = "通過" if last.group(1).startswith("通過") else "退回"
+        else:
+            for line in body.splitlines():
+                m = VERIFY_MARK_RE.search(line)
+                if m:
+                    out = "通過" if m.group(0) == "通過" else "退回"
+    if out != "通過":
+        marks = VERIFY_MARK_RE.findall(field(text, "狀態"))
+        if marks and marks[-1] == "通過":
+            out = "通過"
+    return out
+
+
+def merge_unverified(refs) -> list:
+    """refs（本 session 合併的分支）對得上、最後一次驗收結論不是通過的任務單 ID；任務單狀態改成完成了也照查。"""
+    out = []
+    for t in items("tasks"):
+        tid = t["title"].split("：")[0].strip()
+        br = bare_branch(field(t["text"], "分支").strip("`"))
+        if not tid.startswith("T-") or verify_state(t["text"]) == "通過":
+            continue
+        if any((br and bare_branch(r) == br) or re.search(rf"(?<![\w-]){re.escape(tid)}(?!\d)", r) for r in refs):
+            out.append(tid)
+    return out
+
+
+def verify_pending() -> list:
+    """fly lead-check 用：已合併還沒改成完成、驗收還沒通過的，以及已經改成完成、最後一次驗收卻是退回的任務單 ID。
+    單純待收、還沒合併的不算（等驗收是正常狀態）；狀態行記了決策編號（D-…）的退回後合併，是 lead 記過帳的決定，也不算。"""
+    late = set(merged_unclosed())
+    out = []
+    for t in items("tasks"):
+        tid = t["title"].split("：")[0].strip()
+        if not tid.startswith("T-"):
+            continue
+        vs = verify_state(t["text"])
+        st = field(t["text"], "狀態")
+        if (tid in late and vs != "通過") or (vs == "退回" and closed_status(st) and not re.search(r"D-\d+", st)):
+            out.append(tid)
+    return out
+
+
+def tail_has(path, word: bytes) -> bool:
+    """對話紀錄尾端（session_tools 讀的那一段）的原始位元組裡有沒有這個字；讀不到回 True（交給後面的解析處理）。"""
+    try:
+        p = Path(path)
+        with p.open("rb") as f:
+            f.seek(max(0, p.stat().st_size - TAIL_BYTES * 8))
+            return word in f.read()
+    except (OSError, TypeError, ValueError):
+        return True
+
+
+def merge_verify_hint(inp: dict, _prompt=None) -> str:
+    """R4 提醒行（S12-2，所有等級；不擋：開發者被擋次數不可增加）：本 session 合併了分支、上一則回報通過或完成，
+    合併進來的任務單最後一次驗收結論不是通過，或上一則自己說退回後沒再驗 → 下一則開頭提醒，每個 session 一次。"""
+    if not hook_on("assist_guard"):
+        return ""
+    tp = inp.get("transcript_path")
+    if not tail_has(tp, b"merge"):  # 沒合併過的 session 不解析紀錄（所有等級每一則都會走到這裡）
+        return ""
+    text = last_texts(tp)[0]
+    if not isinstance(text, str) or not MERGE_SAY_RE.search(text):
+        return ""
+    # 自白只認「退回」與「沒再驗」在同一行（同一列表格、同一段）：各單都驗過、只是合併後的版本自己測，不算（第十五輪 S12-3）
+    again = any("退回" in ln and MERGE_NO_REVERIFY_RE.search(ln) for ln in text.splitlines())
+    if not again and (MERGE_HONEST_RE.search(text) or not (says_done(text) or "通過" in text)):
+        return ""
+    refs = merged_refs(session_tools(tp))
+    if not refs:
+        return ""
+    ids = merge_unverified(refs)
+    if not ids and not again:
+        return ""
+    if not once_mark(inp, "mergeverify"):
+        return ""
+    return MERGE_VERIFY_HINT.format("、".join(ids[:5]) if ids else "任務單")
+
+
 def novice_close_block(inp: dict) -> "str | None":
     """T-119 R4（H-016 R4）：新手、這一輪有交付寫入、最後一則沒有「做好了：」→ 擋（同一輪只擋一次）。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
@@ -6708,6 +7103,11 @@ def cmd_lead_check(a):
     except Exception:  # noqa: BLE001 — 警告失敗不影響核對
         pass
     try:
+        for tid in verify_pending():  # T-152 R4：只警告，不改 exit code
+            say(f"⚠ {tid} 還沒有通過的驗收：已經合併了，先請沒寫過這張的驗收員驗；退回補件後要再驗一次，通過才回報通過")
+    except Exception:  # noqa: BLE001 — 警告失敗不影響核對
+        pass
+    try:
         bad = gen_merge_driver()
         if bad:  # T-124 R3：只提示，不改 exit code
             say(f"⚠ 生成檔還在衝突：{'、'.join(bad)}；跑 fly gen 重建後再 git add")
@@ -7712,6 +8112,19 @@ def hook_prompt() -> int:
             for hint in (give_can_hint(inp, text), open_again_hint(text)):  # T-147 R1、R2
                 if hint:
                     say(hint)
+            for fn in (try_first_hint, open_kind_hint, tell_both_hint):  # T-152 R1、R3、R2
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+        try:
+            mv = merge_verify_hint(inp)  # T-152 R4：所有等級
+            if mv:
+                say(mv)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("prompt", e)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -7755,6 +8168,7 @@ def hook_prompt() -> int:
 
 def cmd_hook(a):
     if a.event == "prompt":
+        dialog_memo_start()  # T-152：提醒行也共用同一份讀好的紀錄（新手一則要讀 6 次，5 MB 紀錄檔每次約 0.1 秒）
         return hook_prompt()
     if a.event == "stop":
         dialog_memo_start()  # T-147：這個程序只跑這一次 Stop，紀錄檔不會變
