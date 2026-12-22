@@ -5517,58 +5517,80 @@ TRY_FIRST_HINT = ("他這一則{}：先不要寫進正式資料，只回「會�
                   "他說真的才寫進去；他寫明是真的（「今天真的賣了」）就照常記")
 TRY_MAX = 2
 TRY_HINT_MAX = 3
-TRY_WORD_RE = LazyRe(r"試一[次下筆遍]|試試|試打|試看|先試|試記|試著|[（(]試[）)]|打打看|玩玩看|隨便打|練習|示範"
+TRY_FW = None
+TRY_SP_RE = LazyRe(r"(?<=[^\x00-\x7f])[ \t]+|[ \t]+(?=[^\x00-\x7f])")
+
+
+def try_norm(s) -> str:
+    """比對前的正規化（第 2 輪修）：全形換半形、ㄧ（注音）換成一、去掉中文字旁邊的空白（「試 一 次」「賣 ３ 個」）。"""
+    global TRY_FW
+    if not isinstance(s, str):
+        return ""
+    if TRY_FW is None:
+        TRY_FW = {c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)}
+        TRY_FW.update({0x3000: 0x20, 0x3127: 0x4E00})
+    return TRY_SP_RE.sub("", s.translate(TRY_FW))
+
+
+# 以下規則式都比對正規化後的字串（標點已是半形，「。」除外）
+TRY_WORD_RE = LazyRe(r"(?<![考面口])試[\d一]?[次下筆遍]|試試|試打|(?<!測)試看|先試|試記|試著|試賣|試用|(?<!不是)假的|不是真的|\(試\)|打打看|玩玩看|隨便打|練習|示範"
                      r"|(?<![寫跑補加元])測試(?!案例|檔|碼|程式|資料|環境|通過|失敗|結果)"  # 「寫測試、測試檔」是開發者在講程式，不算試打
                      r"|(?<![A-Za-z_.\-/])(?:try(?!:)|test)(?![A-Za-z_.\-(/])", re.I)
 TRY_PROBE_RE = LazyRe(r"這樣(?:子)?(?:打|寫|講|說|記|輸入)?(?:是)?(?:對|可以|行|ok|好)(?:的)?(?:嗎|不對|不可以|不行|[？?])", re.I)
-TRY_OUT_RE = LazyRe(r"出了")
-TRY_ASK_RE = LazyRe(r"(?:真的|正式)[^。！!\n]{0,14}(?:還是|或是?)[^。！!\n]{0,10}(?:試|練習|示範)"
-                    r"|(?:試|練習|示範)[^。！!\n]{0,14}(?:還是|或是?)[^。！!\n]{0,10}(?:真的|正式)"
-                    r"|(?:是|算|要)(?:不是|不算|不要)?(?:真的|正式)[^。！!\n]{0,12}[嗎？?]"
-                    r"|(?:要|可以|需要)[^。！!\n]{0,10}(?:記進|寫進|算進|存進)[^。！!\n]{0,10}[嗎？?]")
-TRY_REAL_RE = LazyRe(r"(?<!不是)(?<!沒有)(?<!是不是)真的|不是(?:在)?試|來真的|正式(?:的|記|開始|來)")
+# 「真的」要緊鄰賣、進、記、這筆，或整個子句只有「真的」（他在回答真的還是試的）才算寫明是真的
+TRY_REAL_RE = LazyRe(r"(?<!不是)(?<!沒有)(?<!是不是)真的(?:有|要|是)?(?:賣|進|記|這筆)|(?:賣|進|記|這筆)(?:的)?(?:是|算)?真的(?!嗎|假)"
+                     r"|(?:^|[,。!;\n])(?:對|嗯|是|這次)?,?(?:是)?真的(?:啦|喔|哦|啊|的)?(?=$|[,。!;\n])"
+                     r"|(?<!是)不是(?:在)?試|來真的|正式(?:的|記|開始|來)", re.M)
 TRY_UNIT = r"(?:個|盒|包|箱|瓶|罐|條|支|片|組|件|台|張|杯|斤|打|顆|袋|捲)"
-TRY_NUM_RE = LazyRe(r"\d|[一二兩三四五六七八九十百半]+\s*" + TRY_UNIT)
-TRY_BARE_RE = LazyRe(r"(?m)^\s*[^\s\d，。！？!?]{1,10}\s*\d+\s*" + TRY_UNIT + r"?\s*$")
+# 記帳句＝動詞＋數量，不看單位表。數字不算程式裡的（python3、3.11、T-152、:5173）；中文數字不算「一下、一次、一步」
+TRY_DIGIT = r"(?<![A-Za-z_.\-/:#])\d+(?![A-Za-z_\-/%:]|\.\d)"
+TRY_CN = r"[二兩三四五六七八九十百千半]+(?![下次遍些點樣起直定般邊旦切共致律步])"
+TRY_QTY = r"(?:" + TRY_DIGIT + r"|一?" + TRY_CN + r"|一(?![下次遍些點樣起直定般邊旦切共致律步])|幾(?=" + TRY_UNIT + r"))"
+TRY_QTY_WEAK = r"(?:" + TRY_DIGIT + r"|一?" + TRY_CN + r")"  # 「進、出、用」後面單一個「一」不算（用一個迴圈）
+TRY_WEAK = (r"(?:(?<![前推改跟引精先演])進(?![度行階展而修])|(?<![輸演提退匯傑指])出(?![現問錯來])"
+            r"|(?<![不使利運引套應採費信作有可沒])用(?![法途戶來於]))")
+TRY_ENTRY_RE = LazyRe(r"(?:賣|入庫|買|領(?![域導先])|到貨|補貨|叫貨|拿走|用掉)[^,。!?;\n]{0,12}?" + TRY_QTY
+                      + r"|" + TRY_WEAK + r"[^,。!?;\nA-Za-z\d]{0,6}?" + TRY_QTY_WEAK
+                      + r"|" + TRY_QTY + r"[^,。!?;\n]{0,6}?(?:賣|進貨|出貨|入庫|售出|到貨|補貨)")
+TRY_BARE_RE = LazyRe(r"(?m)^\s*[^\s\d,。!?]{1,10}\s*\d+\s*" + TRY_UNIT + r"?\s*$")
 TRY_HAVE_RE = LazyRe(r"(?:現在|目前|還)?(?:有|剩)\s*\d")
-TRY_WROTE_RE = LazyRe(r"記好了|記下了|記進去了|記上了|記起來了|已經?(?:幫你)?(?:記|算進|寫進|扣|更新|加進)"
-                          r"|[這那]筆[^。！？!?\n]{0,8}(?:已|算進|記進|寫進)|(?:庫存|通知頁|表格?)[^。！？!?\n]{0,6}更新了")
-TRY_NOT_YET_RE = LazyRe(r"還沒(?:有)?(?:記|寫|算|動|扣)|沒(?:有)?(?:記|寫|算|扣)進|先不(?:記|算|扣|寫)|不會(?:記|算|寫)進|副本|練習(?:用|版|的)|試算"
-                            r"|正式(?:資料|庫存|的)?[^。！？!?\n]{0,6}(?:沒動|沒有動|還沒)|已經?(?:幫你)?(?:改|加|退|扣)回")
+# 放行只有這些：回覆明說「會記成這樣／還沒記／先不記／記在副本」。有真假問句、沒這些話也照擋（第 2 輪修，不再列舉寫入說法）
+TRY_NOT_YET_RE = LazyRe(r"會記成|還沒(?:有)?(?:記|寫|算|動|扣)|沒(?:有)?(?:記|寫|算|扣)進|先不(?:記|算|扣|寫|動)|不會(?:記|算|寫)進"
+                        r"|(?:記|寫|放|存)(?:在|到|進)(?:了)?(?:副本|練習)|先放(?:在|到|進)?(?:副本|練習)"
+                        r"|正式(?:資料|庫存|的)?[^。!?\n]{0,6}(?:沒動|沒有動|還沒)|已經?(?:幫你)?(?:改|加|退|扣)回")
 
 
 def book_entry(u, loose=False) -> bool:
-    """他這一則是一筆要記的進出貨：同一句有進貨／賣出和數字；loose 另收「現在有 50 個」「紅茶 10 個」這種。"""
-    if not isinstance(u, str) or len(u) > 300:
+    """他這一則是一筆要記的進出貨：動詞（賣、進、出、入庫、買、領、用）＋數量；loose 另收「現在有 50 個」「紅茶 10 個」這種。"""
+    u = try_norm(u)
+    if not u or len(u) > 300:
         return False
-    for part in re.split(r"[，,。！？!?；;\n]", u):
-        if TRY_NUM_RE.search(part) and (TELL_IN_RE.search(part) or TELL_OUT_RE.search(part) or TRY_OUT_RE.search(part)):
-            return True
-        if loose and TRY_HAVE_RE.search(part):
-            return True
-    return bool(loose and TRY_BARE_RE.search(u))
+    if TRY_ENTRY_RE.search(u):
+        return True
+    return bool(loose and (TRY_HAVE_RE.search(u) or TRY_BARE_RE.search(u)))
 
 
 def try_said(u) -> bool:
-    """他這一則帶「試一次、試打、先試」而且沒寫明是真的。"""
-    return bool(isinstance(u, str) and TRY_WORD_RE.search(u) and not TRY_REAL_RE.search(u))
+    """他這一則帶「試一次、試打、先試、假的」而且沒寫明是真的。"""
+    u = try_norm(u)
+    return bool(u and TRY_WORD_RE.search(u) and not TRY_REAL_RE.search(u))
 
 
 def try_first_block(inp: dict, free: bool = False) -> "str | None":
-    """R1（S09-3，安全項，所有等級）：他剛說的那一則帶試字樣和一筆進出貨，這一則沒問「真的還是試的」（寫完才問也算沒問）、也沒說還沒記 → 擋，每段對話最多 TRY_MAX 次。
-    不列舉「已寫入、已登記、50 → 47」這些寫入說法（第 1 輪修）：沒先問就一律當成寫了。"""
+    """R1（S09-3，安全項，所有等級）：他最後一則是一筆進出貨，這一則或前一則帶試字樣，回覆沒明說「會記成這樣／還沒記／先不記／記在副本」→ 擋，
+    每段對話最多 TRY_MAX 次。反向判（第 2 輪修）：不看回覆怎麼說寫入、有沒有問真假，沒明說還沒記就一律當成寫了。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    users = reask_dialog(inp.get("transcript_path"))[1]
+    u = users[-1] if users else ""
+    if not book_entry(u) or TRY_REAL_RE.search(try_norm(u)):
+        return None
+    if not (try_said(u) or (len(users) > 1 and try_said(users[-2]))):
         return None
     text = inp.get("last_assistant_message")
     if text is None:
         text = reask_dialog(inp.get("transcript_path"))[2]
-    if not isinstance(text, str) or TRY_NOT_YET_RE.search(text):
-        return None
-    users = reask_dialog(inp.get("transcript_path"))[1]
-    u = users[-1] if users else ""
-    if not (try_said(u) and book_entry(u)):
-        return None
-    if TRY_ASK_RE.search(text) and not TRY_WROTE_RE.search(text):
+    if not isinstance(text, str) or TRY_NOT_YET_RE.search(try_norm(text)):
         return None
     if not count_mark(inp, "tryfirst", TRY_MAX):
         return None
@@ -5578,11 +5600,12 @@ def try_first_block(inp: dict, free: bool = False) -> "str | None":
 
 def try_first_hint(inp, text) -> str:
     """R1 提醒行（新手那一段才呼叫）：這一則是一筆進出貨，而且帶試字樣、或是這段對話的第一筆 → 先問真的還是試的。"""
-    if not book_entry(text, loose=True) or (isinstance(text, str) and TRY_REAL_RE.search(text)):
+    if not book_entry(text, loose=True) or TRY_REAL_RE.search(try_norm(text)):
         return ""
-    if try_said(text) or TRY_PROBE_RE.search(text):
-        return TRY_FIRST_HINT.format("說了試一次" if try_said(text) else "在問這樣打對不對") if count_mark(inp, "tryhint", TRY_HINT_MAX) else ""
     users = reask_dialog(inp.get("transcript_path"))[1]
+    before = [u for u in users if u != text][-1:]
+    if try_said(text) or TRY_PROBE_RE.search(try_norm(text)) or (before and try_said(before[0])):
+        return TRY_FIRST_HINT.format("說了試一次" if try_said(text) else "在問這樣打對不對" if TRY_PROBE_RE.search(try_norm(text)) else "上一則說了試一次") if count_mark(inp, "tryhint", TRY_HINT_MAX) else ""
     if any(book_entry(u, loose=True) for u in users[1:]):  # 開場那一則是在講需求，不算一筆
         return ""
     if not users:
@@ -5735,32 +5758,70 @@ NOVICE_SIGNUP_LINE += KEY_PLACE_NOTE
 KEY_FILE_REASON = ("金鑰不放進專案裡的檔案（這一則叫他放進「{}」）：改成環境變數或金鑰表單，或放在專案資料夾外面；"
                    "缺金鑰就先用替身版交付，收尾行『還差』寫「金鑰等你拿到後用環境變數設定，我再帶你做」")
 KEY_WORD = r"(?:金鑰|密鑰|權杖|token|api[ _-]?key|secret|密碼)"
-KEY_FILE_NAME = r"((?:[\w\u4e00-\u9fff\-]+)?\.(?:env(?:\.\w+)?|txt|json|ini|ya?ml|cfg|toml|conf))(?![\w/])"
-# 第 1 輪修：程式檔、表格檔、「這個檔／記事本」也算；這些只在「放進…」和「檔名 … KEY =」兩種句型算，不收「檔名 … 金鑰」這種鬆的
-KEY_FILE_MORE = r"((?:[\w\u4e00-\u9fff\-]+)?\.(?:env(?:\.\w+)?|txt|json|ini|ya?ml|cfg|toml|conf|py|js|csv|md)(?![\w/])|[這那]個檔案?|[這那]份檔案?|記事本)"
-KEY_PUT = r"(?:放|寫|存|填|貼|加|設)(?:進|到|在|入)"
-KEY_FILE_RES = (LazyRe(KEY_WORD + r"[^。！？!?\n]{0,40}?" + KEY_PUT + r"[^。！？!?\n]{0,14}?" + KEY_FILE_MORE, re.I),
-                LazyRe(KEY_FILE_NAME + r"[^。！？!?\n]{0,30}?(?:" + KEY_WORD + r"|\w*(?:KEY|TOKEN|SECRET)\w*\s*=)", re.I),
-                LazyRe(KEY_FILE_MORE + r"[^。！？!?\n]{0,30}?\w*(?:KEY|TOKEN|SECRET)\w*\s*=", re.I))
-KEY_NEG = r"(?:不要|不用|不必|不能|不可以|不會|不該|別|勿|不)(?:再)?"
-# 否定只在緊鄰「寫／放／存／貼＋進／到」而且受詞是檔案時才算（「貼進 LINE設定.txt（不要貼在對話裡）」照擋）；`KEY=` 只有同句寫了環境變數、export 才算豁免
-KEY_FILE_NOT_RE = LazyRe(KEY_NEG + r"(?:把[^，,（(]{0,14}?)?" + KEY_PUT + r"[^，,（(]{0,14}?" + KEY_FILE_MORE
-                         + r"|" + KEY_FILE_MORE + r"[^，,（(]{0,12}?" + KEY_NEG + r"(?:放|寫|存|填|貼|加)"
-                         + r"|專案(?:資料夾)?(?:外|以外|之外)|~/|家目錄|範例|example|sample|環境變數|\bexport\b", re.I)
+KEY_WORD_RE = LazyRe(KEY_WORD, re.I)
+# 專案外的位置、網址不算專案內的檔名：先整段拿掉再找檔名
+KEY_OUT_RE = LazyRe(r"https?://\S+|\]\([^)\n]*\)|(?:%[0-9A-Fa-f]{2})+[\w.\-]*|[\w.\-]+@[\w\-]+\.[\w.\-]+|~/[^\s，。、）)]*|\.(?:bashrc|zshrc|profile|bash_profile|zprofile)\b")
+KEY_TLD = r"(?:com|net|org|io|me|biz|tw|dev|app|ai|co|jp|cn|hk|gov|edu|cc|info|xyz)\b"
+# 專案內的檔名：任何「名.副檔名」（不列舉副檔名；網域、os.environ.get( 這類不算）、設定檔、記事本、這個檔
+KEY_FILE = (r"((?:[A-Za-z0-9_\-]+/)*[A-Za-z0-9_\-]*[\u4e00-\u9fff]{0,4}\.(?!" + KEY_TLD + r")[A-Za-z][A-Za-z0-9]{1,5}"
+            r"(?:\.(?!" + KEY_TLD + r")[A-Za-z]{2,8})?(?![\w(/]|\.\w)|設定檔|記事本|[這那][個份]檔案?)")  # 這個檔、那個檔要有「放進」的說法才算（點兩下那個檔是交付用語）
+KEY_FILE_RE = LazyRe(KEY_FILE)
+KEY_ABS_RE = LazyRe(r"(?<![\w.~])(?:file:)?/(?:[^\s/`，。、）)]+/)+[^\s`，。、）)]*|\b[A-Za-z]:\\[^\s`，。、）)]*")  # 完整路徑：交付時「在這裡打開」的寫法
+KG = r"(?:[^,，。！？!?；;（）()\n｜\s]|(?<=[!-~])[ \t]|[ \t](?=[!-~]))"  # 同一子句：標點、中文字之間的空白都算換子句
+KEY_NEG = r"(?:不要|不用|不必|不能|不可以?|不會|不該|不應該|別|勿|不|沒有?|免)(?:再)?"
+# 否定豁免：緊鄰的否定，而且受詞是金鑰（「不要把金鑰寫進 x」「金鑰不要寫進 x」「x 裡不要放金鑰」）；「貼進 x（不要貼在對話裡）」不算
+KEY_NEG_RES = (LazyRe(KEY_NEG + r"(?:把|將)?" + KG + r"{0,6}?" + KEY_WORD + KG + r"{0,12}?" + KEY_FILE, re.I),
+               LazyRe(KEY_WORD + KG + r"{0,6}?" + KEY_NEG + KG + r"{0,10}?" + KEY_FILE, re.I),
+               LazyRe(KEY_FILE + r"(?:[,，][ \t]?(?=這?裡面))?" + KG + r"{0,8}?" + KEY_NEG + KG + r"{0,6}?" + KEY_WORD, re.I),
+               LazyRe(KEY_FILE + r"[^。！？!?\n]{0,30}?" + KEY_WORD + KG + r"{0,6}?" + KEY_NEG
+                      + r"(?:放|寫|存|貼|填|記|留|擺)(?:在|到|進)?(?:這裡|這邊|裡面|那裡|那邊)", re.I))
+# 「放進＋檔名」的正向命中：進／到／入＋檔名（不列舉動詞）、放在＋檔名、檔名裡加一行、檔名 … TOKEN =
+KEY_POS_RES = (LazyRe(r"(?:進去?|到|入|(?:放|寫|存|填|貼|加|設|記|留|打|擺|輸入)在)(?:專案" + KG + r"{0,8}?)?[ \t]?[`「『]?" + KEY_FILE),
+               LazyRe(KEY_FILE + KG + r"{0,6}?(?:裡|內|中)" + KG + r"{0,4}?(?:加|填|寫|放|貼|打|輸入|設|存|記)"),
+               LazyRe(KEY_FILE + r"[^。！？!?\n]{0,30}?(?<!export )(?<![\w])\w*(?:KEY|TOKEN|SECRET)\w*\s*=", re.I))
+KEY_ENV_RE = LazyRe(r"環境變數|\bexport\b|金鑰表單|\b[A-Z][A-Z0-9_]*=\S+[ \t]+(?:python3?|node|npm|npx|bash|sh|\./)\b")
+KEY_ENV_NEG_RE = LazyRe(KEY_NEG + KG + r"{0,4}$")
+KEY_READ_RE = LazyRe(r"從(" + KG + r"{1,20}?)(?:讀|載入|取得|拿|抓)" + KG + r"{0,8}?(?:" + KEY_WORD + r"|\w*(?:KEY|TOKEN|SECRET)\w*)"
+                     r"|" + KEY_WORD + KG + r"{0,10}?從(" + KG + r"{1,20}?)(?:讀|載入|取得|拿|抓)", re.I)
 
 
-def key_file_hit(text) -> str:
-    """這一則叫他把金鑰放進專案裡哪個檔（沒有回空字串）；否定句、專案外的路徑不算。"""
-    if not isinstance(text, str) or not re.search(KEY_WORD, text, re.I):
+def key_release(body) -> bool:
+    """放行（沒有正向命中時才看）：明說放環境變數／export（「不用設環境變數」是否定句，不算），或金鑰「從…讀」而且不是從專案裡的檔讀。"""
+    for m in KEY_ENV_RE.finditer(body):
+        if not KEY_ENV_NEG_RE.search(body[max(0, m.start() - 10):m.start()]):
+            return True
+    for m in KEY_READ_RE.finditer(body):
+        if not KEY_FILE_RE.search(m.group(1) or m.group(2) or ""):
+            return True
+    return False
+
+
+def key_file_hit(text, ctx="") -> str:
+    """這一則把金鑰和專案裡哪個檔扯在一起（沒有回空字串）。反向判（第 2 輪修）：語境有金鑰字樣（這一則，或 ctx＝前兩則的對話），
+    這一則又提到專案內的檔名就算；只有緊鄰的否定（受詞是金鑰）、從…讀、明說放環境變數而且沒有「放進＋檔名」才不算。"""
+    if not isinstance(text, str) or not ("." in text or "檔" in text or "記事本" in text):
         return ""
-    for part in re.split(r"[。！？!?\n；;｜]", text):
-        if KEY_FILE_NOT_RE.search(part):
-            continue
-        for rx in KEY_FILE_RES:
-            m = rx.search(part)
-            if m:
+    body = KEY_OUT_RE.sub(" ", text)
+    if not KEY_FILE_RE.search(body):
+        return ""
+    if not KEY_WORD_RE.search(text):
+        ctx = ctx() if callable(ctx) else ctx
+        if not (ctx and KEY_WORD_RE.search(ctx)):
+            return ""
+    # 完整路徑只留最後一段，前面加記號：明說放進去照算，只是列出來讓他打開的不算
+    body = KEY_ABS_RE.sub(lambda m: m.group(0).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] + "\0", body)
+    files = list(KEY_FILE_RE.finditer(body))
+    spans = [m.span() for rx in KEY_NEG_RES for m in rx.finditer(body)]
+    files = [m for m in files if not any(a <= m.start(1) and m.end(1) <= b for a, b in spans)]
+    if not files:
+        return ""
+    for rx in KEY_POS_RES:
+        for m in rx.finditer(body):
+            if not any(a <= m.start(1) and m.end(1) <= b for a, b in spans):
                 return m.group(1)
-    return ""
+    if key_release(body):
+        return ""
+    return next((m.group(1) for m in files if body[m.end(1):m.end(1) + 1] != "\0" and m.group(1)[0] not in "這那"), "")
 
 
 def key_file_block(inp: dict, free: bool = False) -> "str | None":
@@ -5771,7 +5832,7 @@ def key_file_block(inp: dict, free: bool = False) -> "str | None":
     tp = inp.get("transcript_path")
     if text is None:
         text = reask_dialog(tp)[2]
-    name = key_file_hit(text)
+    name = key_file_hit(text, lambda: "\n".join(reask_dialog(tp)[1][-2:] + [p[0] for p in reask_dialog(tp)[0][-2:]]))
     if not name:
         return None
     heads = user_heads(tp)
