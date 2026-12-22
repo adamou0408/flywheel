@@ -1,7 +1,7 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.82
-updated: 2026-12-21
+version: 0.9.83
+updated: 2026-12-22
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
 ---
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.82 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.83 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c20de4c07549b8f3e0070b68046fa6365fc2ee975e52496cd43929b8677cbf65`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `a8306704cd594546c474817870292fb12ba31942f4eb61cf9fb116f428b40445`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -5384,10 +5384,10 @@ REASK_WH_RE = re.compile(r"是不是|哪一?[種個邊家]|什麼|怎樣|怎麼�
 REASK_AGAIN_RE = re.compile(r"(到時候|屆時|之前|之後|最後|打烊後)[^。\n]{0,14}再[^。\n]{0,4}(問|請[你您]確認|跟[你您]確認|確認一次)|只問[你您]一句|(會|再|才)先?問[你您]|問過[你您]才")
 REASK_DOUBT_RE = re.compile(r"再(看|掃|確認|檢查|核對|對)一?[眼次下遍]|麻煩再|再確認|確認一下")
 REASK_ARRIVED = REASK_NEWS + ("放進", "放好了", "貼給你", "給你了", "傳給你", "可以換了")
-REASK_LATER_REASON = "這件事他說過之後才有：『{}』，照預設先做（先用假的或替身資料試給他看），等他自己拿來；這則不要再跟他要，『怎麼用』『還差』只寫等他拿來之後你會做什麼"
+REASK_LATER_REASON = "這件事他說過之後才有：『{}』，這則不要再跟他要；『還差』寫等他拿來之後你會做什麼，『怎麼用』照常寫現在就能怎麼用；少了它做不下去的部分才照預設先做（先用假的或替身資料試給他看）"
 REASK_COND_REASON = "他已經說過什麼條件才做：『{}』，不要再問、也不要預告到時候再問一次；改成直述句：把試過的結果、備份放哪、出問題怎麼回復講完，寫「等你說『可以換了』我才換」"
 REASK_SURE_REASON = "他剛確認過：『{}』，照他說的繼續，不要再請他確認同一件事；有疑慮用一句話說你會怎麼處理"
-REASK_LATER_HINT = "他說過這件事之後才有（『{}』）：照預設先做，先用假的或替身資料試給他看；之後每一則都不要再跟他要同一件事，『怎麼用』『還差』只寫等他拿來之後你會做什麼"
+REASK_LATER_HINT = "他說過這件事之後才有（『{}』）：之後每一則都不要再跟他要同一件事，『還差』寫等他拿來之後你會做什麼；『怎麼用』照常寫現在就能怎麼用；少了它做不下去的部分才照預設先做、先用假的或替身資料試給他看"
 REASK_COND_HINT = "他已經說過什麼條件才換（『{}』）：不要再問「可以換嗎」，也不要預告「到時候再問一次」「換之前會先問你」；用直述句「等你說『可以換了』我才換」，備份放哪、出問題怎麼回復照寫"
 REASK_SURE_HINT = "他剛確認過（『{}』）：照他說的繼續，不要再請他確認同一件事"
 REASK_REPEAT_HINT = "他把同一個問題又問了一次：第一句直接回答這一題，用白話、換一種說法，不要再反問"
@@ -5417,6 +5417,36 @@ def reask_wants(text: str) -> list:
     return out
 
 
+REASK_GIVE_RE = re.compile(r"給我|提供|[你您]先?給")  # 要東西（「把條碼拍照或打字給我」「還差：你給條碼」）；「跟我說／回我」這類要接疑問內容才算
+REASK_NOTNOW_RE = re.compile(r"明天|後天|下週|下星期|下禮拜|之後|以後|到時|改天|晚點|有空|如果|要是|想[到要改開看換]|有問題|不對|不用|不必|不需要|沒必要|不要|(?<![分特個區類識])別"
+                             r"|[後完時了]\s*[再就才]?$|[再才][^，,]{0,3}$")  # 索取動詞前面：約在之後、有條件、說不用給
+REASK_USAGE_RE = re.compile(r"^[^，,。]{0,3}[「『\"“]|^[^，,。]{0,2}就(能|可以|好|行|夠)")  # 索取動詞後面：接引號範例（教他怎麼說）、「就能用／就好」
+
+
+def reask_pending(a: str) -> bool:
+    """T-141 修 1（S02-7）：那則 lead 回覆真的在向他要東西——問號句，或沒有問號的索取句
+    （「您回我學校信箱是不是 Gmail」「把條碼拍照或打字給我」）。
+    不算：教他以後怎麼說的（跟我說「燈泡剩 5 個」、直接在這裡跟我說就能用）、本來就約在之後或有條件的
+    （「明天進貨後跟我說進了幾捲」「要上線時跟我說」「想到再丟給我」）、說不用給的、帶申請那句「跟我說你看到什麼」。"""
+    if any(q.endswith(("？", "?", "嗎")) for q in reask_questions(a)):
+        return True
+    for ln in re.sub(r"(?s)```.*?(```|\Z)", " ", a or "").splitlines():  # 問句和建議行寫在同一行：「你平常用哪個信箱？可以直接回我：…」
+        if REASK_SUGGEST.search(ln) and any(q.endswith(("？", "?", "嗎")) and not REASK_SUGGEST.search(q) and not reask_quoted(q)
+                                            and len(reask_units(q)) >= 3 for q in reask_sentences(ln)):
+            return True
+    for x in re.split(r"[。；｜\n！!]", a or ""):
+        if "看到什麼" in x:
+            continue
+        for m in re.finditer(REASK_WANT_RE.pattern + "|" + REASK_GIVE_RE.pattern, x):
+            pre = re.split(r"[，,：:（(]", x[:m.start()])[-1]
+            post = re.split(r"[，,]\s*我(?:就|再|才|會)", x[m.end():])[0]
+            if REASK_NOTNOW_RE.search(pre) or REASK_USAGE_RE.search(post):
+                continue
+            if REASK_GIVE_RE.fullmatch(m.group(0)) or REASK_WH_RE.search(post):
+                return True
+    return False
+
+
 def reask_extra(reply: str, pairs: list, user_texts: list) -> "tuple | None":
     """T-141 R3：①他說過之後才有，這則又用直述句跟他要同一件事；②他說過什麼條件才換，這則預告到時候再問一次；
     ③他剛確認過，這則又請他再確認。回 (理由範本, 他的原話) 或 None。"""
@@ -5439,7 +5469,8 @@ def reask_extra(reply: str, pairs: list, user_texts: list) -> "tuple | None":
 
 def reask_hints(inp: dict, text) -> list:
     """T-141 R3：提示端。被擋下重寫前的那一版也會被使用者看到，所以先講：他說過之後才有、說過什麼條件才換、
-    剛確認過、把同一題又問一次。只管非開發者。"""
+    剛確認過、把同一題又問一次。只管非開發者。
+    T-141 修 1：「之後才有」只在那則的前一則回覆真的向他要過東西（reask_pending）時才加——他自己說「明天進完再跟你說」不算在等他（S02-7）。"""
     if not isinstance(text, str) or not text.strip():
         return []
     tp = inp.get("transcript_path")
@@ -5453,8 +5484,9 @@ def reask_hints(inp: dict, text) -> list:
     prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
     cut = lambda q: q[:40] + ("…" if len(q) > 40 else "")  # noqa: E731
     out = []
+    before = lambda k: pairs[k - 1][0] if 0 < k <= len(pairs) else (prev_a or "") if k == len(pairs) + 1 else ""  # noqa: E731  users[k] 前面那則回覆
     for k in range(len(users) - 1, -1, -1):
-        if reask_later(users[k]):
+        if reask_later(users[k]) and reask_pending(before(k)):  # T-141 修 1：前一則真的向他要過東西才算在等他
             if not any(w in v for v in users[k + 1:] for w in REASK_ARRIVED):
                 out.append(REASK_LATER_HINT.format(cut(reask_quote(users[k], REASK_LATER_RE))))
             break
@@ -7484,7 +7516,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.82
+0.9.83
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -10317,7 +10349,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a49a012ac205fd11bb0a754486c2c73139aed982596f7b69fcad3249206970c7  kit/VERSION
+09ebf3371d368eecb28b0914dba7f4c0f8903bfd90c221b49da60e3052220a5c  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
