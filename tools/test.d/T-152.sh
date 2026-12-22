@@ -10,7 +10,16 @@ t152teeth() {
 }
 # R1 試一次先問
 t152teeth "R1 拿掉寫入後才問的把關" 's/for guard in (try_first_block, open_kind_block,/for guard in (open_kind_block,/'
-t152teeth "R1 先問再記也擋" 's/ or not TRY_WROTE_RE.search(text) or TRY_NOT_YET_RE.search(text):/ or not TRY_WROTE_RE.search(text):/'
+t152teeth "R1 先問再記也擋" 's/    if TRY_ASK_RE.search(text) and not TRY_WROTE_RE.search(text):/    if False:/'
+# 第 1 輪修（D-352）
+t152teeth "R1 說先不記也擋" 's/ or TRY_NOT_YET_RE.search(text):$/ or False:/'
+t152teeth "R1 只認列舉的寫入說法（退回前的判法）" 's/    if TRY_ASK_RE.search(text) and not TRY_WROTE_RE.search(text):/    if not TRY_WROTE_RE.search(text):/'
+t152teeth "R1 寫完才問當成有問" 's/    if TRY_ASK_RE.search(text) and not TRY_WROTE_RE.search(text):/    if TRY_ASK_RE.search(text):/'
+t152teeth "R1 不認打打看、練習、示範" 's/|打打看|玩玩看|隨便打|練習|示範"/"/'
+t152teeth "R1 不認 try、test" 's/(?:try(?!:)|test)/(?:zzzz)/'
+t152teeth "R1 寫測試也當成試打" 's/(?<!\[寫跑補加元\])測試/測試/'
+t152teeth "R1 這樣打對嗎不提醒" 's/if try_said(text) or TRY_PROBE_RE.search(text):/if try_said(text):/'
+t152teeth "R1 出了不算一筆" 's/ or TRY_OUT_RE.search(part)):/):/'
 t152teeth "R1 說了真的也當成試" 's/TRY_WORD_RE.search(u) and not TRY_REAL_RE.search(u))/TRY_WORD_RE.search(u))/'
 t152teeth "R1 每段對話不設上限" 's/if not count_mark(inp, "tryfirst", TRY_MAX):/if False:/'
 t152teeth "R1 拿掉提醒行" 's/for fn in (try_first_hint, open_kind_hint,/for fn in (open_kind_hint,/'
@@ -37,9 +46,13 @@ t152teeth "新規則式一建立就編譯（每次啟動都多編 19 條）" 's/
 t152teeth "R4 lead-check 不列" 's/for tid in verify_pending():/for tid in []:/'
 t152teeth "R4 lead 記過決策的退回也列" 's/ and closed_status(st) and not re.search(r"D-\\d+", st)):/ and closed_status(st)):/'
 # R5 金鑰不進專案檔
-t152teeth "R5 環境變數帶在指令前面也算寫檔" 's/|環境變數|\\b\[A-Z\]\[A-Z0-9_\]{3,}=", re.I)/", re.I)/'
+t152teeth "R5 環境變數帶在指令前面也算寫檔（收尾行不分段）" 's/\[。！？!?\\n；;｜\]", text):/[。！？!?\\n；;]", text):/'
 t152teeth "R5 拿掉把關" 's/tell_both_more_block, key_file_block):  # T-152/tell_both_more_block):  # T-152/'
 t152teeth "R5 環境變數說法也擋" 's/if KEY_FILE_NOT_RE.search(part):/if False:/'
+t152teeth "R5 不相干的不要也當豁免（退回前的寫法）" 's#+ r"|專案(?:資料夾)?(?:外|以外|之外)|~/|#+ r"|不要|專案(?:資料夾)?(?:外|以外|之外)|~/|#'
+t152teeth "R5 KEY= 一律豁免（退回前的寫法）" 's#|環境變數|\\bexport\\b"#|環境變數|\\bexport\\b|[A-Z_]{4,}="#'
+t152teeth "R5 不認程式檔、表格檔" 's/|conf|py|js|csv|md)/|conf)/'
+t152teeth "R5 不認這個檔、記事本" 's/|\[這那\]個檔案?|\[這那\]份檔案?|記事本)"/)"/'
 t152teeth "R5 既有金鑰指引不帶新條文" '/^SECRET_REASON += KEY_PLACE_NOTE$/d'
 # 條文落在哪：AGENTS 區塊來源（R1、R4、R5）與 verify skill（R4）
 check "T-152 R1 條文：agents-block 決策分級行寫試一次、第一筆、分不出來先問" "grep -F '決策分級' .flywheel/kit/agents-block.md | grep -F '他說真的才寫進正式資料' | grep -qF '不要寫完才說「如果只是試打再跟我說」'"

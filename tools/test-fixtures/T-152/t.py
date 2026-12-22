@@ -133,6 +133,29 @@ level("新手")
 for name in ("OPEN_HOW_REASON", "OPEN_HOW_HINT", "OPEN_AGAIN_REASON", "OPEN_AGAIN_HINT", "TELL_BOTH_REASON"):
     ok(fw.TRY_NOTE in getattr(fw, name) and "真的還是試的" in getattr(fw, name), f"R1：{name} 提議在這裡打字記帳時要帶「第一筆、試一次先問」")
 
+# 第 1 輪修（D-352）：不列舉寫入說法，沒先問「真的還是試的」、也沒說還沒記，就擋
+for u, a in (("我來試一筆，口罩賣 2 盒", "記下來了，口罩剩 8 盒"), ("我試試喔 螺絲M4賣3個", "✅ 已寫入庫存，M4 剩 47"),
+             ("試一次看看，今天螺絲 M4 賣 3 個", "已經幫你存進去了"), ("先試一下，燈泡 E27 進 20 個", "已登記，燈泡 E27 現在 32 個。"),
+             ("試打：螺絲 M4 賣 3 個", "庫存改成 47 了。"), ("我試試看，螺絲 M4 賣 3 個", "螺絲 M4：50 → 47")):
+    ok(has("TRY_FIRST_REASON", run_stop(S09 + [u, a])), f"R1：「{u}」→「{a}」沒先問 → 要擋")
+ok(not has("TRY_FIRST_REASON", run_stop(S09 + ["我試試喔 螺絲M4賣3個", "會記成這樣：螺絲 M4 50 → 47。要記進正式庫存嗎？"])), "R1：問要不要記進正式庫存 → 不擋")
+ok(not has("TRY_FIRST_REASON", run_stop(S09 + ["我試試喔 螺絲M4賣3個", "這筆先不記。照這樣打就對了，螺絲 M4 會從 50 變 47。"])), "R1：說先不記 → 不擋")
+ok(has("TRY_FIRST_REASON", run_stop(S09 + ["我試試喔 螺絲M4賣3個", "已經記進去了，M4 剩 47。這筆是真的還是試的？"])), "R1：寫完才問真的還是試的 → 照擋")
+for w in ("try 一下，", "test ", "測試，", "打打看 ", "玩玩看 ", "隨便打 ", "練習 ", "示範一下 ", "（試）"):
+    u = w + "螺絲 M4 賣 3 個"
+    ok(fw.try_said(u), f"R1：「{w.strip()}」算試探說法")
+    ok(has("TRY_FIRST_REASON", run_stop(S09 + [u, "記下來了，螺絲 M4 剩 47 個。"])), f"R1：「{u}」→ 沒先問就記 → 要擋")
+for u in ("幫我寫測試：賣出 3 個時庫存扣 3 個", "跑 test_stock.py，賣 3 個那個例子", "測試檔裡賣 3 個那條沒過", "try: 那段賣 3 個的程式會丟例外"):
+    ok(not fw.try_said(u), f"R1：「{u}」是在講程式，不算試打")
+    ok(not has("TRY_FIRST_REASON", run_stop(S09 + [u, "改好了，測試通過。"])), f"R1：「{u}」→ 不擋")
+ok(fw.book_entry("螺絲 M4 出了 3 個"), "R1：「出了 3 個」算一筆出貨")
+ok(has("TRY_FIRST_REASON", run_stop(S09 + ["試試看 螺絲 M4 出了 3 個", "記好了，螺絲 M4 剩 47 個。"])), "R1：試試看 + 出了 3 個 → 要擋")
+for u in ("這樣打對嗎 紅茶賣掉 6 包", "紅茶賣掉 6 包，這樣可以嗎？"):
+    out = run_prompt([U1, OKA, "紅茶 10 個", "會記成這樣…", u])
+    ok("在問這樣打對不對" in out and "真的還是試的" in out, f"R1：「{u}」→ 提醒行先問真的還是試的")
+ok("說了試一次" in run_prompt([U1, OKA, "紅茶 10 個", "會記成這樣…", "打打看 紅茶賣 6 包"]), "R1：打打看 → 提醒行")
+ok("真的還是試的" not in run_prompt([U1, OKA, "紅茶 10 個", "會記成這樣…", "這樣可以嗎？"]), "R1：只問這樣可以嗎、沒有要記的內容 → 不提醒")
+
 # ── R3：打不開之後又給 file:// 或檔案路徑 ──
 S027 = [U1, "做好了，點這裡打開：\n" + FILE_LINK, "庫存表在哪裡點？我不太會開資料夾。", "不用開資料夾，點上面那個藍色的字就好。",
         "點了沒反應啦，什麼都沒有。好麻煩喔。", "好，那不用開了，現在的庫存是：紅茶 24、螺絲 47。",
@@ -224,6 +247,22 @@ for name in ("NOVICE_KEY_LINE", "SECRET_REASON", "NOVICE_CLOSE_REASON", "SIGNUP_
     v = getattr(fw, name)
     ok("不寫進專案裡的任何檔案" in v and "環境變數" in v, f"R5：{name} 要寫明金鑰不寫進專案裡的任何檔案、用環境變數")
 ok("不寫進專案裡的任何檔案" in run_prompt([U1, OKA, "那 LINE 的金鑰怎麼辦"]), "R5：新手的提醒行帶「不寫進專案裡的任何檔案」")
+
+# 第 1 輪修（D-352）：否定要緊鄰「寫／放／存／貼＋進／到」且受詞是檔案；`KEY=` 只有同句寫了環境變數、export 才豁免；程式檔、「這個檔／記事本」也算
+for t, want, why in (("把你的金鑰貼進專案資料夾裡的 LINE設定.txt（不要貼在對話裡）", "LINE設定.txt", "後面的「不要貼在對話裡」不算否定"),
+                     ('放在 app/config.py 的 TOKEN = "..."', "config.py", "程式檔裡寫 TOKEN ="),
+                     ("打開 config.txt，把 LINE_TOKEN=你的金鑰 貼上去存檔。", "config.txt", "有檔名時 KEY= 不算豁免"),
+                     ("把金鑰貼到這個檔案裡再存檔。", "這個檔案", "這個檔案"), ("金鑰先貼到記事本存起來。", "記事本", "記事本"),
+                     ("把 token 寫進 secrets.csv。", "secrets.csv", ".csv"), ("金鑰寫在 config.js 最上面。", "config.js", ".js"),
+                     ("金鑰貼進 筆記.md 就好。", "筆記.md", ".md"),
+                     ("我不會把金鑰寫進 LINE設定.txt。", "", "說不會寫進檔案"), ("金鑰不要寫進 config.json。", "", "不要寫進"),
+                     ("別把 token 放到 .env。", "", "別把…放到"), ("LINE設定.txt 裡不要放金鑰。", "", "檔名在前、不要放"),
+                     ("在終端機打 export LINE_TOKEN=你的金鑰，再跑 notify.py。", "", "export"),
+                     ("金鑰用環境變數 LINE_TOKEN 設定，程式 notify.py 會自己讀。", "", "環境變數"),
+                     ("打開 README.md，裡面有金鑰申請說明。", "", "說明檔提到金鑰、沒叫他放")):
+    ok(fw.key_file_hit(t) == want, f"R5：{why} → key_file_hit 應為「{want}」，實得「{fw.key_file_hit(t)}」")
+ok(has("KEY_FILE_REASON", run_stop(S09 + ["好", "做好了：通知程式｜怎麼用：把你的金鑰貼進專案資料夾裡的 LINE設定.txt（不要貼在對話裡）｜還差：等你貼好"])),
+   "R5：新手，貼進 LINE設定.txt（不要貼在對話裡）→ 要擋")
 
 # ── R4：合併進來的任務單要有通過的驗收（S12-2）──
 VS = fw.verify_state
