@@ -146,11 +146,15 @@ if has("open_how_block"):
     TOOLS[0] = []
     # 這則在問他問題（還沒收尾）→ 沒收尾行的那一型不擋
     ok(fw.open_how_block(stop_inp([U1, A_LINK, "幫我加一樣", "好，要加哪一樣？叫什麼名字？"])) is None, "R1 這則在問他、還沒收尾 → 不擋")
-    # 每段對話最多擋兩次；重寫那一次（stop_hook_active）放行
+    # 每段對話最多擋 6 次（第一輪修：S02-3 第 7、8 輪用完 2 次，第 10～12 輪沒擋，最後一則沒重述）；重寫那一次（stop_hook_active）放行
     s = sid()
     turns = [U1, A_LINK, "好", TELL[1]]
-    got = [fw.open_how_block(stop_inp(turns, s)) for _ in range(3)]
-    ok(bool(got[0]) and bool(got[1]) and got[2] is None, "R1 同一段對話最多擋兩次")
+    got = [fw.open_how_block(stop_inp(turns, s)) for _ in range(7)]
+    ok(all(got[:6]) and got[6] is None, "R1 同一段對話最多擋 6 次")
+    s = sid()
+    long_turns = [U1, A_LINK, "不用一直要我去找", "好，都不用找，在這裡跟我說就好。杯子 20 個我記著，賣到剩 5 個我會提醒你。"]
+    got = [fw.open_how_block(stop_inp(long_turns, s)) for _ in range(3)]
+    ok(got[2] == fw.OPEN_HOW_REASON, "R1 長對話第 3 次沒重述仍擋（S02-3 第 10 輪）")
     i = stop_inp(turns)
     i["stop_hook_active"] = True
     ok(fw.open_how_block(i) is None, "R1 重寫那一次放行")

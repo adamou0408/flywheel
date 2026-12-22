@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `87dbb6d63a23d9f8db78b3450954f042d59d024482db4027081e81be63b09f8e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `0d7b5b4447715d04f5fad8ed682fe0ad37b17dbf3a266c20b57467b682d0e910`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -5203,7 +5203,7 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
     return USABLE_REASON
 
 
-OPEN_HOW_MAX = 2  # T-145 R1：每段對話最多擋 2 次
+OPEN_HOW_MAX = 6  # T-145 R1：每段對話最多擋 6 次（2 次在 12 輪的長對話後段就用完，最後一則沒重述：S02-3）
 OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
                    "和怎麼記、怎麼操作；只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
 OPEN_HOW_HINT = ("他打開來用的東西已經交過：這一則結尾也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
