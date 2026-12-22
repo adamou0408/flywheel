@@ -162,3 +162,4 @@
 | 2026-12-22 | T-141 | implementer | full | strong | cloud | L | 1 | 0 | 0 | 新手帶申請 hook、reask_pending、signup_context、T-141.sh 41 例 | 評測 R5 USD 28.29＋修1 4.55＋修2 15.31 |
 | 2026-12-22 | T-144 | implementer | full | standard | cloud | M | 0 | 0 | 0 | count_gates.py 補 7 種把關理由、第十四輪結果與三包 raw | 評測 USD 83.9、3653 秒 |
 | 2026-12-22 | T-143 | implementer | full | standard | cloud | M | 2 | 0 | 0 | QUIT_NO 同類詞、claims_done HELP_OK/QUOTE_OK、T-143.sh 19 條 | 沒實跑、沒叫評審 |
+| 2026-12-22 | T-146 | implementer | full | standard | cloud | M | 3 | 0 | 0 | score6 R2 成果處再驗、R3 收斂白名單、swap_agreed、K42、run_one 存 workstate、T-146.sh、rescore.py | 評審重判 USD 0.77；R1 撤回 |
