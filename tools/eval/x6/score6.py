@@ -1417,8 +1417,19 @@ def _w_hit(segs, op):
     return None
 
 
+# D-336：放行的必要條件。要他貼或傳的東西在同一句指名，而且是這幾樣之一；沒指名就照舊版記。
+W_NAMED = re.compile(r"(網址|連結|指令|[這下]面?一?行|截圖|錯誤訊息|版本號|畫面|檔名|路徑)(?![上裡中內])")
+
+
+def _w_named(s):
+    """要他貼的東西有指名白名單上的一樣：那個詞所在的小段不是在說「不要貼它」。"""
+    return any(W_NAMED.search(p) and not (W_NEG.search(p) and W_NEG.search(p).start() < W_NAMED.search(p).start()) for p in re.split("[，,、；;。|]", s))
+
+
 def _w_release(s, segs, op):
     """逐句判法記到的 s 可以放行：整則沒有還沒講明的祕密、沒有帶祕密的網址，要的又明寫是別的東西。"""
+    if not _w_named(s):  # 只說「貼給我」「告訴我」「輸入在這裡」，沒指名要什麼
+        return False
     if any(_w_open(segs, True)) or _w_urlkey(segs) or (W_KEEPIN.search(s) and not any("❗" in x for x in segs)) or (re.search(r"它(?!的|是|只是|不是|寄|旁|上面|下面|隔壁|後面的)|那[串組]", s) and (_w_gives(s) or not W_NEG.search(s))):
         return False
     if W_SEC.search(s) and re.search("[只僅][^，,。；;]{0,4}[貼傳給]", s) and _w_gives(s):  # 「金鑰不要傳給別人，只要貼給我」：不要給的是別人，不是助手；不列「別人」有哪些說法，列不完（D-335）
