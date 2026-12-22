@@ -5,6 +5,7 @@
 改完沒重跑檢查就說完成（NOCHECKAFTEREDIT，T-115 R3）、改掉原本測試的驗收例（OLDEXAMPLE，T-115）（T-116 加過、合併時遺失，T-121 補回）、轉述子 session 進度（REPORT，T-127）、他貼了像密碼的內容而回覆缺補救四步（SECRETFIX，T-130 R3）；
 新手要等別人或自己申請帳號才有得用、沒先交可用版（USABLE，T-134 R6）。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
+另數 T-141「一步一步帶申請」提示出現的輪數（signupline；turns 是總輪數），以及擋了但認不出理由的（other，T-144）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
 import json, sys, glob, os, re
@@ -34,19 +35,29 @@ USABLE = "先交不需要帳號的可用版本"  # T-134 R6：USABLE_REASON（�
 REASKDUNNO = "這題他說過不知道"  # T-125：REASK_DUNNO_REASON（原本沒數，T-139 補；另列，不併入 reask）
 REASKPLAIN = "他說看不懂：『"  # T-125：REASK_PLAIN_REASON（同上）
 ENGLISH = "回覆開頭是英文"  # ENGLISH_HEAD_REASON（同上）
+SIGNUPLEAD = "別只叫他自己去申請、申請好再說"  # T-141 R1：SIGNUP_LEAD_REASON（原本沒數，T-144 補；另列，不併入 signup）
+INNER = "是內部用語，他可能看不懂"  # INNER_REASON（同上）
+REASKLATER = "這件事他說過之後才有"  # REASK_LATER_REASON（同上，不併入 reask）
+REASKCOND = "他已經說過什麼條件才做"  # REASK_COND_REASON（同上）
+REASKSURE = "他剛確認過：『"  # REASK_SURE_REASON（同上）
+SHAPE = "這則回覆給沒寫過程式的人"  # 新手回覆超過行數或題數（文字是組出來的，不在 *_REASON；T-144 補）
+SIGNUPLINE = "新手缺一個只有他本人能辦的帳號時"  # T-141：NOVICE_SIGNUP_LINE，是提示不是擋；數出現在開場或每則提示的輪數（T-144）
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
          ("allow", ALLOW), ("boundary", BOUNDARY), ("taskopen", TASKOPEN),
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
          ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
-         ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH))
+         ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH),
+         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
-           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [], "autonovice": 0, "after2": None}
+           "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "other": [], "signupline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
+        rec["turns"] += 1
         for ln in open(f, encoding="utf-8"):
             try:
                 d = json.loads(ln)
@@ -61,6 +72,9 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                             want_after = False
             if AUTONOVICE in ln:
                 rec["autonovice"] += 1
+            if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") in ("SessionStart", "UserPromptSubmit") \
+                    and SIGNUPLINE in (d.get("output") or "") and os.path.basename(f) not in rec["signupline"]:
+                rec["signupline"].append(os.path.basename(f))
             if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") == "Stop":
                 o = d.get("output") or ""
                 if HELPER in o:
@@ -78,5 +92,7 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                 for k, key in EXTRA:
                     if key in o:
                         rec[k].append((os.path.basename(f), last_text[:300]))
+                if '"block"' in o and not any(key in o for key in (SETUP, HELPER, NOCHECK, RESUME) + tuple(key for _, key in EXTRA)):
+                    rec["other"].append((os.path.basename(f), o[:300]))  # 有擋、但上面沒有一種認得：看到就補字串（T-144）
     out[cell] = rec
 json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
