@@ -17,6 +17,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-143 評分殘餘 | session_01W8bP5HvnYEbVzdEUdjEBMC | A | T-143 執行者 | T-143 | claude/T-143-scoreresid | 12-22 13:31 | 退回待修（第 1 輪：R2 放寬安全項） |
+| flywheel T-144 X6 第十四輪 | session_01W8bP5KRTUjRMRqktVMV5KK | A | T-144 執行者 | T-144 | claude/T-144-x6r14 | 12-22 14:19 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
