@@ -16,7 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-141 新手帶申請（續） | session_01W8bP5M9vQ46fXetRTz3GXd | A | T-141 執行者 | T-141 | claude/T-141-novicestep | 12-22 11:29 | 退回待修（第 1 輪：T-111 斷言、REASK_LATER 誤觸發） |
+| flywheel T-141 新手帶申請（續） | session_01W8bP5M9vQ46fXetRTz3GXd | A | T-141 執行者 | T-141 | claude/T-141-novicestep | 12-22 11:29 | 第 2 輪修（D-278 最後一輪：新手申請提示只在缺帳號時注入、實跑 S02 S03 S09） |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
