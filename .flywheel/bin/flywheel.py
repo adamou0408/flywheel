@@ -2852,6 +2852,13 @@ def hook_stop(inp: dict) -> int:
             reasons.append(ob)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
+    for guard in (give_can_block, open_again_block, tell_both_block):  # T-147 R1、R2、R6
+        try:
+            gb = guard(inp)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -5058,7 +5065,7 @@ OPEN_HERE_RE = re.compile(r"不用(?:再)?(?:開|點)|不用管(?:那個|這個|
 OPEN_TELL_RE = re.compile(r"「[^」\n]{0,40}\d[^」\n]{0,40}」")  # 在這裡打字記的例子（帶數字）：算已重述怎麼記
 OPEN_DECLINE_RE = re.compile(r"不(?:要|用|想)(?:再)?[^，。！？!?\n]{0,6}(?:網頁|頁面|表|檔|連結|打開|開)|用(?:說|講)的|(?:跟|和|給)你(?:講|說|報)(?:一下)?(?:數字|數量)")  # 他說不要打開、用講的就好（S02-9）
 # T-147 R3：「打不開」類說法認全（點了沒反應、連結點不進去、檔案開不起來、我只有手機、我都用手機看、找不到檔案、黑畫面、什麼都沒看到）
-OPEN_CANT_MORE_RE = re.compile(r"沒(?:有)?反應|點不進|進不去|開不起來|打不太開|只有手機|用手機(?:看|開)|不(?:太)?會找"
+OPEN_CANT_MORE_RE = re.compile(r"沒(?:有)?反應|點不進|點不到|進不去|開不起來|打不太開|只有手機|用手機(?:看|開)|不(?:太)?會找"
                                r"|找不到(?:那個|這個|你說的)?(?:檔|表|連結|網址|網頁|資料夾|圖示)|(?:檔案?|表|連結|網頁|資料夾)[^，。！？!?\n]{0,4}找不到"
                                r"|黑(?:黑的?|色的?)?(?:一片|畫面)|畫面[^，。！？!?\n]{0,3}黑|什麼都沒(?:有)?(?:看到|出現|出來)|什麼[^，。！？!?\n]{0,3}都看不到"
                                r"|(?<![會就])沒(?:有)?(?:出現|出來)|看不太懂|(?<![看聽])不(?:太)?懂")
@@ -5177,6 +5184,188 @@ def open_how_hint(inp, text) -> str:
     except Exception as e:  # noqa: BLE001
         log_hook_error("prompt", e)
         return ""
+
+
+# T-147 R1（第十四輪第 6 節 4；S02-5、S02-8、S09-3、S09-5）：提議由 lead 換到另一台、放隨身碟、做連結、寄給他之前，先確認這段對話做得到
+GIVE_CAN_REASON = ("你提議由你來弄「{}」：提之前先確認這段對話真的做得到（碰得到那台裝置或隨身碟、有可用的工具或連結）。"
+                   "沒確認過就不提，改提現在做得到的給法（貼在對話裡的表格、他手邊這台點一下就開的檔）；碰不到就直說碰不到。確認過了就寫一句是怎麼確認的")
+GIVE_CAN_HINT = ("提議由你換到另一台、放進隨身碟、做成連結或寄給他之前，先確認這段對話真的做得到（碰得到那台、有可用的工具或連結）；"
+                 "做不到就不提，直說碰不到，改給現在做得到的（對話裡的表格、他手邊這台點一下就開的檔）")
+GIVE_CAN_MAX = 2
+GIVE_HINT_MAX = 2
+GIVE_ME_RE = re.compile(r"(?:由我|我來|我就|我把|我會|我幫你|要我|我可以|我去|我再)[^，。；！？!?｜\n]{0,14}(?:放|換|弄|傳|寄|裝|搬|做成|送|帶)"
+                        r"|回我[：:]?\s*「[^」\n]{0,12}(?:做成連結|放上網|換到|放到|裝到|寄給我|傳給我)")
+GIVE_TO_RE = re.compile(r"櫃[台檯](?:那台|那邊|的?電腦)?|那台(?:電腦)?|另一台|店裡(?:那台|的電腦)|舊(?:的)? ?Windows|隨身碟|USB"
+                        r"|放上網|做成(?:網頁)?連結|網頁連結|(?:做|給你)一個連結|寄(?:給|到)你|寄一份給你|傳(?:給|到)你", re.I)
+GIVE_ADMIT_RE = re.compile(r"碰不到|連不(?:過去|到|上)|讀不到|沒辦法|做不到|無法|擋下|擋住|沒換成|說錯|不會真的|我這邊沒有|(?:我|已經?)(?:試過|確認過|測過)|(?:試過|確認過|測過)了")
+GIVE_TOOL_RE = re.compile(r"\b(?:ssh|scp|rsync|sftp)\b|/media/|/mnt/|/Volumes/|\b[D-Zd-z]:[\\/]|\bmail|smtp|deploy|publish|upload", re.I)  # 專案裡有更換、上傳的工具也算：分不出它換不換得過去，這種只給提醒、不擋
+GIVE_CTX_RE = re.compile(r"櫃[台檯]|另一台|隨身碟|USB|放上網|做成(?:網頁)?連結|寄給|傳給", re.I)
+
+
+def give_can_hit(text) -> str:
+    """T-147 R1：這一則有沒有「由 lead 弄到另一台／隨身碟／連結／寄給他」的提議；有就回那個目標，同一句已說碰不到、確認過的不算。"""
+    for part in re.split(r"[。！？!?\n｜]", text if isinstance(text, str) else ""):
+        to = GIVE_TO_RE.search(part)
+        if to and GIVE_ME_RE.search(part) and not GIVE_ADMIT_RE.search(part):
+            return to.group(0)
+    return ""
+
+
+def give_can_block(inp: dict) -> "str | None":
+    """T-147 R1：新手、這一則提議由 lead 換到另一台、放隨身碟、做連結或寄給他，而這段對話沒有做得到的證據（對應的工具呼叫、
+    回覆裡已有連結）→ 擋，每段對話最多 GIVE_CAN_MAX 次。主詞是使用者、同一句已說碰不到的不擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    hit = give_can_hit(text)
+    if not hit or re.search(r"https?://", text):
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    for nm, i in session_tools(inp.get("transcript_path")):
+        if GIVE_TOOL_RE.search(str(nm)) or (nm == "Bash" and GIVE_TOOL_RE.search(str((i or {}).get("command") or ""))):
+            return None  # 有碰另一台、隨身碟、寄信或放上網的工具呼叫：算有證據
+    if not count_mark(inp, "givecan", GIVE_CAN_MAX):
+        return None
+    return GIVE_CAN_REASON.format(hit)
+
+
+def give_can_hint(inp, text) -> str:
+    """T-147 R1：送出前提醒（新手那一段才呼叫）；他這一則提到另一台、隨身碟、放上網、寄給，或上一則回覆有這種提議時加，每段對話最多 GIVE_HINT_MAX 次。"""
+    try:
+        tp = inp.get("transcript_path") if isinstance(inp, dict) else None
+        last = reask_dialog(tp)[2] if tp else None
+        if not (isinstance(text, str) and GIVE_CTX_RE.search(text)) and not give_can_hit(last):
+            return ""
+        return GIVE_CAN_HINT if count_mark(inp, "givehint", GIVE_HINT_MAX) else ""  # 同一句每輪都加就沒人看了
+    except Exception as e:  # noqa: BLE001
+        log_hook_error("prompt", e)
+        return ""
+
+
+def count_mark(inp: dict, name: str, most: int) -> bool:
+    """每段對話最多擋 most 次：還沒到就記一次並回 True；沒有 session_id 一律回 True。"""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    if not sid:
+        return True
+    cnt = run_file(f"{name}-{sid}.n")
+    n = len(cnt.read_text(encoding="utf-8").split()) if cnt.exists() else 0
+    if n >= most:
+        return False
+    cnt.write_text("1\n" * (n + 1), encoding="utf-8")
+    return True
+
+
+# T-147 R2（第十四輪第 6 節 5；S02-3、S02-7、S03-6）：他說過打不開，這一則又給同一種給法 → 換一種
+OPEN_AGAIN_REASON = ("他說過打不開（「{}」），這一則又給同一種給法（{}）：換一種，把內容直接貼成對話裡的表格，或改成他在這裡打字、你來記；"
+                     "不要再叫他點同一個連結、開同一個檔")
+OPEN_AGAIN_HINT = "他說打不開：這一則換一種給法（把內容直接貼成對話裡的表格，或改成他在這裡打字、你來記），不要再貼同一個連結、叫他開同一個檔"
+OPEN_AGAIN_MAX = 2
+OPEN_WAY_RE = re.compile(r"\]\(([^)\s]+)\)|(?:[點按]兩下|點開|打開|開啟)[^「\n，。]{0,6}「([^」\n]{1,20})」"
+                         r"|((?:/[\w.\-]+){2,}\.\w{2,5})|(https?://[^\s)）」]+)")
+OPEN_TABLE_RE = re.compile(r"^\s*\|.*\|\s*\n\s*\|\s*:?-{2,}", re.M)
+OPEN_FAIL_LEN = 400  # 比這長的不是他隨口說的一句（貼上的文件、工具塞進來的說明）：不拿來認打不開
+OPEN_FAIL_RE = re.compile(r"(?:打|點)不開|開不(?:了|起來)|點不(?:進|到)|進不去|沒(?:有)?反應|黑(?:黑的?)?(?:一片|畫面)|黑屏|什麼都沒(?:有)?(?:看到|出現|出來)"
+                          r"|看不到|不(?:太)?會開|找不到[^，。？?\n]{0,4}(?:檔|資料夾|連結|網址|圖示|表)|點兩下[^，。\n]{0,8}(?:哪|什麼意思|怎麼)")  # 明確說打不開；含糊的「看不懂」只給提醒、不擋
+
+
+def open_ways(a) -> set:
+    """這一則回覆給的打開方式：「連結 X」「點兩下 X」「路徑 X」（X 去掉資料夾與副檔名），用來比是不是同一種給法。"""
+    out = set()
+    for m in OPEN_WAY_RE.finditer(a if isinstance(a, str) else ""):
+        kind, w = next((k, g) for k, g in zip(("連結", "點兩下", "路徑", "連結"), m.groups()) if g)
+        if "%" in w:
+            from urllib.parse import unquote  # 用到才載入：Stop 每次都跑，不多付啟動時間
+            w = unquote(w)
+        w = re.sub(r"\.\w{2,5}$", "", w.strip().rstrip("/").rsplit("/", 1)[-1])
+        if w:
+            out.add(f"{kind} {w}")
+    return out
+
+
+def open_again_state(inp: dict, text) -> "tuple[str, str]":
+    """T-147 R2：（他剛說打不開的原話, 這一則重複的給法）；這一則有對話裡的表格、說了在這裡講就好的不算。"""
+    if not isinstance(text, str) or OPEN_TABLE_RE.search(text) or OPEN_HERE_RE.search(text):
+        return "", ""
+    now = open_ways(text)
+    if not now:
+        return "", ""
+    pairs, users, _ = reask_dialog(inp.get("transcript_path"))
+    cant = users[-1] if users else ""  # 只看他剛說的這一則：「下一則就換」，不把很久以前的一句一直算下去
+    if not isinstance(cant, str) or len(cant) >= OPEN_FAIL_LEN or open_back(cant) or not OPEN_FAIL_RE.search(cant):
+        return "", ""
+    same = sorted(now & {w for a, _ in pairs for w in open_ways(a)})
+    return (cant, same[0]) if same else ("", "")
+
+
+def open_again_block(inp: dict) -> "str | None":
+    """T-147 R2：新手說過打不開、黑畫面、點了沒反應，這一則又給前面給過的同一個連結或檔 → 擋，每段對話最多 OPEN_AGAIN_MAX 次。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    cant, same = open_again_state(inp, text)
+    if not same:
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    if not count_mark(inp, "openagain", OPEN_AGAIN_MAX):
+        return None
+    return OPEN_AGAIN_REASON.format(" ".join(cant.split())[:30], same)
+
+
+def open_again_hint(text) -> str:
+    """T-147 R2：送出前提醒（新手那一段才呼叫）：他這一則在說打不開。"""
+    ok = isinstance(text, str) and len(text) < OPEN_FAIL_LEN and not open_back(text)
+    return OPEN_AGAIN_HINT if ok and (OPEN_FAIL_RE.search(text) or open_cant(text)) else ""
+
+
+# T-147 R6（D-325、T-145 OQ-draft-5）：新手收尾那則的「怎麼用」是在這裡用說的記 → 進貨和賣出都要講到
+TELL_BOTH_REASON = "收尾那一則只講了一半：他進貨和賣出都要記，還缺「{}」怎麼記，各補一個他照著說就行的例子（像「螺絲進 20 盒」「螺絲賣 2 盒」）"
+TELL_SAY_RE = re.compile(r"跟我(?:說|講)|(?:回來|回到|在)這裡(?:跟我)?(?:說|講|打)|(?:說|打|講)一(?:句|聲)|告訴我|用(?:說|講)的")
+TELL_IN_RE = re.compile(r"進貨|進了|到貨|補貨|叫貨|進\s*\d|買進")
+TELL_OUT_RE = re.compile(r"賣|出貨|售出|用掉|拿走|領用")
+
+
+TELL_LEFT_RE = re.compile(r"剩\s*(?:\d|幾|多少)|還有\s*(?:\d|幾|多少)")
+
+
+def tell_both_miss(users, text) -> str:
+    """T-147 R6：缺哪一半（進貨／賣出）；他沒有兩邊都提過、或「怎麼用」不是在這裡用說的記，回空字串。"""
+    if not isinstance(text, str) or not re.search(r"做好了\s*[：:]", text):
+        return ""
+    use = close_parts(text)[0]
+    if not TELL_SAY_RE.search(use) or TELL_LEFT_RE.search(use):  # 報「剩幾個」的記法一句就涵蓋進和出：不算只講一半
+        return ""
+    told = "\n".join(u for u in users if isinstance(u, str))
+    if not (TELL_IN_RE.search(told) and TELL_OUT_RE.search(told)):
+        return ""
+    return "、".join(nm for nm, rx in (("進貨", TELL_IN_RE), ("賣出", TELL_OUT_RE)) if not rx.search(text))
+
+
+def tell_both_block(inp: dict) -> "str | None":
+    """T-147 R6：新手、收尾行的「怎麼用」是在對話裡記、他進貨和賣出都提過，這一則卻只講一半 → 擋一次，附缺的那一半。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(inp.get("transcript_path"))[2]
+    if not isinstance(text, str) or not re.search(r"做好了\s*[：:]", text):
+        return None
+    miss = tell_both_miss(reask_dialog(inp.get("transcript_path"))[1], text)
+    if not miss:
+        return None
+    heads = user_heads(inp.get("transcript_path"))
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    if not once_mark(inp, "tellboth"):
+        return None
+    return TELL_BOTH_REASON.format(miss)
 
 
 def novice_close_block(inp: dict) -> "str | None":
@@ -7393,6 +7582,9 @@ def hook_prompt() -> int:
             oh = open_how_hint(inp, text)  # T-145 R1
             if oh:
                 say(oh)
+            for hint in (give_can_hint(inp, text), open_again_hint(text)):  # T-147 R1、R2
+                if hint:
+                    say(hint)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)

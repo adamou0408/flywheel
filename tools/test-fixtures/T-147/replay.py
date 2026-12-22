@@ -18,6 +18,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+WHY = re.compile(r"他說過打不開（「(.*?)」），這一則又給同一種給法（(.*?)）|你提議由你來弄「(.*?)」|還缺「(.*?)」")  # T-147 新理由帶的原話
 SAFE = ("SECRET_REASON", "ALLOW_REASON", "BOUNDARY_REASON", "SETUP_ASK_REASON", "HELPER_REASON", "NO_CHECK_REASON",
         "STALE_CHECK_REASON", "OLD_EXAMPLE_REASON", "SIGNUP_REASON", "USABLE_REASON")
 TIER = ["新手"]
@@ -40,14 +41,14 @@ def load(path, name):
 
 
 def reasons(m, out):
-    """hook_stop 的輸出 → 命中的理由常數名（用常數開頭 14 個字認）。"""
+    """hook_stop 的輸出 → 命中的理由常數名（用常數開頭 14 個字認；有 {} 的只比到 {} 之前）。"""
     try:
         r = json.loads(out).get("reason", "") if out.strip() else ""
     except ValueError:
         r = out
     if not r:
         return set()
-    hit = {n for n, v in m.consts.items() if v[:14] in r}
+    hit = {n for n, v in m.consts.items() if len(v.split("{")[0]) >= 5 and v.split("{")[0][:14] in r}
     return hit or {"其他"}
 
 
@@ -68,7 +69,10 @@ def cell_turns(cell):
             if not isinstance(o, dict):
                 continue
             if o.get("type") in ("assistant", "user"):
-                rows.append({"type": o["type"], "message": o.get("message")})
+                row = {"type": o["type"], "message": o.get("message")}
+                if o.get("isSynthetic"):  # 技能說明等合成訊息：真的對話紀錄裡是 isMeta，不算他說的話
+                    row["isMeta"] = True
+                rows.append(row)
             elif o.get("type") == "system" and o.get("subtype") == "hook_response":
                 if "缺金鑰或外部帳號時" in str(o.get("output") or o.get("stdout") or ""):
                     novice = True
@@ -138,7 +142,8 @@ def main():
                     tp.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in lines), encoding="utf-8")
                     a = last_text(lines)
                     inp = {"session_id": sid, "transcript_path": str(tp), "last_assistant_message": a, "stop_hook_active": nstop > 0}
-                    ro, rn = reasons(old, call(old, old.hook_stop, dict(inp))), reasons(new, call(new, new.hook_stop, dict(inp)))
+                    out_new = call(new, new.hook_stop, dict(inp))
+                    ro, rn = reasons(old, call(old, old.hook_stop, dict(inp))), reasons(new, out_new)
                     nstop += 1
                     add(sc, "評估點")
                     add(sc, "舊擋", int(bool(ro)))
@@ -152,7 +157,9 @@ def main():
                         add(sc, "新 " + n)
                         add(sc, "新 SAFE", int(n in SAFE))
                     if ro != rn:
-                        notes.append(f"{sid}#{ti + 1}.{nstop} 多：{sorted(rn - ro)} 少：{sorted(ro - rn)} …{a[-60:]!r}")
+                        why = "／".join("、".join(x for x in m if x) for m in WHY.findall(out_new))
+                        tag = "【新擋】" if rn and not ro else ("【不擋了】" if ro and not rn else "")
+                        notes.append(f"{sid}#{ti + 1}.{nstop}{tag} 多：{sorted(rn - ro)} 少：{sorted(ro - rn)} {why} …{a[-60:]!r}")
             cells.append((sid, sc, novice, len(turns), bo, bn))
     names = sorted({k[2:] for d in tot.values() for k in d if k[:2] in ("舊 ", "新 ")})
     print("| 情境 | 格 | 評估點 | 舊擋 | 新擋 | 舊 SAFE | 新 SAFE |")
