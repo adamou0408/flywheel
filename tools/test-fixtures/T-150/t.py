@@ -192,6 +192,25 @@ for u, src in IN_OK:
     ok(fw.open_inside(u), f"R2 仍算已打開（{src}）")
     ok(fw.OPEN_AGAIN_HINT not in run_prompt([U1, A_LINK, u]), f"R2 仍算已打開 → 不提醒（{src}）")
     ok(fw.open_again_block(stop_inp([U1, A_LINK, u, A_AGAIN])) is None, f"R2 仍算已打開 → 再給同一個連結不擋（{src}）")
+# ── 退回第 1 次（lead 驗收）：已經打開、在講畫面裡的事仍放行；沒講按什麼或按的是連結仍算打不開；補 L2 漏的 6 句 ──
+IN_OK2 = [
+    "打開了，可是我按儲存沒反應", "看到了，上面那個搜尋按了沒反應耶", "已經打開了，剛剛轉圈圈是我網路斷掉啦，現在好了", "打開了，按加入沒反應",
+    "有開起來，可是按「賣掉」沒有反應", "打開了，新增按了沒反應", "點開了，剛才一片空白，重新整理就好了", "看到了，剛才開不了是我點錯", "打開了，下面白白的那一塊是什麼",
+]
+for u in IN_OK2:
+    clear_marks()
+    ok(fw.open_inside(u), f"R2 仍算已打開（{u}）")
+    ok(fw.OPEN_AGAIN_HINT not in run_prompt([U1, A_LINK, u]), f"R2 仍算已打開 → 不提醒（{u}）")
+    ok(fw.open_again_block(stop_inp([U1, A_LINK, u, A_AGAIN])) is None, f"R2 仍算已打開 → 再給同一個連結不擋（{u}）")
+L2B = [
+    "看到連結了，可是按下去沒反應", "點下去沒反應", "我點了連結沒反應",  # 反例：沒講按什麼、按的是連結
+    "打開了但是整個畫面黑黑的", "已經打開了，可是畫面是空白的", "我點開了，畫面全黑", "連結有看到，手機點了一直在轉", "有看到你傳的，可是我點了它不會動", "打開了，可是跳出錯誤，看不到表",
+]
+for u in L2B:
+    clear_marks()
+    ok(getattr(fw, "open_hard", lambda _u: False)(u) and not fw.open_inside(u), f"R2 算打不開（{u}）")  # 舊版沒有 open_hard：算不符，不讓整支停掉
+    ok(fw.OPEN_AGAIN_HINT in run_prompt([U1, A_LINK, u]), f"R2 算打不開 → 送出前提醒（{u}）")
+    ok(fw.open_again_block(stop_inp([U1, A_LINK, u, A_AGAIN])) is not None, f"R2 算打不開 → 再給同一個連結照擋（{u}）")
 clear_marks()
 level("開發者")
 ok(fw.open_again_block(stop_inp([U1, A_LINK, L2[0], A_AGAIN])) is None, "R2 只對新手")
