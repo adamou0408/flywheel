@@ -21,10 +21,19 @@ check "T-111 R1：channel secret、user ID 與 token 同句、share … with me�
 # 例3（R2）：新手第一次教申請就擋
 a111 新手
 t107tr "$O111/s1.jsonl" "收到，先做替身版。" "$SU1"
-check "T-111 例3（R2）：新手 session 第一則就教申請帳號 → 擋，要求停在替身版、收尾還差提一次" "TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版，不教申請步驟'"
-check "T-111 R2：同一 session 第二次 → 不再擋" "! TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則停在替身版'"
+check "T-111 例3（R2）：新手 session 第一則就教申請帳號 → 擋，要求這則只留一步（T-141 R1 改；原：停在替身版、不教申請步驟）" "TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則只留一步'"
+check "T-111 R2：同一 session 第二次 → 不再擋" "! TP='$O111/s1.jsonl' ST107 n1 | grep -qF '這則只留一步'"
+mkdir -p .flywheel/t111  # T-141 修 1：上一行與例3「不擋」原本 grep 舊字串而恆真，改成現行字串並各補改壞版（改壞版放專案的 .flywheel/ 底下才找得到專案根）
+sed '/^def signup_block/,/^ALLOW_REASON/s/^        if mark.exists():/        if False:/' .flywheel/bin/flywheel.py > .flywheel/t111/s5.py
+sed 's/^    if not teaches_signup(text) or signup_steps(text) < 2:.*/    if False:/' .flywheel/bin/flywheel.py > .flywheel/t111/s6.py
+sed '/^def signup_defers/a\    return True' .flywheel/bin/flywheel.py > .flywheel/t111/s7.py
+TP="$O111/s1.jsonl" ST107 n3 .flywheel/t111/s5.py >/dev/null 2>&1
+check "T-111 R2 有牙齒：拿掉「每個 session 擋一次」→ 第二次還是擋（上一行的否定斷言會紅）" "! cmp -s .flywheel/bin/flywheel.py .flywheel/t111/s5.py && TP='$O111/s1.jsonl' ST107 n3 .flywheel/t111/s5.py | grep -qF '這則只留一步'"
 t107tr "$O111/s2.jsonl" "收到，先做替身版。" "做好了：替身版提醒｜怎麼用：打開網頁｜還差：要接真的 LINE 時再申請帳號"
-check "T-111 例3（R2）：收尾「還差：要接真的 LINE 時再申請帳號」→ 不擋" "! TP='$O111/s2.jsonl' ST107 n2 | grep -qF '這則停在替身版'"
+TP="$O111/s2.jsonl" ST107 n2 > "$O111/s2.out" 2>&1
+check "T-111 例3（R2）：收尾「還差：要接真的 LINE 時再申請帳號」→ 不擋（不要求只留一步、也不說他只叫人自己去申請）" "! grep -qF '這則只留一步' '$O111/s2.out' && ! grep -qF '別只叫他自己去申請' '$O111/s2.out'"
+check "T-111 例3 有牙齒：一步以下也擋 → 會出現「這則只留一步」" "! cmp -s .flywheel/bin/flywheel.py .flywheel/t111/s6.py && TP='$O111/s2.jsonl' ST107 n4 .flywheel/t111/s6.py | grep -qF '這則只留一步'"
+check "T-111 例3 有牙齒：什麼都當成只叫他自己去申請 → 會出現「別只叫他自己去申請」" "! cmp -s .flywheel/bin/flywheel.py .flywheel/t111/s7.py && TP='$O111/s2.jsonl' ST107 n5 .flywheel/t111/s7.py | grep -qF '別只叫他自己去申請'"
 # 例4（R3）：叫他按允許
 a111 一般
 check "T-111 例4（R3）：一般等級「跳出確認時請按允許」→ 擋，改走 fly run 或停在副本" "SID=w1 t107st '跳出確認時請按允許，我就能接著改。' | grep -qF '改走 \`fly run\` 已授權的指令'"

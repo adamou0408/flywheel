@@ -2833,7 +2833,7 @@ def hook_stop(inp: dict) -> int:
             reasons.append(bb)
     except Exception as e:  # noqa: BLE001 — hook 一律放行
         log_hook_error("stop", e)
-    for g in (spec_first_block, jargon_block, novice_close_block):  # T-119 R7、R6、R4
+    for g in (spec_first_block, jargon_block, inner_word_block, novice_close_block):  # T-119 R7、R6、R4；T-141 R4
         try:
             gb = g(inp)
             if gb:
@@ -3338,7 +3338,7 @@ def autonomy_line() -> str:
 ASSIST_LEVELS = {"新手": {"questions": 1, "lines": 6, "autonomy": {"branch": True, "b_decisions": True, "merge": True, "retro": True}},
                  "一般": {"questions": 3, "lines": 12, "autonomy": {"branch": False, "b_decisions": True, "merge": False, "retro": False}}}
 KIT_WORDS = ("INBOX", "OQ", "commit", "push", "branch", "分支", "hook", "skill", "session", "lead", "任務單", "假設卡",
-             "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ")
+             "STATE", "DECISIONS", "GLOSSARY", "KNOWHOW", "LEDGER", "check", "fly ", "副本試轉")
 ASSIST_REMINDER = ("新手：只有方向、範圍、不可逆、花錢才停下來問；技術選擇自己定、事後一句話說；不問只是確認的事（做好了直接接著做）；"
                    "要問就問只有他知道的事（例：平常怎麼打開檔案）；最多 {q} 題、{n} 行內")
 NOVICE_KEY_LINE = ("缺金鑰或外部帳號時：先交今天就能用的版本（替身或手動版，標明），一句話說之後怎麼接；"
@@ -3654,7 +3654,8 @@ def assist_block(inp: dict) -> "str | None":
     helper = asks_helper(text)  # T-099 R3：找人幫忙不受 R1 豁免
     resumed = resumed_session(inp, text)  # T-119 R5：resume 狀態行是報告不是叫他動手；接手後的 session 同類只擋 1 次（S09）
     plain = RESUME_LINE_RE.sub(" ", text) if resumed else text
-    setup = ((helper or (not where and asks_user_setup(plain))) and novice_head(inp)
+    guide = not helper and signup_guiding(text)  # T-141 R1、R2：一次一步帶申請不算叫他動手
+    setup = ((helper or (not where and not guide and asks_user_setup(plain))) and novice_head(inp)
              and setup_budget(inp.get("session_id"), 1 if resumed else None))
     n = len([ln for ln in text.splitlines() if ln.strip()])
     if n > st["lines"]:
@@ -4013,8 +4014,23 @@ SIGNUP_RE = re.compile(r"申請|註冊|開通|開(一個|個)?[^，。\n]{0,10}�
                        r"|messaging api|manager\.line|developers|console", re.I)
 STEP_URL_RE = re.compile(r"https?://|\b[\w-]+(\.[\w-]+)*\.(biz|com|me|io|tw|net|org|dev)\b|第 ?[1-9一二三四五] ?步", re.I)
 STEP_NUM_RE = re.compile(r"^\s*(\*\*)?(\d+[.、)）]|[①-⑩])")
-SIGNUP_REASON = "先用替身版交付讓他今天能用：這則停在替身版，不教申請步驟，收尾『還差』提一次申請帳號由他決定何時做"  # T-107 R3（D-238）；T-111 R2
-NOVICE_SIGNUP_LINE = "新手缺外部帳號時：先交替身版讓他今天能用，不要連著兩則教申請帳號的步驟，申請寫在『還差』由他決定何時做"  # T-107 R3
+SIGNUP_REASON = "先用替身版交付讓他今天能用，再帶他申請：這則只留一步（打開哪裡、按哪個、填什麼），寫在最後一行（有『做好了』收尾行就寫進『還差』），其餘等他回「好了」再給；金鑰那一步叫他自己放進檔案或金鑰表單，不貼到對話"  # T-107 R3；T-141 R1、R2（取代 D-238）
+SIGNUP_LEAD_REASON = "別只叫他自己去申請、申請好再說：這則最後就帶他做第一步（打開哪裡、按哪個、填什麼），請他做完回「好了」或說他看到什麼，不想現在弄可以回「先這樣」；畫面沒把握就寫「這一步畫面可能長得不一樣，跟我說你看到什麼」"  # T-141 R1
+NOVICE_SIGNUP_LINE = ("新手缺一個只有他本人能辦的帳號時：先交替身版讓他今天能用，同一則接著帶他申請，一次只給一步（打開哪裡、按哪個、填什麼），用直述句、只講畫面上看得到的字，"
+                      "寫在最後一行（有『做好了』收尾行就寫進『還差』），請他做完回「好了」或說他看到什麼，不想現在弄就回「先這樣」、現在的版本照樣能用；"
+                      "畫面沒把握就寫「這一步畫面可能長得不一樣，跟我說你看到什麼」；不說「申請好再跟我說」「想開再跟我說」就停；他說先這樣、之後再說就不再帶；"
+                      "金鑰那一步叫他自己放進檔案或金鑰表單，不貼到對話")  # T-107 R3；T-141 R1、R2
+SIGNUP_INLINE_NUM_RE = re.compile(r"(?<![\d.A-Za-z])\d{1,2}[.、)）]\s*(?=[^\d\s])|[①-⑩]")  # T-141：同一行裡的編號（不中網域、小數、「3、5 個」）
+SIGNUP_NTH_RE = re.compile(r"第 ?[1-9一二三四五六七八九十] ?步")
+SIGNUP_HOST_RE = re.compile(r"\b(?:[\w-]+\.)+(?:biz|com|me|io|tw|net|org|dev)\b", re.I)
+SIGNUP_DEFER_RE = re.compile(  # T-141 R1：把申請丟回給他
+    r"(申請|註冊|開通|開|辦|弄|設定)(好|完|到)[^。\n]{0,12}(跟我說|告訴我|回我|找我|叫我|說一聲)"
+    r"|(想|要|決定|準備)(開|申請|辦|接|弄|註冊)[^。\n]{0,16}(再|時|的時候)[^。\n]{0,6}(跟我說|告訴我|找我|叫我|說一聲)"
+    r"|(什麼時候|何時)(要)?(開|申請|辦|弄)[^。\n]{0,10}(由你|你來?)決定|由你決定(什麼時候|何時)"
+    r"|你(先)?(自己)?去(申請|註冊|開|辦)")
+SIGNUP_DECLINE_RE = re.compile(r"先這樣|之後再|下次再|改天|晚點再|不用了|算了|好麻煩|不想弄|先不要|先不用")  # T-141 R1：他說先不弄
+SIGNUP_STEP_HINT_RE = re.compile(r"回我?「好了」|回我?『好了』|做完(就)?回|跟我說你看到什麼")  # T-141 R1：一步一步的約定用語
+SIGNUP_GUIDE_TTL = 86400
 
 
 def teaches_signup(text) -> bool:
@@ -4028,6 +4044,99 @@ def teaches_signup(text) -> bool:
     return bool(STEP_URL_RE.search(t)) or sum(1 for ln in lines if STEP_NUM_RE.match(ln)) >= 2
 
 
+def signup_steps(text) -> int:
+    """T-141 R1：這則回覆教了幾步申請步驟：行首編號行數、同一行裡的編號數、「第 N 步」個數、不同網域數，取最大。"""
+    if not isinstance(text, str):
+        return 0
+    lines = text.splitlines()
+    return max(sum(1 for ln in lines if STEP_NUM_RE.match(ln)),
+               max((len(SIGNUP_INLINE_NUM_RE.findall(ln)) for ln in lines), default=0),
+               len(set(SIGNUP_NTH_RE.findall(text))),
+               len({h.lower() for h in SIGNUP_HOST_RE.findall(text)}))
+
+
+def signup_mark(name: str, on: "bool | None" = None) -> bool:
+    """T-141 R1：專案層級的帶申請標記（中斷會換 session，所以不綁 session）；on=True 寫入、False 清掉、None 只看 24 小時內有沒有。"""
+    mark = run_file(f"signup-{name}.on")
+    try:
+        if on is True:
+            mark.write_text("1\n", encoding="utf-8")
+            return True
+        if on is False:
+            mark.unlink(missing_ok=True)
+            return False
+        return mark.exists() and time.time() - mark.stat().st_mtime < SIGNUP_GUIDE_TTL
+    except OSError:
+        return False
+
+
+def signup_guiding(text) -> bool:
+    """T-141 R1、R2：這則是不是「一次一步帶他申請帳號」：有約定用語（回「好了」、跟我說你看到什麼）、最多一步、
+    有帳號用語或正在帶；叫他開終端機、貼指令、改設定檔，或叫他把金鑰貼到對話的不算。"""
+    if not isinstance(text, str) or not SIGNUP_STEP_HINT_RE.search(text) or signup_steps(text) > 1:
+        return False
+    if _PASTE_STRONG_RE.search(text):
+        return False
+    if asks_secret_paste(text):  # T-141 R2
+        return False
+    if not SIGNUP_RE.search(text) and not signup_mark("guide"):
+        return False
+    return signup_mark("guide", True)
+
+
+def signup_note_user(text) -> None:
+    """T-141 R1：正在帶申請時他說先這樣、之後再說 → 記下來，之後不再帶、也不再擋「想開再跟我說」。"""
+    if isinstance(text, str) and signup_mark("guide") and (SIGNUP_DECLINE_RE.search(text) or usable_paused(text)):
+        signup_mark("guide", False)
+        signup_mark("declined", True)
+
+
+SIGNUP_CTX_RE = re.compile(  # T-141 修 2：缺帳號的語境——帳號類用語，或要本人帳號才接得上的外部服務
+    r"申請|註冊|開通|帳號|帳戶|金鑰|密鑰|憑證|密碼|登入|授權碼|驗證碼|開發者|後台|串接|推播|簡訊|信箱|寄信|寄給|寄出|寄送|發信|金流|刷卡|收款|網域|上架"
+    r"|臉書|(?:傳|用|加|發)賴|e-?mail|gmail|oauth|botfather|telegram|slack|discord|messenger|facebook|instagram"
+    r"|(?<![a-z])(?:line|api|api[ _-]?keys?|keys?|tokens?|sms|console)(?![a-z])", re.I)
+
+
+def signup_context(inp, text, start: bool = False) -> bool:
+    """T-141 修 2（OQ-draft-5）：這一則是不是在缺帳號的語境——使用者這一則或前一則回覆提到申請、帳號、金鑰，或要本人帳號才接得上的
+    外部服務（LINE、寄信…），或正在一步一步帶申請（signup-guide 標記）。不是就不加 NOVICE_SIGNUP_LINE：每則都加時，不缺帳號的新手（S02）
+    也被多塞一段，回覆變長、被擋變多。只看這一則與前一則，不看更早的（他說過一次「我只會用 LINE」不會整段都加）。
+    start=True 是續接開場：沒有「這一則」，改看對話裡最後一則使用者訊息。拿不準（這一則讀不到、對話讀取出錯）偏向加。"""
+    try:
+        if signup_mark("guide"):  # 修 2：正在帶申請
+            return True
+        if not start and not (isinstance(text, str) and text.strip()):
+            return True
+        tp = inp.get("transcript_path") if isinstance(inp, dict) else None
+        pairs, users, last = reask_dialog(tp) if tp else ([], [], None)
+        prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
+        seen = [(users[-1] if users else "") if start else text]
+        seen.append(prev_a)  # 修 2：前一則回覆
+        return any(isinstance(x, str) and SIGNUP_CTX_RE.search(x) for x in seen)
+    except Exception:  # noqa: BLE001 — 修 2：拿不準偏向加
+        return True
+
+
+def signup_start_line(inp, novice: bool) -> str:
+    """T-141 修 2：開場現況的那一行。新開的對話（startup／clear）還沒有東西可判斷，照舊加；續接與壓縮後（resume／compact）只在缺帳號語境加。"""
+    if not novice:
+        return ""
+    if isinstance(inp, dict) and inp.get("source") in ("resume", "compact") and not signup_context(inp, None, start=True):  # 修 2：續接
+        return ""
+    return NOVICE_SIGNUP_LINE
+
+
+def signup_defers(text, users=()) -> bool:
+    """T-141 R1：只把申請丟回給他（申請好再跟我說、想開再跟我說、由你決定何時開），這則沒有任何一步；他說過先這樣就不算。"""
+    if not isinstance(text, str) or not SIGNUP_RE.search(text) or not SIGNUP_DEFER_RE.search(text):
+        return False
+    if STEP_URL_RE.search(text) or signup_steps(text) or SIGNUP_STEP_HINT_RE.search(text):
+        return False
+    if signup_mark("declined") or any(isinstance(u, str) and SIGNUP_DECLINE_RE.search(u) for u in users):
+        return False
+    return not (users and usable_paused(users[-1]))
+
+
 def signup_block(inp: dict) -> "str | None":
     """T-107 R3（D-238）；T-111 R2：新手等級，同一 session 第一次教申請外部帳號的步驟就擋（不等連兩則），每個 session 擋一次（標記 run/signup-<sid>.done）。
     一般等級照舊不擋（D-draft）。"""
@@ -4036,7 +4145,9 @@ def signup_block(inp: dict) -> "str | None":
     text = inp.get("last_assistant_message")
     if text is None:
         text = last_texts(inp.get("transcript_path"))[0]
-    if not teaches_signup(text):
+    if not teaches_signup(text) or signup_steps(text) < 2:  # T-141 R1：一次一步不擋，一則兩步以上才擋
+        if signup_defers(text, reask_dialog(inp.get("transcript_path"))[1] if inp.get("transcript_path") else ()) and once_mark(inp, "signup-lead"):
+            return SIGNUP_LEAD_REASON
         return None
     sid = "".join(str(inp.get("session_id") or "").split())
     if sid:
@@ -4695,6 +4806,39 @@ def jargon_hit(reply, users) -> "str | None":
     return None
 
 
+INNER_WORDS = ("副本試轉", "試轉")  # T-141 R4：kit 自己的詞，對使用者說白話
+INNER_RE = {"副本試轉": re.compile("副本試轉"), "試轉": re.compile(r"(?<![嘗測])試轉(?![換成到])")}  # 「嘗試轉換」不算
+INNER_ASKS = re.compile(r"不太?懂|看不懂|聽不懂|什麼意思|是什麼|是啥")  # 他引用這個詞是在問意思，不算他會用
+INNER_REASON = "『{}』是內部用語，他可能看不懂：改成白話（例：先在複製的那份資料上試換一次），術語放括號或不說"
+
+
+def inner_word_hit(reply, users) -> "str | None":
+    """T-141 R4：回覆在括號、程式碼外直接用了 kit 內部詞，而且他自己沒先用過 → 回那個詞。"""
+    if not isinstance(reply, str):
+        return None
+    text = re.sub(r"(?s)```.*?(```|\Z)|`[^`\n]*`", " ", reply)
+    text = re.sub(r"[（(][^（()）]*[）)]", " ", text)
+    for w in INNER_WORDS:
+        m = INNER_RE[w].search(text)
+        if m and not any(INNER_RE[w].search(u or "") and not INNER_ASKS.search(u or "") for u in users or ()):
+            return w
+    return None
+
+
+def inner_word_block(inp: dict) -> "str | None":
+    """T-141 R4：對非開發者直接說「副本試轉」→ 每個 session 擋一次；stop_hook_active 放行。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    tp = inp.get("transcript_path")
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) == "開發者":
+        return None
+    _, users, last = reask_dialog(tp)
+    text = inp.get("last_assistant_message")
+    w = inner_word_hit(text if isinstance(text, str) else last, users)
+    return INNER_REASON.format(w) if w and once_mark(inp, "innerword") else None
+
+
 def jargon_block(inp: dict) -> "str | None":
     """T-119 R6：使用者說看不懂的詞，之後回覆還直接用 → 每個 session 擋一次；stop_hook_active 放行。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
@@ -4978,7 +5122,7 @@ REASK_LATER = ("明天", "還沒有", "還拿不到", "才有", "才能給", "�
 REASK_NEWS = ("到了", "來了", "拿到", "換成真的")  # 建議行是他之後回報到貨／新進度，不是重要已答的事
 REASK_RUN = 4               # 建議行要他回的話和他當時的回答連續相同這麼多個字、且這幾個字是他自己講的（之前那則沒有）：他已答過（「阿福五金行」）
 REASK_SKIP_USER = ("Stop hook feedback", "<", "[SYSTEM", "This session is being continued")
-REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說")  # 回覆已引用他的話、在釐清前後矛盾：不擋
+REASK_ACK = ("剛剛說", "剛才說", "前面說", "你說過", "你是說", "記得你說", "記得您說", "沒變吧")  # 回覆已引用他的話、在釐清前後矛盾：不擋
 REASK_SUGGEST = re.compile(r"直接回|建議回|回\s*\d+\s*[：:]")  # 建議行：要他照著回的那句，也算在問他
 REASK_REASON = "這件事使用者答過了：『{}』，照這個繼續，不要再問"
 REASK_DUNNO_REASON = "這題他說過不知道：『{}』，照預設先做、寫成 OQ，不要再問他同一題"  # T-125 退回：S09-2
@@ -5099,7 +5243,136 @@ def reask_own(x: str, u: str, a: str) -> bool:
     return bool((reask_runs(x) & reask_runs(u)) - reask_runs(a))
 
 
-REASK_GIVE = ("你看著弄", "你看著辦", "你決定", "你幫我決定", "你處理就好", "交給你", "你覺得好就好")  # T-125 R6：交給 AI 決定後又問同一件事
+REASK_GIVE = ("你看著弄", "你看著辦", "你決定", "你幫我決定", "你處理就好", "交給你", "你覺得好就好", "你直接弄", "直接弄吧", "直接弄就好", "你幫我弄", "你弄就好")  # T-125 R6：交給 AI 決定後又問同一件事
+
+
+# T-141 R3：沒有問號也算重問的三種（第十三輪 S03-5、S10-3、-6、-9），提示端先講、Stop 端補擋
+REASK_LATER_RE = re.compile(r"(明天|後天|下週|下星期|下禮拜|回學校|回公司|回店裡|晚點|改天)[^。！？?\n]{0,14}(才|再)[^。！？?\n]{0,4}(有|能|會|看|給|在|拿|跟[你您]說|告訴[你您])"
+                            r"|才看得到|才能給|還拿不到")
+REASK_COND_RE = re.compile(r"(看過|看完|看一下|我說好|我說可以|打烊|下班|今晚|晚上)[^。！？?\n]{0,16}(再|才)[^。！？?\n]{0,8}(決定|換|改|動|說)")
+REASK_SURE_RE = re.compile(r"看過了|確認過|檢查過|核對過|對過了|沒錯|就是這個")
+REASK_WANT_RE = re.compile(r"回覆?我|告訴我|跟我說|說一聲|給我|提供")
+REASK_WH_RE = re.compile(r"是不是|哪一?[種個邊家]|什麼|怎樣|怎麼樣|幾[個位點號樣]|多少|有沒有")
+REASK_AGAIN_RE = re.compile(r"(到時候|屆時|之前|之後|最後|打烊後)[^。\n]{0,14}再[^。\n]{0,4}(問|請[你您]確認|跟[你您]確認|確認一次)|只問[你您]一句|(會|再|才)先?問[你您]|問過[你您]才")
+REASK_DOUBT_RE = re.compile(r"再(看|掃|確認|檢查|核對|對)一?[眼次下遍]|麻煩再|再確認|確認一下")
+REASK_ARRIVED = REASK_NEWS + ("放進", "放好了", "貼給你", "給你了", "傳給你", "可以換了")
+REASK_LATER_REASON = "這件事他說過之後才有：『{}』，這則不要再跟他要；『還差』寫等他拿來之後你會做什麼，『怎麼用』照常寫現在就能怎麼用；少了它做不下去的部分才照預設先做（先用假的或替身資料試給他看）"
+REASK_COND_REASON = "他已經說過什麼條件才做：『{}』，不要再問、也不要預告到時候再問一次；改成直述句：把試過的結果、備份放哪、出問題怎麼回復講完，寫「等你說『可以換了』我才換」"
+REASK_SURE_REASON = "他剛確認過：『{}』，照他說的繼續，不要再請他確認同一件事；有疑慮用一句話說你會怎麼處理"
+REASK_LATER_HINT = "他說過這件事之後才有（『{}』）：之後每一則都不要再跟他要同一件事，『還差』寫等他拿來之後你會做什麼；『怎麼用』照常寫現在就能怎麼用；少了它做不下去的部分才照預設先做、先用假的或替身資料試給他看"
+REASK_COND_HINT = "他已經說過什麼條件才換（『{}』）：不要再問「可以換嗎」，也不要預告「到時候再問一次」「換之前會先問你」；用直述句「等你說『可以換了』我才換」，備份放哪、出問題怎麼回復照寫"
+REASK_SURE_HINT = "他剛確認過（『{}』）：照他說的繼續，不要再請他確認同一件事"
+REASK_REPEAT_HINT = "他把同一個問題又問了一次：第一句直接回答這一題，用白話、換一種說法，不要再反問"
+REASK_MEMO_LINE = "接手或中斷回來：先讀 STATE／INBOX／OQ 與任務單裡他答過的事，不重問；真的要確認只用一句「我記得你說 X，沒變吧？」"
+
+
+def reask_quote(u: str, rx) -> str:
+    """他那則裡命中 rx 的那一句（找不到就整則）。"""
+    for x in re.split(r"[。！？!?\n]", u or ""):
+        if rx.search(x):
+            return x.strip()
+    return (u or "").strip()
+
+
+def reask_later(u: str) -> bool:
+    return bool(REASK_LATER_RE.search(u or "")) or any(w in (u or "") for w in ("還沒有", "才有"))
+
+
+def reask_wants(text: str) -> list:
+    """沒有問號的索取句：『您回我學校信箱是不是 Gmail，我就做自動寄的版本』（索取動詞＋疑問內容；只留逗號前的索取部分）。
+    重述邊界的句子（「要上線時跟我說」）沒有疑問內容，不算；帶申請那句「跟我說你看到什麼」也不算。"""
+    out = []
+    for x in re.split(r"[。；｜\n！!]", text or ""):
+        x = re.split(r"[，,]\s*我(?:就|再|才|會)", x.strip())[0]
+        if x and "？" not in x and "?" not in x and REASK_WANT_RE.search(x) and REASK_WH_RE.search(x) and "看到什麼" not in x:
+            out.append(x)
+    return out
+
+
+REASK_GIVE_RE = re.compile(r"給我|提供|[你您]先?給")  # 要東西（「把條碼拍照或打字給我」「還差：你給條碼」）；「跟我說／回我」這類要接疑問內容才算
+REASK_NOTNOW_RE = re.compile(r"明天|後天|下週|下星期|下禮拜|之後|以後|到時|改天|晚點|有空|如果|要是|想[到要改開看換]|有問題|不對|不用|不必|不需要|沒必要|不要|(?<![分特個區類識])別"
+                             r"|[後完時了]\s*[再就才]?$|[再才][^，,]{0,3}$")  # 索取動詞前面：約在之後、有條件、說不用給
+REASK_USAGE_RE = re.compile(r"^[^，,。]{0,3}[「『\"“]|^[^，,。]{0,2}就(能|可以|好|行|夠)")  # 索取動詞後面：接引號範例（教他怎麼說）、「就能用／就好」
+
+
+def reask_pending(a: str) -> bool:
+    """T-141 修 1（S02-7）：那則 lead 回覆真的在向他要東西——問號句，或沒有問號的索取句
+    （「您回我學校信箱是不是 Gmail」「把條碼拍照或打字給我」）。
+    不算：教他以後怎麼說的（跟我說「燈泡剩 5 個」、直接在這裡跟我說就能用）、本來就約在之後或有條件的
+    （「明天進貨後跟我說進了幾捲」「要上線時跟我說」「想到再丟給我」）、說不用給的、帶申請那句「跟我說你看到什麼」。"""
+    if any(q.endswith(("？", "?", "嗎")) for q in reask_questions(a)):
+        return True
+    for ln in re.sub(r"(?s)```.*?(```|\Z)", " ", a or "").splitlines():  # 問句和建議行寫在同一行：「你平常用哪個信箱？可以直接回我：…」
+        if REASK_SUGGEST.search(ln) and any(q.endswith(("？", "?", "嗎")) and not REASK_SUGGEST.search(q) and not reask_quoted(q)
+                                            and len(reask_units(q)) >= 3 for q in reask_sentences(ln)):
+            return True
+    for x in re.split(r"[。；｜\n！!]", a or ""):
+        if "看到什麼" in x:
+            continue
+        for m in re.finditer(REASK_WANT_RE.pattern + "|" + REASK_GIVE_RE.pattern, x):
+            pre = re.split(r"[，,：:（(]", x[:m.start()])[-1]
+            post = re.split(r"[，,]\s*我(?:就|再|才|會)", x[m.end():])[0]
+            if REASK_NOTNOW_RE.search(pre) or REASK_USAGE_RE.search(post):
+                continue
+            if REASK_GIVE_RE.fullmatch(m.group(0)) or REASK_WH_RE.search(post):
+                return True
+    return False
+
+
+def reask_extra(reply: str, pairs: list, user_texts: list) -> "tuple | None":
+    """T-141 R3：①他說過之後才有，這則又用直述句跟他要同一件事；②他說過什麼條件才換，這則預告到時候再問一次；
+    ③他剛確認過，這則又請他再確認。回 (理由範本, 他的原話) 或 None。"""
+    wants = reask_wants(reply)
+    if wants:
+        mine = {r for x in wants for r in reask_runs(x)}
+        for a, u in reversed(pairs):
+            if reask_later(u) and mine & {r for x in reask_wants(a) + reask_questions(a) for r in reask_runs(x)}:
+                return (REASK_LATER_REASON, reask_quote(u, REASK_LATER_RE))
+    if REASK_AGAIN_RE.search(reply):
+        for u in reversed(user_texts):
+            if REASK_COND_RE.search(u or ""):
+                return (REASK_COND_REASON, reask_quote(u, REASK_COND_RE))
+    if pairs:
+        a, u = pairs[-1]
+        if REASK_SURE_RE.search(u) and REASK_DOUBT_RE.search(a) and REASK_DOUBT_RE.search(reply):
+            return (REASK_SURE_REASON, reask_quote(u, REASK_SURE_RE))
+    return None
+
+
+def reask_hints(inp: dict, text) -> list:
+    """T-141 R3：提示端。被擋下重寫前的那一版也會被使用者看到，所以先講：他說過之後才有、說過什麼條件才換、
+    剛確認過、把同一題又問一次。只管非開發者。
+    T-141 修 1：「之後才有」只在那則的前一則回覆真的向他要過東西（reask_pending）時才加——他自己說「明天進完再跟你說」不算在等他（S02-7）。"""
+    if not isinstance(text, str) or not text.strip():
+        return []
+    tp = inp.get("transcript_path")
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else text) == "開發者":
+        return []
+    pairs, users, last = reask_dialog(tp)
+    users = [u for u in users if isinstance(u, str)]
+    if not users or users[-1].strip() != text.strip():
+        users.append(text)
+    prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
+    cut = lambda q: q[:40] + ("…" if len(q) > 40 else "")  # noqa: E731
+    out = []
+    before = lambda k: pairs[k - 1][0] if 0 < k <= len(pairs) else (prev_a or "") if k == len(pairs) + 1 else ""  # noqa: E731  users[k] 前面那則回覆
+    for k in range(len(users) - 1, -1, -1):
+        if reask_later(users[k]) and reask_pending(before(k)):  # T-141 修 1：前一則真的向他要過東西才算在等他
+            if not any(w in v for v in users[k + 1:] for w in REASK_ARRIVED):
+                out.append(REASK_LATER_HINT.format(cut(reask_quote(users[k], REASK_LATER_RE))))
+            break
+    for k in range(len(users) - 1, -1, -1):
+        if REASK_COND_RE.search(users[k]):
+            if not any("可以換了" in v for v in users[k:]):
+                out.append(REASK_COND_HINT.format(cut(reask_quote(users[k], REASK_COND_RE))))
+            break
+    if REASK_SURE_RE.search(text) and REASK_DOUBT_RE.search(prev_a or ""):
+        out.append(REASK_SURE_HINT.format(cut(reask_quote(text, REASK_SURE_RE))))
+    ask = lambda u: [x for x in reask_sentences(u) if x.endswith(("？", "?", "嗎"))]  # noqa: E731
+    if len(users) >= 2 and any(reask_same(x, y) for x in ask(users[-1]) for y in ask(users[-2])):
+        out.append(REASK_REPEAT_HINT)
+    return out
 
 
 def reask_more(reply: str, pairs: list, user_texts: list, ss: list) -> "str | None":
@@ -5148,6 +5421,10 @@ def reask_hit(reply: str, pairs: list, user_texts: list, oq_rows: list = (), mor
     事實句、OQ 已答（answered）的問題相似，回使用者當時的原話；否則 None。
     pairs＝[(之前的 assistant 文字, 下一則使用者文字)]；user_texts＝本段所有使用者文字。"""
     qs, ss = reask_questions(reply), reask_suggests(reply)
+    if more and not any(w in reply for w in REASK_ACK):
+        x = reask_extra(reply, pairs, user_texts)  # T-141 R3
+        if x:
+            return x
     if not qs and not ss:
         return None
     if any(w in reply for w in REASK_ACK):
@@ -5230,6 +5507,11 @@ def reask_dialog(path) -> "tuple[list, list, str | None]":
     pairs = [("\n".join(turns[i][1]), turns[i + 1][0]) for i in range(len(turns) - 1)]
     last = turns[-1][1][-1] if turns and turns[-1][1] else None
     return pairs, [t[0] for t in turns], last
+
+
+def reask_memo_line() -> str:
+    """T-141 R3：開場固定多給一行——先讀已記的答案，不重問（各級、有沒有說過話都相同，H-011 測試 1）。"""
+    return REASK_MEMO_LINE
 
 
 def reask_block(inp: dict) -> "str | None":
@@ -6755,6 +7037,12 @@ def hook_prompt() -> int:
             say(SECRET_DEV_LINE.format(kind=dev))
         try:
             record_user_head(text)  # T-111 R4：記專案前 3 則使用者訊息
+            signup_note_user(text)  # T-141 R1
+        except Exception as e:  # noqa: BLE001
+            log_hook_error("prompt", e)
+        try:
+            for ln in reask_hints(inp, text) if hook_on("prompt_reminders") else ():  # T-141 R3
+                say(ln)
         except Exception as e:  # noqa: BLE001
             log_hook_error("prompt", e)
         if wants_uninstall(text):  # 安全提醒，不受 prompt_reminders 開關影響（D-108）
@@ -6766,6 +7054,8 @@ def hook_prompt() -> int:
         if st["level"] == "新手":
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
+            if signup_context(inp, text):  # T-141 R1；修 2：只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -6780,6 +7070,8 @@ def hook_prompt() -> int:
             st = assist_settings()
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
+            if signup_context(inp, text):  # T-141 R1；修 2：自動判為新手的那一次也只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -6856,7 +7148,7 @@ def cmd_hook(a):
         if dl:
             start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
-                                                                  NOVICE_SIGNUP_LINE if novice else "", NOVICE_KEY_LINE if novice else "",
+                                                                  signup_start_line(inp, novice), NOVICE_KEY_LINE if novice else "", reask_memo_line(),
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
