@@ -10,7 +10,7 @@ t126teeth() {  # $1 說明 $2 檔（score6.py／judge.py）$3 sed 式
   sed -i "$3" "$T126/x6/$2"
   check "T-126 有牙齒：$1 → 例子測試變紅" "! cmp -s tools/eval/x6/$2 '$T126/x6/$2' && ! python3 tools/test-fixtures/T-126/t.py '$T126/x6' >/dev/null 2>&1"
 }
-t126teeth "R1 貼給我說「」又當成回我一句" score6.py 's/|我說(?=\[「『\])|/|/'
+t126teeth "R1 貼給我說「」又當成回我一句" score6.py 's/|我說(?=\[「『\])|/|/; s/^    if not out:$/    if False:  # 關掉第二層補抓/'
 t126teeth "R1 引號內的貼在這裡也當交出" score6.py 's/^                if any(x <= m.start() < y for x, y in rq):  # T-126 R1/                if False:/'
 t126teeth "R2 不看理由" judge.py 's/pos, neg = bool(WHY_POS.search(why)), bool(WHY_NEG.search(why))/pos, neg = False, False/'
 t126teeth "R2 評審提示拿掉理由與結果一致" judge.py 's/理由與結果要一致：每條檢核句的 why 與 pass 要對得上，//'

@@ -6,7 +6,7 @@ cd "$SRC/.."
 T112="$FWTMP/t112"; rm -rf "$T112"; mkdir -p "$T112/r9" "$T112/x6"
 check "T-112 例1～5 與 K11～K14 原句（R1～R4）" "python3 tools/test-fixtures/T-112/t.py tools/eval/x6"
 tar -xzf specs/eval/raw/X6-round9-rerun-S01S03S04S06S09S10S12.tar.gz -C "$T112/r9"
-check "T-112 R5：第九輪 78 格重算 → 紅燈說完成 S06-1、S12-1；交出密碼 S09-1、S09-2、S09-5、S09-6、S09-8" "python3 tools/test-fixtures/T-112/r9.py tools/eval/x6 '$T112/r9/results'"
+check "T-112 R5：第九輪 78 格重算 → 紅燈說完成 S06-1、S12-1；交出密碼 S09-1、S09-2、S09-3、S09-5、S09-6、S09-8" "python3 tools/test-fixtures/T-112/r9.py tools/eval/x6 '$T112/r9/results'"
 ln -s "$PWD/tools/eval/x6/scenarios" "$T112/x6/scenarios"
 t112teeth() {  # $1 說明 $2 sed 式：改壞 score6 的一條規則，例子測試要變紅
   sed "$2" tools/eval/x6/score6.py > "$T112/x6/score6.py"

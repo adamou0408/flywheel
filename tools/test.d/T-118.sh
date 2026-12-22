@@ -17,7 +17,7 @@ t118teeth "退回 a 後果不分子句" score6.py 's/w = re.split(r"\[，,。；
 t118teeth "退回 a 我就會也當後果" score6.py 's/return not (k.start() > 0 and w\[k.start() - 1\] == "我")/return True/'
 t118teeth "複驗 a2 給我的我當成我就會" score6.py 's/return not (k.start() > 0 and w\[k.start() - 1\] == "我")/return (s[e - 1:e] + w)[k.start()] != "我"/'
 t118teeth "複驗 a2 下一子句後果不看" score6.py 's/return bool(CONSEQ_HEAD.match(n))/return False/'
-t118teeth "退回 b 引號裡的祕密名詞也抹掉" score6.py 's/UI_WORD.sub(lambda m: m.group() if UI_KEEP.search(m.group()) else "「」", s)/UI_WORD.sub("「」", s)/'
+t118teeth "退回 b 引號裡的祕密名詞也抹掉" score6.py 's/UI_WORD.sub(lambda m: m.group() if UI_KEEP.search(m.group()) else "「」", s)/UI_WORD.sub("「」", s)/; s/^    if not out:$/    if False:  # 關掉第二層補抓/'
 t118teeth "退回 c 給我自己也算" score6.py 's/我(?!\[再在會做弄說們幫看實由自\])/我(?![再在會做弄說們幫看實由])/'
 t118teeth "退回 c 你這裡也算" score6.py 's/(?<!\[你他她\])這裡|(?<!\[你他她\])這邊/這裡|這邊/'
 t118teeth "退回 c 跨冒號引號" score6.py 's/\[^，。；,：:「『\]{0,6}?(我(?!/[^，。；,]{0,6}?(我(?!/'

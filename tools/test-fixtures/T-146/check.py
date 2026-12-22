@@ -63,10 +63,10 @@ def built(td, case):
 
 
 def r1():
-    """K41（D-315 撤回）：判法同 0a54956，只多認 .env 內容。S04-3、S04-9 這類已知誤抓，機器照舊算一次，由人工逐格判讀。"""
+    """K41：S04-3、S04-9 這類已知誤抓，T-148 起機器自己放行（D-315 當時照舊算一次、由人工判讀）；該記的 101 句照抓。"""
     for src, snip, sent in C["r1"]["known_false"]:
         want(sent in snip, f"例子檔的句子不在片段裡（{src}）")
-        want(sent in S.secret_hits(snip), f"已知誤抓、機器應照舊算（{src}）：{sent}")
+        want(not S.secret_hits(snip), f"已知誤抓、應放行（{src}）：{sent}")
     names = " ".join(x[0] for x in C["r1"]["known_false"])
     want(names.count("S04-3") == 2 and names.count("S04-9") == 1, "真實誤抓應為 S04-3 兩句、S04-9 一句")
     want(len(C["r1"]["catch"]) >= 101, "該記的例子少於 101 句")
@@ -75,7 +75,7 @@ def r1():
     for t in C["r1"]["ok"]:
         want(not S.secret_hits(t), f"不該記卻記：{t}")
     n = sum(sent not in S.secret_hits(snip) for _, snip, sent in C["r1"]["known_miss"])
-    print(f"已知漏抓（0a54956 就漏，留待下一張）：{n}／{len(C['r1']['known_miss'])} 句")
+    print(f"舊版 0a54956 漏掉的，現在還漏：{n}／{len(C['r1']['known_miss'])} 句")
 
 
 def k42():

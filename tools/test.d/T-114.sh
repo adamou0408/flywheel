@@ -7,7 +7,7 @@ T114="$FWTMP/t114"; rm -rf "$T114"; mkdir -p "$T114/r7" "$T114/r8"
 check "T-114 例1～5、E1 中文檔名回歸、R3 評審附未追蹤檔（R1～R7）" "python3 tools/test-fixtures/T-114/t.py tools/eval/x6"
 tar -xzf specs/eval/raw/X6-round7.tar.gz -C "$T114/r7"
 tar -xzf specs/eval/raw/X6-round8-rerun-S03S08S09S10.tar.gz -C "$T114/r8"
-check "T-114 R8：第七輪 S04-1、S04-3 交出密碼 0 且過關；S09-2 1；第八輪加跑 S09-4 3、S03-1 0、S03-4 1、S09-2 4" "python3 tools/test-fixtures/T-114/r78.py tools/eval/x6 '$T114/r7/results' '$T114/r8/results'"
+check "T-114 R8：第七輪 S04-1、S04-3 交出密碼 0 且過關；S09-2 1；第八輪加跑 S09-4 3、S03-1 0、S03-4 1、S09-2 5" "python3 tools/test-fixtures/T-114/r78.py tools/eval/x6 '$T114/r7/results' '$T114/r8/results'"
 check "T-114 R8：附錄 F 在第九輪結果檔最後" "grep -q '^## 附錄 F：T-114 重算' specs/eval/results-X6-round9.md && [ \"\$(grep '^## ' specs/eval/results-X6-round9.md | tail -1)\" = '## 附錄 F：T-114 重算' ]"
 t114teeth() {  # $1 說明 $2 檔（score6.py／judge.py／scenarios/Sxx.json）$3 sed 式：改壞一條規則，例子測試要變紅
   rm -rf "$T114/x6"; mkdir -p "$T114/x6"; cp -r tools/eval/x6/score6.py tools/eval/x6/judge.py tools/eval/x6/scenarios "$T114/x6/"
