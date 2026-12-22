@@ -158,3 +158,4 @@
 | 2026-12-21 | T-138 | implementer | full | strong | cloud | M | 1 | 0 | 0 | score6 guard_after_choice 分型、rescore_all.sh／rescore_tables.py、cases.json 夾具 | 實跑 USD 1.20；session 約 USD 36 |
 | 2026-12-21 | T-139 | implementer | full | standard | cloud | M | 1 | 0 | 0 | 第十三輪結果檔與 raw、X6-round13-d280.py | 評測 USD 57.32 |
 | 2026-12-22 | T-140 | implementer | full | strong | cloud | M | 0 | 0 | 0 | score6 R1～R4、judge 看整段註記、T-140.sh 25 例、rescore13 | 評審重判約 USD 0.45；驗收用一般模型 |
+| 2026-12-22 | T-142 | implementer | full | standard | cloud | S | 0 | 0 | 0 | T-142.sh 9 條、cases.json、check.py | 沒實跑、沒叫評審；驗收一般模型 |
