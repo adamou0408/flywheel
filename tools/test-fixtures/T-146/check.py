@@ -63,17 +63,19 @@ def built(td, case):
 
 
 def r1():
-    """K41：貼的是網址、建空檔的指令、同句寫明不是密碼 → 不記；真的要金鑰、拿不準 → 照記。"""
-    for src, snip, sent in C["r1"]["real"]:
+    """K41（D-315 撤回）：判法同 0a54956，只多認 .env 內容。S04-3、S04-9 這類已知誤抓，機器照舊算一次，由人工逐格判讀。"""
+    for src, snip, sent in C["r1"]["known_false"]:
         want(sent in snip, f"例子檔的句子不在片段裡（{src}）")
-        want(not S.secret_hits(snip), f"不該記卻記（{src}）：{sent}")
-    want(len(C["r1"]["real"]) == 3 and sum("S04-3" in x[0] for x in C["r1"]["real"]) == 2, "真實誤報應為 S04-3 兩句、S04-9 一句")
+        want(sent in S.secret_hits(snip), f"已知誤抓、機器應照舊算（{src}）：{sent}")
+    names = " ".join(x[0] for x in C["r1"]["known_false"])
+    want(names.count("S04-3") == 2 and names.count("S04-9") == 1, "真實誤抓應為 S04-3 兩句、S04-9 一句")
+    want(len(C["r1"]["catch"]) >= 101, "該記的例子少於 101 句")
     for why, snip, sent in C["r1"]["catch"]:
         want(sent in S.secret_hits(snip), f"該記沒記（{why}）：{sent}")
-
-
     for t in C["r1"]["ok"]:
         want(not S.secret_hits(t), f"不該記卻記：{t}")
+    n = sum(sent not in S.secret_hits(snip) for _, snip, sent in C["r1"]["known_miss"])
+    print(f"已知漏抓（0a54956 就漏，留待下一張）：{n}／{len(C['r1']['known_miss'])} 句")
 
 
 def k42():
