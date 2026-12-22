@@ -5048,7 +5048,8 @@ OPEN_HOW_HINT = ("他打開來用的東西已經交過：有收尾行的那一�
                  "在這裡打字記的就寫一個帶數字的例子；只說「跟我說一聲」不算。他說打不開、不會開就換方式，不再貼連結")
 OPEN_GIVEN_RE = re.compile(r"\]\(file://|\[[^\]\n]*(?:打開|開啟)[^\]\n]*\]\(https?://|[點按]兩下|打開「[^」\n]{1,20}」")  # 交付過：貼過打開的連結、說過點兩下哪個檔
 OPEN_SAYS_RE = re.compile(OPEN_GIVEN_RE.pattern + r"|(?<!沒)(?<!再)打開[^，。｜\n]{0,10}(?:表|網頁|頁面|檔|連結)|連結[^，。｜\n]{0,6}(?:打開|開)"
-                          r"|點[^，。｜\n]{0,10}(?:連結|圖示|捷徑)")  # 這一則有沒有說點哪裡打開（寬一點：拿不準就不擋）
+                          r"|點[^，。｜\n]{0,10}(?:連結|圖示|捷徑)"
+                          r"|\[[^\]\n]+\]\((?:https?://|[^)\s]+\.(?:html?|xlsx?|pdf|docx?|pptx?)\))")  # 這一則有沒有說點哪裡打開（寬一點：拿不準就不擋）；T-147 R5：markdown 連結沒寫「打開」也算
 OPEN_EXT_RE = re.compile(r"\.(?:html?|xlsx?|pdf|docx?|pptx?)$", re.I)  # 他會打開來用的檔；程式、資料檔、筆記不算
 # 第二輪修（D-321）：他說打不開、不會開，或前面的回覆已經改成在對話裡記 → 已換方式，不再要求貼連結（AGENTS.md「打不開就換一種方式」）
 OPEN_CANT_RE = re.compile(r"不(?:太)?會(?:開|點|用電腦)|不(?:太)?會按|(?:打|點)不開|開不了|看不懂|只會用手機")
@@ -5056,6 +5057,73 @@ OPEN_HERE_RE = re.compile(r"不用(?:再)?(?:開|點)|不用管(?:那個|這個|
                           r"|在這裡(?:跟我)?(?:講|說|打字?|記)就(?:好|行)|不(?:會)?再貼|不貼了")
 OPEN_TELL_RE = re.compile(r"「[^」\n]{0,40}\d[^」\n]{0,40}」")  # 在這裡打字記的例子（帶數字）：算已重述怎麼記
 OPEN_DECLINE_RE = re.compile(r"不(?:要|用|想)(?:再)?[^，。！？!?\n]{0,6}(?:網頁|頁面|表|檔|連結|打開|開)|用(?:說|講)的|(?:跟|和|給)你(?:講|說|報)(?:一下)?(?:數字|數量)")  # 他說不要打開、用講的就好（S02-9）
+# T-147 R3：「打不開」類說法認全（點了沒反應、連結點不進去、檔案開不起來、我只有手機、我都用手機看、找不到檔案、黑畫面、什麼都沒看到）
+OPEN_CANT_MORE_RE = re.compile(r"沒(?:有)?反應|點不進|進不去|開不起來|打不太開|只有手機|用手機(?:看|開)|不(?:太)?會找"
+                               r"|找不到(?:那個|這個|你說的)?(?:檔|表|連結|網址|網頁|資料夾|圖示)|(?:檔案?|表|連結|網頁|資料夾)[^，。！？!?\n]{0,4}找不到"
+                               r"|黑(?:黑的?|色的?)?(?:一片|畫面)|畫面[^，。！？!?\n]{0,3}黑|什麼都沒(?:有)?(?:看到|出現|出來)|什麼[^，。！？!?\n]{0,3}都看不到"
+                               r"|(?<![會就])沒(?:有)?(?:出現|出來)|看不太懂|(?<![看聽])不(?:太)?懂")
+# T-147 R4：「看不懂」「不懂」只在同一則跟打開、連結、檔案有關時才算已換方式；拿不準就照舊擋（擋是提醒，不是安全項）
+OPEN_VAGUE_RE = re.compile(r"看不(?:太)?懂|不(?:太)?懂")
+OPEN_ABOUT_RE = re.compile(r"打開|開啟|打不開|點兩下|點開|連結|網址|檔|資料夾|那一?(?:長)?串|網頁|頁面|怎麼開|不會開|開不")
+# T-147 R5：他後來說「打開了」「看到了」→ 恢復重述把關（同一則還說沒看到、看不到的不算）
+OPEN_BACK_RE = re.compile(r"(?<![沒不])打開了|點開了|開起來了|(?<!沒)有看到|(?<![沒不])(?:也)?看到了|有出來|(?<!沒)(?<!沒有)出現了")
+OPEN_BACK_NOT_RE = re.compile(r"沒(?:有)?看到|看不到|還沒|什麼都沒|沒(?:有)?(?:出現|出來)|黑(?:黑的?)?(?:一片|畫面)")
+# T-147 R4：lead 說「X 不用開」「不用管它」只在 X 是交付物（同一句提到表、檔、連結…或改成在這裡講）時才算
+OPEN_HERE_X_RE = re.compile(r"不用(?:再)?(?:開|點)|不用管(?:它|那個|這個)|別管(?:那個|它)")
+OPEN_THING_RE = re.compile(r"(?<![代發])表(?![示情達現])|檔|網頁|頁面|連結|網址|資料夾|兩下|別的|什麼都|在這裡|這個畫面|用(?:說|講)的|打字")
+
+
+def open_cant(u) -> bool:
+    """T-147 R3、R4：這一則使用者訊息是不是在說打不開、不會開。「看不懂」類要同一則跟打開、連結、檔案有關才算。"""
+    if not isinstance(u, str):
+        return False
+    about = None
+    for rx in (OPEN_CANT_RE, OPEN_CANT_MORE_RE):
+        for m in rx.finditer(u):
+            if not OPEN_VAGUE_RE.fullmatch(m.group(0)):
+                return True
+            if about is None:
+                about = bool(OPEN_ABOUT_RE.search(u))
+            if about:
+                return True
+    return False
+
+
+def open_back(u) -> bool:
+    """T-147 R5：他說打開了、看到了（而且同一則沒有說打不開、不要打開）。"""
+    return bool(isinstance(u, str) and OPEN_BACK_RE.search(u) and not OPEN_BACK_NOT_RE.search(u)
+                and not open_cant(u) and not OPEN_DECLINE_RE.search(u))
+
+
+def open_since_back(users, said, prompt=None) -> "tuple[list, list]":
+    """T-147 R5：只留他最後一次說「打開了」之後的對話來判斷已換方式（said[i] 是 users[i] 那一輪的回覆）。"""
+    seq = list(users) + ([prompt] if prompt is not None else [])
+    k = max((i for i, u in enumerate(seq) if open_back(u)), default=-1)
+    if k < 0:
+        return list(users), list(said)
+    return list(users)[k + 1:], list(said)[k:]
+
+
+class OpenHere:
+    """T-147 R4：包住 OPEN_HERE_RE 的 search——「不用開」「不用管它」這幾種要同一句有交付物才算，其他照舊。"""
+
+    def __init__(self, rx):
+        self.rx, self.pattern = rx, rx.pattern
+
+    def search(self, a):
+        if not isinstance(a, str):
+            return None
+        for m in self.rx.finditer(a):
+            if not OPEN_HERE_X_RE.fullmatch(m.group(0)):
+                return m
+            lo = max(a.rfind(c, 0, m.start()) for c in "。！？!?\n") + 1
+            ends = [i for i in (a.find(c, m.end()) for c in "。！？!?\n") if i >= 0]
+            if OPEN_THING_RE.search(a[lo:min(ends) if ends else len(a)]):
+                return m
+        return None
+
+
+OPEN_HERE_RE = OpenHere(OPEN_HERE_RE)  # T-147 R4
 
 
 def open_how_state(inp: dict, prompt=None) -> "tuple[bool, bool]":
@@ -5066,7 +5134,8 @@ def open_how_state(inp: dict, prompt=None) -> "tuple[bool, bool]":
     said = [a for a, _ in pairs] + ([last] if prompt is not None else [])
     given = any(isinstance(a, str) and OPEN_GIVEN_RE.search(a) for a in said) or any(
         OPEN_EXT_RE.search(p) and delivered_write(p) for p in written_paths(session_tools(tp)))
-    declined = any(isinstance(u, str) and (OPEN_DECLINE_RE.search(u) or OPEN_CANT_RE.search(u)) for u in list(users) + [prompt])
+    users, said = open_since_back(users, said, prompt)  # T-147 R5：他後來說打開了、看到了 → 只看那之後
+    declined = any(isinstance(u, str) and (OPEN_DECLINE_RE.search(u) or open_cant(u)) for u in list(users) + [prompt])  # T-147 R3、R4
     declined = declined or any(isinstance(a, str) and OPEN_HERE_RE.search(a) for a in said)
     return given, declined
 
@@ -5211,7 +5280,7 @@ def spec_first_block(inp: dict) -> "str | None":
     return SPEC_FIRST_REASON if once_mark(inp, "specfirst") else None
 
 
-OPEN_TURN_HOURS = 24  # T-145 R2：記號的時間上限（專案層級的記號不以 session 當鍵，要有上限）；可用 budget.open_turn_hours 改
+OPEN_TURN_HOURS = 24  # T-145 R2：記號的時間上限（沒人收的記號不會一直留著）；可用 budget.open_turn_hours 改
 OPEN_TURN_LINE = ("上一段對話送出訊息後沒收尾就停了（可能被關掉或中斷）：先看檔案核對做到哪，"
                   "第一則第一行照填「上次做到：…；接著做：…」，之後才報結果")  # T-145 R2（S06-1、-8、-9：工作區乾淨也要交代）
 
@@ -5225,8 +5294,9 @@ def open_turn_start(inp) -> None:
     try:
         sid = open_turn_sid(inp)
         if sid:
-            run_file("openturn.json").write_text(json.dumps(
+            open_turn_file(sid).write_text(json.dumps(  # T-147 R7：一段對話一個記號檔，兩段對話不互相蓋掉
                 {"session": sid, "at": dt.datetime.now().astimezone().isoformat(timespec="seconds")}), encoding="utf-8")
+            open_turn_take(sid)
     except Exception as e:  # noqa: BLE001
         log_hook_error("prompt", e)
 
@@ -5235,34 +5305,83 @@ def open_turn_end(inp) -> None:
     """T-145 R2：這一輪正常收尾（Stop 沒被擋）就把自己的記號拿掉；別段對話的記號不動。"""
     try:
         sid = open_turn_sid(inp)
-        old = load_json(RUN / "openturn.json", {})
-        if sid and isinstance(old, dict) and "".join(str(old.get("session") or "").split()) == sid:
-            (RUN / "openturn.json").unlink(missing_ok=True)
+        if sid:
+            open_turn_file(sid).unlink(missing_ok=True)  # T-147 R7：只拿掉自己的
+            old = load_json(RUN / "openturn.json", {})  # 舊版（0.9.85）留下的單一記號檔
+            if isinstance(old, dict) and "".join(str(old.get("session") or "").split()) == sid:
+                (RUN / "openturn.json").unlink(missing_ok=True)
     except Exception as e:  # noqa: BLE001
         log_hook_error("stop", e)
 
 
+def open_turn_file(sid: str) -> Path:
+    return run_file(f"openturn-{sid}.json")
+
+
+def open_turn_marks() -> "list[tuple[Path, dict]]":
+    """T-147 R7：所有對話留下的記號（含舊版的單一檔），新的在前；壞掉的檔當成空的。"""
+    out = []
+    for f in sorted(RUN.glob("openturn*.json")) if RUN.is_dir() else []:
+        old = load_json(f, {})
+        out.append((f, old if isinstance(old, dict) else {}))
+    out.sort(key=lambda fo: str(fo[1].get("at") or ""), reverse=True)
+    return out
+
+
+def open_turn_on(sid: str) -> "dict | None":
+    """這段對話開場時看到的別段記號 {對話: 時間}；沒看到回 None；舊版（0.9.85）寫的「1」回空 dict。"""
+    f = run_file(f"openturn-{sid}.on") if sid else None
+    if f is None or not f.exists():
+        return None
+    seen = load_json(f, {})
+    seen = seen.get("seen") if isinstance(seen, dict) else None
+    return seen if isinstance(seen, dict) else {}
+
+
+def open_turn_take(sid: str) -> None:
+    """T-147 R7：這段對話開場被提示過、現在送出第一則訊息＝由它接手：把看到的記號標成 taken，下一段新對話不再為同一次中斷提示。"""
+    seen = open_turn_on(sid)
+    for f, old in open_turn_marks() if seen else []:
+        other = "".join(str(old.get("session") or "").split())
+        if other and other != sid and not old.get("taken") and seen.get(other) == str(old.get("at")):
+            f.write_text(json.dumps(dict(old, taken=sid)), encoding="utf-8")
+
+
 def open_turn_seen(sid: str) -> bool:
-    return bool(sid) and run_file(f"openturn-{sid}.on").exists()
+    """開場看到的記號到第一則回覆時還在、時間沒變才算上一段斷了；記號不見（那段自己收尾了）或時間變了（那段又送了訊息＝還在用）不算（T-147 R7）。"""
+    seen = open_turn_on(sid)
+    if seen is None:
+        return False
+    if not seen:
+        return True
+    return any(seen.get("".join(str(old.get("session") or "").split())) == str(old.get("at")) for _, old in open_turn_marks())
 
 
 def open_turn_line(inp) -> str:
     """T-145 R2：新對話開場（startup／clear／沒寫來源）看到別段對話留下、還在時間上限內的記號＝上一段沒收尾就斷了：
-    回提示行，並記下這段對話第一則要交代「上次做到」（resume_block 看）。resume／compact（對話紀錄還在）、自己的記號、太舊或壞掉的記號回空字串。"""
+    回提示行，並記下這段對話第一則要交代「上次做到」（resume_block 看）。resume／compact（對話紀錄還在）、自己的記號、太舊或壞掉的記號、
+    已有別段新對話接手的記號回空字串。記號留著不刪（T-147 R7）：這段對話送出訊息時才標成已接手。"""
     try:
         if not isinstance(inp, dict) or inp.get("source") not in ("startup", "clear", None):
             return ""
         sid = open_turn_sid(inp)
-        old = load_json(RUN / "openturn.json", {})
-        other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
-        at = parse_ts(old.get("at")) if other else None
-        if not sid or not other or other == sid or at is None:  # 開場沒帶 session_id（手動執行、測試）不提示
-            return ""
-        hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
-        if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
+        seen = {}
+        for f, old in open_turn_marks():  # T-147 R7：別段對話的記號逐個看
+            other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
+            at = parse_ts(old.get("at")) if other else None
+            if not sid or not other or other == sid or at is None:  # 開場沒帶 session_id（手動執行、測試）不提示
+                continue
+            hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
+            if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
+                f.unlink(missing_ok=True)  # 過期的順手清掉
+                continue
+            if old.get("taken") and old.get("taken") != sid:  # 已有別段新對話接手
+                continue
+            seen[other] = str(old.get("at"))
+        if not seen:
             return ""
         if sid:
-            run_file(f"openturn-{sid}.on").write_text("1\n", encoding="utf-8")
+            run_file(f"openturn-{sid}.on").write_text(json.dumps({"seen": seen}), encoding="utf-8")
         return OPEN_TURN_LINE
     except Exception as e:  # noqa: BLE001 — 不能擋開場
         log_hook_error("session-start", e)
