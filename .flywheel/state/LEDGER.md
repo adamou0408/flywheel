@@ -160,3 +160,4 @@
 | 2026-12-22 | T-140 | implementer | full | strong | cloud | M | 0 | 0 | 0 | score6 R1～R4、judge 看整段註記、T-140.sh 25 例、rescore13 | 評審重判約 USD 0.45；驗收用一般模型 |
 | 2026-12-22 | T-142 | implementer | full | standard | cloud | S | 0 | 0 | 0 | T-142.sh 9 條、cases.json、check.py | 沒實跑、沒叫評審；驗收一般模型 |
 | 2026-12-22 | T-141 | implementer | full | strong | cloud | L | 1 | 0 | 0 | 新手帶申請 hook、reask_pending、signup_context、T-141.sh 41 例 | 評測 R5 USD 28.29＋修1 4.55＋修2 15.31 |
+| 2026-12-22 | T-144 | implementer | full | standard | cloud | M | 0 | 0 | 0 | count_gates.py 補 7 種把關理由、第十四輪結果與三包 raw | 評測 USD 83.9、3653 秒 |
