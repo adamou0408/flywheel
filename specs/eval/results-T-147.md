@@ -106,7 +106,7 @@
 | T-145 例子與改壞版（43 條） | 全部符合、全部會紅 |
 | `bash tools/test.sh --only T-147,T-145` | PASS 97｜FAIL 0 |
 | `count_gates.py` 對四包原始輸出 | 認不得的理由（other）0 |
-| 全量 `fly check` | CHECKLINE |
+| 全量 `fly check` | 通過，PASS 2076｜FAIL 0（846 秒；提交 ddcfad7 的內容） |
 
 Stop 有沒有變慢（5 MB 紀錄檔、Stop 單跑 15 次、兩版交錯跑、沒有同時跑別的重工作）：
 
