@@ -3,9 +3,13 @@
 新手收尾沒帶「做好了：」（NOVICECLOSE，T-119 R4）、他說看不懂的詞又直接用（JARGON，T-119 R6）、需求變動先改程式（SPECFIRST，T-119 R7）、新手收尾「怎麼用」寫路徑或指令（CLOSEUSE，T-125 R2）、替身版「還差」沒寫明（CLOSESTAND，T-125 R3）；
 權限被擋叫他按允許（ALLOW，T-111 R3）、越過使用者邊界句（BOUNDARY，T-111 R4）、合併後任務單沒關（TASKOPEN，T-115 R2）、
 改完沒重跑檢查就說完成（NOCHECKAFTEREDIT，T-115 R3）、改掉原本測試的驗收例（OLDEXAMPLE，T-115）（T-116 加過、合併時遺失，T-121 補回）、轉述子 session 進度（REPORT，T-127）、他貼了像密碼的內容而回覆缺補救四步（SECRETFIX，T-130 R3）；
-新手要等別人或自己申請帳號才有得用、沒先交可用版（USABLE，T-134 R6）。
+新手要等別人或自己申請帳號才有得用、沒先交可用版（USABLE，T-134 R6）；
+交過打開來用的東西、收尾那則沒重述怎麼打開（OPENHOW，T-145 R1）、提議由 lead 弄到另一台／隨身碟／連結卻沒確認做得到（GIVECAN，T-147 R1）、
+他說打不開又給同一種給法（OPENAGAIN，T-147 R2）、收尾只講了進貨或賣出其中一半（TELLBOTH，T-147 R6）。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 另數 T-141「一步一步帶申請」提示出現的輪數（signupline；turns 是總輪數），以及擋了但認不出理由的（other，T-144）。
+另數 T-145／T-147 四種提示出現的輪數（T-147 R8）：重述怎麼打開（openhowline）、上一段沒收尾就停了（openturnline）、
+先確認做得到（givecanline）、他說打不開就換一種給法（openagainline）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
 import json, sys, glob, os, re
@@ -42,20 +46,30 @@ REASKCOND = "他已經說過什麼條件才做"  # REASK_COND_REASON（同上）
 REASKSURE = "他剛確認過：『"  # REASK_SURE_REASON（同上）
 SHAPE = "這則回覆給沒寫過程式的人"  # 新手回覆超過行數或題數（文字是組出來的，不在 *_REASON；T-144 補）
 TOOMANY = "題，其餘照預設做，記成待確認問題"  # 一則問超過上限題數（文字是組出來的；T-144 補）
-SIGNUPLINE = "新手缺一個只有他本人能辦的帳號時"  # T-141：NOVICE_SIGNUP_LINE，是提示不是擋；數出現在開場或每則提示的輪數（T-144）
+OPENHOW = "他打開來用的東西已經交過，這一則"  # T-145 R1：OPEN_HOW_REASON（第一輪「這一則也要重述」、第二輪起「這一則有收尾行」都認；T-147 R8 補）
+GIVECAN = "你提議由你來弄「"  # T-147 R1：GIVE_CAN_REASON
+OPENAGAIN = "他說過打不開（「"  # T-147 R2：OPEN_AGAIN_REASON
+TELLBOTH = "收尾那一則只講了一半"  # T-147 R6：TELL_BOTH_REASON
+LINES = (("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 提示不是擋：數出現在開場或每則提示的輪數
+         ("openhowline", "他打開來用的東西已經交過："),  # T-145 R1：OPEN_HOW_HINT
+         ("openturnline", "上一段對話送出訊息後沒收尾就停了"),  # T-145 R2：OPEN_TURN_LINE
+         ("givecanline", "提議由你換到另一台、放進隨身碟、做成連結或寄給他之前"),  # T-147 R1：GIVE_CAN_HINT
+         ("openagainline", "他說打不開：這一則換一種給法"))  # T-147 R2：OPEN_AGAIN_HINT
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
          ("allow", ALLOW), ("boundary", BOUNDARY), ("taskopen", TASKOPEN),
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
          ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
          ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH),
-         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY))
+         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY),
+         ("openhow", OPENHOW), ("givecan", GIVECAN), ("openagain", OPENAGAIN), ("tellboth", TELLBOTH))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "other": [], "signupline": [], "turns": 0, "autonovice": 0, "after2": None}
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [],
+           "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         rec["turns"] += 1
@@ -73,9 +87,10 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                             want_after = False
             if AUTONOVICE in ln:
                 rec["autonovice"] += 1
-            if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") in ("SessionStart", "UserPromptSubmit") \
-                    and SIGNUPLINE in (d.get("output") or "") and os.path.basename(f) not in rec["signupline"]:
-                rec["signupline"].append(os.path.basename(f))
+            if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") in ("SessionStart", "UserPromptSubmit"):
+                for k, key in LINES:
+                    if key in (d.get("output") or "") and os.path.basename(f) not in rec[k]:
+                        rec[k].append(os.path.basename(f))
             if d.get("type") == "system" and d.get("subtype") == "hook_response" and d.get("hook_event") == "Stop":
                 o = d.get("output") or ""
                 if HELPER in o:

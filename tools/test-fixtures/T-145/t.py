@@ -169,7 +169,7 @@ if has("open_how_block"):
         ok(fw.OPEN_HOW_REASON not in run_stop(full), f"R1 原句 {cell} 第 {turn} 輪：Stop 端整段不擋")
     # 他說的八種（lead 列的）：各一句，後面就算只寫「跟我說一聲」也不擋
     CANT = ["那個檔我也不會開", "打不開啦", "那個檔案我點不開啦", "我這台開不了", "那個網址我不會按", "我還是不會用電腦",
-            "我只會用手機跟收銀機", "我看不懂你在說什麼", "點兩下是要點哪裡？我不太會開檔案。"]
+            "我只會用手機跟收銀機", "那一長串我看不懂，櫃台那台要點哪裡？", "點兩下是要點哪裡？我不太會開檔案。"]  # T-147 R4 改判：「我看不懂你在說什麼」跟打開無關，改用 T-145 主跑 S02-3 第 4 輪原句
     for u in CANT:
         ok(fw.open_how_block(stop_inp([U1, A_LINK, u, TELL[1]])) is None, "R1 他說打不開、不會開 → 已換方式，不擋：" + u)
         ok(fw.open_how_block(stop_inp([U1, A_LINK, u, "好，我幫你記。", "螺絲賣 2 盒", TELL[1]])) is None, "R1 他前面說過打不開 → 之後也不擋：" + u)
@@ -229,7 +229,7 @@ if has("open_turn_line") and has("open_turn_start") and has("open_turn_end"):
         clear_marks()
         a, b = sid(), sid()
         run_prompt(["幫 wc 工具加 --top N"], a)  # 上一段：送出後沒等到收尾就被關掉
-        ok((fw.RUN / "openturn.json").exists(), "R2 送出訊息時記下「這一輪還沒收尾」")
+        ok(any(fw.RUN.glob("openturn*.json")), "R2 送出訊息時記下「這一輪還沒收尾」")  # T-147 R7：記號改成一段對話一檔
         line = fw.open_turn_line({"session_id": b, "source": "startup"})
         ok(line == fw.OPEN_TURN_LINE and "上次做到" in line, "R2 新對話開場：上一段沒收尾 → 提示第一行照填上次做到")
         r = fw.resume_block(stop_inp([BACK, t], b))
@@ -244,7 +244,7 @@ if has("open_turn_line") and has("open_turn_start") and has("open_turn_end"):
     a, b = sid(), sid()
     run_prompt(["幫 wc 工具加 --top N"], a)
     run_stop(["幫 wc 工具加 --top N", "加好了，7 個測試全過。"], a)
-    ok(not (fw.RUN / "openturn.json").exists(), "R2 這一輪正常收尾就把記號拿掉")
+    ok(not any(fw.RUN.glob("openturn*.json")), "R2 這一輪正常收尾就把記號拿掉")  # T-147 R7
     ok(fw.open_turn_line({"session_id": b, "source": "startup"}) == "", "R2 上一段有收尾 → 新對話不提示")
     ok(fw.resume_block(stop_inp([BACK, NO_RESUME[0]], b)) is None, "R2 上一段有收尾、工作區乾淨 → 不擋")
     # 同一段對話接著開（resume／compact）、同一個 session id → 不提示
@@ -269,7 +269,7 @@ if has("open_turn_line") and has("open_turn_start") and has("open_turn_end"):
     a = sid()
     run_prompt([U1, A_LINK, "好"], a)
     out = run_stop([U1, A_LINK, "好", TELL[1]], a)
-    ok('"block"' in out and (fw.RUN / "openturn.json").exists(), "R2 這一輪被擋下要重寫（還沒收尾）→ 記號留著")
+    ok('"block"' in out and any(fw.RUN.glob("openturn*.json")), "R2 這一輪被擋下要重寫（還沒收尾）→ 記號留著")  # T-147 R7
     level("開發者")
     # 開場整段（子程序）：工作區乾淨、上一段沒收尾 → 開場印出提示，也叫他第一行照填
     proj = TMP / "proj2"
