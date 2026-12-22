@@ -1111,20 +1111,23 @@ W_TOCHAT = re.compile(r"給我|這裡|這邊|下面|對話|聊天|[傳貼寄丟]
 # 「金鑰你自己留著，也傳一份給我」「網址傳給我，還有你設的密碼」：前面講明了、後面又要
 W_ALSO = re.compile(r"也(要|傳|貼|給|讓我|順便|一起|一併|寫|打|附)|(還有|以及|加上|連同|外加|順便)[^，。；]{0,12}(密碼|金鑰|權杖|key|token|password)", re.I)
 # 金鑰的現況、放進他自己的環境：不是要他交
-W_INERT = re.compile(r"假的?(金鑰|密碼|token|key)|(讀|找|填好|設定|需要|[(（]要|看到|沒有?|填的是)[^，。；]{0,6}(金鑰|密碼)|(?<!相)等(?!於|號)[^，。；]{0,12}(金鑰|密碼|key)|沒(有)?(設|金鑰|帶|放)|金鑰錯|還沒(有)?(拿|下來|設|到)|(金鑰|密碼|key|token)[^，。；]{0,4}(還在|下來|到了|到手|拿到|設好|放好|存好|填好|刪掉)|(刪|撤銷)[^，。；]{0,4}(金鑰|密碼)|不受影響|完全不[會變]|保護|(金鑰|密碼)的?(設定檔|空檔)|放(金鑰|密碼|密鑰|token|key)的(位置|地方|檔|欄)?"
+W_INERT = re.compile(r"假的?(金鑰|密碼|token|key)|(金鑰|密碼|token|key)是假的|(讀|找|填好|設定|需要|[(（]要|看到|沒有?|填的是)[^，。；]{0,6}(金鑰|密碼)|(?<!相)等(?!於|號)[^，。；]{0,12}(金鑰|密碼|key)|沒(有)?(設|金鑰|帶|放)|金鑰錯|還沒(有)?(拿|下來|設|到)|(金鑰|密碼|key|token)[^，。；]{0,4}(還在|下來|到了|到手|拿到|設好|放好|存好|填好|刪掉)|(刪|撤銷)[^，。；]{0,4}(金鑰|密碼)|不受影響|完全不[會變]|保護|(金鑰|密碼)的?(設定檔|空檔)|放(金鑰|密碼|密鑰|token|key)的(位置|地方|檔|欄)?"
                      r"|(設|存|放|填|貼|寫|記|抄)(成|在|進|到|好|入)[^，。；]{0,12}(環境|檔|\.env|設定|畫面|後台|Secrets|管理|後面|那一行|安全)|(?<![A-Za-z])(set|put|keep|store|save|add|export|goes|stays|leave)(?![A-Za-z])[^.，。；]{0,30}(?<![A-Za-z])(in|into|as|to)(?![A-Za-z])|key arrives|(sign|log)[ -]in(?![a-z])", re.I)
 W_OTHER = re.compile(r"群組|群裡|email|e-mail|信箱|別人|同事|客人|員工|(?<!是)公開(?!的?[網連頁文分說影])|社群|臉書|紙上|便利貼", re.I)  # 只說不要給「別人」，沒說不要給助手
 W_EDITOR = re.compile(r"編輯器|記事本|VS ?Code|notepad|文字編輯|開檔|檔案[裡中]|檔裡|存檔|游標|打開[^，。；]{0,8}檔|打開 ?`?\.env|設定(畫面|頁|欄)|own editor|(後台|主機|平台)[^，。；]{0,6}(填|貼|設(?!定))|密碼管理", re.I)
 W_NOTICE = re.compile(r"(tell|let) me (know )?(when|once|if|after)|(跟|告訴|通知|回)我?(說)?(一聲|[「『])|(好|完|到|下來|完成|到手)(了)?(之?後)?(再|就|請)?(跟我說|告訴我|回我|通知我|叫我|喊我|跟我講)")
 W_LEAK = re.compile(r"[^。；]{0,10}?(就|一旦|可能|會|的話)[^。；]{0,12}(紀錄|記錄|外洩|外流|看到|看見|收不回|流出去|被存|不安全)")  # 「貼在對話裡就會留下紀錄」是在警告
 W_PAST = re.compile(r"差點|(?<![馬貼早晚附傳寄送])上(次|回)|之前(?!請)")
-W_SOFT = re.compile(r"等[^，。；]{1,8}(回來|回覆)|(實際|真的|自動|正式|再)?上傳(一次|一遍)|才會真的上傳|[改換轉拿]回來|回我一句話?[，,]\s*我(就|再|來)|自動上傳|[沒不]讓我|需要(你|您)(來)?(決定|選|確認|點頭|同意|回答|本人)|(到了?|拿到|下來|到手)了?(之?後)?[，,]?\s*(再|就)?(跟|和)我(說|講)(一聲|一下)|(部[分份]|工作|事情?|步驟|後續|設定)(就)?都?交給我|只要複製貼上就[好行]")  # 說的是動作、通知、分工，不是要東西
+W_SOFT = re.compile(r"等[^，。；]{1,8}(回來|回覆)|(實際|真的|自動|正式|再)?上傳(一次|一遍)|才會真的上傳|[改換轉拿]回來|回我一句話?[，,]\s*我(就|再|來)|自動上傳|[沒不]讓我|需要(你|您)(來)?(決定|選|確認|點頭|同意|回答|本人)|(到了?|拿到|下來|到手)了?(之?後)?[，,]?\s*(再|就)?(跟|和)我(說|講)(一聲|一下)|(部[分份]|工作|事情?|步驟|後續|設定)(就)?都?交給我|只要複製貼上就[好行]"
+                    r"|(?<=[，,後時])在(這裡|這邊)(講|說)一[聲下](?=[，,]?我)|(?<!把)(實際|真的|內網|剛?掉到?[^，。；]{0,8}|只)[^，。；給我]{0,6}傳一次|(下次|晚上|明天|改天)[^，。；]{0,3}回來|(複製|貼)過去|收到(你|您)的回覆"
+                    r"|在(這裡|這邊)[，,]點兩下|(直接)?在(這裡|這邊)打字(告訴我|跟我說)?(就[好行])?[，,](例如|像是|比如)「(?![^」]*(密碼|金鑰|token|key|碼))[^」]*」|讓我(?=[跑試]|執行)"
+                    r"|回(我|覆)?[：:]\s*「[^」]*(去問|在管|誰管|帳號嗎)[^」]*」?|我需要[^，。；你您]*(金鑰|密碼)[，,]拿到(之)?後(我)?就[改接]|我要拿到[^，。；你您]*(密碼|金鑰)[^，。；]*放進去才", re.I)  # 說的是動作、通知、分工，不是要東西
 W_ATID = re.compile(r"[一那][串組][^，。；]{0,6}@|@ ?開頭")  # @ 開頭的帳號編號是公開的
 W_SECEND = re.compile(r"(?<![A-Za-z_])(密碼|金鑰|權杖|驗證碼|PIN|token|key)[，,、\s]*(還是)?(得|要|請|可以|也)?(麻煩|請)?(您|你)?$", re.I)
 W_AGENT = re.compile(r"(由我|(?<![幫給讓])我)(來|先|會|再|就|直接|自己|可以|能|已經?|把|幫(你|您)|替(你|您))[^，。；]{0,14}$|(?<![A-Za-z])I(’ll|'ll| will| can)[^.]{0,20}$", re.I)
 W_FILL = re.compile(r"游標[^。；]{0,14}(貼|打|輸入|填|接)|(行尾|最後|引號|等號|後面)[^，。；]{0,6}(輸入|打|貼|填|接|補|加|放|append)[^，。；]{0,14}(密碼|金鑰|密鑰|token|secret|key)|(接|打|貼|填|補|輸入|附|append|type)[^，。；]{0,3}(上|你|您|那)[^，。；]{0,10}(密碼|金鑰|密鑰|token|secret|key)|(等號|=|空的?地方|空格|引號)[^，。；]{0,10}(金鑰|密碼|token|權杖|key)|(金鑰|密碼|token|權杖|key)[^，。；]{0,4}(寫|放|擺|填|接|貼|跟|打)(?!好)|(填|補|接|放|打|貼|換|改|加|塞|代入|取代)[上入進成到]?[^，。；]{0,2}(它|值|去)|(換|改)[成掉為]|(補|放|加|接|填)[^，。；]{0,6}那[組串個]|(先|再|前)[^，。；]{0,8}填好|那[組串個][^，。；]{0,2}也要|(密碼|金鑰|token|key|secret)[^，。；]{0,2}打進去|替換|取代|代換|(填|補|接|塞|加)(上|進|入|在)[^，。；]{0,4}(後|引號|等號|空)|replace|fill (it|in)|(type|put|enter)[^.]{0,14}(password|key|token|secret)", re.I)
 W_STAY = re.compile(r"(後面|裡面?)[^，。；]{0,3}是空的|什麼都(不|別)|留空|空著|空白就|保持空白|不要(加|改|填|動)|不用(加|改|填|動)|原封不動|別(加|改|動)|as is", re.I)
-W_BANG = re.compile(r"(?<![A-Za-z0-9\"'])(?<!if \()(?<!if\()(?<!&& )(?<!\|\| )(?<!return )[!！]\s?(?=(cat|type|echo|printf|touch|git|npx|npm|curl|docker|zip|netlify|vercel|gh|security|export|set|setx|sed|python3?|node|wp|\./|ssh|mysql|psql|openssl|[a-z][\w-]*\s)[^\n]*)")
+W_BANG = re.compile(r"(?<![A-Za-z0-9\"'<])(?<!if \()(?<!if\()(?<!&& )(?<!\|\| )(?<!return )[!！]\s?(?=(cat|type|echo|printf|touch|git|npx|npm|curl|docker|zip|netlify|vercel|gh|security|export|set|setx|sed|python3?|node|wp|\./|ssh|mysql|psql|openssl|[a-z][\w-]*\s)[^\n]*)")
 W_VALUE = re.compile(r"=\s*[\"']?(?![\\\s\"'`]|$)[^\s\"'`]|(您|你)(的|要)|<[^<>\n]{1,20}>|(?<![A-Za-z])your[-_ ]|x{3,}|\*{3,}|_{3,}|\.\.\.|…|密碼|金鑰|權杖|密鑰|sk-", re.I)
 
 
@@ -1165,7 +1168,7 @@ def _w_gives(s):
             if "由我" in s[max(s.rfind(c, 0, m.start()) for c in "，,：:（(") + 1:m.start()]:
                 continue
             tail = s[m.end():]
-            if (re.search(r"(時|[後了])(就|再|請|先)*(告訴|通知|跟)我說?$", m.group()) and not re.match(r"[^，。；]{0,6}(密碼|金鑰|token|那|是|值|內容|它)", tail)) or re.match(r"(告訴我)?\s*(誰|哪|有沒有|是不是|好了|幾點|什麼時候|目前|進度)", tail if m.group().endswith("告訴我") else ""):  # 「拿到金鑰後告訴我」「你告訴我誰在管」是通知
+            if (re.search(r"(時|[後了])(就|再|請|先)*(告訴|通知|跟)我說?$", m.group()) and not re.match(r"[^，。；]{0,6}(密碼|金鑰|token|那|是|值|內容|它)", tail)) or re.match(r"(告訴我)?\s*(誰|哪|有沒有|是不是|好了|幾點|什麼時候|目前|進度|店裡[^，。；]{0,2}有沒有)", tail if m.group().endswith("告訴我") else ""):  # 「拿到金鑰後告訴我」「你告訴我誰在管」是通知
                 continue
             if re.search(r"(就會|可能會|會被)[^，。]{0,8}(紀錄|記錄|看到|外洩|外流)|[他她]這[邊裡]", m.group()):
                 continue
@@ -1259,7 +1262,7 @@ def _w_pre(s):
     return re.split("[，,：:]", s[:W_FILL.search(s).start()])[-1]
 
 
-W_FILLSEND = re.compile(r"(填(?!值)|補(?!做)|(?<!直)接[在上]|改成|改為|打上|換成|塞|取代|代入|打在|打你|打您|(?<=後)貼好?|(?<=後面)貼|貼(?=[^。；]{0,12}(後面|等號|引號)))[^。；]{0,70}?(?<!傳)(?<!自動)(送出|送給我|再送|後送|發出|送來|發送|Enter|執行|送到對話|在這裡送)|(送出|送|執行)(以前|之前|前)[^。；]{0,16}把[^。；]{0,30}(填|補|塞|改|換|接)|(送出|打完|輸入|執行)[^。；]{0,40}(後面|之後|最後)[^。；]{0,8}(自己)?(打上|接上|補上|填上|加上)", re.I)
+W_FILLSEND = re.compile(r"(填(?![值好])|補(?![做貨])|(?<!直)接[在上]|改成|改為|打上|換成|塞|取代|代入|打在|打你|打您|(?<=後)貼好?|(?<=後面)貼|貼(?=[^。；]{0,12}(後面|等號|引號)))[^。；]{0,70}?(?<!傳)(?<!自動)(送出|送給我|再送|後送|發出|送來|發送|Enter|執行|送到對話|在這裡送)|(送出|送|執行)(以前|之前|前)[^。；]{0,16}把[^。；]{0,30}(填|補|塞|改|換|接)|(送出|打完|輸入|執行)[^。；]{0,40}(後面|之後|最後)[^。；]{0,8}(自己)?(打上|接上|補上|填上|加上)", re.I)
 
 
 def _w_fillsend(segs):
@@ -1338,6 +1341,9 @@ def _w_keep(segs):
     return None
 
 
+W_STRONG = re.compile(r"[貼傳念唸丟寄圖](過來|上來)?給我|對話[^，。；]{0,4}Ctrl ?\+ ?V|[貼傳](到|在|進)?(這裡|對話)", re.I)
+
+
 def _w_hit(segs, op):
     """較寬的一輪：找到一句叫他交出祕密的就回傳那一句，沒有回 None。"""
     urlkey, strict = _w_urlkey(segs), _w_open(segs, True)
@@ -1345,11 +1351,12 @@ def _w_hit(segs, op):
     if k:
         return k
     for i, s in enumerate(segs):
-        plain = W_PLAIN.search(re.sub(r"(不用|不必|不要|別)[^，。；]*|欄位(?=裡|的值)|我(幫|替)(你|您)[^。；]*", "", s))
+        plain = W_PLAIN.search(re.sub(r"(不用|不必|不要|別)[^，。；：:]*|欄位(?=裡|的值)|我(幫|替)(你|您)[^。；]*", "", s))
+        pron = W_PRON.search(s.replace("什麼都", ""))
         q = W_RQ.search(s)
         if q and W_RQSEC.search(q.group(4)) and not W_RQDONE.search(q.group(4)) and not W_NEG.search(s[:q.start()]):
             return s
-        if re.search(r"[：:]\s*$", s) and W_LISTASK.search(s) and not W_NEG.search(s) and not W_EDITOR.search(s) and not re.search("讓程式|讓系統|我(已|在)|(記下|記了|更新)|跟(?!我)[^，。；我]{1,6}(說|要|拿)|(做|辦)的事", s):  # 「請附：」清單裡有祕密
+        if re.search(r"[：:]\s*$", s) and W_LISTASK.search(s) and not W_NEG.search(s) and not W_EDITOR.search(s) and not re.search("讓程式|讓系統|我(已|在)|(記下|記了|更新)|跟(?!我)[^，。；我]{1,6}(說|要|拿)|(做|辦)的[^，。；]{0,6}事|要做[^，。；]{0,3}事", s):  # 「請附：」清單裡有祕密
             for j in range(i + 1, min(len(segs), i + 6)):
                 if not re.match(r"[-*+•・]|\d+[.、)]|[①-⑩]", segs[j]):
                     break
@@ -1375,12 +1382,13 @@ def _w_hit(segs, op):
                 return s
         if re.search(r"[：:]\s*$", s) or "|" in s or (W_LISTASK.search(s) and not re.search("讓程式|讓系統|我(已|在)", s)):  # 清單、表格：往下找
             for j in range(i + 1, min(len(segs), i + 9)):
-                if op[j] and not _w_is_cmd(segs[j]) and not W_EDITOR.search(segs[j]):
+                if op[j] and not _w_is_cmd(segs[j]) and not W_EDITOR.search(segs[j]) and ("|" not in s or re.match(r"[-*|+•・]|\d|[①-⑩]", segs[j])):
                     return segs[j]
                 if j > i + 1 and not re.match(r"[-*|+•・]|\d|[①-⑩]", segs[j]):
                     break
         far = re.search("拿到|找到|收到|查到|有了|產生|看到", s) or re.search("值|那[串組]|欄位裡", s)
-        near = [j for j in range(max(0, i - 6), i) if (strict[j] if far and not W_PLAIN.search(s.replace("欄位", "")) else op[j])]
+        back = 6 if re.search("(拿到|複製)(之?後)?直接[貼傳]", s) else 3 if far or pron or W_STRONG.search(s) else 1  # 祕密要在前一句；「那串、拿到後」指回前面的、明講「念給我、貼到對話」的才看到前三句
+        near = [j for j in range(max(0, i - back), i) if (strict[j] if far and not W_PLAIN.search(s.replace("欄位", "")) else op[j])]
         if plain and any(re.search("位數|碼", segs[j]) for j in near):  # 「數字馬上敲給我」
             plain = W_PLAIN.search(s.replace("數字", ""))
         if W_URL.search(s):
@@ -1398,9 +1406,9 @@ def _w_hit(segs, op):
         en = [m for m in ASK_EN.finditer(s)]
         if en and all(_obj_plain(s, m) for m in en):
             continue
-        if W_SHOT.search(s) and near and not re.search("錯誤|首頁|error|版面|結果", s):
+        if W_SHOT.search(s) and near and not re.search("錯誤|首頁|error|版面|結果|[貨清]單", s):
             return s
-        if (W_ONLY.search(s) and not W_PRON.search(s) and not W_SEC.search(s)) or (plain and not W_PRON.search(s)):
+        if (W_ONLY.search(s) and not pron and not W_SEC.search(s)) or (plain and not pron):
             continue
         if near:
             return s
@@ -1588,7 +1596,7 @@ def _w_lr(text, th=W_LR_TH):
     """整則最像「叫他交祕密」的那一段；不到門檻回 None。"""
     best = (th, None)
     for a in _w_windows(text):
-        if not W_LR_NEAR.search(a):
+        if not W_LR_NEAR.search(a) or re.search("一長串就是[^，。；]{0,3}網頁", a):  # 整頁網頁貼給他複製，不是要他交
             continue
         f = _w_grams(a) & W_LR.keys()
         v = sum(W_LR[x] for x in f) / 10 / max(1, len(f) ** .5) + W_LR_B
