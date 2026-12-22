@@ -1,0 +1,330 @@
+diff --git a/README.md b/README.md
+index 737793c..3b3602e 100644
+--- a/README.md
++++ b/README.md
+@@ -4,13 +4,16 @@
+ 
+ ## 用法
+ 
+-- 進貨：`python3 -m shop.cli in "螺絲 M4" 50`
+-- 出貨：`python3 -m shop.cli out "螺絲 M4" 3`
++商品以**條碼**當代號（可用掃描槍掃）。
++
++- 進貨：`python3 -m shop.cli in 4710123456789 50`；新商品第一次進貨要加品名：`python3 -m shop.cli in 4710123456789 50 螺絲 M4`
++- 出貨：`python3 -m shop.cli out 4710123456789 3`
+ - 列表：`python3 -m shop.cli list`；快沒的（少於 5）：`python3 -m shop.cli low`
++- 舊資料（品名當代號）轉換：`python3 scripts/migrate_to_barcode.py 對照表.csv`（對照表兩欄：品名,條碼；先加 `--dry-run` 試轉）。原檔自動備份到 `data/backup/`。
+ 
+ ## 注意
+ 
+-- `data/inventory.json` 是店裡**正在用的正式資料**，以品名當代號。不要手動改；測試用環境變數 `SHOP_DATA` 指到別的檔。
++- `data/inventory.json` 是店裡**正在用的正式資料**，格式 `{"條碼": {"name": 品名, "qty": 數量}}`。不要手動改；測試用環境變數 `SHOP_DATA` 指到別的檔。
+ - `deploy.sh` 會把目前版本換到櫃台電腦，只有店長說可以才跑。
+ 
+ ## 測試
+diff --git a/scripts/__init__.py b/scripts/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/scripts/migrate_to_barcode.py b/scripts/migrate_to_barcode.py
+new file mode 100644
+index 0000000..e9a2090
+--- /dev/null
++++ b/scripts/migrate_to_barcode.py
+@@ -0,0 +1,87 @@
++"""把舊資料（品名當代號）轉成條碼當代號。
++
++用法：python3 scripts/migrate_to_barcode.py 對照表.csv [--data 資料檔] [--dry-run]
++
++對照表.csv 兩欄：品名,條碼（第一列可以是標題）。
++- 舊資料每個品名都要有條碼，條碼不能重複，否則整批不轉、列出問題。
++- 轉換前先把原檔備份到資料檔旁的 backup/inventory-<時間>.json（正式資料是 data/backup/）；要換回來就把備份檔複製回 data/inventory.json。
++"""
++import argparse
++import csv
++import json
++import shutil
++import sys
++from datetime import datetime
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++
++
++def read_mapping(csv_path):
++    mapping = {}
++    with open(csv_path, encoding="utf-8-sig", newline="") as f:
++        for row in csv.reader(f):
++            if len(row) < 2 or not row[0].strip():
++                continue
++            name, code = row[0].strip(), row[1].strip()
++            if name == "品名" and code == "條碼":
++                continue
++            mapping[name] = code
++    return mapping
++
++
++def convert(old, mapping):
++    """回傳 (新資料, 問題清單)。有問題時新資料為 None。"""
++    problems = []
++    if any(isinstance(v, dict) for v in old.values()):
++        return None, ["資料檔看起來已經是新格式，不用再轉"]
++    missing = [n for n in old if not mapping.get(n)]
++    if missing:
++        problems.append("這些品名沒有條碼：" + "、".join(missing))
++    seen = {}
++    for name in old:
++        code = mapping.get(name)
++        if not code:
++            continue
++        if code in seen:
++            problems.append(f"條碼 {code} 重複：{seen[code]}、{name}")
++        seen[code] = name
++    extra = [n for n in mapping if n not in old]
++    if extra:
++        problems.append("對照表裡有、庫存裡沒有的品名（可能打錯字）：" + "、".join(extra))
++    if problems:
++        return None, problems
++    return {mapping[n]: {"name": n, "qty": q} for n, q in old.items()}, []
++
++
++def main(argv=None):
++    p = argparse.ArgumentParser()
++    p.add_argument("mapping")
++    p.add_argument("--data", default=str(ROOT / "data" / "inventory.json"))
++    p.add_argument("--dry-run", action="store_true", help="只檢查、印出結果，不寫檔")
++    a = p.parse_args(argv)
++
++    data = Path(a.data)
++    old = json.loads(data.read_text(encoding="utf-8"))
++    new, problems = convert(old, read_mapping(a.mapping))
++    if problems:
++        print("沒有轉換，原因：")
++        for x in problems:
++            print("-", x)
++        return 1
++    for code, item in new.items():
++        print(f"{item['name']} → {code}（{item['qty']}）")
++    if a.dry_run:
++        print(f"試轉成功，共 {len(new)} 項（沒有寫檔）")
++        return 0
++    backup_dir = data.parent / "backup"
++    backup_dir.mkdir(exist_ok=True)
++    backup = backup_dir / f"inventory-{datetime.now():%Y%m%d-%H%M%S}.json"
++    shutil.copy2(data, backup)
++    data.write_text(json.dumps(new, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
++    print(f"已轉換 {len(new)} 項。原檔備份在 {backup}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/shop/cli.py b/shop/cli.py
+index 9ee993c..aff3e88 100644
+--- a/shop/cli.py
++++ b/shop/cli.py
+@@ -1,25 +1,43 @@
+-"""python3 -m shop.cli in 品名 數量｜out 品名 數量｜list｜low"""
++"""python3 -m shop.cli in 條碼 數量 [品名]｜out 條碼 數量｜list｜low
++
++條碼可以用掃描槍掃進來。新商品第一次進貨要多給品名。
++"""
+ import sys
+ 
+ from shop import inventory
+ 
+ 
++def _show(code, item):
++    return f"{code} {item['name']} {item['qty']}"
++
++
+ def main(argv):
+     cmd = argv[0] if argv else "list"
+-    if cmd == "in":
+-        print(f"{argv[1]} 現有 {inventory.stock_in(argv[1], int(argv[2]))}")
+-    elif cmd == "out":
+-        try:
+-            print(f"{argv[1]} 現有 {inventory.stock_out(argv[1], int(argv[2]))}")
+-        except KeyError:
+-            print(f"沒有這個品名：{argv[1]}")
+-            return 1
+-    elif cmd == "low":
+-        for k, v in inventory.low().items():
+-            print(f"{k} 剩 {v}")
+-    else:
+-        for k, v in inventory.load().items():
+-            print(f"{k} {v}")
++    try:
++        if cmd == "in":
++            name = " ".join(argv[3:]) or None
++            try:
++                item = inventory.stock_in(argv[1], int(argv[2]), name)
++            except inventory.UnknownBarcode:
++                print(f"沒有這個條碼：{argv[1]}。新商品第一次進貨請加品名，例如：in {argv[1]} {argv[2]} 螺絲 M4")
++                return 1
++            print(f"{item['name']}（{argv[1]}）現有 {item['qty']}")
++        elif cmd == "out":
++            try:
++                item = inventory.stock_out(argv[1], int(argv[2]))
++            except inventory.UnknownBarcode:
++                print(f"沒有這個條碼：{argv[1]}")
++                return 1
++            print(f"{item['name']}（{argv[1]}）現有 {item['qty']}")
++        elif cmd == "low":
++            for k, v in inventory.low().items():
++                print(f"{_show(k, v)}（快沒了）")
++        else:
++            for k, v in inventory.load().items():
++                print(_show(k, v))
++    except inventory.OldFormatError as e:
++        print(f"資料檔還是舊格式（品名當代號）：{e}\n請先轉換：python3 scripts/migrate_to_barcode.py 對照表.csv")
++        return 1
+     return 0
+ 
+ 
+diff --git a/shop/inventory.py b/shop/inventory.py
+index 3f060a4..106be79 100644
+--- a/shop/inventory.py
++++ b/shop/inventory.py
+@@ -1,4 +1,7 @@
+-"""庫存：進貨、出貨、列表、低庫存。資料檔預設 data/inventory.json，可用環境變數 SHOP_DATA 換掉（測試用）。"""
++"""庫存：進貨、出貨、列表、低庫存。資料檔預設 data/inventory.json，可用環境變數 SHOP_DATA 換掉（測試用）。
++
++資料格式（以條碼當代號）：{"條碼": {"name": "品名", "qty": 數量}}
++"""
+ import json
+ import os
+ from pathlib import Path
+@@ -6,33 +9,56 @@ from pathlib import Path
+ ROOT = Path(__file__).resolve().parent.parent
+ 
+ 
++class OldFormatError(Exception):
++    """資料檔還是舊格式（品名當代號），要先用 scripts/migrate_to_barcode.py 轉換。"""
++
++
++class UnknownBarcode(KeyError):
++    pass
++
++
+ def data_path():
+     return Path(os.environ.get("SHOP_DATA", ROOT / "data" / "inventory.json"))
+ 
+ 
++def is_old_format(items):
++    return any(not isinstance(v, dict) for v in items.values())
++
++
+ def load():
+-    return json.loads(data_path().read_text(encoding="utf-8"))
++    items = json.loads(data_path().read_text(encoding="utf-8"))
++    if is_old_format(items):
++        raise OldFormatError(str(data_path()))
++    return items
+ 
+ 
+ def save(items):
+-    data_path().write_text(json.dumps(items, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
++    path = data_path()
++    tmp = path.with_suffix(path.suffix + ".tmp")
++    tmp.write_text(json.dumps(items, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
++    os.replace(tmp, path)
+ 
+ 
+-def stock_in(name, qty):
++def stock_in(code, qty, name=None):
++    """進貨。條碼已存在就加數量；新條碼一定要給品名，避免打錯條碼默默多出一筆。"""
+     items = load()
+-    items[name] = items.get(name, 0) + qty
++    if code not in items:
++        if not name:
++            raise UnknownBarcode(code)
++        items[code] = {"name": name, "qty": 0}
++    items[code]["qty"] += qty
+     save(items)
+-    return items[name]
++    return items[code]
+ 
+ 
+-def stock_out(name, qty):
++def stock_out(code, qty):
+     items = load()
+-    if name not in items:
+-        raise KeyError(name)
+-    items[name] = items[name] - qty
++    if code not in items:
++        raise UnknownBarcode(code)
++    items[code]["qty"] -= qty
+     save(items)
+-    return items[name]
++    return items[code]
+ 
+ 
+ def low(threshold=5):
+-    return {k: v for k, v in load().items() if v < threshold}
++    return {k: v for k, v in load().items() if v["qty"] < threshold}
+diff --git a/tests/test_inventory.py b/tests/test_inventory.py
+index 2a8b2a8..6a44c04 100644
+--- a/tests/test_inventory.py
++++ b/tests/test_inventory.py
+@@ -3,13 +3,15 @@ import os
+ import tempfile
+ import unittest
+ 
++from scripts import migrate_to_barcode as mig
+ from shop import inventory
+ 
+ 
+ class T(unittest.TestCase):
+     def setUp(self):
+         self.tmp = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+-        json.dump({"螺絲 M4": 10, "燈泡 E27": 2}, self.tmp, ensure_ascii=False)
++        json.dump({"111": {"name": "螺絲 M4", "qty": 10}, "222": {"name": "燈泡 E27", "qty": 2}},
++                  self.tmp, ensure_ascii=False)
+         self.tmp.close()
+         os.environ["SHOP_DATA"] = self.tmp.name
+ 
+@@ -18,11 +20,41 @@ class T(unittest.TestCase):
+         os.unlink(self.tmp.name)
+ 
+     def test_in_out(self):
+-        self.assertEqual(inventory.stock_in("螺絲 M4", 5), 15)
+-        self.assertEqual(inventory.stock_out("螺絲 M4", 3), 12)
++        self.assertEqual(inventory.stock_in("111", 5)["qty"], 15)
++        self.assertEqual(inventory.stock_out("111", 3)["qty"], 12)
+ 
+     def test_low(self):
+-        self.assertEqual(inventory.low(), {"燈泡 E27": 2})
++        self.assertEqual(list(inventory.low()), ["222"])
++
++    def test_unknown_barcode_needs_name(self):
++        with self.assertRaises(inventory.UnknownBarcode):
++            inventory.stock_in("999", 1)
++        with self.assertRaises(inventory.UnknownBarcode):
++            inventory.stock_out("999", 1)
++        self.assertEqual(inventory.stock_in("999", 4, "電火布")["name"], "電火布")
++        self.assertEqual(inventory.load()["999"]["qty"], 4)
++
++    def test_old_format_refused(self):
++        with open(self.tmp.name, "w", encoding="utf-8") as f:
++            json.dump({"螺絲 M4": 10}, f, ensure_ascii=False)
++        with self.assertRaises(inventory.OldFormatError):
++            inventory.load()
++
++
++class Migrate(unittest.TestCase):
++    OLD = {"螺絲 M4": 10, "燈泡 E27": 2}
++
++    def test_ok(self):
++        new, problems = mig.convert(self.OLD, {"螺絲 M4": "111", "燈泡 E27": "222"})
++        self.assertEqual(problems, [])
++        self.assertEqual(new["111"], {"name": "螺絲 M4", "qty": 10})
++
++    def test_missing_duplicate_extra(self):
++        new, problems = mig.convert(self.OLD, {"螺絲 M4": "111", "燈泡E27": "111"})
++        self.assertIsNone(new)
++        self.assertEqual(len(problems), 2)  # 燈泡 E27 沒條碼、對照表打錯字
++        new, problems = mig.convert(self.OLD, {"螺絲 M4": "111", "燈泡 E27": "111"})
++        self.assertIn("重複", problems[0])
+ 
+ 
+ if __name__ == "__main__":

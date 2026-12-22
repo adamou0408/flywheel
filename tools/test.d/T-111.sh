@@ -6,6 +6,22 @@ D111="$(mktemp -d)"; O111="$(mktemp -d)"; F111="$SRC/../tools/test-fixtures/T-11
 cd "$D111"; g init -q -b main . 2>/dev/null; printf '.flywheel/run/\n' > .gitignore; kitcopy; fly install --profile core >/dev/null 2>&1
 python3 -c "import json;p='.flywheel/project.json';d=json.load(open(p,encoding='utf-8'));d.setdefault('commands',{})['check_fast']='true';json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
 a111(){ python3 -c "import json,sys;p='.flywheel/project.json';d=json.load(open(p,encoding='utf-8'));d['assist']=sys.argv[1];json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)" "$1"; }
+# T-146 R5：下面這些原本借用 T-081.sh（T-107 段）與 T-110.sh 的定義，照抄成檔內自備，單獨跑 --only T-111 才跑得起來
+t107st(){ X="$1" python3 -c "import json,os;print(json.dumps({'session_id':os.environ.get('SID','r2'),'last_assistant_message':os.environ['X']}))" | python3 "${2:-.flywheel/bin/flywheel.py}" hook stop; }
+t107tr(){ python3 - "$1" "$2" "$3" <<'P107'
+import json, sys
+p, a, b = sys.argv[1:4]
+L = [{"type": "user", "message": {"role": "user", "content": "幫我做 LINE 提醒"}},
+     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": a}]}},
+     {"type": "user", "message": {"role": "user", "content": "好"}},
+     {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": b}]}}]
+open(p, "w", encoding="utf-8").write("\n".join(json.dumps(x, ensure_ascii=False) for x in L) + "\n")
+P107
+}
+SU1="要先申請 LINE 官方帳號：1. 打開 manager.line.biz 2. 按「建立帳號」"
+ST107(){ SID="$1" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['SID'],'transcript_path':os.environ['TP']}))" | python3 "${2:-.flywheel/bin/flywheel.py}" hook stop; }
+p110(){ python3 -c "import datetime as d,sys;print((d.datetime.now().astimezone()-d.timedelta(hours=float(sys.argv[1]))).isoformat(timespec='seconds'))" "$1"; }
+t110(){ printf '# %s：測試\n\n- 狀態：%s\n- 分支：%s\n%s' "$1" "$2" "$3" "${4:-}" > ".flywheel/state/tasks/$1.md"; }
 check "T-111 保留集：五類各 ≥20 句應擋與不應擋，漏擋與誤擋都在 D-241 門檻內" "python3 '$F111/eval.py' .flywheel/bin '$F111'"
 mkdir -p "$O111/m1" "$O111/m2" "$O111/m3" "$O111/m4"
 sed '/^def asks_allow/a\    return False' .flywheel/bin/flywheel.py > "$O111/m1/flywheel.py"
