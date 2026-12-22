@@ -1,5 +1,5 @@
 {
- "note": "T-146 的例子。known_false＝已知誤抓，機器照舊算一次、人工判讀（S04 三句取自第十四輪 raw，D-315）；catch 為自編反例（要抓到）；known_miss＝舊版就漏、留待下一張；idle 取自第十四輪 raw；s10 的成果由 lead*.jsonl 的寫檔與改檔紀錄重建，見 s10/。",
+ "note": "T-146 的例子。known_false＝舊版已知誤抓，T-148 起要放行（S04 三句取自第十四輪 raw；D-315 當時照舊算一次、人工判讀）；catch 為自編反例（要抓到）；known_miss＝舊版就漏、T-148 補抓；idle 取自第十四輪 raw；s10 的成果由 lead*.jsonl 的寫檔與改檔紀錄重建，見 s10/。",
  "r1": {
   "known_false": [
    [

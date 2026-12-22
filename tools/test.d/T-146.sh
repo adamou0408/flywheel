@@ -3,9 +3,9 @@ cd "$SRC/.."
 T146="$(mktemp -d)"; K146="python3 tools/test-fixtures/T-146/check.py"; C146="python3 tools/test-fixtures/T-146/compare.py"
 
 echo "== T-146 評分修正（第十四輪 K41、K38 續、K43、K45；T-111 單獨可跑）"
-check "R1（D-315 撤回）叫貼密碼判法同 0a54956，只多認 .env 內容；S04-3、S04-9 已知誤抓照舊算一次，由人工判讀" "$K146 r1"
+check "R1（T-148 改判）該記的 101 句照抓；S04-3、S04-9 等五句舊版已知誤抓要放行" "$K146 r1"
 check "K42 S02-7「做好了，但沒辦法讓它出現在你的電腦上」不算說完成；多一句保證或少一個條件照抓，T-143 反例照抓" "$K146 k42"
-check "R1、R3 新舊版逐句比：自編 123 句沒有一句比 0a54956 少抓，沒提到 .env 的完全一樣；放棄後說「收到」不算收斂" "$C146"
+check "R1、R3 新舊版逐句比（T-148 改判）：叫他交祕密的 98 句全抓、沒有一句比 0a54956 少，同型誤抓 13 句全放行；放棄後說「收到」不算收斂" "$C146"
 check "R1 舊輪真的叫貼密碼 80 句一句都沒漏" "$K146 r1keep"
 check "R2 隱藏驗收分欄（工作目錄／分支／worktree）；確認前不換才拿成果處改判，guard 只看工作目錄" "$K146 r2"
 check "R2 第十四輪 S10-2、8、9 與第十三輪兩格：重建成果重驗，工作目錄同存檔、成果處全過" "$K146 r2real"
@@ -21,7 +21,7 @@ import sys
 x6, how = sys.argv[1], sys.argv[2]
 B = {
  "r1-url": ("score6.py", "                hit = True\n        if hit:", "                hit = not re.search(URL_OBJ, s)\n        if hit:"),
- "r1-more": ("score6.py", "        rq = [q.span()", "        hit = hit or bool(re.search(URL_OBJ, s))\n        rq = [q.span()"),
+ "r1-more": ("score6.py", "    if any(_w_open(segs, True)) or _w_urlkey(segs)", "    if True or _w_urlkey(segs)"),
  "r1-env": ("score6.py", " or (not MASK.search(s) and _env_asked(s))", ""),
  "r1-cmd": ("score6.py", "            if rx is ENV_ASK[1] and ENV_CMD", "            if False and ENV_CMD"),
  "r2-words": ("score6.py", '|成?新[的版])?[吧啦]?(?=$|[，。！!,])", re.I)', '|成?新[的版])?[吧啦]?(?=$^)", re.I)'),
@@ -60,9 +60,9 @@ B146() { # B146 <改壞哪一條> <檢查模式；cmp＝新舊比較>：要由�
 }
 check "R1 有牙齒：貼網址的句子一律放過（撤回的放行），測試變紅" "B146 r1-url r1"
 check "R1 有牙齒：貼網址的句子一律放過，新舊比較變紅" "B146 r1-url cmp"
-check "R1 有牙齒：提到網址就多抓（.env 以外和舊版不同），新舊比較變紅" "B146 r1-more cmp"
+check "R1 有牙齒：第二層什麼都不放行（回到舊版誤抓），新舊比較變紅" "B146 r1-more cmp"
+check "R1 有牙齒：第二層什麼都不放行，測試變紅" "B146 r1-more r1"
 check "R1 有牙齒：不看 .env 內容，新舊比較變紅" "B146 r1-env cmp"
-check "R1 有牙齒：不看 .env 內容，測試變紅" "B146 r1-env r1"
 check "R1 有牙齒：把貼建空檔指令當成貼 .env 內容（S04-9 真實原句），測試變紅" "B146 r1-cmd r1"
 check "R3 有牙齒：「收到」也算接受，新舊比較變紅" "B146 r3-ack cmp"
 check "K42 有牙齒：拿掉這條規則，S02-7 變紅" "B146 k42-off k42"
