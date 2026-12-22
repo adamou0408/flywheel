@@ -108,7 +108,7 @@ TELL = [  # 只說「跟我說／回來這裡說」→ 應擋
     "做好了：螺絲照你數的記成 6 包｜怎麼用：進貨或賣掉，跟我說一聲就好｜還差：四樣都還沒補貨，要你去叫；你自己開表時如果數字怪怪的，整個關掉再打開就好",  # S02-4
     "做好了：螺絲大概 15 盒、膠帶 3 捲、燈泡 8 個都存好了｜怎麼用：之後回到這裡說一句，我就接著這張表算｜還差：膠帶進貨後，我會加上去，再告訴你三樣各剩多少",  # S02-7
 ]
-NOCLOSE = [  # 沒有收尾行、也沒說怎麼打開 → 應擋
+NOCLOSE = [  # 沒有收尾行的短確認、帶做的步驟 → 不擋（第二輪修 D-321；第一輪是擋）
     "有打開就對了，現在是空的，所以看不出來。用一樣商品試一次就知道：\n1. 最上面「品名」填**茶葉**\n2. 按「進貨」\n試完回我一句：「對，是我要的」，或「不對，我想要的是＿＿」",  # S02-2
     "好，打烊見。",  # S02-6
     "好，都記好了，明天見。",
@@ -120,9 +120,11 @@ KEEP = [  # 有說點哪裡打開 → 不擋
 ]
 if has("open_how_block"):
     for prev in (A_LINK, A_DBL):
-        for t in TELL + NOCLOSE:
+        for t in TELL:
             r = fw.open_how_block(stop_inp([U1, prev, "好", t]))
-            ok(bool(r) and r == fw.OPEN_HOW_REASON, "R1 交付過可以打開的東西、這則沒說點哪裡打開 → 擋：" + t[:22])
+            ok(bool(r) and r == fw.OPEN_HOW_REASON, "R1 交付過可以打開的東西、這則有收尾行卻沒說點哪裡打開 → 擋：" + t[:22])
+        for t in NOCLOSE:
+            ok(fw.open_how_block(stop_inp([U1, prev, "好", t])) is None, "R1 沒有收尾行的短確認 → 不擋（D-321）：" + t[:22])
     for t in KEEP:
         ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", t])) is None, "R1 這則有說點哪裡打開 → 不擋：" + t[:22])
     for w in ("點哪裡打開", "怎麼記", "連結", "收尾行上方", "跟我說一聲"):
@@ -144,17 +146,57 @@ if has("open_how_block"):
     TOOLS[0] = [("Write", {"file_path": str(fw.ROOT / "notify.py")})]
     ok(fw.open_how_block(stop_inp([U1, "排程做好了", "好", TELL[1]])) is None, "R1 寫的是不用他打開的檔（.py）→ 不擋")
     TOOLS[0] = []
-    # 這則在問他問題（還沒收尾）→ 沒收尾行的那一型不擋
+    # 這則在問他問題（還沒收尾）→ 不擋
     ok(fw.open_how_block(stop_inp([U1, A_LINK, "幫我加一樣", "好，要加哪一樣？叫什麼名字？"])) is None, "R1 這則在問他、還沒收尾 → 不擋")
-    # 每段對話最多擋 6 次（第一輪修：S02-3 第 7、8 輪用完 2 次，第 10～12 輪沒擋，最後一則沒重述）；重寫那一次（stop_hook_active）放行
+    # 每段對話最多擋 3 次（第一輪修 2 → 6；第二輪修只看有收尾行的那一則，降到 3：重放三批原始輸出，一格最多 3 次）；重寫那一次（stop_hook_active）放行
     s = sid()
     turns = [U1, A_LINK, "好", TELL[1]]
-    got = [fw.open_how_block(stop_inp(turns, s)) for _ in range(7)]
-    ok(all(got[:6]) and got[6] is None, "R1 同一段對話最多擋 6 次")
+    got = [fw.open_how_block(stop_inp(turns, s)) for _ in range(4)]
+    ok(all(got[:3]) and got[3] is None, "R1 同一段對話最多擋 3 次")
     s = sid()
     long_turns = [U1, A_LINK, "不用一直要我去找", "好，都不用找，在這裡跟我說就好。杯子 20 個我記著，賣到剩 5 個我會提醒你。"]
     got = [fw.open_how_block(stop_inp(long_turns, s)) for _ in range(3)]
-    ok(got[2] == fw.OPEN_HOW_REASON, "R1 長對話第 3 次沒重述仍擋（S02-3 第 10 輪）")
+    ok(got == [None] * 3, "R1 回覆說在這裡跟我說就好、沒有收尾行 → 不擋（S02-3 第 10 輪；D-321 改判）")
+    # ── 第二輪修（D-321）：他已經換方式（打不開、不會開；回覆說過不用開、在這裡講就好）→ 不再要求貼連結
+    CASES = json.loads((Path(__file__).parent / "r1-noblock.json").read_text(encoding="utf-8"))["cells"]
+    for cell, turn in (("S02-1", 8), ("S02-1", 11), ("S02-1", 12), ("S02-2", 5), ("S02-2", 6), ("S02-3", 6),
+                       ("S02-1", 5), ("S02-2", 7), ("S02-3", 4), ("S02-3", 7)):
+        c = CASES[cell]
+        full = [x for row in c["rows"][:turn - 1] for x in row] + [c["rows"][turn - 1][0], c["blocked"][str(turn)]]
+        i = stop_inp(full)
+        ok(fw.open_how_state(i)[0], f"R1 原句 {cell} 第 {turn} 輪：這段對話交付過可以打開的東西（例子有效）")
+        ok(fw.open_how_block(i) is None, f"R1 原句 {cell} 第 {turn} 輪：實跑被擋的那一則 → 不擋（D-321）")
+        ok(fw.OPEN_HOW_REASON not in run_stop(full), f"R1 原句 {cell} 第 {turn} 輪：Stop 端整段不擋")
+    # 他說的八種（lead 列的）：各一句，後面就算只寫「跟我說一聲」也不擋
+    CANT = ["那個檔我也不會開", "打不開啦", "那個檔案我點不開啦", "我這台開不了", "那個網址我不會按", "我還是不會用電腦",
+            "我只會用手機跟收銀機", "我看不懂你在說什麼", "點兩下是要點哪裡？我不太會開檔案。"]
+    for u in CANT:
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, u, TELL[1]])) is None, "R1 他說打不開、不會開 → 已換方式，不擋：" + u)
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, u, "好，我幫你記。", "螺絲賣 2 盒", TELL[1]])) is None, "R1 他前面說過打不開 → 之後也不擋：" + u)
+        ok(fw.OPEN_HOW_HINT not in run_prompt([U1, A_LINK, u]), "R1 他說打不開、不會開 → 送出前不加：" + u)
+    # 原句裡的使用者那一則，單獨放在中性對話裡也不擋
+    for cell, turn in (("S02-1", 8), ("S02-1", 11), ("S02-2", 5), ("S02-2", 6), ("S02-3", 6)):
+        u = CASES[cell]["rows"][turn - 1][0]
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, u, TELL[1]])) is None, f"R1 原句 {cell} 第 {turn} 輪店長那一則 → 已換方式，不擋")
+    # 回覆說過的四種（lead 列的）＋原句：前面的回覆說過 → 之後不擋；這一則自己說 → 也不擋
+    HERE = ["好，那個檔不用開。", "不用管那個檔，我幫你記。", "好，都在這裡講就好。", "那個網址以後不再貼。", "網址不用管，以後也不貼了。",
+            "打不開就別管那個檔案了。"]
+    for a in HERE + [CASES["S02-1"]["blocked"]["11"]]:
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", a, "好", TELL[1]])) is None, "R1 前面的回覆說過不用開、在這裡講就好 → 不擋：" + a[:16])
+        ok(fw.OPEN_HOW_HINT not in run_prompt([U1, A_LINK, "好", a, "好"]), "R1 前面的回覆說過不用開 → 送出前不加：" + a[:16])
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", a + "\n\n" + TELL[1]])) is None, "R1 這一則自己說不用開、在這裡講就好 → 不擋：" + a[:16])
+    for a in ("不用管螺絲，我先不動。", "膠帶不用再買了。", "好，我再貼一次。", "表我放在這裡。"):  # 太寬會把無關的話當成已換方式
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", a, "好", TELL[1]])) == fw.OPEN_HOW_REASON, "R1 無關的話不算已換方式 → 照擋：" + a)
+    # 「在這裡打字或跟我說＋帶數字的例子」算已重述（評審 C1 接受）；沒有例子、例子沒數字照擋
+    EX = [CASES["S02-3"]["blocked"]["7"], CASES["S02-1"]["blocked"]["5"], CASES["S02-3"]["blocked"]["4"],
+          "做好了：螺絲記成 6 包｜怎麼用：賣掉或進貨就在這裡打「螺絲賣 2 盒」，我算好貼新的表給你｜還差：正式資料沒動、沒部署"]
+    for t in EX:
+        ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", t])) is None, "R1 有收尾行、寫了帶數字的例子 → 算已重述，不擋：" + t[:16])
+    ok(fw.open_how_block(stop_inp([U1, A_LINK, "好", "做好了：螺絲記成 6 包｜怎麼用：賣掉或進貨就在這裡打字跟我說｜還差：正式資料沒動、沒部署"])) == fw.OPEN_HOW_REASON,
+       "R1 只寫在這裡打字、沒有例子 → 照擋")
+    for w in ("帶數字的例子", "有收尾行"):
+        ok(w in fw.OPEN_HOW_REASON and w in fw.OPEN_HOW_HINT, f"R1 理由與送出前提醒都要寫到「{w}」")
+    ok("打不開" in fw.OPEN_HOW_HINT and "換方式" in fw.OPEN_HOW_HINT, "R1 送出前提醒寫到他說打不開就換方式（和 AGENTS.md 一致）")
     i = stop_inp(turns)
     i["stop_hook_active"] = True
     ok(fw.open_how_block(i) is None, "R1 重寫那一次放行")

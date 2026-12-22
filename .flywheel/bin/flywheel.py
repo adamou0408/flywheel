@@ -5040,15 +5040,21 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
     return USABLE_REASON
 
 
-OPEN_HOW_MAX = 6  # T-145 R1：每段對話最多擋 6 次（2 次在 12 輪的長對話後段就用完，最後一則沒重述：S02-3）
-OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
-                   "和怎麼記、怎麼操作；只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
-OPEN_HOW_HINT = ("他打開來用的東西已經交過：這一則結尾也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
-                 "只說「跟我說一聲」不算；你正在問他問題的那一則不用")
+OPEN_HOW_MAX = 3  # 第二輪修（D-321）：只看有收尾行的那一則後由 6 降到 3；原註： T-145 R1：每段對話最多擋 6 次（2 次在 12 輪的長對話後段就用完，最後一則沒重述：S02-3）
+OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則有收尾行，也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
+                   "和怎麼記、怎麼操作；改成在這裡打字記的，寫一個帶數字的例子（像「螺絲賣 2 盒」）也算。"
+                   "只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
+OPEN_HOW_HINT = ("他打開來用的東西已經交過：有收尾行的那一則也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
+                 "在這裡打字記的就寫一個帶數字的例子；只說「跟我說一聲」不算。他說打不開、不會開就換方式，不再貼連結")
 OPEN_GIVEN_RE = re.compile(r"\]\(file://|\[[^\]\n]*(?:打開|開啟)[^\]\n]*\]\(https?://|[點按]兩下|打開「[^」\n]{1,20}」")  # 交付過：貼過打開的連結、說過點兩下哪個檔
 OPEN_SAYS_RE = re.compile(OPEN_GIVEN_RE.pattern + r"|(?<!沒)(?<!再)打開[^，。｜\n]{0,10}(?:表|網頁|頁面|檔|連結)|連結[^，。｜\n]{0,6}(?:打開|開)"
                           r"|點[^，。｜\n]{0,10}(?:連結|圖示|捷徑)")  # 這一則有沒有說點哪裡打開（寬一點：拿不準就不擋）
 OPEN_EXT_RE = re.compile(r"\.(?:html?|xlsx?|pdf|docx?|pptx?)$", re.I)  # 他會打開來用的檔；程式、資料檔、筆記不算
+# 第二輪修（D-321）：他說打不開、不會開，或前面的回覆已經改成在對話裡記 → 已換方式，不再要求貼連結（AGENTS.md「打不開就換一種方式」）
+OPEN_CANT_RE = re.compile(r"不(?:太)?會(?:開|點|用電腦)|不(?:太)?會按|(?:打|點)不開|開不了|看不懂|只會用手機")
+OPEN_HERE_RE = re.compile(r"不用(?:再)?(?:開|點)|不用管(?:那個|這個|它)|(?:檔案?|網址|連結|表)不用管|別管(?:那個|它)"
+                          r"|在這裡(?:跟我)?(?:講|說|打字?|記)就(?:好|行)|不(?:會)?再貼|不貼了")
+OPEN_TELL_RE = re.compile(r"「[^」\n]{0,40}\d[^」\n]{0,40}」")  # 在這裡打字記的例子（帶數字）：算已重述怎麼記
 OPEN_DECLINE_RE = re.compile(r"不(?:要|用|想)(?:再)?[^，。！？!?\n]{0,6}(?:網頁|頁面|表|檔|連結|打開|開)|用(?:說|講)的|(?:跟|和|給)你(?:講|說|報)(?:一下)?(?:數字|數量)")  # 他說不要打開、用講的就好（S02-9）
 
 
@@ -5060,22 +5066,23 @@ def open_how_state(inp: dict, prompt=None) -> "tuple[bool, bool]":
     said = [a for a, _ in pairs] + ([last] if prompt is not None else [])
     given = any(isinstance(a, str) and OPEN_GIVEN_RE.search(a) for a in said) or any(
         OPEN_EXT_RE.search(p) and delivered_write(p) for p in written_paths(session_tools(tp)))
-    declined = any(isinstance(u, str) and OPEN_DECLINE_RE.search(u) for u in list(users) + [prompt])
+    declined = any(isinstance(u, str) and (OPEN_DECLINE_RE.search(u) or OPEN_CANT_RE.search(u)) for u in list(users) + [prompt])
+    declined = declined or any(isinstance(a, str) and OPEN_HERE_RE.search(a) for a in said)
     return given, declined
 
 
 def open_how_block(inp: dict) -> "str | None":
-    """T-145 R1（S02-2、-3、-4、-6、-7）：新手、這段對話交付過他打開來用的東西、他沒說不要 → 之後每一則收尾（有收尾行，
-    或沒有收尾行又不是在問他）都要重述點哪裡打開；只說「回到這裡說一句」不算。每段對話最多擋 OPEN_HOW_MAX 次；
-    正在一步一步帶他申請帳號時，沒有收尾行的那一則不擋。"""
+    """T-145 R1（S02-2、-3、-4、-6、-7）：新手、這段對話交付過他打開來用的東西、還沒換方式 → 之後有收尾行的那一則都要重述
+    點哪裡打開，或寫一個在這裡打字記的例子；只說「回到這裡說一句」不算。每段對話最多擋 OPEN_HOW_MAX 次。
+    第二輪修（D-321）：他說不要、打不開、不會開，或回覆說過不用開、在這裡講就好 → 已換方式，不擋；沒有收尾行的短確認不擋。"""
     if inp.get("stop_hook_active") or not hook_on("assist_guard"):
         return None
     text = inp.get("last_assistant_message")
     if text is None:
         text = reask_dialog(inp.get("transcript_path"))[2]
-    if not isinstance(text, str) or not text.strip() or status_only(text) or OPEN_SAYS_RE.search(text):
+    if not isinstance(text, str) or not re.search(r"做好了\s*[：:]", text):  # 只看有收尾行的那一則，短確認不擋（D-321）
         return None
-    if not re.search(r"做好了\s*[：:]", text) and (question_count(text) > 0 or signup_mark("guide")):
+    if status_only(text) or OPEN_SAYS_RE.search(text) or OPEN_TELL_RE.search(text) or OPEN_HERE_RE.search(text):
         return None
     heads = user_heads(inp.get("transcript_path"))
     if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
