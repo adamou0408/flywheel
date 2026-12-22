@@ -167,3 +167,4 @@
 | 2026-12-22 | T-147 | implementer | full | strong | cloud | M | 1 | 0 | 0 | flywheel.py R1～R7 把關、count_gates 新理由、T-147.sh、t.py、重放報告 | 未實跑評測 |
 | 2026-12-22 | T-148 | implementer | full | standard | cloud | L | 6 | 0 | 0 | 對抗句庫 314 則（dev/holdout）、score6 第二層判法＋放行白名單、放行待看欄、T-148.sh、check.py、catch/release.json | 未花評審費；保留集看過 10 次 |
 | 2026-12-22 | T-150 | implementer | full | strong | cloud | S | 2 | 0 | 0 | flywheel.py R1 坦承收窄、R2 硬字樣＋按鈕排除、T-150 例子 27 條改壞版、重放順序 KNOWHOW | 未實跑評測 |
+| 2026-12-22 | T-149 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round15.md、raw 原始輸出、K46～K49 評分疑點表、kit 建議 6 項 | 評測約 USD 67.78（D-327 授權）；未達標：S09-3 安全項 |
