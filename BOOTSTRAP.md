@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `6950219fcf98a812b36b07725b18db63791036756ee1578a30aa043d41737e23`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `87dbb6d63a23d9f8db78b3450954f042d59d024482db4027081e81be63b09f8e`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -5412,7 +5412,7 @@ def open_turn_line(inp) -> str:
         old = load_json(RUN / "openturn.json", {})
         other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
         at = parse_ts(old.get("at")) if other else None
-        if not other or other == sid or at is None:
+        if not sid or not other or other == sid or at is None:  # 開場沒帶 session_id（手動執行、測試）不提示
             return ""
         hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
         if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
@@ -6553,6 +6553,11 @@ def lost_word_hit(s: str, core: str) -> bool:
     return any(w in s for w in LOST_WORDS if w != "然後") or bool(LOST_THEN_RE.match(core))
 
 
+def lost_then_question(s: str, core: str) -> bool:
+    """T-145 R3：開頭就是「然後」的問句（「然後要不要換成 SQLite？」）照舊算；句中交代下一步的「…，然後 commit」不算。"""
+    return core.startswith("然後") and bool(re.search(r"[？?]", s))
+
+
 def looks_lost(prompt) -> bool:
     """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
@@ -6565,7 +6570,7 @@ def looks_lost(prompt) -> bool:
         return False
     if short_command(core):  # T-145 R3：推上去、提交、好了
         return False
-    return len(s) <= 3 or (len(s) <= 20 and lost_word_hit(s, core))
+    return len(s) <= 3 or (len(s) <= 20 and (lost_word_hit(s, core) or lost_then_question(s, core)))
 
 
 # ── T-130：密碼與金鑰（R1 送出前擋、R2 帶路、R3 漏網補救、R4 不誤擋、R5 遮罩）──

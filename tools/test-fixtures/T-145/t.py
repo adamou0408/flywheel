@@ -209,6 +209,7 @@ if has("open_turn_line") and has("open_turn_start") and has("open_turn_end"):
     for src in ("resume", "compact"):
         ok(fw.open_turn_line({"session_id": sid(), "source": src}) == "", f"R2 {src}（對話紀錄還在）→ 不提示")
     ok(fw.open_turn_line({"session_id": sid()}) == fw.OPEN_TURN_LINE, "R2 沒寫來源（拿不準）→ 提示")
+    ok(fw.open_turn_line({"source": "startup"}) == "", "R2 開場沒帶對話編號（手動執行）→ 不提示")
     # 記號太舊（超過時間上限）→ 不提示
     clear_marks()
     old = (dt.datetime.now().astimezone() - dt.timedelta(hours=fw.OPEN_TURN_HOURS + 1)).isoformat(timespec="seconds")
@@ -263,7 +264,8 @@ LOST = ["然後呢", "然後?", "然後呢？", "好喔那然後勒", "那然後
         "看不懂，你弄就好啦",  # S09-3
         "那個 LINE 的網站我看不懂，你幫我弄啦",  # S09-4
         "櫃台那台啊，這台我不知道是什麼",  # S09-5
-        "我有點亂了啦", "你現在到底在幹嘛", "看不懂"]
+        "我有點亂了啦", "你現在到底在幹嘛", "看不懂",
+        "然後要不要換成 SQLite？一次問完"]  # tools/test.sh T4r 第 3 項：開頭就是「然後」的問句照舊算
 for u in LOST:
     ok(fw.looks_lost(u), "R3 照舊算卡住：" + u)
 for u in ("接著做", "繼續", "好", "OK", "ok。", "沒問題", "把圖放進 repo 吧"):

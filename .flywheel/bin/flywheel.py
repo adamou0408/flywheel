@@ -5249,7 +5249,7 @@ def open_turn_line(inp) -> str:
         old = load_json(RUN / "openturn.json", {})
         other = "".join(str(old.get("session") or "").split()) if isinstance(old, dict) else ""
         at = parse_ts(old.get("at")) if other else None
-        if not other or other == sid or at is None:
+        if not sid or not other or other == sid or at is None:  # 開場沒帶 session_id（手動執行、測試）不提示
             return ""
         hours = (dt.datetime.now().astimezone() - at).total_seconds() / 3600
         if hours > budget_num(budget_dict(), "open_turn_hours", OPEN_TURN_HOURS, 0, 10 ** 6):
@@ -6390,6 +6390,11 @@ def lost_word_hit(s: str, core: str) -> bool:
     return any(w in s for w in LOST_WORDS if w != "然後") or bool(LOST_THEN_RE.match(core))
 
 
+def lost_then_question(s: str, core: str) -> bool:
+    """T-145 R3：開頭就是「然後」的問句（「然後要不要換成 SQLite？」）照舊算；句中交代下一步的「…，然後 commit」不算。"""
+    return core.startswith("然後") and bool(re.search(r"[？?]", s))
+
+
 def looks_lost(prompt) -> bool:
     """使用者訊息去掉空白後 ≤3 字，或 ≤20 字且含不知所措的詞（R8、T-027）；接續語不算；不是字串回 False（T-031）。"""
     if not isinstance(prompt, str):
@@ -6402,7 +6407,7 @@ def looks_lost(prompt) -> bool:
         return False
     if short_command(core):  # T-145 R3：推上去、提交、好了
         return False
-    return len(s) <= 3 or (len(s) <= 20 and lost_word_hit(s, core))
+    return len(s) <= 3 or (len(s) <= 20 and (lost_word_hit(s, core) or lost_then_question(s, core)))
 
 
 # ── T-130：密碼與金鑰（R1 送出前擋、R2 帶路、R3 漏網補救、R4 不誤擋、R5 遮罩）──
