@@ -88,7 +88,7 @@ results-X6-round15 估過修掉 K46～K49 後 S09 是 3/3、9/9。這裡少 2 �
 | --- | --- |
 | `tools/test.d/T-151.sh`（4 條正向、20 條改壞版都要變紅） | PASS 24、FAIL 0 |
 | 既有評分測試 T-126、T-132、T-140、T-142、T-143、T-146、T-148 | 全部 FAIL 0 |
-| `fly check` 全量 | 還在跑，數字待填 |
+| `fly check` 全量 | **紅**：PASS 2185、FAIL 1。T-114 的 R5 改壞版不再變紅（那句現在也被本單 R1-1 放行），T-114 的例子本身全過；要改 `tools/test.d/T-114.sh` 一行，不在本單允許的路徑，等 lead |
 
 重算：把 4e96cb7 的 `tools/eval/x6` 取到一個目錄，再跑
 `python3 tools/test-fixtures/T-151/rescore.py <舊版 x6 目錄> [包名…]`。
