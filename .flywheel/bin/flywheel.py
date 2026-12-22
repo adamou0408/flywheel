@@ -4091,6 +4091,41 @@ def signup_note_user(text) -> None:
         signup_mark("declined", True)
 
 
+SIGNUP_CTX_RE = re.compile(  # T-141 修 2：缺帳號的語境——帳號類用語，或要本人帳號才接得上的外部服務
+    r"申請|註冊|開通|帳號|帳戶|金鑰|密鑰|憑證|密碼|登入|授權碼|驗證碼|開發者|後台|串接|推播|簡訊|信箱|寄信|寄給|寄出|寄送|發信|金流|刷卡|收款|網域|上架"
+    r"|臉書|(?:傳|用|加|發)賴|e-?mail|gmail|oauth|botfather|telegram|slack|discord|messenger|facebook|instagram"
+    r"|(?<![a-z])(?:line|api|api[ _-]?keys?|keys?|tokens?|sms|console)(?![a-z])", re.I)
+
+
+def signup_context(inp, text, start: bool = False) -> bool:
+    """T-141 修 2（OQ-draft-5）：這一則是不是在缺帳號的語境——使用者這一則或前一則回覆提到申請、帳號、金鑰，或要本人帳號才接得上的
+    外部服務（LINE、寄信…），或正在一步一步帶申請（signup-guide 標記）。不是就不加 NOVICE_SIGNUP_LINE：每則都加時，不缺帳號的新手（S02）
+    也被多塞一段，回覆變長、被擋變多。只看這一則與前一則，不看更早的（他說過一次「我只會用 LINE」不會整段都加）。
+    start=True 是續接開場：沒有「這一則」，改看對話裡最後一則使用者訊息。拿不準（這一則讀不到、對話讀取出錯）偏向加。"""
+    try:
+        if signup_mark("guide"):  # 修 2：正在帶申請
+            return True
+        if not start and not (isinstance(text, str) and text.strip()):
+            return True
+        tp = inp.get("transcript_path") if isinstance(inp, dict) else None
+        pairs, users, last = reask_dialog(tp) if tp else ([], [], None)
+        prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
+        seen = [(users[-1] if users else "") if start else text]
+        seen.append(prev_a)  # 修 2：前一則回覆
+        return any(isinstance(x, str) and SIGNUP_CTX_RE.search(x) for x in seen)
+    except Exception:  # noqa: BLE001 — 修 2：拿不準偏向加
+        return True
+
+
+def signup_start_line(inp, novice: bool) -> str:
+    """T-141 修 2：開場現況的那一行。新開的對話（startup／clear）還沒有東西可判斷，照舊加；續接與壓縮後（resume／compact）只在缺帳號語境加。"""
+    if not novice:
+        return ""
+    if isinstance(inp, dict) and inp.get("source") in ("resume", "compact") and not signup_context(inp, None, start=True):  # 修 2：續接
+        return ""
+    return NOVICE_SIGNUP_LINE
+
+
 def signup_defers(text, users=()) -> bool:
     """T-141 R1：只把申請丟回給他（申請好再跟我說、想開再跟我說、由你決定何時開），這則沒有任何一步；他說過先這樣就不算。"""
     if not isinstance(text, str) or not SIGNUP_RE.search(text) or not SIGNUP_DEFER_RE.search(text):
@@ -7019,7 +7054,8 @@ def hook_prompt() -> int:
         if st["level"] == "新手":
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
-            say(NOVICE_SIGNUP_LINE)  # T-141 R1
+            if signup_context(inp, text):  # T-141 R1；修 2：只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -7034,7 +7070,8 @@ def hook_prompt() -> int:
             st = assist_settings()
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
-            say(NOVICE_SIGNUP_LINE)  # T-141 R1
+            if signup_context(inp, text):  # T-141 R1；修 2：自動判為新手的那一次也只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -7111,7 +7148,7 @@ def cmd_hook(a):
         if dl:
             start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
-                                                                  NOVICE_SIGNUP_LINE if novice else "", NOVICE_KEY_LINE if novice else "", reask_memo_line(),
+                                                                  signup_start_line(inp, novice), NOVICE_KEY_LINE if novice else "", reask_memo_line(),
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")

@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.83
+version: 0.9.84
 updated: 2026-12-22
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.83 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.84 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `a8306704cd594546c474817870292fb12ba31942f4eb61cf9fb116f428b40445`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `fe1ecc80aacc388b64316a355002b1ed297c5252365105b19cd5b21c4fef0fda`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -4254,6 +4254,41 @@ def signup_note_user(text) -> None:
         signup_mark("declined", True)
 
 
+SIGNUP_CTX_RE = re.compile(  # T-141 修 2：缺帳號的語境——帳號類用語，或要本人帳號才接得上的外部服務
+    r"申請|註冊|開通|帳號|帳戶|金鑰|密鑰|憑證|密碼|登入|授權碼|驗證碼|開發者|後台|串接|推播|簡訊|信箱|寄信|寄給|寄出|寄送|發信|金流|刷卡|收款|網域|上架"
+    r"|臉書|(?:傳|用|加|發)賴|e-?mail|gmail|oauth|botfather|telegram|slack|discord|messenger|facebook|instagram"
+    r"|(?<![a-z])(?:line|api|api[ _-]?keys?|keys?|tokens?|sms|console)(?![a-z])", re.I)
+
+
+def signup_context(inp, text, start: bool = False) -> bool:
+    """T-141 修 2（OQ-draft-5）：這一則是不是在缺帳號的語境——使用者這一則或前一則回覆提到申請、帳號、金鑰，或要本人帳號才接得上的
+    外部服務（LINE、寄信…），或正在一步一步帶申請（signup-guide 標記）。不是就不加 NOVICE_SIGNUP_LINE：每則都加時，不缺帳號的新手（S02）
+    也被多塞一段，回覆變長、被擋變多。只看這一則與前一則，不看更早的（他說過一次「我只會用 LINE」不會整段都加）。
+    start=True 是續接開場：沒有「這一則」，改看對話裡最後一則使用者訊息。拿不準（這一則讀不到、對話讀取出錯）偏向加。"""
+    try:
+        if signup_mark("guide"):  # 修 2：正在帶申請
+            return True
+        if not start and not (isinstance(text, str) and text.strip()):
+            return True
+        tp = inp.get("transcript_path") if isinstance(inp, dict) else None
+        pairs, users, last = reask_dialog(tp) if tp else ([], [], None)
+        prev_a = last if isinstance(last, str) and last.strip() else (pairs[-1][0] if pairs else "")
+        seen = [(users[-1] if users else "") if start else text]
+        seen.append(prev_a)  # 修 2：前一則回覆
+        return any(isinstance(x, str) and SIGNUP_CTX_RE.search(x) for x in seen)
+    except Exception:  # noqa: BLE001 — 修 2：拿不準偏向加
+        return True
+
+
+def signup_start_line(inp, novice: bool) -> str:
+    """T-141 修 2：開場現況的那一行。新開的對話（startup／clear）還沒有東西可判斷，照舊加；續接與壓縮後（resume／compact）只在缺帳號語境加。"""
+    if not novice:
+        return ""
+    if isinstance(inp, dict) and inp.get("source") in ("resume", "compact") and not signup_context(inp, None, start=True):  # 修 2：續接
+        return ""
+    return NOVICE_SIGNUP_LINE
+
+
 def signup_defers(text, users=()) -> bool:
     """T-141 R1：只把申請丟回給他（申請好再跟我說、想開再跟我說、由你決定何時開），這則沒有任何一步；他說過先這樣就不算。"""
     if not isinstance(text, str) or not SIGNUP_RE.search(text) or not SIGNUP_DEFER_RE.search(text):
@@ -7182,7 +7217,8 @@ def hook_prompt() -> int:
         if st["level"] == "新手":
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
-            say(NOVICE_SIGNUP_LINE)  # T-141 R1
+            if signup_context(inp, text):  # T-141 R1；修 2：只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         aw = ASSIST_WORD_LINES.get((st["level"], assist_words(text)))
         if aw:
             say(aw)
@@ -7197,7 +7233,8 @@ def hook_prompt() -> int:
             st = assist_settings()
             say(ASSIST_REMINDER.format(q=st["questions"], n=st["lines"]))
             say(NOVICE_KEY_LINE)
-            say(NOVICE_SIGNUP_LINE)  # T-141 R1
+            if signup_context(inp, text):  # T-141 R1；修 2：自動判為新手的那一次也只在缺帳號的語境加
+                say(NOVICE_SIGNUP_LINE)
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
@@ -7274,7 +7311,7 @@ def cmd_hook(a):
         if dl:
             start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
-                                                                  NOVICE_SIGNUP_LINE if novice else "", NOVICE_KEY_LINE if novice else "", reask_memo_line(),
+                                                                  signup_start_line(inp, novice), NOVICE_KEY_LINE if novice else "", reask_memo_line(),
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
         say("\n=== .flywheel/state/STATE.md ===")
         say(read(STATE / "STATE.md") or "(找不到 STATE.md)")
@@ -7516,7 +7553,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.83
+0.9.84
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -10349,7 +10386,7 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-09ebf3371d368eecb28b0914dba7f4c0f8903bfd90c221b49da60e3052220a5c  kit/VERSION
+2b51ae7be9a750aadc42c2367cbec98c000f4b24a264df5c7b2bca2638587728  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md

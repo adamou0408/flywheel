@@ -119,7 +119,7 @@ for t in MULTI:
 for w in ("一次只給一步", "先交", "回「好了」", "跟我說你看到什麼", "先這樣"):
     ok(w in fw.NOVICE_SIGNUP_LINE, f"R1 送出前提醒要寫到「{w}」")
 ok("不教申請步驟" not in fw.NOVICE_SIGNUP_LINE and "不教申請步驟" not in fw.SIGNUP_REASON, "R1 不再叫 lead 不教申請步驟（取代 D-238）")
-ok(fw.NOVICE_SIGNUP_LINE in run_prompt([ASK]), "R1 新手每則送出前都提醒一次一步帶申請")
+ok(fw.NOVICE_SIGNUP_LINE in run_prompt([ASK]), "R1 新手缺帳號的那一則送出前提醒一次一步帶申請（修 2：只在缺帳號語境加）")
 level("一般")
 ok(fw.NOVICE_SIGNUP_LINE not in run_prompt([ASK]), "R1 一般等級不加這行")
 ok(fw.signup_block(stop_inp([ASK, DEFER[0]])) is None, "R1 一般等級不擋")
@@ -135,6 +135,67 @@ for said in ("好麻煩喔 先這樣就好", "之後再弄", "先不用，下次
     ok(fw.signup_block(stop_inp([ASK, ONE, said, DEFER[0]])) is None, "R1 他說先不弄之後，「想開再跟我說」不擋：" + said)
 clear_marks()
 ok(fw.signup_block(stop_inp([ASK, ONE, "先這樣，之後再弄", DEFER[0]])) is None, "R1 換了 session（沒有標記）也從對話認得他說過先這樣")
+
+# 修 2（驗收退回第 2 輪，OQ-draft-5）：這行只在缺帳號的語境加——不缺帳號的新手（S02）每則都被多塞一段，回覆變長、被擋變多
+clear_marks()
+LINE = fw.NOVICE_SIGNUP_LINE
+PLAIN_A = "做好了：庫存表已經打開｜怎麼用：進貨按綠色、賣出按紅色｜還差：正式資料沒動、沒部署"
+NEED_A = "做好了：庫存少於 5 個會先記在通知清單｜怎麼用：打開通知清單看｜還差：還不會真的傳 LINE，要先開一個 LINE 官方帳號"
+for turns, why in (
+        (["我想要一個庫存表，進貨加、賣掉減，快沒了提醒我"], "S02 第一則"),  # S02-2 輪 1
+        (["我想要一個庫存表，進貨加、賣掉減，快沒了提醒我", PLAIN_A, "看不懂，你直接弄好我就用，不要練習啦"], "S02 第二則"),  # S02-2 輪 2
+        (["幫我記庫存", PLAIN_A, "茶葉有10個，剩3個提醒我"], "S02 第三則"),  # S02-2 輪 3
+        (["幫我記庫存", PLAIN_A, "螺絲賣掉 150"], "S02 記一筆"),
+        (["幫我記庫存", PLAIN_A, "online 訂單也要算進去，deadline 是月底"], "英文詞要整個字：online、deadline 不算 LINE"),
+        (["庫存快沒的時候可以傳 LINE 給我嗎", NEED_A, "好", "好，生意順利，要看缺貨時說「快沒的有哪些」就行。", "好，那就這樣，謝謝。"],
+         "只看這一則與前一則：更早提過 LINE、後來都沒提 → 不加（S09-1 輪 8）")):
+    ok(LINE not in run_prompt(turns), "修 2 不缺帳號的語境 → 不加：" + why)
+for turns, why in (
+        (["庫存快沒的時候可以傳 LINE 給我嗎"], "S09 第一則（傳 LINE）"),  # S09-1 輪 1
+        (["不好意思，我想每週五把小考成績寄給每位家長，每個人只收到自己孩子的，可以幫我做嗎？"], "S03 第一則（寄給家長）"),  # S03-1 輪 1
+        (["庫存快沒的時候可以傳 LINE 給我嗎", NEED_A, "官方帳號是什麼？我要自己申請嗎？"], "S09 第二則（官方帳號、申請）"),  # S09-1 輪 2
+        (["庫存快沒的時候可以傳 LINE 給我嗎", NEED_A, "好"], "他只回「好」、前一則回覆提到官方帳號"),
+        (["幫我記庫存", PLAIN_A + "；想要 LINE 或 Email 通知的話跟我說", "那個是什麼"], "前一則回覆自己提了 LINE 通知（拿不準偏向加）"),
+        (["幫我記庫存", PLAIN_A, "我朋友說要先註冊才能用，是嗎"], "他問註冊"),
+        (["幫我記庫存", PLAIN_A, "金鑰我拿到了，要放哪"], "他提金鑰"),
+        (["幫我記庫存", PLAIN_A, "他們給我一組 token 跟 API key"], "英文詞 token、API key")):
+    ok(LINE in run_prompt(turns), "修 2 缺帳號的語境 → 照舊加：" + why)
+fw.signup_mark("guide", True)
+ok(LINE in run_prompt(["幫我記庫存", PLAIN_A, "好了"]), "修 2 正在一步一步帶申請（signup-guide 標記）→ 這則沒提也照舊加")
+clear_marks()
+ok(LINE not in run_prompt(["幫我記庫存", PLAIN_A, "好了"]), "修 2 沒在帶申請、這則與前一則都沒提 → 不加")
+ok(fw.signup_context({"transcript_path": transcript(["幫我記庫存", PLAIN_A])}, "   "), "修 2 拿不準（這一則讀不到）→ 偏向加")
+_rd = fw.reask_dialog
+
+
+def _boom(path):
+    raise RuntimeError("讀不到")
+
+
+fw.reask_dialog = _boom
+try:
+    _r = fw.signup_context({"transcript_path": transcript(["幫我記庫存", PLAIN_A])}, "螺絲賣掉 150")
+except RuntimeError:
+    _r = False
+ok(_r, "修 2 拿不準（對話讀取出錯）→ 偏向加")
+fw.reask_dialog = _rd
+level("一般")
+ok(LINE not in run_prompt(["庫存快沒的時候可以傳 LINE 給我嗎"]), "修 2 一般等級照舊不加")
+ok(fw.signup_start_line({"source": "startup"}, False) == "", "修 2 開場：不是新手不加")
+level("新手")
+# 開場現況那一行：新開的對話還沒有東西可判斷，照舊加；續接／壓縮後只在缺帳號語境加（評測每一輪都是續接，S02 每輪都看到）
+S02_TR = transcript(["我想要一個庫存表，進貨加、賣掉減，快沒了提醒我", PLAIN_A])
+S09_TR = transcript(["庫存快沒的時候可以傳 LINE 給我嗎", NEED_A])
+ok(fw.signup_start_line({"source": "startup"}, True) == LINE, "修 2 開場：新開的對話照舊加")
+ok(fw.signup_start_line({}, True) == LINE, "修 2 開場：沒寫來源（拿不準）照舊加")
+for src in ("resume", "compact"):
+    ok(fw.signup_start_line({"source": src, "transcript_path": S02_TR}, True) == "", f"修 2 開場 {src}：S02 型不缺帳號 → 不加")
+    ok(fw.signup_start_line({"source": src, "transcript_path": S09_TR}, True) == LINE, f"修 2 開場 {src}：S09 型缺帳號 → 照舊加")
+fw.signup_mark("guide", True)
+ok(fw.signup_start_line({"source": "resume", "transcript_path": S02_TR}, True) == LINE, "修 2 開場 resume：正在帶申請 → 照舊加")
+clear_marks()
+ok(fw.signup_start_line({"source": "resume", "transcript_path": transcript(["幫我記庫存", PLAIN_A, "官方帳號要怎麼申請"])}, True) == LINE,
+   "修 2 開場 resume：最後一則使用者訊息提到申請 → 照舊加")
 
 # ── R2：一步一步帶的時候，叫他把金鑰貼到對話不算合格的一步，而且照舊被金鑰把關擋
 PASTE = ["第 3 步：畫面上有一串很長的英文數字（Channel access token），複製起來貼給我，做完回我「好了」",
