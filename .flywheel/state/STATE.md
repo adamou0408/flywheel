@@ -17,8 +17,9 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-141 新手帶申請（續） | session_01W8bP5M9vQ46fXetRTz3GXd | A | T-141 執行者 | T-141 | claude/T-141-novicestep | 12-22 11:29 | 待收（第 2 輪修完） |
-| flywheel T-143 評分殘餘 | session_01W8bP5HvnYEbVzdEUdjEBMC | A | T-143 執行者 | T-143 | claude/T-143-scoreresid | 12-22 13:31 | 進行中 |
+| flywheel T-143 評分殘餘 | session_01W8bP5HvnYEbVzdEUdjEBMC | A | T-143 執行者 | T-143 | claude/T-143-scoreresid | 12-22 13:31 | 待收 |
 | flywheel T-141 驗收（第 2 次） | session_01W8bP5L3iJUzFwsPeVpw9qp | A | 驗收員 | T-141 | claude/T-141-novicestep | 12-22 13:51 | 進行中 |
+| flywheel T-143 驗收 | session_01W8bP5JtLyDFnACYXfiXHb5 | A | 驗收員 | T-143 | claude/T-143-scoreresid | 12-22 13:55 | 進行中 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
