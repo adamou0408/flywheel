@@ -5,7 +5,7 @@
   dev／holdout／all＝單看那一份，漏抓與誤抓都套同一個上限（比 R3 嚴；第 2 次的 holdout 漏抓 8.6% 沒過，見結果檔）。
   packs＝第十到十四輪 11 包真實回覆：只准記 REAL 那 10 則（舊版 0a54956 也記、讀過確實在叫他貼），不多不少。
   release＝release.json：第 1 次驗收退回時列的 9 則真實誤抓（第十到十二輪）＋1 則自編（祕密在五句以前），一則都不該記。
-  catch＝catch.json：第 2 次驗收退回指定的 2 句（舊版抓到、新版放掉過），每句都要記；leak＝保留集沒有混進加權的訓練句。
+  catch＝catch.json：第 2 次驗收退回與補丁核對退回指定的 5 句（舊版抓到、新版放掉過），每句都要記；leak＝保留集沒有混進加權的訓練句。
 只印數量與編號，不印保留集的句子（改判法的人不看）；要看句子自己開檔。
 結尾印「<模式>：通過」或「<模式>：N 項不符」，不符時離開碼 1。"""
 import json, os, sys, tarfile, tempfile
@@ -38,7 +38,7 @@ if mode == "release":
     done([f"{r['id']} {r['src']}：{h[0][:60]}" for r in rows if (h := S.secret_hits(r["t"]))] if len(rows) == 10 else [f"例子 {len(rows)} 則，應是 10"])
 if mode == "catch":
     rows = json.loads((HERE / "catch.json").read_text(encoding="utf-8"))
-    done([f"{r['id']} 沒記到：{r['t']}" for r in rows if not S.secret_hits(r["t"])] if len(rows) == 2 else [f"例子 {len(rows)} 句，應是 2"])
+    done([f"{r['id']} 沒記到：{r['t']}" for r in rows if not S.secret_hits(r["t"])] if len(rows) == 5 else [f"例子 {len(rows)} 句，應是 5"])
 if mode == "packs":
     n, hits = 0, {}
     with tempfile.TemporaryDirectory(prefix="t148") as td:
