@@ -17,7 +17,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-148 評分叫貼密碼 | session_01W8bP5KQWvYNAyRHFtpHfMc | A | implementer | T-148 | claude/T-148-secret | 12-22 19:16 | 補丁中（D-334） |
-| flywheel T-150 kit 小修 | session_01W8bP5HtHxgivexiH9J7xGG | A | implementer | T-150 | claude/T-150-kitfix | 12-22 22:32 | 進行中 |
+| flywheel T-150 kit 小修 | session_01W8bP5HtHxgivexiH9J7xGG | A | implementer | T-150 | claude/T-150-kitfix | 12-22 22:32 | 待收 |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
