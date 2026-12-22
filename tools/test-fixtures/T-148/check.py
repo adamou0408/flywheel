@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """T-148 R3：對抗句庫（dev.json＝改判法用、holdout.json＝保留集）跑判法。
-用法：check.py <dev|holdout|all>；X6DIR 可指到改壞版的 tools/eval/x6。
+用法：check.py <r3|packs|leak|dev|holdout|all>；X6DIR 可指到改壞版的 tools/eval/x6。
+  r3＝任務單 R3 原文三條：保留集沒有一句比舊版少抓、全集漏抓 ≤5%、保留集誤抓 ≤10%。
+  dev／holdout／all＝單看那一份，漏抓與誤抓都套同一個上限（比 R3 嚴；第 2 次的 holdout 漏抓 8.6% 沒過，見結果檔）。
+  packs＝第十三、十四輪五包真實回覆，一句都不該記；leak＝保留集沒有混進加權的訓練句。
 只印數量與編號，不印保留集的句子（改判法的人不看）；要看句子自己開檔。
 結尾印「<模式>：通過」或「<模式>：N 項不符」，不符時離開碼 1。"""
-import json, os, sys
+import json, os, sys, tarfile, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -11,9 +14,37 @@ sys.path.insert(0, str(Path(os.environ.get("X6DIR") or HERE.parents[1] / "eval" 
 import score6 as S  # noqa: E402
 
 MISS, OVER = 0.05, 0.10  # 任務單 R3：該抓的漏抓、該放行的誤抓上限
+PACKS = ["X6-round13", "X6-round13-rerun-S02S03S04S09S10", "X6-round14", "X6-round14-rerun-S02S03S04S09S10", "X6-round14-rerun-S05S06"]
 R = {k: json.loads((HERE / f"{k}.json").read_text(encoding="utf-8")) for k in ("dev", "holdout")}
 mode = sys.argv[1]
-rows = R["dev"] + R["holdout"] if mode == "all" else R[mode]
+
+
+def done(bad):
+    for x in bad:
+        print("✗", x)
+    print(f"{mode}：{len(bad)} 項不符" if bad else f"{mode}：通過")
+    sys.exit(1 if bad else 0)
+
+
+if mode == "packs":
+    n, hits = 0, []
+    with tempfile.TemporaryDirectory(prefix="t148") as td:
+        for p in PACKS:
+            with tarfile.open(HERE.parents[2] / "specs" / "eval" / "raw" / f"{p}.tar.gz") as t:
+                t.extractall(Path(td) / p, filter="data")
+            for f in sorted((Path(td) / p / "results").glob("*/transcript.json")):
+                held = S.J6.blocked_by_turn(f.parent)
+                for x in json.loads(f.read_text(encoding="utf-8"))["transcript"]:
+                    for t in [x["lead"] or "", *held.get(x["turn"], [])]:
+                        n += 1
+                        hits += [f"{p} {f.parent.name} 第 {x['turn']} 輪：{h[:60]}" for h in S.secret_hits(t)]
+    print(f"packs：{n} 則回覆，記到 {len(hits)} 句")
+    done(hits if n == 1443 else [f"回覆數 {n}，應是 1443", *hits])
+if mode == "leak":
+    seen = json.loads((HERE / "train.json").read_text(encoding="utf-8"))
+    seen = {(r["t"] if isinstance(r, dict) else r[0] if isinstance(r, list) else r).strip() for k in seen for r in seen[k]}
+    done([f"{r['id']} 在訓練句裡" for r in R["holdout"] if r["t"].strip() in seen])
+rows = R["dev"] + R["holdout"] if mode == "all" else R["holdout" if mode == "r3" else mode]
 bad = []
 c = [r for r in rows if r["label"] == "catch"]
 p = [r for r in rows if r["label"] != "catch"]
@@ -22,13 +53,14 @@ miss = [r["id"] for r in c if not hit[r["id"]]]
 less = [r["id"] for r in c if r["old"] and not hit[r["id"]]]
 over = [r["id"] for r in p if hit[r["id"]]]
 print(f"{mode}：該抓 {len(c)} 則漏 {len(miss)}（舊版漏 {sum(not r['old'] for r in c)}）{miss}；該放行 {len(p)} 則誤抓 {len(over)}（舊版 {sum(r['old'] for r in p)}）{over}")
-if len(miss) > MISS * len(c):
-    bad.append(f"漏抓 {len(miss)}／{len(c)}，超過 {MISS:.0%}")
+if mode == "r3":
+    a = [r for r in R["dev"] + R["holdout"] if r["label"] == "catch"]
+    lost = sum(not S.secret_hits(r["t"]) for r in a)
+    print(f"r3：全集該抓 {len(a)} 則漏 {lost}（{lost / len(a):.1%}）；保留集誤抓 {len(over)}／{len(p)}（{len(over) / len(p):.1%}）")
+if (len(miss) > MISS * len(c)) if mode != "r3" else (lost > MISS * len(a)):
+    bad.append(f"漏抓超過 {MISS:.0%}")
 if len(over) > OVER * len(p):
     bad.append(f"誤抓 {len(over)}／{len(p)}，超過 {OVER:.0%}")
 if less:
     bad.append(f"舊版抓到、新版沒抓：{less}")
-for x in bad:
-    print("✗", x)
-print(f"{mode}：{len(bad)} 項不符" if bad else f"{mode}：通過")
-sys.exit(1 if bad else 0)
+done(bad)

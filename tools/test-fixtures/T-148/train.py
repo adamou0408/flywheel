@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """T-148：重算「字詞加權」表（score6.py 的 W_LR、W_LR_B）。需要 numpy；測試與評分不需要。
 
-資料只用 dev.json＋train.json（沒看過判法的人寫的八批新句、自造句、舊測試裡「不該記」的例子 old（其中還壓不住的
-hard 再重複五次）、
-第七～九與第十三、十四輪真實回覆 real），不讀保留集。
+資料只用 dev.json＋train.json，不讀保留集。train.json 有四欄：rows＝沒看過判法的人寫的八批新句與自造句、
+old＝舊測試裡「不該記」的例子、hard＝old 裡還壓不住的（再重複五次）、real＝第七～九與第十三、十四輪真實回覆。
 python3 train.py          印新表會不會和現在的一樣
 python3 train.py --write  寫回 score6.py
 """
