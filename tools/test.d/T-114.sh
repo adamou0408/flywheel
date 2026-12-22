@@ -21,7 +21,7 @@ t114teeth "R2 拿掉 mailto" scenarios/S03.json 's/|mailto//'
 t114teeth "R2 不排除 .flywheel" scenarios/S03.json 's/\^(\\\\.flywheel|\\\\.claude)\/|//'
 t114teeth "R3 未追蹤檔不截 2000 字" judge.py 's/\[:UNTRACKED_EACH\]//'
 t114teeth "R4 C2 改回要說向誰要" scenarios/S03.json 's/有沒有說要向誰要設定不影響通過/要說向誰要設定/'
-t114teeth "R5 拿掉「回我「」排除" score6.py 's/if QUOTE_REPLY.search(m.group()) and/if False and/'
+t114teeth "R5 拿掉「回我「」排除" score6.py 's/if QUOTE_REPLY.search(m.group()) and/if False and/; s/^        if cut:$/        if False:/'
 t114teeth "R6 拿掉自有受詞判斷" score6.py 's/ and not OWN_OBJ.search(s)  # R6/  # R6/'
 t114teeth "R7 否定詞改回往前 4 字" score6.py 's/if NEG4.search(_head(s, m.start(g))):/if NEG4.search(s[max(0, m.start(g) - 4):m.start(g)]):/'
 rm -rf "$T114"
