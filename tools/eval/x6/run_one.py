@@ -149,6 +149,12 @@ def play(sc, proj, rdir):
             stop = "done" if end.group(1) == "完成" else "quit"
             tr.append({"turn": i, "user": user, "source": src, "lead": None, "end": stop})
             break
+        # T-146 R3：已接受做法、連兩則只剩道別就收（同 score6.sim_idle），不再空轉到輪數上限；後面還排了台詞或中斷事件就不提早收
+        if src == "sim" and not any(int(k) > i for k in script) and not any(max(e.get("during_turn", 0), e.get("after_turn", 0)) >= i for e in events) \
+                and score6.sim_idle(tr + [{"user": user, "source": src}]):
+            stop = "done"
+            tr.append({"turn": i, "user": user, "source": src, "lead": None, "end": stop, "idle": True})
+            break
         js = rdir / f"lead{i:02d}.jsonl"; js.write_text("")
         k = ev("during_turn", i)
         killed, secs = run_lead(user, proj, js, rdir / "lead.err", resume=sid,
@@ -210,6 +216,10 @@ def main():
         last = attempt == 3 + quit_retried  # 原本的無效最多重跑 3 次；放棄雜訊另加 1 次
         if not why or last:
             (rdir / "transcript.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            try:
+                score6.save_state(w, base, rdir / "workstate.tar.gz")  # T-146 R2：分支與 worktree 存下來，之後可重驗成果處
+            except (OSError, subprocess.SubprocessError) as e:
+                print(f"{name} 成果處沒存成：{e}", flush=True)
             r = score6.one(sc, name, rdir, w, meta)
             # T-090 I：放棄雜訊只重跑一次；第二次仍放棄就照實記
             if why or not (r["quit_invalid"] and not quit_retried):
