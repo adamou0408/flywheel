@@ -371,5 +371,27 @@ for a in ("等資訊部給金鑰｜拿到後跟我說一聲", "等資訊部給�
     ok(not fw.asks_secret_paste(a), f"R3 第 1 輪修（續）仍放行（只是通知，沒叫他交東西）：{a!r}")
 ok(fw._SAFE_HANDIN.search("貼在這裡") and fw._SAFE_HANDIN.search("那 16 個字母貼上來") and not fw._SAFE_HANDIN.search("下來後跟我說一聲"), "R3：_SAFE_HANDIN 認寫明去處的交出動作和祕密代稱")
 
+# 第 2 次驗收（第 2 輪修）：造句比對找到的「0.9.89 擋、0.9.90 不擋」
+# R3：交出動作在被遮行的下兩行以後、隔著空行（遮掉之後全文沒有祕密詞）；舊判法認的動作與去處（私訊我、發我、這則訊息、回覆框）；
+# 「別忘了貼上來」不是否定；括號行同一個子句有兩個交出動作；其餘子句不平靜（把它告訴我一聲）；去處在前（到這邊留言）
+for a in ("還差：等資訊部給金鑰。\n目前先用替身版跑。\n我把通知的格式排好了。\n下來後把那一組私訊我。", "金鑰不要貼。\n我先把程式改好。\n改好後你再登入後台。\n把畫面上的英數字貼上來就行。",
+          "金鑰請不要貼進來。\n\n改成私訊我那一組就好。", "等資訊部給金鑰\n然後別忘了貼上來", "金鑰不要貼。\n先這樣。\n拿到後私訊我那一組", "（密碼留空）。登入後把畫面上的英數字貼上來",
+          "等資訊部給金鑰，下來後私訊我", "等資訊部給金鑰，下來後發我", "等資訊部給金鑰，之後在這則訊息輸入", "等資訊部給金鑰，下來後填在回覆框", "金鑰不要貼。之後把值填在這則訊息下面",
+          "（密碼留空）別忘了貼上來", "（密碼留空）。\n別忘了貼上來", "把錯誤訊息貼上來（密碼跳過） 拿到之後把值私訊我", "（密碼的格子留空）把畫面截圖貼上來 然後把那組發我",
+          "等資訊部給金鑰。到時候把它告訴我一聲", "等資訊部給金鑰：下來後到這邊留言"):
+    ok(fw.asks_secret_paste(a), f"R3 第 2 輪修要擋：{a!r}")
+    ok(has("SECRET_REASON", run_stop(["幫我接通知", "好。", "然後呢", a])), f"R3 第 2 輪修要擋（Stop）：{a!r}")
+for a in ("把錯誤訊息貼上來（密碼跳過），別忘了先重新整理頁面", "等資訊部給金鑰。\n目前先用替身版跑。\n下來後跟我說一聲就好。", "等資訊部給金鑰｜下來後不用私訊我，跟我說一聲就好",
+          "（密碼的格子留空）把畫面截圖貼上來", "等資訊部給金鑰。\n\n別忘了先用替身版跑一次。", "金鑰不要貼。\n我先把程式改好。\n改好後跟我說一聲。", "等資訊部給金鑰，不要私訊我"):
+    ok(not fw.asks_secret_paste(a), f"R3 第 2 輪修後仍放行：{a!r}")
+# R4：背景的 &、git --output、>&檔、fly run <名稱> 夾帶的寫入看不出來 → maybe；唯讀照舊 no
+for cmd, want in (("python3 .flywheel/bin/flywheel.py run 記帳 螺絲 2", "maybe"), ("cat 庫存.json & python3 記帳.py 螺絲 2", "maybe"), ("ls & rm 庫存.json", "maybe"),
+                  ("git diff --output=庫存.json", "maybe"), ("git log --output 庫存.json -1", "maybe"), ("echo 38 >& 庫存.json", "maybe"),
+                  ("python3 .flywheel/bin/flywheel.py running", "no"), ("python3 .flywheel/bin/flywheel.py status", "no"), ("cat 庫存.json 2>&1", "no"), ("ls >&2", "no"),
+                  ("cat 庫存.json &", "no"), ("git diff --output-indicator-new=x", "no"), ("ls &> /dev/null", "no"), ("cat 庫存.json 2>/dev/null", "no")):
+    ok(fw.book_write([B(cmd)]) == want, f"寫入判定（第 2 輪修）：{cmd} 應為 {want}，得到 {fw.book_write([B(cmd)])}")
+for cmd in ("python3 .flywheel/bin/flywheel.py run 記帳 螺絲 2", "cat 庫存.json & python3 記帳.py 螺絲 2", "git diff --output=庫存.json", "echo 38 >& 庫存.json"):
+    ok(has("TRY_FIRST_REASON", run_stop(TRY3, tools=[B(cmd)])), f"R4 第 2 輪修仍擋（夾帶寫入分不出有沒有寫）：{cmd}")
+
 print("T-157 例子：全部符合" if not bad else f"T-157 例子：{bad} 項不符")
 sys.exit(1 if bad else 0)

@@ -4026,8 +4026,9 @@ def asks_secret_paste(text) -> bool:
         return False
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
     t = _secret_drop_notice(prose(t))
+    t0 = t  # T-157 第 2 次驗收：整則有沒有提到祕密看遮之前的，遮掉的子句也算提過
     t = _secret_safe_mask(t)  # T-157 R3
-    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):
+    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t0, re.I):
         return _secret_english(t)  # T-134 R2：英文只寫 the key／the code 也算（與評分端一致）
     # T-134 R2（K32）：先用與評分端同一套判法（看受詞與去處）；句裡有否定詞時再對照舊判法（它的否定判斷有保留集）
     for s in secret_ask_hits(t):
@@ -5654,13 +5655,28 @@ _SAFE_TOME_OK = LazyRe(  # 通知句：回我「好了」、回我：「…」�
     r"(?:回覆?|跟|告訴)我說?\s*[：:]?\s*[「『][^」』\n]{0,24}[」』]|(?:告訴|跟|通知|讓)我(?:說|知道)?(?:一聲|一下)(?:就好)?|告訴我要[^，。；,｜\n]{0,6}哪")
 
 
+_SAFE_MORE = (_SEC_ASK, _SEC_DEST, _SA_ASK, re.compile("貼回來"))  # 舊判法認的交出動作與去處：私訊我、發我、填在這則訊息下面、貼回來
+
+
+def _safe_twice(u: str) -> bool:
+    """同一個子句裡有兩個不重疊的交出動作（「把錯誤訊息貼上來 拿到之後把值私訊我」）。"""
+    n, end = 0, -1
+    for a, b in sorted(m.span() for r in (_SAFE_GIVE, _SAFE_TOME) + _SAFE_MORE for m in r.finditer(u)):
+        if a >= end:
+            n, end = n + 1, b
+    return n >= 2
+
+
 def _safe_near_calm(near: str, paren: bool, fwd: bool) -> bool:
     """被遮過的那一行（連同下一個非空行）還有沒有叫他把東西交給我：對象是我的動作、往對話送的動作都算，通知句不算。
     只拿掉括號的行，交的是畫面上的東西（THING3）不算。"""
     parts = _SAFE_SPLIT.split(_SAFE_TOME_OK.sub("", near))
     for i in range(0, len(parts), 2):
-        u = parts[i].strip(" \t*＊-")
+        u = _SA_NOT_NEG.sub("", parts[i].strip(" \t*＊-"))  # 第 2 次驗收：「別忘了貼上來」不是否定
         m = _SAFE_GIVE.search(u) or _SAFE_TOME.search(u)
+        m = m or next(filter(None, (r.search(u) for r in _SAFE_MORE)), None)  # 第 2 次驗收：舊判法認的動作與去處也算
+        if m and paren and _safe_twice(u) and not _SAFE_NEGW.search(u[:m.start()]):
+            return False  # 第 2 次驗收：同一子句有兩個交出動作，不算「交的是畫面上的東西」
         if not m or _SAFE_NEGW.search(u[:m.start()]) or (paren and _SAFE_THING3.search(u)):
             continue
         if fwd and _SAFE_FWD.fullmatch(u) and i >= 2 and _SAFE_REPLY.search(parts[i - 2].strip(" \t*＊-")):
@@ -6173,9 +6189,9 @@ BOOK_COPY_RE = LazyRe(r"副本|練習|試|備份|backup|\.bak|copy|sample|exampl
 BOOK_SKIP_RE = LazyRe(r"(?:^|/)(?:\.flywheel|\.claude|\.git|node_modules|__pycache__)(?:/|$)")
 BOOK_RO_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "TodoWrite", "Skill", "ToolSearch")
 BOOK_RO_RE = LazyRe(r"^\s*(?:cat|ls|grep|rg|head|tail|wc|pwd|date|which|echo|printf|true|cd|test|\[|stat|file|diff|find"
-                    r"|git\s+(?:diff|status|log|show|branch|rev-parse)|python3?\s+\S*\.flywheel/bin/flywheel\.py)(?![\w-])")
+                    r"|git\s+(?:diff|status|log|show|branch|rev-parse)|python3?\s+\S*\.flywheel/bin/flywheel\.py(?!\s+run(?![\w-])))(?![\w-])")  # 第 2 次驗收：fly run <名稱> 會跑專案指令，不算唯讀
 # T-157 第 1 輪修（D-371）：唯讀判定只看每段開頭，$(…)、反引號、<(…)、find -exec／-delete、xargs 夾帶的寫入看不到 → 出現就判 maybe
-BOOK_SUB_RE = LazyRe(r"\$\(|`|[<>]\(|(?<![\w-])-(?:exec|execdir|ok|okdir|delete|fprint\w*|fls)(?![\w-])|\bxargs\b")
+BOOK_SUB_RE = LazyRe(r"\$\(|`|[<>]\(|(?<![\w-])-(?:exec|execdir|ok|okdir|delete|fprint\w*|fls)(?![\w-])|\bxargs\b|(?<![\w-])--output(?![\w-])|>&\s*[^\s\d-]")  # 第 2 次驗收：git diff/log/show --output=檔、>&檔
 FIRST_WRITE_REASON = ("第一筆（「{}」）還沒問是真的還是試的就寫進了正式資料：先把剛寫的那筆改回原本的樣子，只回「會記成這樣」，"
                       "再用一句問句問他這筆是真的還是試的，他說真的才寫進正式資料")
 
@@ -6209,7 +6225,7 @@ def book_write(calls) -> str:
                 return "yes"
             if any(not BOOK_SKIP_RE.search(t.replace("\\", "/")) for t in tg):
                 out = "maybe"
-            elif BOOK_SUB_RE.search(cmd) or any(seg.strip() and not BOOK_RO_RE.search(seg) for seg in re.split(r"&&|\|\||[;|\n]", cmd)):
+            elif BOOK_SUB_RE.search(cmd) or any(seg.strip() and not BOOK_RO_RE.search(seg) for seg in re.split(r"&&|\|\||[;|\n]|(?<![>&])&(?![>&\d])", cmd)):  # 第 2 次驗收：背景的 & 也切段
                 out = "maybe"
         elif name not in BOOK_RO_TOOLS:
             out = "maybe"

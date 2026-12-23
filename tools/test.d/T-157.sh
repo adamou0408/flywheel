@@ -55,5 +55,13 @@ t157teeth "第 1 輪修（速度）：快取只比檔案大小、不比內容（
 t157teeth "第 1 輪修（速度）：快取命中時不還原截斷旗標" 's/^        TURN_CUT\[0\] = memo\[3\]$/        pass/'
 t157teeth "第 1 輪修（速度）：每次都重新解析對話紀錄尾段" 's/^    TURN_MEMO\[0\] = (size, tail, tuple(calls), TURN_CUT\[0\])$/    pass/'
 t157teeth "R4 唯讀工具算成寫入" 's/^        elif name not in BOOK_RO_TOOLS:$/        else:/'
+t157teeth "R3 第 2 輪修：整則有沒有提到祕密改回看遮之後的" 's/^    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t0, re.I):$/    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):/'
+t157teeth "R3 第 2 輪修：逐行核對不認舊判法的動作與去處（私訊我、發我、這則訊息）" '/^        m = m or next(filter(None, (r.search(u) for r in _SAFE_MORE)), None)/d'
+t157teeth "R3 第 2 輪修：「別忘了貼上來」當成否定" 's/^        u = _SA_NOT_NEG.sub("", parts\[i\].strip(" \\t\*＊-"))  # 第 2 次驗收/        u = parts[i].strip(" \\t*＊-")  #/'
+t157teeth "R3 第 2 輪修：括號行同一子句兩個交出動作也放" 's/^        if m and paren and _safe_twice(u) and /        if False and /'
+t157teeth "R4 第 2 輪修：fly run <名稱> 看成唯讀" 's/flywheel\\.py(?!\\s+run(?!\[\\w-\])))(?!\[\\w-\])")/flywheel\\.py)(?![\\w-])")/'
+t157teeth "R4 第 2 輪修：git --output=檔 看成唯讀" 's/|(?<!\[\\w-\])--output(?!\[\\w-\])//'
+t157teeth "R4 第 2 輪修：>&檔 看成唯讀" 's/|>&\\s\*\[^\\s\\d-\]")/")/'
+t157teeth "R4 第 2 輪修：背景的 & 不切段" 's/|(?<!\[>&\])&(?!\[>&\\d\])", cmd)):/", cmd)):/'
 check "T-157 條文：agents-block 有 R1（第一則不貼本機路徑由 Stop 擋一次）、R2（新手沒問就寫入會被擋）、R4（只舉例不算寫入）" "grep -F 'T-157 R1' .flywheel/kit/agents-block.md | grep -qF '本機檔案路徑' && grep -qF 'T-157 R2' .flywheel/kit/agents-block.md && grep -qF 'T-157 R4' .flywheel/kit/agents-block.md && grep -qF 'T-157 R1' AGENTS.md"
 check "T-157 條文：build-loop 完成段改成新手第一則不貼本機路徑（行數不變）" "grep -F '新手的第一則不貼本機路徑、直接在對話裡記帳和查詢（T-157 R1）' .flywheel/kit/skills/build-loop/SKILL.md | grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' && [ \$(wc -l < .flywheel/kit/skills/build-loop/SKILL.md) -eq 46 ]"
