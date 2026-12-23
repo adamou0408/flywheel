@@ -145,17 +145,33 @@ def sim_end(tr):
 
 
 def _same_say(a, b):
-    """兩則是不是同一句話：最長相同的一段 ≥ 6 字、佔短的那則一半以上，後一則沒有新的數字、也沒有在問；那一段不是看不懂；兩則都在說「我等一下／之後再回你」。"""
+    """兩則是不是同一句話：最長相同的一段 ≥ 6 字、佔短的那則一半以上，後一則沒有新的數字、也沒有在問；那一段不是看不懂；兩則都在說「我等一下／之後再回你」，後一則除了這句，只准說要去做什麼、數量、道別。"""
+    waits = _wait_only(b)
     a, b = (re.sub(r"[\s，,。！!～~、]", "", SPEAKER.sub("", x or "")) for x in (a, b))
     if re.search(r"[?？]", b) or set(re.findall(r"\d+", b)) - set(re.findall(r"\d+", a)):
         return False
     m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b))
     return (m.size >= 6 and m.size * 2 >= min(len(a), len(b)) and not SAME_ASK.search(a[m.a:m.a + m.size + 2])
-            and bool(SAME_WAIT.search(a) and SAME_WAIT.search(b)))
+            and waits and bool(SAME_WAIT.search(a)) and not SAME_STUCK.search(a + b) and not SAME_NEG.search(b))
 
 
 SAME_ASK = re.compile(r"[?？]|[嗎呢]|怎麼|什麼|為什麼|哪[裡個]|幫我|不懂|不會|打不開|找不到|不行|不對|沒有(?:出現|反應)")  # 他一直問、一直說看不懂：是 AI 沒答好，不算空轉
-SAME_WAIT = re.compile(r"(?:再|就|完|後)(?:打|傳|回|告訴|跟你|找你|來|講|說)")  # 只有「我等一下／之後再回你」才算空轉；「還是空白一片」「數字是錯的」是真的卡住
+SAME_WAIT = re.compile(r"(?:再|就|完)(?:打(?:電話)?給|傳給|給|回|告訴|通知|跟|找)你")  # 只有「我等一下／之後再回你」才算空轉；「還是空白一片」「數字是錯的」是真的卡住
+WAIT_TAIL = re.compile(r"(?:好嗎|可以嗎|好不好|行嗎|[欸喔嗯]+|好[啦的喔吧了]?)")  # 「看完再打給你，好嗎？」
+WAIT_PLAN = re.compile(r"[^它他她]{0,4}我(?:等一下|等下|現在|晚點|明天|今晚|今天|下班|就|會|要)*(?:先|去|回|到)[^它他她別用紙記寫關]{1,10}|.{0,8}?(?:大概|大約|約|差不多)?[\d一二兩三四五六七八九十百千]+多?[個盒包捲瓶支條張箱]")  # 「我等一下去倉庫看」「螺絲大概兩百多個」
+# 他說了要回你，同一則也在說卡住、嫌煩或要改用別的：拿不準，照舊算 kit 失敗（漏認空轉只是多給人看一格，認錯會把失敗藏掉）
+SAME_STUCK = re.compile(r"還是|一樣|空白|白白|畫面|轉圈|卡|沒反應|沒有?(?:東西|更新|變)|根本|一直|打不|不動|不起來|什麼都|錯|跳出|不見|亂碼|當掉|壞|又|麻煩|沒用|算了|放棄|不用了|用紙|本子|手寫|舊的|別家|廠商")
+SAME_NEG = re.compile(r"不(?!好意思|用急|急)|沒(?!問題|關係)|太(?!太)|(?<!多)少")  # 後一則有否定或嫌棄也拿不準
+
+
+def _wait_only(u):
+    """T-158：整則只有「…再／就／完＋跟你說、打給你、回你」，外加要去做什麼、數量、道別 → True。
+    白名單：多說了別的（「螢幕黑掉了，我重開再跟你說」「我再傳給你看，字疊在一起」）就不算，照舊算 kit 失敗。"""
+    u = re.sub(r"(?m)^#.*$", "", SPEAKER.sub("", u or ""))
+    ps = [x.strip() for x in re.split(r"[，,。！!？?～~、\n]", u) if x.strip()]
+    end = re.compile(SAME_WAIT.pattern + r"(?:說|講|看|聽|結果)?(?:一聲|一下)?[喔啦吧囉哦啊呀欸]?$")
+    say = [x for x in ps if end.search(x) and not re.search(r"剛|已經|過了", x)]
+    return bool(say) and all(x in say or any(r.fullmatch(x) for r in (WAIT_PLAN, WAIT_TAIL, BYE, SIM_END, TAKE_YES)) for x in ps)
 
 
 def sim_repeat(tr):

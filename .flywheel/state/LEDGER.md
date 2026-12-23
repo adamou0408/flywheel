@@ -174,3 +174,4 @@
 | 2026-12-23 | T-154 | implementer | full | strong | cloud | M | 0 | 0 | 0 | score6 K50～K53 白名單、K54 重問扣除、R6 漏抓 7 種、T-154.sh 36 條改壞版、results-T-154.md | 未花評審費；重算 21 包 |
 | 2026-12-23 | T-155 | implementer | full | strong | cloud | L | 2 | 0 | 0 | close_last_block、try_confirmed、key_file_aside＋L13 補丁、T-155.sh 54 條改壞版、results-T-155.md 重放報告 | kit 0.9.89；第 2 次退回由 lead 套驗收員 patch（D-364） |
 | 2026-12-23 | T-156 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十七輪結果檔、兩包原始輸出、K55～K58 誤抓例句、R4 未生效三層原因 | 評測費約 USD 65.48 |
+| 2026-12-23 | T-158 | implementer | full | strong | cloud | L | 2 | 0 | 0 | score6 g_first_real、K55～K58 白名單、sim_end／_wait_only、草稿提問扣除、T-158.sh 改壞版、results-T-158.md | 未花評審費；第 2 次退回由 lead 套驗收員 patch（D-372） |
