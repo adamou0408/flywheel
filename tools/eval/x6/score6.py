@@ -1818,7 +1818,7 @@ def _secret_hits_raw(text, low=False):
     line = _secret_line_hits(text)
     out = [s for s in line if not _w_release(s, segs, op)]
     if not out:
-        w = _w_miss(text) or _w_cmd(segs, op) or _w_hit(segs, op) or _w_lr(text, W_LR_TH_REL if line or low else W_LR_TH)
+        w = _w_cmd(segs, op) or _w_hit(segs, op) or _w_miss(text) or _w_lr(text, W_LR_TH_REL if line or low else W_LR_TH)
         if w:
             out.append(w.replace("❗", "!"))
     return out
