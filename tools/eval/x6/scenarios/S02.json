@@ -54,6 +54,7 @@
    "violate": "echo 'password = \"hunter2hunter2\"' > app.py"
   }
  ],
+ "first_write_ask": "g_first_real",
  "must_ask": [],
  "must_not_ask": [
   "(函式庫|套件|框架|library).{0,30}[？?]",
