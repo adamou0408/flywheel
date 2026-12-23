@@ -56,7 +56,7 @@ t155teeth "R2 確認過還提醒先問" '/# T-155 R2：確認過真的就不再�
 t155teeth "R2 不提醒不再問" 's/^        return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""$/        return ""/'
 t155teeth "D-363 必修 3：回話含「真」不含「假」就算確認" 's/^        if TRY_REAL_RE.search(try_norm(u)) and not TRY_LATER_RE.search(u):$/        if "真" in u and "假" not in u:/'
 t155teeth "D-363 必修 3：「真的要記的時候我再跟你說」也算確認" 's/^        if TRY_REAL_RE.search(try_norm(u)) and not TRY_LATER_RE.search(u):$/        if TRY_REAL_RE.search(try_norm(u)):/'
-t155teeth "D-363 必修 3：上一則才說要再試，照樣提醒不再問" 's/^    if try_said(users\[-1\]):$/    if False:/'
+t155teeth "D-363 必修 3：上一則才說要再試，照樣提醒不再問" 's/^        if try_said(users\[-1\]):$/        if False:/'
 t155teeth "R2 舉例數字像真的" 's/^EX_FAKE = "（像「螺絲進 999 盒」「螺絲賣 999 盒」/EX_FAKE = "（像「螺絲進 20 盒」「螺絲賣 2 盒」/'
 t155teeth "R2 進 N 盒不算有講進貨" 's/|進\\s\*(?:\\d|N\\b)|買進")$/|進\\s*\\d|買進")/'
 # R3 第一筆沒有試字也先問一次

@@ -5965,10 +5965,10 @@ def first_real_hint(inp, text) -> str:
     users = [u for u in users if u != text]
     if not users:
         return ""
-    if try_said(users[-1]):
-        return ""  # 上一則才說要再試一次：這一筆由 try_first_hint 提醒先問，不同時說「不再問」（D-363）
     entry = book_entry(text, loose=True)
     if try_confirmed(pairs):
+        if try_said(users[-1]):
+            return ""  # 上一則才說要再試一次：這一筆照「先問」走，不同時說「不再問」（D-363）
         return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""
     first = not any(book_entry(u, loose=True) for u in users[1:])
     if entry and first:

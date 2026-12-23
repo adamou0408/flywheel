@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `c7bdb5029d2a1c53fc0c34a659f7172de7fc4245cb5672135c2d754f6929baf7`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2d60a0a7b06bf89bb19a537981e169f7e1e10f1e5607887aeab7e45cbd0d80f9`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6128,10 +6128,10 @@ def first_real_hint(inp, text) -> str:
     users = [u for u in users if u != text]
     if not users:
         return ""
-    if try_said(users[-1]):
-        return ""  # 上一則才說要再試一次：這一筆由 try_first_hint 提醒先問，不同時說「不再問」（D-363）
     entry = book_entry(text, loose=True)
     if try_confirmed(pairs):
+        if try_said(users[-1]):
+            return ""  # 上一則才說要再試一次：這一筆照「先問」走，不同時說「不再問」（D-363）
         return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""
     first = not any(book_entry(u, loose=True) for u in users[1:])
     if entry and first:
