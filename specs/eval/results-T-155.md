@@ -263,4 +263,17 @@ Stop 六列都在 +2% 內（完成條件是 5%）。prompt 新手三列沒量完
 
 ## 7. 檢查
 
-CHECKS
+| 檢查 | 結果 |
+| --- | --- |
+| `python3 tools/test-fixtures/T-155/t.py .flywheel/bin/flywheel.py` | 全部符合 |
+| 改壞版 39 條（`tools/test.d/T-155.sh` 的 t155teeth；R5／R6 14 條、R1～R4 25 條） | 全部變紅 |
+| `bash tools/test.sh --only T-155` | PASS 46｜FAIL 0（例子 1、改壞版 39、條文 6） |
+| `--only T-152`、`T-150`、`T-147`、`T-145` | PASS 63、28、72、44，FAIL 都是 0 |
+| `--only T-119`、`T-130`、`T-134` | PASS 15、57、28，FAIL 都是 0 |
+| `fly gen`、`fly sync`、`fly check --fast` | 通過 |
+| 全量 `fly check`（第 1 次） | PASS 2293｜FAIL 2：T-119 改壞版「回我『…』不算回覆」沒變紅、T-130 例子兩句不符。都是本單 R5 造成，見 §5 L8、L9 |
+| 全量 `fly check`（修完整輪重跑） | PASS 2295｜FAIL 0，通過（1004 秒） |
+| `python3 tools/test-fixtures/T-155/cells.py <重放輸出>` | rc=0：新手每格最多多擋 1 次，開發者格新擋 0 |
+| 修完後重放四包 | 和修之前的輸出逐行相同 |
+
+第 1 次全量檢查跑到一半時我已經把兩條紅修好，`fly check` 結尾自動重跑那兩段時通過，於是印「不穩定（第一次失敗、重跑通過），不算紅」並在 `.flywheel/run/flaky.log` 記了一筆。那不是真的不穩定，是中途改了程式；所以用最終程式整輪重跑，以第 2 次為準。
