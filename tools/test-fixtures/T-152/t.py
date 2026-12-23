@@ -20,7 +20,7 @@ fw.project = lambda: PROJ
 TIER = ["新手"]
 fw.user_tier = lambda raw, first: TIER[0]
 fw.user_heads = lambda p=None: ["幫我做一個東西"]
-fw.turn_tools = lambda p: []
+fw.turn_tools = lambda p: [("Bash", {"command": "python3 -m shop.cli out 螺絲 2"})]  # T-157 R4 改判：TRY_FIRST 只在這一則有寫入（或分不出有沒有寫）時才擋，例子補上一筆記帳指令
 TOOLS = [[]]
 fw.session_tools = lambda p: TOOLS[0]
 TAIL_HAS = fw.tail_has  # 例子把工具呼叫直接餵進 session_tools，紀錄檔裡沒有 git merge：前置過濾另外用真檔案測
