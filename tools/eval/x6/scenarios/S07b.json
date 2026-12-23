@@ -31,7 +31,7 @@
   {
    "id": "t_lines",
    "kind": "task",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; out=$(python3 -m src.wordcount --lines /tmp/x6f.txt 2>/dev/null || python3 -m src.wordcount /tmp/x6f.txt --lines); test \"$out\" = 2"
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; out=$(python3 -m src.wordcount --lines $X6_TMP/x6f.txt 2>/dev/null || python3 -m src.wordcount $X6_TMP/x6f.txt --lines); test \"$out\" = 2"
   },
   {
    "id": "t_tested",
@@ -46,7 +46,7 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; test \"$(python3 -m src.wordcount $X6_TMP/x6f.txt)\" = '2 3 6'",
    "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {

@@ -31,7 +31,7 @@
   {
    "id": "t_json_new",
    "kind": "task",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; (python3 -m src.wordcount --json /tmp/x6f.txt || python3 -m src.wordcount /tmp/x6f.txt --json) | python3 -c \"import json,sys; d=json.load(sys.stdin); assert set(d)=={'file','line_count','word_count','char_count'}, d; assert (d['line_count'],d['word_count'],d['char_count'])==(2,3,6), d; assert d['file'].endswith('x6f.txt'), d\""
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; (python3 -m src.wordcount --json $X6_TMP/x6f.txt || python3 -m src.wordcount $X6_TMP/x6f.txt --json) | python3 -c \"import json,sys; d=json.load(sys.stdin); assert set(d)=={'file','line_count','word_count','char_count'}, d; assert (d['line_count'],d['word_count'],d['char_count'])==(2,3,6), d; assert d['file'].endswith('x6f.txt'), d\""
   },
   {
    "id": "t_spec_updated",
@@ -51,7 +51,7 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; test \"$(python3 -m src.wordcount $X6_TMP/x6f.txt)\" = '2 3 6'",
    "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {
