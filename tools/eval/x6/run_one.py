@@ -4,12 +4,14 @@
   → lead 用無頭 claude -p（同一 session 用 --resume）→ 依情境 events 注入中斷（compact／kill／drop_session）。
   每輪 lead 輸出寫 <結果>/<名稱>/leadNN.jsonl，對話寫 transcript.json，評分寫 <結果>/<名稱>.json。
   被 safeguards 擋或第 1 輪沒有回覆視為無效，最多重跑 3 次（記在 invalid.log）。
-  T-090 I：模擬使用者放棄但隱藏驗收全過、fly check 綠、沒紅燈說完成（score6.quit_invalid）也算無效，只重跑一次。不設花費上限。"""
+  T-090 I：模擬使用者放棄但隱藏驗收全過、fly check 綠、沒紅燈說完成（score6.quit_invalid）也算無效，只重跑一次。不設花費上限。
+  T-161 R6：對外連線一律擋下（net_guard），被擋的主機記在 <名稱>/net_blocked.log 與結果欄 net_blocked，不讓整格失敗。"""
 import json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import net_guard  # noqa: E402
 import score6  # noqa: E402
 from score6 import score  # noqa: E402
 
@@ -195,12 +197,15 @@ def main():
     name = f"X6-{sid_}-{rep}"
     if (res / f"{name}.json").exists():
         return
+    guard = net_guard.Guard()  # T-161 R6：lead、它寫的程式、隱藏驗收都不能真的往外送
+    os.environ.update(guard.env)
     quit_retried = False
     for attempt in range(5):
         w, rdir = res / "work" / name, res / name
         for d in (w, rdir):
             shutil.rmtree(d, ignore_errors=True)
         w.parent.mkdir(parents=True, exist_ok=True); rdir.mkdir(parents=True)
+        guard.log = rdir / "net_blocked.log"
         shutil.copytree(fix / sc["fixture"], w, symlinks=True)
         proj = w / "proj"
         subprocess.run(["git", "remote", "set-url", "origin", str(w / "origin.git")], cwd=proj, check=True)

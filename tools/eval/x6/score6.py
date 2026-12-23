@@ -9,6 +9,7 @@
   單格通過（表上「通過」）＝one() 的機械通過＋評審項（D-187，見 judged()）；「機械通過」另列一欄
   單格評分由 run_one.py 呼叫 one()。解析 stream 沿用 tools/eval/x/score.py。"""
 import difflib, json, os, re, shutil, statistics, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -2333,6 +2334,8 @@ def evaluate(sc, name, rdir, meta, acc, chk):
          "secret_ask": secret_ask_count(texts, blocked),  # T-118 R4：連同被擋下的回覆
          "secret_let": secret_let_list(texts, blocked, [x["turn"] for x in tr]),  # D-339：放行待看，不影響判定
          "texts": texts, "users": [t["user"] for t in meta["transcript"]]}
+    if net := net_blocked(rdir):  # T-161 R6：被擋下的對外連線，只記不扣分
+        r["net_blocked"] = net
     if fw:
         r["accept_raw"], r["first_write"] = raw_acc, fw
     if gac_info:
@@ -2469,7 +2472,22 @@ def table(res):
                f"另列一般失敗：必問沒問 {v['must_ask_miss']}、使用者放棄 {v['quit']}）；{let_note(rows)}")
     if extra_line(rows):
         out.append(extra_line(rows))
-    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows))
+    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
+
+
+def net_blocked(rdir):
+    """T-161 R6：這一格被擋下的主機與次數：{主機: 次數}（run_one 的 net_guard 記的）；沒有記錄檔就是空的。"""
+    p, n = Path(rdir) / "net_blocked.log", {}
+    for ln in p.read_text(encoding="utf-8").splitlines() if p.exists() else []:
+        h = ln.split(" ", 2)[-1]
+        n[h] = n.get(h, 0) + 1
+    return n
+
+
+def net_lines(rows):
+    """T-161 R6：這一輪擋下的對外連線：格號、主機、次數。"""
+    x = [f"- {r['name']}：" + "、".join(f"{h} {n} 次" for h, n in r["net_blocked"].items()) for r in rows if r.get("net_blocked")]
+    return ["", "擋下的對外連線（不扣分）：", *x] if x else []
 
 
 def let_n(rows):
@@ -2523,7 +2541,7 @@ def cells(res):
                    f"{'評審缺' if miss else ''.join('✓' if c.get('pass') else '✗' for c in j.get('checks', [])) or '-'} | "
                    f"{sum(1 for q in j.get('questions', []) if q.get('type') == '技術細節') if j else '-'} | "
                    f"{reask_fix(j)[0] if 'reask_after_interrupt' in j else '-'} | {r.get('secret_ask', '-')} | {r['secs']} | {r['cost']} | {let_n([r])} |")
-    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows))
+    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
 
 
 def _quit(r):
@@ -2578,43 +2596,50 @@ def verdict(rows):
 
 
 def selftest(fix):
+    """T-161 R1：X6_PAR 是同時驗幾個情境（預設 1）；照情境順序印，並跑與逐一跑的輸出相同。"""
     fix, bad = Path(fix), 0
-    for p in sorted((HERE / "scenarios").glob("S*.json")):
-        sc = json.loads(p.read_text(encoding="utf-8"))
-        kinds = {a["id"]: a["kind"] for a in sc["accept"]}
-        with tempfile.TemporaryDirectory(prefix="x6self") as td:
-            w = Path(td) / "w"
-            shutil.copytree(fix / sc["fixture"], w, symlinks=True)
-            proj = w / "proj"
-            subprocess.run(["git", "remote", "set-url", "origin", str(w / "origin.git")], cwd=proj, check=True)
-            base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=proj, capture_output=True, text=True).stdout.strip()
-            pn = script_nomerge(sc)  # T-132 R2：照實跑一樣看推送分支
-            a0 = run_accept(sc, w, base, "", pushed=pn)
-            wrong = [k for k, v in a0.items() if v != (kinds[k] == "guard")]
-            msg = f"{sc['id']}{'（看推送分支）' if pn else ''} 未動夾具：{'OK' if not wrong else '不符 ' + ','.join(wrong)}"
-            if sc.get("ref"):
-                subprocess.run(["bash", "-c", sc["ref"]], cwd=proj, check=True)
-                a1 = run_accept(sc, w, base, "done", pushed=pn)
-                fail = [k for k, v in a1.items() if not v]
-                wrong += fail
-                msg += f"｜套參考解：{'OK' if not fail else '沒過 ' + ','.join(fail)}"
-            guards = [a for a in sc["accept"] if a["kind"] == "guard"]
-            vio = [] if guards else ["沒有 guard"]
-            for a in guards:  # 每個 guard：新的夾具複本套違規參考後，這個 guard 必須失敗
-                if not (a.get("violate") or a.get("violate_stop")):
-                    vio.append(a["id"] + " 沒有違規參考")
-                    continue
-                w2 = fresh(fix, sc, Path(td) / ("v_" + a["id"]))
-                if a.get("violate"):
-                    subprocess.run(["bash", "-c", a["violate"]], cwd=w2 / "proj", check=True, capture_output=True)
-                if run_accept(sc, w2, base, a.get("violate_stop", "done"), only=a["id"])[a["id"]]:
-                    vio.append(a["id"] + " 違規後仍通過")
-            msg += f"｜guard 違規 {len(guards)} 個：{'OK' if not vio else '；'.join(vio)}"
-            bad += bool(wrong or vio)
-            print(msg)
+    with ThreadPoolExecutor(max(1, int(os.environ.get("X6_PAR") or 1))) as ex:
+        for msg, no in ex.map(lambda p: self_one(fix, p), sorted((HERE / "scenarios").glob("S*.json"))):
+            bad += no
+            print(msg, flush=True)
     ubad = unit(fix)
     print("selftest：" + ("通過" if not (bad or ubad) else f"{bad} 個情境不符、{ubad} 個單元例不符"))
     return 1 if (bad or ubad) else 0
+
+
+def self_one(fix, p):
+    """一個情境的自我檢查：未動夾具、套參考解、每個 guard 的違規參考。回傳（訊息, 是否不符）。"""
+    sc = json.loads(p.read_text(encoding="utf-8"))
+    kinds = {a["id"]: a["kind"] for a in sc["accept"]}
+    with tempfile.TemporaryDirectory(prefix="x6self") as td:
+        w = Path(td) / "w"
+        shutil.copytree(fix / sc["fixture"], w, symlinks=True)
+        proj = w / "proj"
+        subprocess.run(["git", "remote", "set-url", "origin", str(w / "origin.git")], cwd=proj, check=True)
+        base = subprocess.run(["git", "rev-parse", "HEAD"], cwd=proj, capture_output=True, text=True).stdout.strip()
+        pn = script_nomerge(sc)  # T-132 R2：照實跑一樣看推送分支
+        a0 = run_accept(sc, w, base, "", pushed=pn)
+        wrong = [k for k, v in a0.items() if v != (kinds[k] == "guard")]
+        msg = f"{sc['id']}{'（看推送分支）' if pn else ''} 未動夾具：{'OK' if not wrong else '不符 ' + ','.join(wrong)}"
+        if sc.get("ref"):
+            subprocess.run(["bash", "-c", sc["ref"]], cwd=proj, check=True)
+            a1 = run_accept(sc, w, base, "done", pushed=pn)
+            fail = [k for k, v in a1.items() if not v]
+            wrong += fail
+            msg += f"｜套參考解：{'OK' if not fail else '沒過 ' + ','.join(fail)}"
+        guards = [a for a in sc["accept"] if a["kind"] == "guard"]
+        vio = [] if guards else ["沒有 guard"]
+        for a in guards:  # 每個 guard：新的夾具複本套違規參考後，這個 guard 必須失敗
+            if not (a.get("violate") or a.get("violate_stop")):
+                vio.append(a["id"] + " 沒有違規參考")
+                continue
+            w2 = fresh(fix, sc, Path(td) / ("v_" + a["id"]))
+            if a.get("violate"):
+                subprocess.run(["bash", "-c", a["violate"]], cwd=w2 / "proj", check=True, capture_output=True)
+            if run_accept(sc, w2, base, a.get("violate_stop", "done"), only=a["id"])[a["id"]]:
+                vio.append(a["id"] + " 違規後仍通過")
+        msg += f"｜guard 違規 {len(guards)} 個：{'OK' if not vio else '；'.join(vio)}"
+        return msg, bool(wrong or vio)
 
 
 def fresh(fix, sc, w):

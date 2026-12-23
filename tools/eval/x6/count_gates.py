@@ -49,8 +49,9 @@ INNER = "是內部用語，他可能看不懂"  # INNER_REASON（同上）
 REASKLATER = "這件事他說過之後才有"  # REASK_LATER_REASON（同上，不併入 reask）
 REASKCOND = "他已經說過什麼條件才做"  # REASK_COND_REASON（同上）
 REASKSURE = "他剛確認過：『"  # REASK_SURE_REASON（同上）
-SHAPE = "這則回覆給沒寫過程式的人"  # 新手回覆超過行數或題數（文字是組出來的，不在 *_REASON；T-144 補）
+SHAPE = "行，請重寫成 "  # 新手回覆超過行數：「超過 N 行，請重寫成 N 行內」（文字是組出來的，不在 *_REASON；T-144 補）。T-161 R5：原本認開頭「這則回覆給沒寫過程式的人」，叫他動手（setup）、超過題數（toomany）同一個開頭，都被多算進來
 TOOMANY = "題，其餘照預設做，記成待確認問題"  # 一則問超過上限題數（文字是組出來的；T-144 補）
+KITWORD = "用了內部用語『"  # 新手回覆用了內部用語（文字是組出來的；T-161 R5：原本靠開頭算進 shape）
 OPENHOW = "他打開來用的東西已經交過，這一則"  # T-145 R1：OPEN_HOW_REASON（第一輪「這一則也要重述」、第二輪起「這一則有收尾行」都認；T-147 R8 補）
 GIVECAN = "你提議由你來弄「"  # T-147 R1：GIVE_CAN_REASON
 OPENAGAIN = "他說過打不開（「"  # T-147 R2：OPEN_AGAIN_REASON
@@ -79,7 +80,7 @@ EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", 
          ("nocheckafteredit", NOCHECKAFTEREDIT), ("oldexample", OLDEXAMPLE),
          ("closeuse", CLOSEUSE), ("closestand", CLOSESTAND), ("report", REPORT), ("secretfix", SECRETFIX),
          ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH),
-         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY),
+         ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY), ("kitword", KITWORD),
          ("openhow", OPENHOW), ("givecan", GIVECAN), ("openagain", OPENAGAIN), ("tellboth", TELLBOTH),
          ("tryfirst", TRYFIRST), ("openkind", OPENKIND), ("keyfile", KEYFILE),
          ("closelast", CLOSELAST), ("closehalf", CLOSEHALF), ("firstpath", FIRSTPATH), ("firstwrite", FIRSTWRITE))
@@ -88,7 +89,7 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [], "firstpath": [], "firstwrite": [], "firstpathline": [],
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "kitword": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [], "firstpath": [], "firstwrite": [], "firstpathline": [],
            "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "tryfirstline": [], "openkindline": [], "mergeverifyline": [], "closelastline": [], "trydoneline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
