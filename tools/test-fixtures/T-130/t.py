@@ -129,7 +129,8 @@ ok("被擋下" not in out, "R1→R2：帶路提醒只給一次")
 os.environ["FLY_CLOUD"] = "0"
 rc, out = run_prompt({"session_id": "s2", "prompt": "密碼：" + PW})
 d = json.loads(out) if out.strip().startswith("{") else {}
-ok(d.get("decision") == "block" and "設定檔" in d.get("reason", "") and PW not in out, "R1 hook（本機）：安全交法是設定檔，不含那一串")
+ok(d.get("decision") == "block" and "環境變數" in d.get("reason", "") and "不寫進專案裡的設定檔" in d.get("reason", "") and PW not in out,
+   "R1 hook（本機）：安全交法是環境變數（不寫進專案裡的設定檔），不含那一串")  # T-155 改判（D-363）
 fw.hook_on = lambda k: k != "secret_guard"
 rc, out = run_prompt({"session_id": "s3", "prompt": "密碼：" + PW})
 ok("decision" not in out, "R1：hooks.secret_guard=false 時不擋")
@@ -143,7 +144,8 @@ cloud = fw.secret_way(False)
 ok("憑證表單" in cloud and ".env" not in cloud and "登入頁" in cloud and "替身版" in cloud, "R2 雲端：憑證表單、登入頁、替身版")
 os.environ["FLY_CLOUD"] = "0"
 local = fw.secret_way(False)
-ok(".env" in local and ".gitignore" in local and "打開" in local and "登入頁" in local and "替身版" in local, "R2 本機：.env（確認 .gitignore）、打開、登入頁、替身版")
+ok("環境變數" in local and "不寫進專案裡的檔案" in local and "不另建 .env" in local and "也不要把金鑰加進去" in local
+   and "打開" in local and "登入頁" in local and "替身版" in local, "R2 本機：走環境變數、不寫進專案檔（原有的 .env 也不加金鑰）、打開、登入頁、替身版")  # T-155 改判（D-363）
 ok(cloud != local, "R2：雲端與本機文字不同")
 for env in ("1", "0"):
     os.environ["FLY_CLOUD"] = env

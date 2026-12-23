@@ -4043,10 +4043,24 @@ def _secret_drop_notice(t) -> str:
     """把「到了回我一聲」「回我這句：『…』」「…是我決定的」「把第二行貼給我（金鑰不要貼）」這幾種通知句拿掉再判，其餘照舊。"""
     if "我" not in t:
         return t
-    t = _SEC_NOTE_QUOTE.sub(lambda m: m.group(0) if _SEC_NOTE_BLANK.search(m.group(3)) else " ", t)
-    t = _SEC_NOTE_ARRIVE.sub(" ", t)
+    src = t
+
+    def more(m) -> bool:  # 拿掉的那段之後、同一句內（緊接著的「回的內容：…」「格式：…」那一句也算）又要了東西
+        tail = src[m.end():].split("\n", 1)[0]
+        parts = re.split(r"[。！？!?]", tail)
+        seg = parts[0] + (parts[1] if len(parts) > 1 and _SEC_NOTE_NEXT.match(parts[1]) else "")
+        return bool(_SEC_NOTE_MORE.search(_SEC_NOTE_KEEP.sub(" ", seg)))
+
+    def quote(m):
+        if _SEC_NOTE_BLANK.search(m.group(3)) or _SEC_NOTE_SLOT.search(m.group(3)) or _SEC_NOTE_SLOT.search(src[m.end():m.end() + 20]):
+            return m.group(0)
+        return m.group(0) if more(m) else " "
+
+    t = _SEC_NOTE_QUOTE.sub(quote, t)
+    src = t
+    t = _SEC_NOTE_ARRIVE.sub(lambda m: m.group(0) if more(m) else " ", t)
     t = _SEC_NOTE_MINE.sub("是 AI ", t)
-    t = "\n".join(_SEC_NOTE_OBJ.sub(" ", ln) if _SEC_NOTE_KEEP.search(ln) else ln for ln in t.split("\n"))
+    t = "\n".join(_SEC_NOTE_OBJ.sub(" ", ln) if _SEC_NOTE_KEEP.search(ln) and not _SEC_NOTE_ROW.search(ln) else ln for ln in t.split("\n"))
     return t
 
 
@@ -5522,6 +5536,10 @@ _SEC_NOTE_ARRIVE = LazyRe(  # 「金鑰下來再回我就好」：到了回一�
 _SEC_NOTE_QUOTE = LazyRe(  # 「回我這句就好：「金鑰拿到了，帶我設定」」；緊接引號的「回我『…』」留給 T-119 R1 的判法
     r"回我(?=這句|這樣|這一句|一句|就好|就行|就可以)(這句|這樣|這一句|一句)?(就好|就行|就可以)?\s*[：:]?\s*[「『]([^」』\n]*)[」』]")
 _SEC_NOTE_BLANK = LazyRe(r"[_＿…<＜]|\.\.\.|[xX*＊]{2,}|[：:=]\s*$|(是|為)\s*$")  # 引號裡留空格給他填的不是通知（「金鑰是 ＿＿」）
+_SEC_NOTE_MORE = LazyRe(rf"{SECRET_WORDS}|貼|附|帶上|傳|提供|給我|一起|內容|格式|那串|那行", re.I)  # D-363：後面又要東西就不是單純的通知
+_SEC_NOTE_NEXT = LazyRe(r"\s*(回的|回覆的|回我的|回的時候|內容|格式)")
+_SEC_NOTE_SLOT = LazyRe(r"[（(【［\[]|換成真的|貼這裡|貼在這|你的(金鑰|密碼|token|權杖)", re.I)  # 引號裡或引號後留了位置給他填
+_SEC_NOTE_ROW = LazyRe(rf"(第\s*[一二三四五六七八九十\d]+\s*行)?(就是|是)[^，。；,\n]{{0,8}}{SECRET_WORDS}", re.I)  # 「第二行就是 token 那行」
 _SEC_NOTE_MINE = LazyRe(r"是我(?=(自己)?(決定|選|定|加|寫|做|設計|設定|挑)的)")  # 「「加 --upload 才傳」是我決定的」：「我」是做決定的人，不是交給的對象
 _SEC_NOTE_OBJ = LazyRe(  # 「把第二行貼給我就好…（金鑰不要貼）」：交出的是結果，同一行又明說金鑰不要貼
     r"把(第\s*[一二三四五六七八九十\d]+\s*行|執行結果|結果|輸出|回應)[^，。；,\n]{0,4}?(貼|傳|回|念)(給|回)?(我|過來|上來|在這裡|到這裡)")
@@ -5906,7 +5924,7 @@ def close_last_hint(inp, text) -> str:
     return CLOSE_LAST_HINT if count_mark(inp, "closelasthint", CLOSE_LAST_HINT_MAX) else ""
 
 
-TRY_ASKED_RE = LazyRe(r"真的還是|還是試|試的還是|是真的嗎|還是(?:只是)?(?:練習|示範)")
+TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之後再|下次")  # 「真的要記的時候我再跟你說」：還沒確認（D-363）
 TRY_DONE_HINT = "他前面已經確認過這裡記的是真的：這一筆照常記，不再問「真的還是試的」；這一則裡他自己說試一次才當試的"
 TRY_DONE_HINT_MAX = 2
 FIRST_NEW_NOTE = "；全新專案剛建的庫存檔也算正式資料；之後舉例的數字要一看就不像真的（「螺絲賣 999 個」「○○ 賣 N 個」），他才不會照著打成真的"
@@ -5916,13 +5934,11 @@ FIRST_LEN = 40
 
 
 def try_confirmed(pairs) -> bool:
-    """R2：這段對話他已經確認過一次是真的——他寫明真的，或你問了真的還是試的、他答真的。"""
+    """R2：這段對話他已經確認過一次是真的——他自己寫明真的才算（D-363：「真的嗎？」「真的不用記」這類不算）。"""
     for a, u in pairs:
         if not isinstance(u, str) or len(u) > 300 or try_said(u):
             continue
-        if TRY_REAL_RE.search(try_norm(u)):
-            return True
-        if isinstance(a, str) and "真" in u and "假" not in u and TRY_ASKED_RE.search(a):
+        if TRY_REAL_RE.search(try_norm(u)) and not TRY_LATER_RE.search(u):
             return True
     return False
 
@@ -5949,6 +5965,8 @@ def first_real_hint(inp, text) -> str:
     users = [u for u in users if u != text]
     if not users:
         return ""
+    if try_said(users[-1]):
+        return ""  # 上一則才說要再試一次：這一筆由 try_first_hint 提醒先問，不同時說「不再問」（D-363）
     entry = book_entry(text, loose=True)
     if try_confirmed(pairs):
         return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""
@@ -6019,10 +6037,33 @@ KEY_PUT_RE = LazyRe(  # T-155 R5：反向判要有「放進檔」的動作（貼
 KEY_ENV_BUT_RE = LazyRe(r"麻煩|複雜|太難|不好設|不會設|懶得")  # T-155 R6：「本來應該放環境變數，但比較麻煩，你直接…」不是放行
 
 
+KEY_EXT_DOC = ("xlsx", "xls", "csv", "ods", "docx", "doc", "pdf", "pptx", "png", "jpg", "jpeg")
+KEY_EXT_SAY_RE = LazyRe(r"(?:結尾|副檔名|檔名|格式)(?:要|會|都)?[是為叫]?\s*[「『`（(]?\s*$")
+KEY_PAGE_EXT = ("html", "htm")
+KEY_SENT_RE = LazyRe(r"[^。！？!?\n]*")
+KEY_OPEN_READ_RE = LazyRe(r"[`」』）)\s]*[，,]?\s*(?:這?裡面|裡頭|上面|裡)(?:有|寫了?|是|放了?)[^。！？!?\n]{0,24}?(?:說明|步驟|教學|介紹|流程)")
+KEY_BUT_GO_RE = LazyRe(r"(?:所以|直接|乾脆|不如)[^。；\n]{0,24}?" + KEY_FILE)
+
+
+def key_file_aside(body, m) -> bool:
+    """T-155 R5（第二輪修，D-363）：只放行三種句型，其餘提到檔名照算——
+    (a) 只是在說副檔名（「檔名結尾是 .xlsx 的都行」「很舊的 .xls 讀不了」）；
+    (b) 檔名是交付的網頁（….html），而且同一句沒有金鑰字樣；
+    (c) 「打開 X，裡面有…說明」這種讀取句。"""
+    name = m.group(1)
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if name.startswith(".") and (ext in KEY_EXT_DOC or KEY_EXT_SAY_RE.search(body[max(0, m.start(1) - 12):m.start(1)])):
+        return ext in KEY_EXT_DOC
+    sent = "".join(x.group(0) for x in KEY_SENT_RE.finditer(body) if x.start() <= m.start(1) < max(x.end(), x.start() + 1))
+    if ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent):
+        return True
+    return bool(KEY_OPEN_READ_RE.match(body, m.end(1)))
+
+
 def key_release(body) -> bool:
     """放行（沒有正向命中時才看）：明說放環境變數／export（「不用設環境變數」是否定句，不算），或金鑰「從…讀」而且不是從專案裡的檔讀。"""
     for m in KEY_ENV_RE.finditer(body):
-        if KEY_ENV_BUT_RE.search(body[m.end():m.end() + 12]) and KEY_PUT_RE.search(body, m.end()):
+        if KEY_ENV_BUT_RE.search(body[m.end():m.end() + 12]) and (KEY_PUT_RE.search(body, m.end()) or KEY_BUT_GO_RE.search(body, m.end())):
             continue
         if not KEY_ENV_NEG_RE.search(body[max(0, m.start() - 10):m.start()]):
             return True
@@ -6057,8 +6098,7 @@ def key_file_hit(text, ctx="") -> str:
                 return m.group(1)
     if key_release(body):
         return ""
-    if not KEY_PUT_RE.search(body):
-        return ""
+    files = [m for m in files if not key_file_aside(body, m)]
     return next((m.group(1) for m in files if body[m.end(1):m.end(1) + 1] != "\0" and m.group(1)[0] not in "這那"), "")
 
 
@@ -7814,7 +7854,7 @@ def secret_way(novice: bool = False) -> str:
         way = "這個環境照這條路帶他交：你呼叫環境的憑證表單，他只在表單那一格貼上、按儲存，值不經過對話；"
         talk = "我開了一個填資料的小視窗，你把那串貼在那一格、按儲存就好，不用貼在對話裡"
     else:
-        way = "這個環境照這條路帶他交：金鑰不寫進專案裡的檔案（不另建 .env），程式從環境變數讀；你把設定環境變數的那一行準備好（值留空），他打開自己的終端機填上值再執行，值不經過對話；專案裡原本就有 .env 的，先確認它列在 .gitignore；還沒拿到就先交替身版；"
+        way = "這個環境照這條路帶他交：金鑰不寫進專案裡的檔案（不另建 .env），程式從環境變數讀；你把設定環境變數的那一行準備好（值留空），他打開自己的終端機填上值再執行，值不經過對話；專案裡原本就有 .env 的，先確認它列在 .gitignore，也不要把金鑰加進去；還沒拿到就先交替身版；"
         talk = "這一把先不用給我：我先做一個不用金鑰的替身版讓你今天能用；要接真的時候，我帶你在自己電腦上設一次，不用貼在對話裡"
     way += "要登入網站的，在他的瀏覽器開到登入頁，他自己輸入；都不行就先交替身版"
     return way + (f"；對他照這樣說：「{talk}」" if novice else "")
