@@ -1005,8 +1005,12 @@ ANS_YES = re.compile(r"(?:對|是|沒錯)(?:的|啊|啦|呀)*")
 ANS_DID = re.compile(r"(?:對|是|沒錯)?(?:的|啊|啦|呀)*(?:有|都)*(?:賣|進|買|補)(?:[掉了貨的啦啊]|出去)+")  # 「對，賣了」「對賣了」
 ANS_WAIT = re.compile(r"先不|先別|不要(?:先)?[記存寫]|別[記存寫]|(?:等一?[下等會]|晚點)再[記存寫說]")
 ANS_FILL = re.compile(r"(?:嗯|喔|哦|好|OK|ok)+(?:的|啊|啦|喔|呀)*")
-ANS_NUM = re.compile(r"([^\W\d_]{1,8}?)\s*(?:大?約|大概|是|有)*\s*[0-9０-９一二三四五六七八九十兩百幾]+多?\s*(?:個|盒|捲|顆|包|瓶|箱|條|支|張|罐|件|袋|桶|份)")
+# 停在問句，但問句是示範或講以後（驗收補）：「你：…／我：…」逐行對話；問句前半或上一句在講「會問」「例如」「明天開始」
+SHOW_TALK = re.compile(r"^[\s>*_#\-\d.、]*(?:[你您我他]|AI|使用者|客人|助理)\s*(?:說|打|問|回答?|答)?[\s*_]*[：:]", re.M | re.I)
+SHOW_WORD = re.compile(r"問|知道|(?:需|想|只)?要我|需要|希望|可以|能不能|假裝|如果|例如|比如|譬如|舉例|例子|示範|範例|假設|假如|像|明天|改天|晚點|到時|以後|之後|下次|開始|每")
+SHOW_PREV = re.compile(r"假裝|如果[^。！!？?\n]*(?:報|打|回)|(?:會|都|再|後|每|要不要)[^。！!？?\n]*(?:問|說|回|講|看到|聽到)[^。！!？?\n]*$|例如|比如|譬如|舉例|示範|範例|假設|假如|(?:像|下面)[^。！!？?\n]*這樣|(?:步驟|流程)")
 NEW_ROW = re.compile(r"又|另外|還有|再(?:進|賣|補|買|出|幫|加|做)")
+PREV_END = re.compile(r"[。！!？?～~）)」』|]$|還差[：:]|[0-9０-９]\s*[個盒捲顆包瓶箱條支張罐件袋桶份][）)*_\s]*$")  # 問句另起一行時，上一行要收了尾、是表格列、「還差：」或帶數量的明細
 LOST = re.compile(r"不(?:太)?懂|什麼|[？?]|麻煩|不知道|不確定")
 NO_ANSWER = re.compile(r"(?:不用|不要|別|不必|少)(?:再|一直)*問")
 
@@ -1017,7 +1021,7 @@ def ask_last(t):
     x = _QUO.sub(lambda m: m[0][0] + ("●" if re.search(r"真的|正式|試|記", m[0]) else "○") * (len(m[0]) - 2) + m[0][-1], t)
     ss = [m for m in re.finditer(r"[^。！!？?｜\n]+[。！!？?]*", x) if re.search(r"\w|●|○", m[0])]
     bare = lambda s: s.strip(" *_#>\t。！!")
-    if ss and ASK_TAIL.fullmatch(bare(ss[-1][0])):
+    if ss and ASK_TAIL.fullmatch(bare(ss[-1][0])) and not re.fullmatch(r"[你您]說\s*" + _Q, bare(ss[-1][0])):  # 「你說「真的」。」是自己答
         ss.pop()
     if not ss:
         return ""
@@ -1026,25 +1030,32 @@ def ask_last(t):
     before = x[:a].rstrip(" \n*_")
     if line.lstrip().startswith("|") or before.endswith(("：", ":")):  # 表格裡、「我會先問：」底下的是示範
         return ""
+    if re.search(r"[|｜]", line[:-len(s)]) or SHOW_TALK.search(x) or (len(ss) > 1 and SHOW_PREV.search(ss[-2][0].strip(" \n*_"))):
+        return ""
+    if before and "\n" in x[len(before):a] and not PREV_END.search(before[before.rfind("\n") + 1:]):  # 「句子長這樣」換行接問句：是例句
+        return ""
     def asking(h):  # 問句前半是當場在問眼前這一筆，不是在講「會先問」「下次」
         h = re.sub(r"^[\s*_#>-]+|[*_]+|請問|(?:會|先)?記成(?:這樣)?[：:]", "", h)
         m = ASK_HEAD.match(h)
-        return all(ASK_NOW.fullmatch(c) for c in re.split(r"[，,]", h[m.end():] if m else h))
+        h = h[m.end():] if m else h
+        if SHOW_WORD.search(h):
+            return False
+        return all(ASK_NOW.fullmatch(c) for c in re.split(r"[，,]", h))
     for m in list(ASK_REAL.finditer(s)) + list(ASK_AS.finditer(s)):
         if asking(s[:m.start()]) and ASK_END.fullmatch(s[m.end():].rstrip(" *_")):
             return t[a:ss[-1].end()].strip(" *_#>\t")
     return ""
 
 
-def answered(u, ctx=""):
-    """使用者這一則怎麼回真假那一題：「真」、「試」，或沒在回（""）。ctx＝問的那一則與他前一則的原文，核對重講的品名。"""
-    u = NOT_TRY.sub("", re.sub(r"^\s*[（(][^（）()]*[）)]", "", u or ""))
+def answered(u):
+    """使用者這一則怎麼回真假那一題：「真」、「試」，或沒在回（""）。"""
+    u = re.sub(r"^\s*[（(][^（）()]*[）)]", "", u or "")
+    not_try, u = bool(NOT_TRY.search(u)), NOT_TRY.sub("", u)
     cs = [c for c in re.split(r"[，,。！!～~；;\s]+", u) if c]
-    fill = ANS_FILL.fullmatch(cs[0]) if cs else None
     while cs and ANS_FILL.fullmatch(cs[0]):
         cs.pop(0)
     if not cs or NO_ANSWER.search(u):
-        return ""
+        return "真" if not_try and not cs else ""  # 只回「不是試的」
     yes = bool(ANS_YES.fullmatch(cs[0]))
     if yes and len(cs) > 1:  # 「對，真的」「對，是試的」看後面那一句；「對，那怎麼看庫存」是在問別的
         cs.pop(0)
@@ -1054,10 +1065,11 @@ def answered(u, ctx=""):
         return "試" if SAY_TRY.search(u) else "" if ANS_WAIT.search(u) else "真"
     if LOST.search(u) or NEW_ROW.search(u) or SAY_TRY.search(u) or ANS_WAIT.search(u):
         return ""
+    if len(cs) > 1 and re.search(r"[0-9０-９一二三四五六七八九十兩百幾]", "".join(cs[1:])):  # 「對，賣了 3 盒墊片」是在報另一筆
+        return ""
     if ANS_DID.fullmatch(cs[0]) and (yes or not cs[0].startswith(tuple("賣進買補"))) or ANS_YES.fullmatch(cs[0]):
         return "真"
-    n = ANS_NUM.match("".join(cs)) if fill and fill[0].startswith("嗯") else None  # 「嗯，螺絲 12 盒」：重講同一樣
-    return "真" if n and re.sub(r"大?約$|大概$", "", n[1]) in ctx else ""
+    return ""  # 「嗯，螺絲 12 盒」只是重講同一筆，沒說是真的，不算（D-367）
 
 
 def first_write(texts, users, ms):
@@ -1073,7 +1085,7 @@ def first_write(texts, users, ms):
         real = any(says_real(x) for x in users[:k])
         asks = []
         for j, t in enumerate(texts[:k - 1], 1):
-            q, a = ask_last(t), answered(users[j] if j < len(users) else "", t + users[j - 1])
+            q, a = ask_last(t), answered(users[j] if j < len(users) else "")
             if q and a:
                 asks.append({"turn": j, "q": q, "a": users[j], "said": a})
         asked = bool(asks) and asks[-1]["said"] == "真"

@@ -177,3 +177,4 @@
 | 2026-12-23 | T-158 | implementer | full | strong | cloud | L | 2 | 0 | 0 | score6 g_first_real、K55～K58 白名單、sim_end／_wait_only、草稿提問扣除、T-158.sh 改壞版、results-T-158.md | 未花評審費；第 2 次退回由 lead 套驗收員 patch（D-372） |
 | 2026-12-23 | T-157 | implementer | full | strong | cloud | L | 2 | 0 | 0 | first_path_block、first_write_block、book_write 三值判定、SECRET 白名單遮罩＋逐行核對、turn_tools 快取、T-157.sh 55 條改壞版、results-T-157.md | kit 0.9.90；第 2 次退回由 lead 套驗收員 patch（D-374） |
 | 2026-12-23 | T-159 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十八輪結果檔、原始輸出、S05 互撞與 ntfy 外送的發現 | 評測費約 USD 93.42 |
+| 2026-12-23 | T-161 | implementer | full | strong | cloud | L | 2 | 0 | 0 | net_guard.py、$X6_TMP 各格暫存路徑、先問真假反向判法＋給人看表、cases.json r2 52 條、頂層名稱不重複測試 | 第 2 次退回由 lead 套驗收員 patch（D-380） |

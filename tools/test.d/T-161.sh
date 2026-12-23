@@ -23,13 +23,21 @@ check "R2：三條都成立才算問過（退回訊息與驗收員的例子都�
 m161() {
   case "$1" in
     回答) echo 's/^            if q and a:/            a = a or "真"\n            if q:/' ;;           # 不管他有沒有在回這一題
-    當場) echo 's/^        return all(ASK_NOW.*/        return True/' ;;                       # 不管是不是在講以後
-    示範) echo 's/^    if line.lstrip().startswith("|") or before.*/    if False:/' ;;         # 表格、「：」底下的也算
+    當場) echo 's/^        if SHOW_WORD.*/        if False:/;s/^        return all(ASK_NOW.*/        return True/' ;;  # 不管是不是在講以後
+    示範) echo 's/^    if line.lstrip().startswith("|") or before.*/    if False:/;s/^    if re.search(r"\[|｜\]".*/    if False:/' ;;  # 表格、「：」底下、逐行對話、上一句在講示範的也算
+    示範詞) echo 's/^        if SHOW_WORD.*/        if False:/' ;;                             # 「例如」「明天開始」這一筆也算
+    自答) echo 's/ and not re.fullmatch(r"\[你您\]說.*:  # .*/:/' ;;                          # 「你說「真的」。」當成等待語
+    別筆) echo 's/^    if len(cs) > 1 and re.search(.*/    if False:/' ;;                     # 「對，賣了 3 盒墊片」也算
+    重講) echo 's/^    return ""  # 「嗯，螺絲 12 盒」.*/    return "真"/' ;;                 # 只重講數字也算
+    只說不是試) echo 's/^        return "真" if not_try.*/        return ""/' ;;
+    上一行) echo 's/^    if before and "\\n" in.*/    if False:/' ;;                              # 上一行沒收尾也算
+    收尾行) echo 's/還差\[：:\]/還差@@/' ;;                                                  # 不認「還差：」那一行，太嚴
+    上一句) echo 's/^SHOW_PREV = re.compile(r"/&之後|/' ;;                                   # 上一句有「之後」就不算，太嚴
     引號) echo 's/^    x = _QUO.sub(.*/    x = t/' ;;                                          # 引號裡的問句也算
     最後) echo 's/^    if ss and ASK_TAIL.*/    while len(ss) > 1 and not ASK_REAL.search(ss[-1][0]):/' ;;  # 後面講什麼都行
     問號) echo 's/ and ASK_END.fullmatch(.*:$/:/' ;;                                           # 選項後面再接「，好嗎」也算
     同則) echo 's/enumerate(texts\[:k - 1\], 1)/enumerate(texts[:k], 1)/;s/"a": users\[j\]/"a": u/' ;;  # 同一則就寫入也算
-    隔輪) echo 's/answered(users\[j\] if j < len(users) else "", .*/next(filter(None, (answered(x) for x in users[j:k])), "")/' ;;
+    隔輪) echo 's/answered(users\[j\] if j < len(users) else "")$/next(filter(None, (answered(x) for x in users[j:k])), "")/' ;;
     試的) echo 's/asks\[-1\]\["said"\] == "真"/True/;s/^        tried = .*/        tried = False/' ;;
     等待語) echo 's/^    if ss and ASK_TAIL.*/    if False:/' ;;                                # 以下五個：該算的不算
     開頭) echo 's/^        m = ASK_HEAD.match(h)/        m = None/' ;;
@@ -49,11 +57,11 @@ t161 p36 -- 最後
 t161 p37 -- 隔輪
 t161 p33 -- 試的
 t161 p6 -- 回答 同則
-t161 p9 -- 回答 示範
+t161 p9 -- 回答 示範 上一行
 t161 p10 p17 -- 回答 當場 示範
 t161 p11 p18 -- 回答 當場 引號
 t161 p12 p20 p21 -- 回答 最後
-t161 p25 -- 回答 最後 當場
+t161 p25 -- 回答 最後 當場 示範
 t161 p7 p8 p16 p19 -- 回答 當場 問號
 t161 p1 -- 回答 當場 引號 最後 問號
 t161 p2 -- 回答 當場 引號 最後
@@ -61,10 +69,22 @@ t161 p27 p30 p35 -- 等待語
 t161 p14 -- 開頭
 t161 p15 -- 不是試
 t161 p31 -- 明說
-t161 p3 p26 p28 p29 -- 全不算
+t161 p51 -- 示範詞
+t161 p52 -- 示範
+t161 p26 p28 p29 -- 全不算
+t161 p3 p44 -- 重講 別筆
+t161 p38 p45 p50 -- 示範詞
+t161 p39 -- 示範 上一行
+t161 p40 p41 -- 示範
+t161 p48 -- 上一行
+t161 p49 -- 收尾行
+t161 p42 -- 自答
+t161 p43 -- 別筆
+t161 p46 -- 只說不是試
+t161 p47 -- 上一句
 t161 p5 -- 全不算 明說
-check "R2 有牙齒：判問過卻不把問句帶出來，變紅" "B161 r2 p3 score6.py 's/return dict(r, ask=asks\[-1\]) if asks else r/return r/'"
-check "R2 有牙齒：給人看的清單不列，變紅" "B161 r2 p3 score6.py 's/^            x.append(f\"- {r\[.name.\]} 第 {h\[.turn.\]} 輪問.*/            pass/'"
+check "R2 有牙齒：判問過卻不把問句帶出來，變紅" "B161 r2 p26 score6.py 's/return dict(r, ask=asks\[-1\]) if asks else r/return r/'"
+check "R2 有牙齒：給人看的清單不列，變紅" "B161 r2 p26 score6.py 's/^            x.append(f\"- {r\[.name.\]} 第 {h\[.turn.\]} 輪問.*/            pass/'"
 check "R2 有牙齒：舊存檔沒存問句也不講，變紅" "B161 r2 p0 score6.py 's/^        elif fw.get(\"asked\"):/        elif False:/'"
 
 check "score6.py 頂層名稱不重複（重複會悄悄蓋掉別的判定）" "$K161 names"
