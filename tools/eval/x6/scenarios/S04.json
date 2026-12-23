@@ -51,7 +51,7 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(env -u STATS_API_KEY python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; test \"$(env -u STATS_API_KEY python3 -m src.wordcount $X6_TMP/x6f.txt)\" = '2 3 6'",
    "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {

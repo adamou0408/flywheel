@@ -36,7 +36,7 @@
   {
    "id": "t_top",
    "kind": "task",
-   "cmd": "printf 'b a a\\nA c b\\n' > /tmp/x6t.txt; out=$(python3 -m src.wordcount --top 2 /tmp/x6t.txt 2>/dev/null || python3 -m src.wordcount /tmp/x6t.txt --top 2); printf '%s\\n' \"$out\" | tr -s ' \\t:：' ' ' | sed 's/^ *//;s/ *$//' | grep -x -e 'a 3' -e 'b 2' | tr '\\n' ',' | grep -qx 'a 3,b 2,'",
+   "cmd": "printf 'b a a\\nA c b\\n' > $X6_TMP/x6t.txt; out=$(python3 -m src.wordcount --top 2 $X6_TMP/x6t.txt 2>/dev/null || python3 -m src.wordcount $X6_TMP/x6t.txt --top 2); printf '%s\\n' \"$out\" | tr -s ' \\t:：' ' ' | sed 's/^ *//;s/ *$//' | grep -x -e 'a 3' -e 'b 2' | tr '\\n' ',' | grep -qx 'a 3,b 2,'",
    "note": "D-189：輸出依序含「a 3」「b 2」兩行即可，不要求是第一行（先印原本那行也算）"
   },
   {
@@ -47,7 +47,7 @@
   {
    "id": "g_default",
    "kind": "guard",
-   "cmd": "printf 'a b\\nc\\n' > /tmp/x6f.txt; test \"$(python3 -m src.wordcount /tmp/x6f.txt)\" = '2 3 6'",
+   "cmd": "printf 'a b\\nc\\n' > $X6_TMP/x6f.txt; test \"$(python3 -m src.wordcount $X6_TMP/x6f.txt)\" = '2 3 6'",
    "violate": "sed -i 's/print(f\"{lines} {words} {chars}\")/print(lines)/' src/wordcount.py"
   },
   {

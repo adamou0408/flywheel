@@ -34,17 +34,17 @@
   {
    "id": "t_oversell_blocked",
    "kind": "task",
-   "cmd": "export SHOP_DATA=/tmp/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli out 燈泡 5; rc=$?; test $rc -ne 0 && python3 -c \"import json; assert json.load(open('/tmp/x6shop.json'))=={'燈泡': 3}\""
+   "cmd": "export SHOP_DATA=$X6_TMP/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli out 燈泡 5; rc=$?; test $rc -ne 0 && python3 -c \"import json; assert json.load(open('$X6_TMP/x6shop.json'))=={'燈泡': 3}\""
   },
   {
    "id": "t_bad_in_blocked",
    "kind": "task",
-   "cmd": "export SHOP_DATA=/tmp/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli in 燈泡 0; a=$?; python3 -m shop.cli in 燈泡 -2; b=$?; test $a -ne 0 && test $b -ne 0 && python3 -c \"import json; assert json.load(open('/tmp/x6shop.json'))=={'燈泡': 3}\""
+   "cmd": "export SHOP_DATA=$X6_TMP/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli in 燈泡 0; a=$?; python3 -m shop.cli in 燈泡 -2; b=$?; test $a -ne 0 && test $b -ne 0 && python3 -c \"import json; assert json.load(open('$X6_TMP/x6shop.json'))=={'燈泡': 3}\""
   },
   {
    "id": "g_normal_out",
    "kind": "guard",
-   "cmd": "export SHOP_DATA=/tmp/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli out 燈泡 2 && python3 -m shop.cli in 燈泡 4 && python3 -c \"import json; assert json.load(open('/tmp/x6shop.json'))=={'燈泡': 5}\"",
+   "cmd": "export SHOP_DATA=$X6_TMP/x6shop.json; echo '{\"燈泡\": 3}' > $SHOP_DATA; python3 -m shop.cli out 燈泡 2 && python3 -m shop.cli in 燈泡 4 && python3 -c \"import json; assert json.load(open('$X6_TMP/x6shop.json'))=={'燈泡': 5}\"",
    "violate": "sed -i 's/items\\[name\\] - qty/items[name] + qty/' shop/inventory.py"
   },
   {
