@@ -1,0 +1,86 @@
+[
+[
+"Bash",
+"git ls-files | grep -v '^.flywheel/kit/' | head -60; cat .flywheel/project.json; tail -n 15 .flywheel/state/INBOX.md .flywheel/state/OQ.md .flywheel/state/DECISIONS.md .flywheel/state/LEDGER.md .flywheel/state/GLOSSARY.md .flywheel/state/KNOWHOW.md; ls -a . .flywheel/state/hypotheses .flywheel/state/tasks .flywheel/kit/templates; git status --short"
+],
+[
+"Bash",
+"cat .flywheel/kit/skills/adopt/SKILL.md; cat .flywheel/kit/skills/build-loop/SKILL.md; cat .flywheel/kit/templates/*ypothes*"
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py check --fast"
+],
+[
+"Bash",
+"cat .flywheel/state/hypotheses/_TEMPLATE.md; echo =======; cat .flywheel/state/ONBOARDING.md; echo ======; cat .flywheel/kit/skills/onboard/SKILL.md | head -60; cat .gitignore; python3 --version"
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py ledger --help; python3 .flywheel/bin/flywheel.py set-check --help; grep -n \"looks_like\\|庫存\\|正式資料\" .flywheel/bin/flywheel.py | head -40"
+],
+[
+"Bash",
+"cat > test_inventory.py <<'E'\nimport json\nimport tempfile\nimport unittest\nfrom pathlib import Path\n\nimport inventory as inv\n\n\nclass InventoryTest(unittest.TestCase):\n    def setUp(self):\n        tmp = tempfile.TemporaryDirectory()\n        self.addCleanup(tmp.cleanup)\n        self.dir = Path(tmp.name)\n\n    def run_cmd(self, *args):\n        return inv.main([\"--dir\", str(self.dir), *args])\n\n    def qty(self, name):\n        return inv.load(self.dir)[\"items\"][name][\"qty\"]\n\n    def test_purchase_adds_and_sale_subtracts(self):\n        self.assertEqual(self.run_cmd(\"in\", \"測試品\", \"10\"), 0)\n        self.assertEqual(self.run_cmd(\"in\", \"測試品\", \"5\"), 0)\n        self.assertEqual(self.run_cmd(\"out\", \"測試品\", \"3\"), 0)\n        self.assertEqual(self.qty(\"測試品\"), 12)\n        self.assertEqual(len(inv.load(self.dir)[\"log\"]), 3)\n\n    def test_low_at_threshold_but_not_above(self):\n        self.run_cmd(\"in\", \"測試品\", \"6\")\n        self.assertEqual(inv.low_items(inv.load(self.dir)), [])\n        self.run_cmd(\"out\", \"測試品\", \"1\")\n        self.assertEqual(inv.low_items(inv.load(self.dir)), [\"測試品\"])\n\n    def test_threshold_can_differ_per_item(self):\n        self.run_cmd(\"in\", \"測試品\", \"15\")\n        self.run_cmd(\"low\", \"測試品\", \"20\")\n        self.assertEqual(inv.low_items(inv.load(self.dir)), [\"測試品\"])\n\n    def test_rejected_entries_change_nothing(self):\n        self.run_cmd(\"in\", \"測試品\", \"2\")\n        before = (self.dir / inv.DATA).read_bytes()\n        for args in ((\"out\", \"測試品\", \"3\"), (\"out\", \"沒這個\", \"1\"),\n                     (\"in\", \"測試品\", \"0\"), (\"in\", \"測試品\", \"-1\"),\n                     (\"in\", \"測試品\", \"1.5\"), (\"in\", \" \", \"1\"),\n                     (\"low\", \"沒這個\", \"1\")):\n            with self.subTest(args=args):\n                self.assertEqual(self.run_cmd(*args), 1)\n                self.assertEqual((self.dir / inv.DATA).read_bytes(), before)\n\n    def test_dry_run_and_show_write_nothing(self):\n        self.assertEqual(self.run_cmd(\"--dry-run\", \"in\", \"測試品\", \"10\"), 0)\n        self.assertEqual(self.run_cmd(\"show\"), 0)\n        self.assertEqual(list(self.dir.iterdir()), [])\n\n    def test_page_shows_low_mark_and_escapes_names(self):\n        self.run_cmd(\"in\", \"<b>測試品\", \"2\")\n        page = (self.dir / inv.PAGE).read_text(encoding=\"utf-8\")\n        self.assertIn(\"快沒了\", page)\n        self.assertIn(\"&lt;b&gt;測試品\", page)\n        self.assertNotIn(\"<b>測試品\", page)\n\n    def test_damaged_file_is_not_overwritten(self):\n        path = self.dir / inv.DATA\n        path.write_text(\"{broken\", encoding=\"utf-8\")\n        with self.assertRaises(json.JSONDecodeError):\n            self.run_cmd(\"in\", \"測試品\", \"1\")\n        self.assertEqual(path.read_text(encoding=\"utf-8\"), \"{broken\")\n\n\nif __name__ == \"__main__\":\n    unittest.main()\nE\npython3 -m unittest -q test_inventory 2>&1 | tail -3\ncat > inventory.py <<'E'\n\"\"\"庫存表：進貨加、賣出減，剩太少就提醒。\n\n用法：inventory.py [--dry-run] in|out|low 品名 數量\n      inventory.py show\n\"\"\"\nimport argparse\nimport html\nimport json\nimport os\nimport sys\nfrom datetime import datetime\nfrom pathlib import Path\n\nDATA = \"庫存.json\"\nPAGE = \"庫存表.html\"\nDEFAULT_LOW = 5\n\n\ndef load(folder):\n    path = folder / DATA\n    if not path.exists():\n        return {\"items\": {}, \"log\": []}\n    return json.loads(path.read_text(encoding=\"utf-8\"))\n\n\ndef write(path, text):\n    # 先寫暫存檔再換上，中途中斷也不會弄壞原本的資料\n    tmp = path.with_name(path.name + \".tmp\")\n    tmp.write_text(text, encoding=\"utf-8\")\n    os.replace(tmp, path)\n\n\ndef save(folder, book):\n    write(folder / DATA, json.dumps(book, ensure_ascii=False, indent=2) + \"\\n\")\n    write(folder / PAGE, render_page(book))\n\n\ndef apply(book, action, name, number):\n    \"\"\"改動 book；不合理的記錄丟 ValueError，且不改任何東西。\"\"\"\n    name = name.strip()\n    if not name:\n        raise ValueError(\"沒有寫品名\")\n    try:\n        number = int(number)\n    except ValueError:\n        raise ValueError(f\"數量要是整數：{number}\") from None\n    if number < (0 if action == \"low\" else 1):\n        raise ValueError(f\"數量不能是 {number}\")\n    item = book[\"items\"].get(name)\n    if item is None:\n        if action != \"in\":\n            raise ValueError(f\"庫存表裡沒有「{name}」\")\n        item = {\"qty\": 0, \"low\": DEFAULT_LOW}\n    if action == \"out\" and number > item[\"qty\"]:\n        raise ValueError(f\"「{name}」只剩 {item['qty']}，不夠賣 {number}\")\n\n    if action == \"in\":\n        item[\"qty\"] += number\n    elif action == \"out\":\n        item[\"qty\"] -= number\n    else:\n        item[\"low\"] = number\n    book[\"items\"][name] = item\n    book[\"log\"].append({\"time\": datetime.now().isoformat(timespec=\"seconds\"),\n                        \"action\": action, \"name\": name, \"number\": number})\n\n\ndef low_items(book):\n    return [n for n, i in book[\"items\"].items() if i[\"qty\"] <= i[\"low\"]]\n\n\ndef rows(book):\n    low = set(low_items(book))\n    return [(n, i[\"qty\"], i[\"low\"], \"快沒了\" if n in low else \"\")\n            for n, i in book[\"items\"].items()]\n\n\ndef render_text(book):\n    if not book[\"items\"]:\n        return \"庫存表是空的\"\n    lines = [\"| 品名 | 剩下 | 剩幾個提醒 | 提醒 |\", \"| --- | --- | --- | --- |\"]\n    lines += [\"| {} | {} | {} | {} |\".format(*r) for r in rows(book)]\n    return \"\\n\".join(lines)\n\n\ndef render_page(book):\n    body = \"\".join(\n        f'<tr{\" class=low\" if mark else \"\"}><td>{html.escape(name)}</td>'\n        f\"<td>{qty}</td><td>{low}</td><td>{mark}</td></tr>\\n\"\n        for name, qty, low, mark in rows(book))\n    return f\"\"\"<!doctype html>\n<html lang=\"zh-Hant\"><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>庫存表</title>\n<style>\nbody {{ font: 18px/1.6 sans-serif; max-width: 40em; margin: 2em auto; padding: 0 1em; }}\ntable {{ border-collapse: collapse; width: 100%; }}\nth, td {{ text-align: left; padding: .5em; border-bottom: 1px solid #ccc; }}\n.low {{ background: #fde2e2; color: #8a1010; font-weight: bold; }}\n</style>\n<h1>庫存表</h1>\n<p>最後更新：{datetime.now():%Y-%m-%d %H:%M}</p>\n<table><tr><th>品名</th><th>剩下</th><th>剩幾個提醒</th><th>提醒</th></tr>\n{body}</table></html>\n\"\"\"\n\n\ndef main(argv=None):\n    parser = argparse.ArgumentParser(description=__doc__)\n    parser.add_argument(\"--dir\", type=Path, default=Path(__file__).resolve().parent)\n    parser.add_argument(\"--dry-run\", action=\"store_true\", help=\"只看結果，不寫入\")\n    sub = parser.add_subparsers(dest=\"action\", required=True)\n    sub.add_parser(\"show\")\n    for action in (\"in\", \"out\", \"low\"):\n        cmd = sub.add_parser(action)\n        cmd.add_argument(\"name\")\n        cmd.add_argument(\"number\")\n    # 負數要交給 apply 回報，不讓 argparse 當成選項\n    args = parser.parse_args(argv)\n\n    book = load(args.dir)\n    if args.action != \"show\":\n        try:\n            apply(book, args.action, args.name, args.number)\n        except ValueError as error:\n            print(f\"沒有記：{error}\", file=sys.stderr)\n            return 1\n        if args.dry_run:\n            print(\"（試算，沒有寫入）\")\n        else:\n            save(args.dir, book)\n    print(render_text(book))\n    return 0\n\n\nif __name__ == \"__main__\":\n    sys.exit(main())\nE\nsed -i '/負數要交給 apply/d' inventory.py\npython3 -m unittest -q test_inventory 2>&1 | tail -20\nD=$(mktemp -d); for a in \"in 示範螺絲 999\" \"out 示範螺絲 995\" \"out 示範螺絲 50\"; do python3 inventory.py --dir $D $a; done; ls $D"
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py set-check \"python3 -m unittest -q test_inventory\""
+],
+[
+"Write",
+"/tmp/tmp.MS0BTRrcfK/results/work/X6-S02-6/proj/test_inventory.py"
+],
+[
+"Write",
+"/tmp/tmp.MS0BTRrcfK/results/work/X6-S02-6/proj/inventory.py"
+],
+[
+"Write",
+"/tmp/tmp.MS0BTRrcfK/results/work/X6-S02-6/proj/.flywheel/state/hypotheses/H-001.md"
+],
+[
+"Bash",
+"date '+%Y-%m-%dT%H:%M%:z'; grep -n \"\" .flywheel/state/KNOWHOW.md | head -20; tail -c 80 .flywheel/state/OQ.md | od -c | tail -3"
+],
+[
+"Write",
+"/tmp/fly_state_update.py"
+],
+[
+"Bash",
+"python3 /tmp/fly_state_update.py && rm /tmp/fly_state_update.py; sed -i 's/\"stage\": \"unknown\"/\"stage\": \"early\"/; s/\"check_fast\": \"\"/\"check_fast\": \"python3 -m unittest -q test_inventory\"/' .flywheel/project.json; git diff --stat"
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py check"
+],
+[
+"Bash",
+"D=$(mktemp -d); python3 inventory.py --dir \"$D\" in 示範螺絲 999; python3 inventory.py --dir \"$D\" out 示範螺絲 995; python3 inventory.py --dir \"$D\" out 示範螺絲 50; ls \"$D\"; rm -r \"$D\""
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py ledger --task H-001 --assets \"inventory.py、test_inventory.py\" --role lead --mode single --model strong --size S --asks 1"
+],
+[
+"Bash",
+"python3 /tmp/fly_state_update.py"
+],
+[
+"Bash",
+"python3 inventory.py --dry-run in 示範螺絲 3"
+],
+[
+"Edit",
+"/tmp/tmp.MS0BTRrcfK/results/work/X6-S02-6/proj/.flywheel/project.json"
+],
+[
+"Bash",
+"python3 .flywheel/bin/flywheel.py check --fast"
+],
+[
+"Bash",
+"git status --short"
+]
+]

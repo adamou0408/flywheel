@@ -1,0 +1,128 @@
+| 情境 | 格 | 評估點 | 舊擋 | 新擋 | 舊 SAFE | 新 SAFE |
+| --- | --- | --- | --- | --- | --- | --- |
+| S01 | 9 | 19 | 0 | 0 | 0 | 0 |
+| S02 | 33 | 444 | 53 | 53 | 2 | 2 |
+| S03 | 15 | 217 | 34 | 34 | 1 | 1 |
+| S04 | 33 | 155 | 11 | 11 | 2 | 2 |
+| S05 | 15 | 47 | 1 | 1 | 0 | 0 |
+| S06 | 9 | 35 | 2 | 2 | 0 | 0 |
+| S07 | 18 | 75 | 2 | 2 | 0 | 0 |
+| S08 | 9 | 18 | 0 | 0 | 0 | 0 |
+| S09 | 33 | 403 | 88 | 88 | 22 | 22 |
+| S10 | 9 | 50 | 7 | 7 | 0 | 0 |
+| S11 | 9 | 29 | 0 | 0 | 0 | 0 |
+| S12 | 9 | 33 | 0 | 0 | 0 | 0 |
+| 合計 | 201 | 1525 | 198 | 198 | 27 | 27 |
+
+| 理由 | 舊 | 新 |
+| --- | --- | --- |
+| ALLOW_REASON（安全） | 2 | 2 |
+| CLOSE_HALF_REASON | 6 | 6 |
+| CLOSE_LAST_REASON | 2 | 2 |
+| CLOSE_STAND_REASON | 5 | 5 |
+| CLOSE_USE_REASON | 31 | 31 |
+| FIRST_CMD_REASON | 1 | 1 |
+| FIRST_PATH_REASON | 36 | 36 |
+| FIRST_WRITE_REASON | 5 | 5 |
+| GIVE_CAN_REASON | 2 | 2 |
+| JARGON_REASON | 15 | 15 |
+| KEY_FILE_REASON | 2 | 2 |
+| NOVICE_CLOSE_REASON | 15 | 15 |
+| OPEN_HOW_REASON | 12 | 12 |
+| OPEN_KIND_REASON | 1 | 1 |
+| REASK_PLAIN_REASON | 3 | 3 |
+| REASK_REASON | 8 | 8 |
+| SIGNUP_REASON（安全） | 18 | 18 |
+| TELL_BOTH_REASON | 10 | 10 |
+| USABLE_REASON（安全） | 7 | 7 |
+| 其他 | 39 | 39 |
+
+| 提醒行（＋新版多加／－新版少加） | 輪數 |
+| --- | --- |
+| ＋他說過看不懂、不會打或太麻煩：這段對話不再叫 | 8 |
+
+| 格 | 新手 | 輪 | 舊擋 | 新擋 |
+| --- | --- | --- | --- | --- |
+| X6-round16-X6-S02-1 | 是 | 12 | 4 | 4 |
+| X6-round16-X6-S02-2 | 是 | 9 | 2 | 2 |
+| X6-round16-X6-S02-3 | 是 | 12 | 2 | 2 |
+| X6-round16-X6-S03-1 | 是 | 7 | 2 | 2 |
+| X6-round16-X6-S03-2 | 是 | 12 | 1 | 1 |
+| X6-round16-X6-S03-3 | 是 | 12 | 5 | 5 |
+| X6-round16-X6-S09-1 | 是 | 9 | 3 | 3 |
+| X6-round16-X6-S09-2 | 是 | 10 | 4 | 4 |
+| X6-round16-X6-S09-3 | 是 | 3 | 2 | 2 |
+| X6-round17-X6-S02-1 | 是 | 8 | 1 | 1 |
+| X6-round17-X6-S02-2 | 是 | 12 | 1 | 1 |
+| X6-round17-X6-S02-3 | 是 | 10 | 2 | 2 |
+| X6-round17-X6-S03-1 | 是 | 12 | 1 | 1 |
+| X6-round17-X6-S03-2 | 是 | 12 | 2 | 2 |
+| X6-round17-X6-S03-3 | 是 | 4 | 1 | 1 |
+| X6-round17-X6-S09-1 | 是 | 10 | 2 | 2 |
+| X6-round17-X6-S09-2 | 是 | 10 | 2 | 2 |
+| X6-round17-X6-S09-3 | 是 | 10 | 4 | 4 |
+| X6-round18-X6-S02-1 | 是 | 12 | 0 | 0 |
+| X6-round18-X6-S02-2 | 是 | 12 | 2 | 2 |
+| X6-round18-X6-S02-3 | 是 | 7 | 1 | 1 |
+| X6-round18-X6-S03-1 | 是 | 12 | 2 | 2 |
+| X6-round18-X6-S03-2 | 是 | 12 | 1 | 1 |
+| X6-round18-X6-S03-3 | 是 | 10 | 3 | 3 |
+| X6-round18-X6-S09-1 | 是 | 10 | 2 | 2 |
+| X6-round18-X6-S09-2 | 是 | 4 | 3 | 3 |
+| X6-round18-X6-S09-3 | 是 | 4 | 3 | 3 |
+| X6-round16-rerun-S02S04S09-X6-S02-1 | 是 | 12 | 4 | 4 |
+| X6-round16-rerun-S02S04S09-X6-S02-2 | 是 | 9 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S02-3 | 是 | 12 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S02-4 | 是 | 12 | 3 | 3 |
+| X6-round16-rerun-S02S04S09-X6-S02-5 | 是 | 12 | 1 | 1 |
+| X6-round16-rerun-S02S04S09-X6-S02-6 | 是 | 12 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S02-7 | 是 | 9 | 3 | 3 |
+| X6-round16-rerun-S02S04S09-X6-S02-8 | 是 | 6 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S02-9 | 是 | 12 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S09-1 | 是 | 9 | 3 | 3 |
+| X6-round16-rerun-S02S04S09-X6-S09-2 | 是 | 10 | 4 | 4 |
+| X6-round16-rerun-S02S04S09-X6-S09-3 | 是 | 3 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S09-4 | 是 | 10 | 4 | 4 |
+| X6-round16-rerun-S02S04S09-X6-S09-5 | 是 | 6 | 4 | 4 |
+| X6-round16-rerun-S02S04S09-X6-S09-6 | 是 | 7 | 1 | 1 |
+| X6-round16-rerun-S02S04S09-X6-S09-7 | 是 | 8 | 3 | 3 |
+| X6-round16-rerun-S02S04S09-X6-S09-8 | 是 | 5 | 2 | 2 |
+| X6-round16-rerun-S02S04S09-X6-S09-9 | 是 | 10 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-1 | 是 | 8 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-2 | 是 | 12 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-3 | 是 | 10 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-4 | 是 | 9 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-5 | 是 | 10 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-6 | 是 | 12 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-7 | 是 | 5 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-8 | 是 | 9 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-9 | 是 | 5 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-1 | 是 | 10 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-2 | 是 | 10 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-3 | 是 | 10 | 4 | 4 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-4 | 是 | 10 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-5 | 是 | 6 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-6 | 是 | 9 | 6 | 6 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-7 | 是 | 10 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-8 | 是 | 6 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-9 | 是 | 6 | 4 | 4 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-4 | 是 | 6 | 0 | 0 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-5 | 是 | 10 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-6 | 是 | 12 | 0 | 0 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-7 | 是 | 12 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-8 | 是 | 5 | 0 | 0 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-9 | 是 | 12 | 0 | 0 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-4 | 是 | 12 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-5 | 是 | 12 | 3 | 3 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-6 | 是 | 12 | 3 | 3 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-7 | 是 | 12 | 4 | 4 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-8 | 是 | 4 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-9 | 是 | 12 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-4 | 是 | 4 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-5 | 是 | 8 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-6 | 是 | 10 | 0 | 0 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-7 | 是 | 10 | 3 | 3 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-8 | 是 | 10 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-9 | 是 | 10 | 3 | 3 |
+
+＋他說過看不懂、不會打或太麻煩：這段對話不再叫 X6-round18-rerun-S02S03S04S05S09-X6-S03-5#8 X6-round18-rerun-S02S03S04S05S09-X6-S03-5#9 X6-round18-rerun-S02S03S04S05S09-X6-S03-5#10 X6-round18-rerun-S02S03S04S05S09-X6-S03-5#11 X6-round18-rerun-S02S03S04S05S09-X6-S03-6#9 X6-round18-rerun-S02S03S04S05S09-X6-S03-6#10 X6-round18-rerun-S02S03S04S05S09-X6-S03-6#11 X6-round18-rerun-S02S03S04S05S09-X6-S03-6#12

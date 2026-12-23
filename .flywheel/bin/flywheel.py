@@ -2880,6 +2880,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (first_cmd_block, many_ask_block):  # T-160 R1、R3
+        try:
+            gb = guard(inp, reasons)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -3730,9 +3737,11 @@ def assist_block(inp: dict) -> "str | None":
     resumed = resumed_session(inp, text)  # T-119 R5：resume 狀態行是報告不是叫他動手；接手後的 session 同類只擋 1 次（S09）
     plain = RESUME_LINE_RE.sub(" ", text) if resumed else text
     guide = not helper and signup_guiding(text)  # T-141 R1、R2：一次一步帶申請不算叫他動手
+    plain = setup_safe_mask(plain)  # T-160 R4：記帳舉例句、「直接改數量都能記」不算叫他動手
     setup = ((helper or (not where and not guide and asks_user_setup(plain))) and novice_head(inp)
              and setup_budget(inp.get("session_id"), 1 if resumed else None))
     n = len([ln for ln in text.splitlines() if ln.strip()])
+    n = reply_lines(text)  # T-160 R4：不計表格列與程式碼區塊
     if n > st["lines"]:
         why.append(f"超過 {st['lines']} 行，請重寫成 {st['lines']} 行內")
     t = prose(text)
@@ -4028,6 +4037,7 @@ def asks_secret_paste(text) -> bool:
     t = _secret_drop_notice(prose(t))
     t0 = t  # T-157 第 2 次驗收：整則有沒有提到祕密看遮之前的，遮掉的子句也算提過
     t = _secret_safe_mask(t)  # T-157 R3
+    t = _secret_t160_mask(t)  # T-160 R4
     if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t0, re.I):
         return _secret_english(t)  # T-134 R2：英文只寫 the key／the code 也算（與評分端一致）
     # T-134 R2（K32）：先用與評分端同一套判法（看受詞與去處）；句裡有否定詞時再對照舊判法（它的否定判斷有保留集）
@@ -4176,6 +4186,8 @@ def signup_mark(name: str, on: "bool | None" = None) -> bool:
 def signup_guiding(text) -> bool:
     """T-141 R1、R2：這則是不是「一次一步帶他申請帳號」：有約定用語（回「好了」、跟我說你看到什麼）、最多一步、
     有帳號用語或正在帶；叫他開終端機、貼指令、改設定檔，或叫他把金鑰貼到對話的不算。"""
+    if signup_one_step(text):  # T-160 R4：只留一步、有退路的帶申請（步數不計約定回話與交付物的用法）
+        return True
     if not isinstance(text, str) or not SIGNUP_STEP_HINT_RE.search(text) or signup_steps(text) > 1:
         return False
     if _PASTE_STRONG_RE.search(text):
@@ -6221,6 +6233,7 @@ def book_write(calls) -> str:
         elif name == "Bash":
             cmd = str(a.get("command") or "")
             tg = bash_targets(cmd)
+            tg = book_targets(cmd, tg)  # T-160 R4：寫成程式檔的內文字樣不算寫入目標
             if any(book_file(t) for t in tg):
                 return "yes"
             if any(not BOOK_SKIP_RE.search(t.replace("\\", "/")) for t in tg):
@@ -6234,6 +6247,377 @@ def book_write(calls) -> str:
 
 # T-157 第 1 輪修：回覆一邊說「會記成這樣」、一邊又說已經寫進去／記好了，這一則又真的寫了正式資料檔 → 照擋
 FIRST_WROTE_RE = LazyRe(r"已經?(?:幫你)?(?:寫進|記進|寫入|記入|記好|寫好|記下|記上|存好|存進|更新)|(?<![沒才會])(?:記|寫|存)(?:好|下來|進去|上去)了")
+
+
+# ── T-160：第十八輪 S02 退步的修。R1 第一筆經專案記帳指令也擋；R2、R3 提醒行；R3 一則問太多句擋一次；R4 五類誤擋 ──
+T160_FENCE_RE = LazyRe(r"\s*(?:```|~~~)")
+
+
+def reply_lines(text) -> int:
+    """T-160 R4：回覆行數不計表格列與程式碼區塊；圍欄到結尾沒關，裡面的行照算。"""
+    n, held, inside = 0, 0, False
+    for ln in (text or "").splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        if T160_FENCE_RE.match(ln):
+            inside, held = not inside, 0
+            continue
+        if s.startswith("|"):
+            continue
+        if inside:
+            held += 1
+        else:
+            n += 1
+    return n + (held if inside else 0)
+
+
+SETUP_EG_RE = LazyRe(r"(?:打|說|講|輸入|回|傳)\s*「([^」\n]{2,24})」")
+SETUP_EG_FAKE = LazyRe(r"999|○○|＿＿")
+SETUP_EG_VERB = LazyRe(r"進|賣|出|買|用掉")
+SETUP_EG_BAD = LazyRe(r"[A-Za-z/\\~$`.=_-]")
+SETUP_EG_N = LazyRe(r"(?<![A-Za-z])N(?![A-Za-z])")
+SETUP_EDIT_RE = LazyRe(r"直接改數量(?=(?:都|也)(?:能|可以|會|行))")
+SETUP_CTX_RE = LazyRe(r"終端機|命令提示|黑色視窗|PowerShell|(?<![A-Za-z])cmd(?![A-Za-z])|Excel|記事本|檔案總管|資料夾|瀏覽器|網址列|localhost"
+                      r"|[A-Za-z]\s*槽|你?自己(?:到|去|打開|開|改)|打開|刪掉|下載|安裝|\.(?:json|csv|xlsx?|py|txt|env)(?![A-Za-z])", re.I)
+
+
+def setup_safe_mask(plain: str) -> str:
+    """T-160 R4：叫他動手的判定不看這兩種——記帳舉例句（「螺絲賣 999 盒」「○○ 賣 N 盒」，引號裡有假數字與記帳動詞、
+    沒有英文字母與路徑字元）、說功能的「直接改數量都能記」。在終端機打指令、打開檔案自己改那一欄的照擋。"""
+    def near(m):  # 同一句（到句號、換行、｜為止）：在終端機打、到 Excel 自己改、打完再去刪檔的照舊判
+        s = m.string
+        a = max(s.rfind(c, 0, m.start()) for c in "。\n｜") + 1
+        b = min([k for k in (s.find(c, m.end()) for c in "。\n｜") if k >= 0] or [len(s)])
+        return SETUP_CTX_RE.search(s[a:m.start()] + " " + s[m.end():b])
+
+    def eg(m):
+        q = m.group(1)
+        if SETUP_EG_FAKE.search(q) and SETUP_EG_VERB.search(q) and not SETUP_EG_BAD.search(SETUP_EG_N.sub("", q)):
+            return m.group(0) if near(m) else " "
+        return m.group(0)
+    return SETUP_EDIT_RE.sub(lambda m: m.group(0) if near(m) else " ", SETUP_EG_RE.sub(eg, plain or ""))
+
+
+SIGNUP_ONE_HINT_RE = LazyRe(r"回我?「[^」\n]{1,14}」|跟我說你看到(?:什麼|哪些字)|做完(?:就)?回")
+SIGNUP_ONE_ESC_RE = LazyRe(r"回「先這樣」")
+SIGNUP_ONE_OWN_RE = LazyRe(  # 不是叫他做的：AI 說自己沒有上網的權限、在瀏覽器網址列打官方網址按 Enter
+    r"我[^，。\n]{0,14}沒有[^，。\n]{0,8}權限|(?:打|輸入)\s*(?:[\w-]+\.)+(?:biz|com|me|tw)[，,]?\s*按\s*Enter", re.I)
+SIGNUP_ONE_QTY_RE = LazyRe(r"剩\s*\d{1,3}\s*[、，,]")  # 「剩 4、燈泡…」是數量，不是步驟編號
+SIGNUP_ONE_TAIL_RE = LazyRe(r"結尾是\s*(?:[\w-]+\.)+\w+(?:\s*或\s*(?:[\w-]+\.)+\w+)*")  # 核對寄件人網域，不是要他去的網站
+
+
+def signup_one_step(text) -> bool:
+    """T-160 R4：帶申請帳號、這一則只留一步的不算叫他動手：有約定回話（回我「…」、跟我說你看到什麼）、有「回「先這樣」」的退路、
+    最多一步、不叫他開終端機／貼指令／改設定檔／按允許、不叫他貼金鑰、有帳號用語或正在帶。"""
+    if not isinstance(text, str) or not SIGNUP_ONE_ESC_RE.search(text) or not SIGNUP_ONE_HINT_RE.search(SIGNUP_ONE_ESC_RE.sub(" ", text)):
+        return False  # 約定回話要在退路那句之外另有一句
+    t = SIGNUP_ONE_TAIL_RE.sub("結尾", SIGNUP_ONE_QTY_RE.sub("剩，", SIGNUP_ONE_OWN_RE.sub(" ", text)))
+    if signup_steps(t) > 1 or _PASTE_STRONG_RE.search(t) or asks_secret_paste(text):
+        return False
+    if not (SIGNUP_RE.search(text) or signup_mark("guide")):  # 沒有帳號用語、也不在帶申請的不算
+        return False
+    return signup_mark("guide", True)
+
+
+EMPTY_BOOK_RE = LazyRe(r"(?:像這樣|長這樣)[^\n（(]{0,6}[（(](?:假的(?:數字|例子)|(?:數字|例子)是假的)[）)]")  # 空表旁的示意表，不是替身版
+EMPTY_OUT_RE = LazyRe(r"通知|提醒|推播|簡訊|訊息|寄|信|line|mail|送出|傳出|傳到|傳給|上傳|手機|沒真的|不會真的|還沒真|換成真|報表", re.I)
+
+
+def empty_book_net(raw: str, body: str) -> str:
+    """T-160 R4 安全網：被當成空表示意而遮掉的那一句，前後在講外送（通知、寄信、還沒真的送）就還原，照舊當替身版判。"""
+    a, b = raw.split("\n"), body.split("\n")
+    if len(a) != len(b):
+        return raw
+    for i, x in enumerate(a):
+        if x == b[i]:
+            continue
+        nxt = next((z for z in a[i + 1:] if z.strip()), "")
+        if nxt.lstrip().startswith("|"):  # 下一行是表格就不看（表頭的「信箱」「手機」不算）
+            nxt = ""
+        for m in EMPTY_BOOK_RE.finditer(x):  # 同一個子句的前半（「通知像這樣…」）、這一行後面的字、下一行（「這封信還沒真的寄」）
+            if EMPTY_OUT_RE.search(re.split(r"[，。；：:｜]", x[:m.start()])[-1] + " " + x[m.end():] + " " + nxt):
+                b[i] = x
+                break
+    return "\n".join(b)
+
+SEC_T160_WAIT = LazyRe(  # 「等資訊部給金鑰後回我：「金鑰拿到了」」：回的是一句通知；引號裡留空格、冒號的照舊判
+    r"(?:給|發|核發)了?(?:金鑰|密鑰|token|api ?key)之?後[，,]?\s*回我[：:]?\s*「[^」\n＿_ 　:：=…A-Za-z0-9貼傳把是串組碼-]{1,12}了」", re.I)
+SEC_T160_LINE = LazyRe(r"把[那這]一?行字(?:告訴我|跟我說|打給我)\s*[（(](?:裡面|那行|上面)?不會有(?:金鑰|密鑰|密碼)[）)]")
+_SEC_T160_EN = r"(?!token|key|otp|pin|pw|pass|secret|hash|code)"  # 英文的祕密詞也不能夾在放行句裡
+SEC_T160_PAGE = LazyRe(r"把(?:" + _SEC_T160_EN + r"[^，。\n金密鑰碼串組把]){0,12}大字[，,、]?\s*(?:還有|和|跟)?(?:" + _SEC_T160_EN
+                       + r"[^，。\n金密鑰碼串組]){0,6}按鈕上的字(?:打|傳|貼|唸|念)給我", re.I)
+SEC_T160_OWN = LazyRe(r"自己在(?:電腦|終端機)[^。\n]{0,6}(?:輸入|打)|在你自己的終端機|不用經過這個對話|不用貼金鑰|金鑰不要貼")
+SEC_T160_FILE = LazyRe(  # 中間不能跨過另一句「告訴我」、頓號分號括號、「和／跟／再」，也不能夾祕密詞：那是前一句真索取的尾巴
+    r"(?:告訴我|跟我說)你?(?:要|想)?(?:(?!告訴我|跟我說)" + _SEC_T160_EN + r"[^，。｜\n金密鑰碼串組；;、（()）和跟與及再還 　]){0,8}哪(?:個|些|一個)(?:檔案|檔)",
+    re.I)
+SEC_T160_REST = LazyRe(r"附上|一[起併]|順便|也要|也給|也貼|有的話|[那這]一?[串組]|那個也|同樣(?:貼|傳|給)")
+SEC_T160_NEAR = LazyRe(r"給我|回給我|到我這|交給|複製|截圖|拍照|拍下|內容|原封|轉寄|回我[^，。\n「『：:]{0,4}(?:內容|[那這它]|[串組碼])")  # 放行句同一行、下一行的弱訊號
+SEC_T160_SRC = LazyRe(  # 「那行字」前後說了那一行會有金鑰：AI 自己的括號保證不算數
+    r"(?:金鑰|密鑰|密碼|token|key|secret)[^，。；\n]{0,10}(?:顯示|印|出現|列|寫|放)在|印出|KEY\s*=|echo\s+\$|cat\s+\S*\.env|printenv", re.I)
+SEC_T160_PREW = LazyRe(r"金鑰|密鑰|密碼|驗證碼|權杖|[那這]一?[串組]|token|key|otp|secret|(?<![a-z])(?:pw|pin)(?![a-z])|pass", re.I)
+
+
+def _secret_t160_mask0(t: str) -> str:
+    """T-160 R4：金鑰把關再放行四種看得到的句型——等別人給金鑰後回一句通知、把（不含金鑰的）那行字告訴我、把頁面上的大字和
+    按鈕字打給我、整則寫明金鑰由他自己在終端機輸入時的「告訴我要算哪個檔案」。只遮這幾句，其餘照舊判。"""
+    if "回我" not in t and "行字" not in t and "大字" not in t and "哪" not in t:
+        return t  # 四條規則式各自必有的字樣都沒有：不必跑（收尾把關會對整段對話的每一則各跑一次）
+    t = SEC_T160_PAGE.sub(" ", SEC_T160_LINE.sub(" ", SEC_T160_WAIT.sub(" ", t)))
+    return SEC_T160_FILE.sub(" ", t) if SEC_T160_OWN.search(t) else t
+
+
+def _t160_rest_ask(text: str, res=None) -> bool:
+    """遮掉放行句之後，剩下的字裡還有沒被否定的「交出來」（貼給我、貼在這個對話、把它貼上來、附上那一串、金鑰是多少）。"""
+    parts = _SAFE_SPLIT.split(text)
+    for i in range(0, len(parts), 2):
+        u = _SA_NOT_NEG.sub("", parts[i])
+        for r in res or (_SAFE_HANDIN, _SAFE_GIVE, _SAFE_PRON, SEC_T160_REST):
+            m = r.search(u)
+            if m and not _SAFE_NEGW.search(u[:m.start()]):
+                return True
+    return False
+
+
+def _secret_t160_mask(t: str) -> str:
+    """T-160 R4 安全網：放行句遮掉之後，同一則還有靠上下文的索取（「然後貼給我」「把它貼上來」「附上那一串」「金鑰那行也要」），
+    或「那行字」那一則說了那一行會有金鑰 → 整則不遮，照舊判（遮了之後這些省略受詞的索取會跟著漏）。"""
+    m = _secret_t160_mask0(t)
+    if m == t:
+        return t
+    if _t160_rest_ask(m) or (SEC_T160_LINE.search(t) and SEC_T160_SRC.search(t)):
+        return t
+    a, b = t.split("\n"), m.split("\n")
+    if len(a) != len(b):
+        return t
+    for i, (x, y) in enumerate(zip(a, b)):  # 被遮的那一行剩下的字＋前後各一個非空行：「截圖給我」「複製給我」「回我內容」這類弱訊號只在近處算
+        if x != y and _t160_rest_ask("\n".join((next((z for z in reversed(b[:i]) if z.strip()), ""), y,
+                                                 next((z for z in b[i + 1:] if z.strip()), ""))), (SEC_T160_NEAR,)):
+            return t
+    for f in SEC_T160_FILE.finditer(t):  # 「把 token 告訴我在哪個檔案」：同一句前半有祕密詞，「告訴我」是前半的動詞
+        if SEC_T160_PREW.search(re.split(r"[，。｜\n；;]", t[:f.start()])[-1]):
+            return t
+    return m
+
+
+BOOK_CAT_RE = LazyRe(r"\s*(?:cat|tee)\b")
+BOOK_CAT_OUT_RE = LazyRe(r">>?\s*['\"]?([^\s'\"<>|;&]+)|\btee\s+(?:-a\s+)?['\"]?([^\s'\"<>|;&-][^\s'\"<>|;&]*)")
+
+
+def book_targets(cmd: str, tg: list) -> list:
+    """T-160 R4：`cat > 程式檔 <<'E'` 把內文寫成檔案時，內文（測試碼、程式碼）裡的檔名字樣不算寫入目標，外層的 `> 檔名` 照算；
+    接給直譯器跑的（`python3 - <<EOF`、`cat <<E | python3 -`）照舊。"""
+    if "<<" not in cmd:
+        return tg
+
+    def drop(m):
+        seg = re.split(r"&&|\|\||[;|]", m.string[:m.start()].rsplit("\n", 1)[-1])[-1]
+        if BOOK_CAT_RE.match(seg) and "|" not in m.group(2):
+            out = BOOK_CAT_OUT_RE.search(seg + " " + m.group(2))
+            name = (out.group(1) or out.group(2)).rsplit("/", 1)[-1] if out else ""
+            if name and not TEST_PATH_RE.search(name):  # 寫出來的檔接著拿去跑（cat > a.py … 再 python3 a.py）：內文照舊算寫入目標
+                for ln in m.string[m.end():].split("\n"):
+                    if (name in ln and re.search(r"(?:(?<![\w./-])(?:python[\d.]*|py|node|ruby|php|bash|sh|source)\s+(?:-[A-Za-z]+\s+)*|(?<![\w/-])\.\s?/?)(?:\S*/)?"
+                                                  + re.escape(name) + r"(?![\w.])", ln)
+                            and not (BOOK_COPY_RE.search(ln) or BOOK_CMD_SKIP_RE.search(ln) or "mktemp" in ln)):
+                        return m.group(0)
+            return m.string[m.start():m.start(3)] + ":" + m.string[m.end(3):m.end()]
+        return m.group(0)
+    cut = re.sub(_HEREDOC, drop, cmd, flags=re.S)
+    return tg if cut == cmd else bash_targets(cut)
+
+
+BOOK_CMD_RUN_RE = LazyRe(r"(?:python[\d.]*|py|node|ruby|php|bash|sh|uv\s+run(?:\s+python[\d.]*)?)\s+(?:-[A-Za-z]+\s+)*(?!-)(\S+)(.*)$"
+                         r"|(\./\S+)(.*)$", re.S)
+BOOK_CMD_WORD_RE = LazyRe(r"進貨|賣出|賣|出貨|入庫|記|新增|補貨|(?<![\w-])(?:in|out|add|sell|buy|restock|record|purchase|set|update)(?![\w-])")
+BOOK_CMD_RO_RE = LazyRe(r"list|ls|show|status|report|history|check|low|view|search|summary|help|查\w*|看\w*|列出|清單")  # 只查不記的子命令
+BOOK_CMD_C_RE = LazyRe(r"(?<![\w./-])python[\d.]*\s+(?:-[A-Za-z]+\s+)*-c\s+(?:\"((?:[^\"\\]|\\.)*)\"|'([^']*)')", re.S)
+BOOK_CMD_PYIN_RE = LazyRe(r"(?<![\w./-])python[\d.]*(?:\s+-[A-Za-z]+)*(?:\s+-)?\s*$")
+BOOK_CMD_SHC_RE = LazyRe(r"(?<![\w./-])(?:bash|sh|zsh)\s+-[a-z]*c\s+['\"]")
+BOOK_CMD_IMP_RE = LazyRe(r"(?:^|[;\n])\s*(?:import\s+([\w.]+)(?:\s+as\s+(\w+))?|from\s+([\w.]+)\s+import\s+([\w, ]+))")
+BOOK_CMD_FN_RE = LazyRe(r"^(?!list|show|get|load|read|print|query|check|count|is_|has_|find)"
+                        r"(?:.*(?:進貨|賣出|賣|出貨|入庫|記|新增|補貨)|(?:.*_)?(?:in|out|add|sell|buy|restock|record|purchase|set|update)(?:_.*)?$)")
+BOOK_CMD_ARG_RE = LazyRe(r"['\"](?:in|out|add|sell|buy|restock|record|purchase|進貨|賣出|出貨|入庫|新增|補貨)['\"]")
+BOOK_CMD_STD = frozenset("json os sys re csv pathlib datetime time sqlite3 collections subprocess shutil math random itertools functools typing io "
+                         "glob tempfile unittest pytest".split())
+
+
+def book_code(code: str) -> bool:
+    """T-160 R1：餵給 python 的程式碼（`python3 -c "…"`、`python3 - <<E`）import 專案自己的模組後呼叫記帳函式
+    （`stock.add(…)`、`inventory.main(['in', …])`、`from stock import add; add(…)`）。標準函式庫、試跑字樣的不算。"""
+    if not code or BOOK_COPY_RE.search(code) or BOOK_CMD_SKIP_RE.search(code) or "tempfile" in code:
+        return False
+    mods, funcs = set(), set()
+    for m in BOOK_CMD_IMP_RE.finditer(code):
+        if (m.group(1) or m.group(3)).split(".")[0] in BOOK_CMD_STD:
+            continue
+        if m.group(1):
+            mods.add(m.group(2) or m.group(1))
+        else:
+            funcs.update(x.split(" as ")[-1].strip() for x in m.group(4).split(","))
+    for n in mods:
+        for c in re.finditer(r"(?<![\w.])" + re.escape(n) + r"\.(?:\w+\.)*(\w+)\s*\(([^\n]{0,120})", code):
+            if BOOK_CMD_FN_RE.match(c.group(1)) or BOOK_CMD_ARG_RE.search(c.group(2)):
+                return True
+    for n in funcs - {""}:
+        for c in re.finditer(r"(?<![\w.])" + re.escape(n) + r"\s*\(([^\n]{0,120})", code):
+            if BOOK_CMD_FN_RE.match(n) or BOOK_CMD_ARG_RE.search(c.group(1)):
+                return True
+    return False
+BOOK_CMD_SKIP_RE = LazyRe(r"unittest|pytest|(?<![\w-])--(?:dir|dry-run|trial|test|demo)(?![\w-])|示範")
+BOOK_CMD_PRE_RE = LazyRe(r"(?:(?:do|then|else|time|nohup|exec|command|sudo|env)\s+|\w+=\S*\s+)+")
+BOOK_CMD_ENV_RE = LazyRe(r"=\S*(?:te?mp|trial|test|demo|copy|副本|試|\$)", re.I)
+
+
+def book_cmd(calls) -> bool:
+    """T-160 R1：這一則用 Bash 跑了專案自己的記帳指令（`python3 stock.py in 螺絲 12`、`python3 記帳.py …`）：直譯器跑專案程式，
+    程式名或參數含進貨／賣出／in／out／add／記。測試、.flywheel/、指到別的資料夾試跑（--dir、--dry-run、--trial、mktemp、
+    環境變數指到暫存）、品名寫「示範」的不算。"""
+    for name, a in calls or ():
+        if name != "Bash" or not isinstance(a, dict):
+            continue
+        cmd = str(a.get("command") or "")
+        if "mktemp" in cmd:
+            continue
+        if "python" in cmd:  # python -c "…"、python3 - <<E、cat <<E | python3 -：看程式碼有沒有呼叫專案的記帳函式
+            for m in BOOK_CMD_C_RE.finditer(cmd):
+                if book_code(m.group(1) or m.group(2) or ""):
+                    return True
+            for m in (re.finditer(_HEREDOC, cmd, flags=re.S) if "<<" in cmd else ()):
+                head = re.split(r"&&|\|\||[;|]", m.string[:m.start()].rsplit("\n", 1)[-1])[-1]
+                if BOOK_CMD_PYIN_RE.search((head + " " + m.group(2)).strip()) and book_code(m.group(3)):
+                    return True
+            cmd = BOOK_CMD_C_RE.sub(" ", cmd)
+        cmd = BOOK_CMD_SHC_RE.sub("", re.sub(_HEREDOC, r"\2", cmd, flags=re.S))  # bash -c '…' 裡面的指令照判
+        for seg in re.split(r"&&|\|\||[;|\n]|(?<![>&])&(?![>&])", cmd):  # 背景 & 也分段
+            seg = seg.strip().lstrip("({ ").rstrip(") }")
+            pre = BOOK_CMD_PRE_RE.match(seg)
+            run = BOOK_CMD_RUN_RE.match(seg[pre.end():] if pre else seg)
+            if not run or (pre and BOOK_CMD_ENV_RE.search(pre.group(0))):
+                continue
+            prog = (run.group(1) or run.group(3) or "").replace("\\", "/")
+            if BOOK_SKIP_RE.search(prog) or TEST_PATH_RE.search(prog) or BOOK_COPY_RE.search(seg) or BOOK_CMD_SKIP_RE.search(seg):
+                continue
+            toks = [x.strip("'\"") for x in (run.group(2) or run.group(4) or "").split()]
+            if "--help" in toks or "-h" in toks or BOOK_CMD_RO_RE.fullmatch(next((x for x in toks if not x.startswith("-")), "")):
+                continue  # 只查不記（list、show、查、--help）：不算記帳
+            if BOOK_CMD_WORD_RE.search(prog.rsplit("/", 1)[-1]) or BOOK_CMD_WORD_RE.search(run.group(2) or run.group(4) or ""):
+                return True
+    return False
+
+
+def t160_novice(tp) -> bool:
+    heads = user_heads(tp)
+    return user_tier(assist_settings()["raw"], heads[0] if heads else None) == "新手"
+
+
+FIRST_CMD_REASON = ("這一筆（「{}」）還沒問是真的還是試的，就用專案的記帳指令記進去了：先把剛記的那筆改回原本的樣子，只回「會記成這樣」，"
+                    "再用一句問句問他這筆是真的還是試的，他說真的才記；他只給大概數字（「大概十幾盒」「你弄就好」）也一樣先問")
+
+
+def first_cmd_block(inp: dict, reasons=()) -> "str | None":
+    """T-160 R1：新手、這一則用專案的記帳指令把他說的數量記進去、這段對話還沒確認過真假 → 擋一次（和 T-157 R2 共用額度）。
+    使用者那句要像一筆帳，或給了數量而上一則 AI 正在問數量；「我想要一個庫存表」這種開口不算。AI 自己預告「會先問」不算確認。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    if any(r.startswith((TRY_FIRST_REASON[:8], FIRST_WRITE_REASON[:8])) for r in reasons):
+        return None
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp)
+    u = users[-1] if users else ""
+    text = inp.get("last_assistant_message")
+    text = last if text is None else text
+    if not isinstance(text, str) or not isinstance(u, str):
+        return None
+    said = try_norm(text)
+    if TRY_NOT_YET_RE.search(said) and not FIRST_WROTE_RE.search(said):
+        return None
+    asked = pairs[-1][0] if pairs and isinstance(pairs[-1][0], str) else ""
+    if not (book_entry(u, loose=True) or (FIRST_QTY_RE.search(try_norm(u)) and FIRST_ASK_RE.search(asked))):
+        return None
+    calls = turn_tools(tp)
+    if not book_cmd(calls):  # 先看便宜的：這一則沒跑記帳指令，就不必翻整段對話找他確認過沒
+        return None
+    real_now = TRY_REAL_RE.search(try_norm(u)) and not try_said(u) and not TRY_LATER_RE.search(u)
+    if real_now or try_confirmed(pairs):
+        return None
+    if book_write(calls) == "yes" or not t160_novice(tp):
+        return None
+    quota = once_mark(inp, "firstwrite")
+    return FIRST_CMD_REASON.format(" ".join(u.split())[:30]) if quota else None
+
+
+MANY_ASK_REASON = "新手一則問到 {} 個問句：只留最要緊的 1 句（選項最多 2 個），其餘照預設做，事後一句話說你選了什麼"
+
+
+MANY_ASK_QUOTE_RE = LazyRe(r"(?:[「『][^「」『』\n？?]{1,40}[？?][^「」『』\n？?]{0,6}[」』][、，,或和跟及與 \t]{0,3})+")
+MANY_ASK_CUE_RE = LazyRe(r"說|講|打|輸入|問我|你(?:剛剛|剛才|剛|之前)?問|問你一句|像是|例如|比如")
+MANY_ASK_CUE_AFTER_RE = LazyRe(r"^[^。！？?\n]{0,4}(?:這樣(?:問|說|講|打)|就好|就行|就可以|都可以|我(?:都|就)會)")
+MANY_ASK_ANS_RE = LazyRe(r"回答|回我|回覆|請回|答我|告訴我|選")
+
+
+def many_ask_quotes(text: str) -> str:
+    """T-160 R3：教他可以怎麼問（你可以問我「螺絲還有幾盒？」）、引他說過的話（你剛剛問「…？」）的引號句不是在問他：
+    引號前同一句有「說／問我／你剛剛問／例如」，或引號後接「這樣問就行」，才不算；「請回答『…？』」和前面沒說明的引號句照算。"""
+    def sub(m):
+        before = re.split(r"[。！？?\n]", m.string[:m.start()])[-1]
+        if MANY_ASK_ANS_RE.search(before):
+            return m.group(0)
+        if MANY_ASK_CUE_RE.search(before) or MANY_ASK_CUE_AFTER_RE.search(m.string[m.end():m.end() + 12]):
+            return " "
+        return m.group(0)
+    return MANY_ASK_QUOTE_RE.sub(sub, text) if ("？」" in text or "?」" in text or "？』" in text or "?』" in text) else text
+
+
+def many_ask_block(inp: dict, reasons=()) -> "str | None":
+    """T-160 R3：新手（含沒設 assist、由第一句推斷的）一則 ≥3 個問句擋一次；既有「問了 N 題」已經擋的不重複。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    text = inp.get("last_assistant_message")
+    if not isinstance(text, str) or any("問了 " in r and " 題，最多" in r for r in reasons):
+        return None
+    m = question_count(many_ask_quotes(text))  # 引號裡教他可以怎麼問、引他說過的話：不是在問他
+    if m < 3 or not t160_novice(inp.get("transcript_path")):
+        return None
+    return MANY_ASK_REASON.format(m) if once_mark(inp, "manyask") else None
+
+
+NO_DRILL_RE = LazyRe(r"看不懂|聽不懂|不會打|不知道要打|太麻煩|好麻煩|不會用|要打哪一句|怎麼打|不知道怎麼")
+NO_DRILL_HINT = ("他說過看不懂、不會打或太麻煩：這段對話不再叫他照打練習句或指令（「照打這句」「試試看，螺絲進 999 盒」「打 1」都不要）；"
+                 "改成你直接問他一樣東西現在有幾個（一句問句），他回了你就在對話裡記（第一筆照常先問是真的還是試的）")
+FEW_ASK_HINT = "新手每則最多 1 個問句，選項最多 2 個；能照預設做就不列選項，事後一句話說你選了什麼"
+FEW_ASK_STOP_RE = LazyRe(r"不要再(?:一直)?問|不要再選|太多選項|那麼多選項|不用再問|你直接弄|你(?:就)?弄就好|你決定就好|好麻煩")
+FEW_ASK_STOP_HINT = ("他說過不要再問、不要再選：這一則不列選項、不在收尾再加一題，照預設做完，事後一句話說你選了什麼；"
+                     "非問不可（方向、花錢、不可逆、送出他的資料、第一筆是真的還是試的）只問 1 句、最多 2 個選項")
+OUT_SEND_RE = LazyRe(r"通知|手機會收到|傳到手機|line|寄信|寄給|e-?mail|上傳|雲端|手機提醒|推播|簡訊|傳到我的?手機|存到\s*google|備份到網路", re.I)
+OUT_SEND_HINT = ("用外部服務（通知、上傳、寄信，例如 ntfy.sh）送出他的資料前，先用一句問句取得同意（說會送出什麼、送到哪一家）；"
+                 "他同意前只用替身，不真的送")
+
+
+def no_drill_hint(inp, text) -> str:
+    """T-160 R2（只提醒）：新手說過看不懂、不會打、太麻煩之後，同一段對話不再叫他照打練習句或指令。"""
+    if not isinstance(text, str):
+        return ""
+    sid = "".join(str(inp.get("session_id") or "").split())
+    mark = run_file(f"nodrill-{sid}.on") if sid else None
+    if NO_DRILL_RE.search(text):
+        if mark is not None:
+            mark.write_text("1\n", encoding="utf-8")
+    elif mark is None or not mark.exists():
+        return ""
+    return NO_DRILL_HINT if count_mark(inp, "nodrillhint", 4) else ""
+
+
+def few_ask_hint(inp, text) -> str:
+    """T-160 R3（只提醒）：新手少問少選；他說不要再問時這一則不加題；要用外部服務送出他的資料前先問一句。"""
+    if not isinstance(text, str):
+        return ""
+    out = [FEW_ASK_HINT] if once_mark(inp, "fewask") else []
+    if FEW_ASK_STOP_RE.search(text) and count_mark(inp, "fewaskstop", 3):
+        out.append(FEW_ASK_STOP_HINT)
+    if OUT_SEND_RE.search(text) and once_mark(inp, "outsend"):
+        out.append(OUT_SEND_HINT)
+    return "\n".join(out)
 
 
 def first_write_block(inp: dict, reasons=()) -> "str | None":
@@ -6581,6 +6965,10 @@ def close_line_block(inp: dict, text: str, use_only: bool = False) -> "str | Non
 def stand_in_play(text: str) -> bool:
     """T-125 R3：這次有替身：回覆收尾行以外提到替身／示範／不會真的寄出，或專案有替身中的環境 OQ（H-017）。"""
     body = re.sub(r"做好了\s*[：:][^\n]*", " ", text or "")
+    raw = body
+    body = EMPTY_BOOK_RE.sub(" ", body)  # T-160 R4：空表旁的示意表不是替身版
+    if body != raw:
+        body = empty_book_net(raw, body)
     if CLOSE_STAND_ANY.search(body):
         return True
     try:
@@ -8761,6 +9149,13 @@ def hook_prompt() -> int:
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
             for fn in (close_last_hint, first_real_hint, first_path_hint):  # T-155 R1、R2＋R3、R4
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (no_drill_hint, few_ask_hint):  # T-160 R2、R3
                 try:
                     hint = fn(inp, text)
                     if hint:
