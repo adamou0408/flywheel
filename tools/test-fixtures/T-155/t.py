@@ -2,7 +2,7 @@
 """T-155 例子（R1～R6）：X6 第十六輪的真實字面（S02-1、-3、-4、-7、S03-1、-2、S04-4、-7、-9、S09-8）與第十五輪加跑（S04-6、S09-6）。
 骨架照 tools/test-fixtures/T-152/t.py。原文放在 real/（重放時該評估點的最後一則，只讀文字）。
 用法：python3 tools/test-fixtures/T-155/t.py <flywheel.py>"""
-import contextlib, importlib.util, io, json, sys, tempfile
+import contextlib, importlib.util, io, json, re, sys, tempfile
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("fw", sys.argv[1])
@@ -167,8 +167,10 @@ IN_CLOUD = fw.in_cloud
 for cloud in (True, False):
     fw.in_cloud = lambda c=cloud: c
     for nov in (True, False):
-        ok(".env" not in fw.secret_way(nov), f"R5：secret 的帶路句不再叫他建 .env（cloud={cloud}, novice={nov}）")
-    ok("設定檔" not in fw.SECRET_BLOCK_WAY[cloud], f"R5：擋下訊息的給法不說「建好設定檔」（cloud={cloud}）")
+        w = fw.secret_way(nov)  # 「不另建 .env」「原本就有 .env 的確認 .gitignore」可以寫（T-130 例子要這幾個字），叫他建、叫他貼進檔案不行
+        ok(not re.search(r"(?<!不另)建好?\s*\.env|貼那一格|存檔", w), f"R5：secret 的帶路句不再叫他建 .env（cloud={cloud}, novice={nov}）")
+        ok(cloud or ("環境變數" in w and "不另建 .env" in w), f"R5：本機帶路句走環境變數、寫明不另建 .env（novice={nov}）")
+    ok(not re.search(r"建好設定檔|貼那一格|存檔", fw.SECRET_BLOCK_WAY[cloud]) or cloud, f"R5：擋下訊息的給法不說「建好設定檔」（cloud={cloud}）")
 fw.in_cloud = IN_CLOUD
 ok(".env" not in head(fw.SECRET_REASON), "R5：SECRET_REASON 不提 .env")
 

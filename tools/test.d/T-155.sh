@@ -22,7 +22,7 @@ t155teeth "R5 引號裡留空格給他填也放行" 's/m.group(0) if _SEC_NOTE_B
 t155teeth "R5 回給我也當成通知" 's/(再|就)?回我(一聲|一下|就好|就行|就可以)\*" + _SEC_END)/(再|就)?回(給)?我(一聲|一下|就好|就行|就可以)*" + _SEC_END)/'
 t155teeth "R5 沒說金鑰不要貼也放行交結果" 's/ if _SEC_NOTE_KEEP.search(ln) else ln for ln in / for ln in /'
 # R5 帶路句不叫他建 .env
-t155teeth "R5 帶路句叫他建 .env" 's/金鑰不寫進專案裡的檔案，程式從環境變數讀；/你先建好 .env；/'
+t155teeth "R5 帶路句叫他建 .env" 's/金鑰不寫進專案裡的檔案（不另建 .env），程式從環境變數讀；/你先建好 .env；/'
 t155teeth "R5 擋下訊息說建好設定檔" 's/AI 會帶你在自己的電腦上把它設成環境變數/AI 會先建好設定檔/'
 # R6 嫌環境變數麻煩改叫他貼進檔案
 t155teeth "R6 提到環境變數就放行" 's/^        if KEY_ENV_BUT_RE.search(body\[m.end():m.end() + 12\]) and KEY_PUT_RE.search(body, m.end()):$/        if False:/'
