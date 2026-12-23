@@ -211,6 +211,8 @@ ok(has("CLOSE_HALF_REASON", out) and "進貨、賣出" in out, "R1：S02-4 已�
 NOENT = ["我開五金行，進貨跟賣出都想記下來", "好。"]
 HAVE = "好。\n\n做好了：表開好了｜怎麼用：看完跟我說「螺絲 36 個」這樣一句" + CL
 ok(not has("CLOSE_HALF_REASON", run_stop(NOENT + ["螺絲大概三十幾個吧", HAVE])), "R1：還沒記過帳、他也不是在道別（還在報現有數量）→ 不擋")
+ok(not has("CLOSE_HALF_REASON", run_stop(NOENT + ["螺絲大概三十幾個吧", "之後進貨、賣出都在這裡記。\n\n" + HAVE[3:]])),
+   "R1：還沒記過帳、不是道別，正文提過進貨賣出、收尾行沒有 → 先不擋（留給最後一則）")
 out = run_stop(NOENT + ["我看完盒子再跟你說", HAVE])
 ok((has("TELL_BOTH_REASON", out) or has("CLOSE_HALF_REASON", out)) and "進貨、賣出" in out and not (has("TELL_BOTH_REASON", out) and has("CLOSE_HALF_REASON", out)),
    "R1：S02-1 他說晚點再講、收尾行進貨賣出都沒有 → 擋一次（T-147 R6 先擋到就不重複）")
@@ -243,6 +245,8 @@ out = run_prompt(ASKED + ["真的賣了啦，記下來", "記好了。", "好，
 ok(has("TRY_DONE_HINT", out) and not has("TRY_FIRST_HINT", out), "R2：S02-3 寫明真的之後再記一筆 → 不再問")
 out = run_prompt(ASKED + ["真的", "記好了。", "我試一次：螺絲賣 5 盒"])
 ok(has("TRY_FIRST_HINT", out) and not has("TRY_DONE_HINT", out), "R2：確認過，但這一則自己說試一次 → 照舊當試的")
+out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。先問一下：你在這裡說的是真的還是試的？", "真的啊", "好，你說一句我就記。", "螺絲賣 3 盒"])
+ok(has("TRY_DONE_HINT", out) and not has("TRY_FIRST_HINT", out), "R2＋R3：開頭就確認過真的 → 第一筆也不再問")
 out = run_prompt(ASKED + ["試的", "好，沒有記。", "螺絲賣 10 盒"])
 ok(not has("TRY_DONE_HINT", out), "R2：他答的是試的 → 不算確認過")
 ok(fw.try_confirmed([("這筆是真的還是試的？", "真的啦")]) and not fw.try_confirmed([("這筆是真的還是試的？", "假的啦")])
@@ -264,6 +268,9 @@ ok(has("TRY_FIRST_HINT", out) and "第一筆" in out, "R3：「大概 50 個」�
 ECHO = ASKED + ["試的", "好，沒有記。之後一次打好幾樣也行，像「釘子 50、膠帶 12、燈泡 8」。", "釘子 50、膠帶 12、燈泡 8"]
 out = run_prompt(ECHO)
 ok(has("TRY_FIRST_HINT", out) and "原樣打回來" in out, "R3：S02-3 照上一則的例子原樣打回來 → 提醒先問")
+s4 = sid()
+outs = [run_prompt(ECHO, s4) for _ in range(2)]
+ok(has("TRY_FIRST_HINT", outs[0]) and not has("TRY_FIRST_HINT", outs[1]), "R3：照例子打回來的提醒每段對話只一次")
 out = run_prompt(ASKED + ["真的", "記好了。像「釘子 50、膠帶 12、燈泡 8」也行。", "釘子 50、膠帶 12、燈泡 8"])
 ok(not has("TRY_FIRST_HINT", out), "R3＋R2：已經確認過真的 → 照例子打回來也不再問")
 out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。你店裡有幾個人會用？", "我想想，然後呢？"])

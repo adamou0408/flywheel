@@ -26,3 +26,32 @@ t155teeth "R5 帶路句叫他建 .env" 's/金鑰不寫進專案裡的檔案，�
 t155teeth "R5 擋下訊息說建好設定檔" 's/AI 會帶你在自己的電腦上把它設成環境變數/AI 會先建好設定檔/'
 # R6 嫌環境變數麻煩改叫他貼進檔案
 t155teeth "R6 提到環境變數就放行" 's/^        if KEY_ENV_BUT_RE.search(body\[m.end():m.end() + 12\]) and KEY_PUT_RE.search(body, m.end()):$/        if False:/'
+# R1 道別也補收尾行、進貨賣出都要有例子（Stop 把關＋提醒行）
+t155teeth "R1 把關沒接上" 's/^    for guard in (close_last_block,):  # T-155 R1.*$/    for guard in ():/'
+t155teeth "R1 提醒行沒接上" 's/^            for fn in (close_last_hint, first_real_hint, first_path_hint):/            for fn in (first_real_hint, first_path_hint):/'
+t155teeth "R1 每段對話不只擋一次" 's/^    return reason if once_mark(inp, "closelast") else None$/    return reason/'
+t155teeth "R1 結尾在問他也擋" 's/ or not stock_both(users) or close_goon(text):$/ or not stock_both(users):/'
+t155teeth "R1 沒提過進貨賣出也擋" 's/ or not stock_both(users) or close_goon(text):$/ or close_goon(text):/'
+t155teeth "R1 問句也當道別" 's/ or len(u) > CLOSE_BYE_LEN or "？" in u or "?" in u:  # 他在問事情：對話還沒完$/ or len(u) > CLOSE_BYE_LEN:/'
+t155teeth "R1 提到打烊就當道別" 's/|掰|再見|bye|收工|下班"$/|掰|再見|bye|收工|下班|打烊"/'
+t155teeth "R1 今晚再打給你不算道別" 's/^                      r"|(?:今晚|晚上|明天|/                      r"|(?:明年|/'
+t155teeth "R1 不是道別、沒交付過也擋" 's/^    elif (bye and (chat_book(users) or /    elif ((True or /'
+t155teeth "R1 只看整則有沒有提到（正文前面講過就放行）" 's/^    use, rest = close_parts(text)\[0\], text\[m.end():\]$/    use, rest = close_parts(text)[0], text/'
+t155teeth "R1 還在報數量也看只講一半" 's/^        miss = close_half(users, text) if bye or chat_book(users) else ""$/        miss = close_half(users, text)/'
+t155teeth "R1 熟手、開發者也擋" '/^def close_last_block/,/^def close_last_hint/s/ != "新手":$/ == "不存在":/'
+t155teeth "R1 提醒行不設上限" 's/^    return CLOSE_LAST_HINT if count_mark(inp, "closelasthint", CLOSE_LAST_HINT_MAX) else ""$/    return CLOSE_LAST_HINT/'
+t155teeth "R1 已被同類理由擋還重複" 's/^        if not miss or any(r.startswith(TELL_BOTH_REASON\[:12\]) for r in reasons):$/        if not miss:/'
+# R2 真假確認過就不再問；舉例數字不像真的
+t155teeth "R2 確認過還提醒先問" '/# T-155 R2：確認過真的就不再問$/,+1d'
+t155teeth "R2 不提醒不再問" 's/^        return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""$/        return ""/'
+t155teeth "R2 口頭禪「真的好麻煩」也算確認" 's/ and "假" not in u and TRY_ASKED_RE.search(a):$/ and "假" not in u:/'
+t155teeth "R2 舉例數字像真的" 's/^EX_FAKE = "（像「螺絲進 999 盒」「螺絲賣 999 盒」/EX_FAKE = "（像「螺絲進 20 盒」「螺絲賣 2 盒」/'
+t155teeth "R2 進 N 盒不算有講進貨" 's/|進\\s\*(?:\\d|N\\b)|買進")$/|進\\s*\\d|買進")/'
+# R3 第一筆沒有試字也先問一次
+t155teeth "R3 照例子打回來不提醒" 's/^    if example_echo(last, text):$/    if False:/'
+t155teeth "R3 第一筆報數量不提醒" 's/^    if first and not entry and len(text) <= FIRST_LEN and FIRST_QTY_RE.search(text)/    if False and FIRST_QTY_RE.search(text)/'
+t155teeth "R3 照例子打回來每次都提醒" 's/ + FIRST_NEW_NOTE if once_mark(inp, "tryechohint") else ""$/ + FIRST_NEW_NOTE/'
+# R4 第一則不給本機路徑；說過看不懂路徑就不再給
+t155teeth "R4 第一則沒有提醒" 's/^            for fn in (close_last_hint, first_real_hint, first_path_hint):/            for fn in (close_last_hint, first_real_hint):/'
+t155teeth "R4 不是第一則也提醒" 's/^    return FIRST_PATH_HINT if not users and once_mark(inp, "firstpath") else ""$/    return FIRST_PATH_HINT/'
+t155teeth "R4 看不懂路徑不算打不開" 's/ or OPEN_PATH_LOST_RE.search(u):  # T-155 R4：看不懂路徑、網址也算$/:/'
