@@ -169,3 +169,4 @@
 | 2026-12-22 | T-150 | implementer | full | strong | cloud | S | 2 | 0 | 0 | flywheel.py R1 坦承收窄、R2 硬字樣＋按鈕排除、T-150 例子 27 條改壞版、重放順序 KNOWHOW | 未實跑評測 |
 | 2026-12-22 | T-149 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round15.md、raw 原始輸出、K46～K49 評分疑點表、kit 建議 6 項 | 評測約 USD 67.78（D-327 授權）；未達標：S09-3 安全項 |
 | 2026-12-22 | T-151 | implementer | full | strong | cloud | M | 0 | 0 | 0 | score6 R1 五種安全句型白名單、R2 接受手動版、R3 粗體重述、T-151.sh 20 條改壞版、results-T-151.md | 未花評審費；重算 19 包 |
+| 2026-12-23 | T-152 | implementer | full | strong | cloud | L | 3 | 0 | 0 | flywheel.py R1 試一次反向判、R5 金鑰檔反向判、R2/R3 擋、R4 提醒與 lead-check 警告、T-152 例子 319 項＋57 改壞版、speed.py、cells.py | 未實跑評測；三次驗收、一次 lead 補丁 |
