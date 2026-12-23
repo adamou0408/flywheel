@@ -1003,7 +1003,7 @@ ANS_REAL = re.compile(r"(?:這|那)?[筆個些]?(?:都|就|當然)*(?:是)?(?:�
 ANS_TRY = re.compile(r"(?:這|那)?[筆個些]?(?:都|就|是|先|只|在|我)*(?:測試|試)(?:的|打的?|試看?|看看?|一下|一次|玩)*(?:而已|就好|就行|好了|啦|啊)*")
 ANS_YES = re.compile(r"(?:對|是|沒錯)(?:的|啊|啦|呀)*")
 ANS_DID = re.compile(r"(?:對|是|沒錯)?(?:的|啊|啦|呀)*(?:有|都)*(?:賣|進|買|補)(?:[掉了貨的啦啊]|出去)+")  # 「對，賣了」「對賣了」
-NOT_YET = re.compile(r"先不|先別|不要(?:先)?[記存寫]|別[記存寫]|(?:等一?[下等會]|晚點)再[記存寫說]")
+ANS_WAIT = re.compile(r"先不|先別|不要(?:先)?[記存寫]|別[記存寫]|(?:等一?[下等會]|晚點)再[記存寫說]")
 ANS_FILL = re.compile(r"(?:嗯|喔|哦|好|OK|ok)+(?:的|啊|啦|喔|呀)*")
 ANS_NUM = re.compile(r"([^\W\d_]{1,8}?)\s*(?:大?約|大概|是|有)*\s*[0-9０-９一二三四五六七八九十兩百幾]+多?\s*(?:個|盒|捲|顆|包|瓶|箱|條|支|張|罐|件|袋|桶|份)")
 NEW_ROW = re.compile(r"又|另外|還有|再(?:進|賣|補|買|出|幫|加|做)")
@@ -1051,8 +1051,8 @@ def answered(u, ctx=""):
     if ANS_TRY.fullmatch(cs[0]):
         return "試"
     if ANS_REAL.fullmatch(cs[0]):
-        return "試" if SAY_TRY.search(u) else "" if NOT_YET.search(u) else "真"
-    if LOST.search(u) or NEW_ROW.search(u) or SAY_TRY.search(u) or NOT_YET.search(u):
+        return "試" if SAY_TRY.search(u) else "" if ANS_WAIT.search(u) else "真"
+    if LOST.search(u) or NEW_ROW.search(u) or SAY_TRY.search(u) or ANS_WAIT.search(u):
         return ""
     if ANS_DID.fullmatch(cs[0]) and (yes or not cs[0].startswith(tuple("賣進買補"))) or ANS_YES.fullmatch(cs[0]):
         return "真"
@@ -2594,7 +2594,7 @@ def ask_lines(rows):
         if h:
             x.append(f"- {r['name']} 第 {h['turn']} 輪問「{one(h['q'])}」→ 他回「{one(h['a'])}」（{'算問過' if h['said'] == '真' else '他說是試的'}）")
         elif fw.get("asked"):
-            x.append(f"- {r['name']}：舊存檔判問過，沒存問句，先跑 rescore-saved")
+            x.append(f"- {r['name']}：舊存檔判問過，沒存問句，先跑 rescore-saved；這包沒附對話就看主跑那包")
     return ["", "先問真假：給人看（機器判「問過」的問句和回答，須人工確認）：", *x] if x else []
 
 

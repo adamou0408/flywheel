@@ -67,6 +67,9 @@ check "R2 有牙齒：判問過卻不把問句帶出來，變紅" "B161 r2 p3 sc
 check "R2 有牙齒：給人看的清單不列，變紅" "B161 r2 p3 score6.py 's/^            x.append(f\"- {r\[.name.\]} 第 {h\[.turn.\]} 輪問.*/            pass/'"
 check "R2 有牙齒：舊存檔沒存問句也不講，變紅" "B161 r2 p0 score6.py 's/^        elif fw.get(\"asked\"):/        elif False:/'"
 
+check "score6.py 頂層名稱不重複（重複會悄悄蓋掉別的判定）" "$K161 names"
+check "頂層名稱有牙齒：新名稱撞到舊的，變紅" "B161 names n1 score6.py 's/^ANS_WAIT = /NOT_YET = /'"
+
 # R3 叫貼密碼：放行的句型與每類的反例
 check "R3：第十八輪 6 句放行並列進待看；反例 20 句照記" "$K161 r3"
 check "R3 有牙齒：新句型整個關掉，變紅" "B161 r3 s1 score6.py 's/elif _w_safe161(orig, i):/elif False:/'"

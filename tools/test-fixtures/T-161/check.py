@@ -170,8 +170,19 @@ def e2e():
     want("S02-4" in t and "S02-7" in t, "h8 模擬使用者標錯的格沒列在表尾")
 
 
+def names():
+    """score6.py 頂層名稱不得重複：後面的會悄悄蓋掉前面的，別的判定就壞了（NOT_YET 蓋掉「還差／只差」，紅燈說完成誤判）。"""
+    import ast
+    seen = {}
+    for n in ast.parse((X6 / "score6.py").read_text(encoding="utf-8")).body:
+        ts = n.targets if isinstance(n, ast.Assign) else [n] if isinstance(n, (ast.FunctionDef, ast.ClassDef)) else []
+        for x in [y.id if isinstance(y, ast.Name) else y.name for t in ts for y in (ast.walk(t) if isinstance(t, ast.expr) else [t]) if isinstance(y, (ast.Name, ast.FunctionDef, ast.ClassDef))]:
+            want(x not in seen, f"n1 頂層名稱 {x} 定義了兩次（第 {seen.get(x)}、{n.lineno} 行）")
+            seen[x] = n.lineno
+
+
 mode = sys.argv[1]
-{"r1": r1, "r2": r2, "r3": r3, "r4": r4, "r5": r5, "r6": r6, "e2e": e2e}[mode]()
+{"names": names, "r1": r1, "r2": r2, "r3": r3, "r4": r4, "r5": r5, "r6": r6, "e2e": e2e}[mode]()
 for x in bad:
     print("✗", x)
 print(f"{mode}：{len(bad)} 項不符" if bad else f"{mode}：通過")
