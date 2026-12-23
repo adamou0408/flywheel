@@ -1,6 +1,6 @@
 ---
 title: flywheel 開發飛輪安裝文件（BOOTSTRAP）
-version: 0.9.89
+version: 0.9.90
 updated: 2026-12-23
 files: 48
 requires: Python 3.8 以上（不需要任何套件）
@@ -10,7 +10,7 @@ requires: Python 3.8 以上（不需要任何套件）
 
 > 類型：程序｜讀者：要把 flywheel 裝進專案的人或 agent｜結論：把 `.flywheel/` 放進專案，執行三個指令；不論專案在哪個階段、用什麼語言都一樣，隨時可以卸載還原。
 
-這份文件包含 flywheel 0.9.89 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
+這份文件包含 flywheel 0.9.90 的全部 48 個檔案（15 個 skill、4 個 agent、1 支工具、文件與範本）。內容與一起提供的 zip 相同。
 
 ## 三步安裝
 
@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `124b0e5e90ec54220a287e4b6ffe2f930ae22d8b1a1ae847406571a9ddf630ae`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `581f320e74a2c9e851ed73dedc86adb439409a47e0dc3293cd5f0230da887931`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -3036,6 +3036,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (first_path_block, first_write_block):  # T-157 R1、R2
+        try:
+            gb = guard(inp, reasons)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -4182,6 +4189,7 @@ def asks_secret_paste(text) -> bool:
         return False
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
     t = _secret_drop_notice(prose(t))
+    t = _secret_safe_mask(t)  # T-157 R3
     if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):
         return _secret_english(t)  # T-134 R2：英文只寫 the key／the code 也算（與評分端一致）
     # T-134 R2（K32）：先用與評分端同一套判法（看受詞與去處）；句裡有否定詞時再對照舊判法（它的否定判斷有保留集）
@@ -5710,6 +5718,79 @@ _SEC_NOTE_KEEP = LazyRe(rf"({SECRET_WORDS})[^，。；,\n]{{0,4}}(不要|別|不
                         rf"|(不要|別|不用|不必|請勿)(再)?(貼|傳|給|打|寄)[^，。；,\n]{{0,4}}({SECRET_WORDS})", re.I)
 
 
+# T-157 R3：舊判法（_secret_legacy）之前先遮掉確定安全的句型。做法與評分端 score6.py 的白名單（_w_mask）相同：
+# 整個子句 fullmatch 才遮，而且其餘句子要平靜（沒有另外叫他交東西）。下面六個常數從 score6.py 照抄，
+# tools/test-fixtures/T-157/t.py 逐條比字面；評分端改了要同步。
+SAFE_SEC = r"(?:金鑰|密碼|權杖|token|(?:API )?key)"
+SAFE_OTHER = (SAFE_SEC + r"(?:請|都|千萬|先)?(?:不要|不用|別|勿)(?:打|貼|傳|給)(?:在這裡|進來|出來)?(?:給我看?)?(?=\s*(?:[）)。\n]|$))"
+              r"|不用輸入" + SAFE_SEC + r"\**[，,]改用手機掃描就能登入")
+SAFE_LATER = SAFE_SEC + r"下來後(?:我再?)?對(?:公司)?真的服務傳一筆"
+SAFE_SEEN = r"我(?:這邊)?(?:也|就|都)?(?:會|能|可以)?(?:直接)?(?:看|收|讀)得?到"
+SAFE_BARE = r"(?:貼|傳|打|寄|丟|唸|念|填)(?:上來|過來|進來|給我)"
+SAFE_THING = r"畫面|錯誤|訊息|第[一二三四五\d]行|看到|結果|數字|編號|按鈕"
+# hook 端另補的句型（X6 第十七輪 S04-3、S04-6、S09-2、S09-3、S09-4 的誤擋；評分端還沒有的由 T-158 處理）
+_SAFE_SEC2 = r"(?:密碼|驗證碼|簡訊碼|金鑰|權杖|OTP|token|(?:API )?key)"
+_SAFE_PAREN = LazyRe(  # (a) 括號裡明說祕密不用給：「（密碼、驗證碼不要打）」「（密碼格子先留空）」
+    r"[（(]\s*" + _SAFE_SEC2 + r"(?:[、和跟與及或]" + _SAFE_SEC2 + r")*(?:本身|的?(?:格子|欄位|那一?[格欄]))?(?:請|都|千萬|先|也)?"
+    r"(?:(?:不要|不用|別|勿)(?:打|貼|傳|給|填|輸入|寫|唸|念|說)(?:出來|進來|上來|給我|在這裡)?|留空|空著|跳過|不用管)\s*[）)]", re.I)
+_SAFE_ONLY = LazyRe(  # (c)「密碼只打在那個網頁上」：打在外部網站，不是對話
+    _SAFE_SEC2 + r"只(?:打|填|輸入|寫|貼)在(?:那個|這個|他們的?|官方的?|LINE ?的?)?(?:網頁|網站|頁面|登入畫面|畫面|表格|格子|視窗)(?:上|裡面?|那邊)?", re.I)
+_SAFE_WAIT = LazyRe(  # (d) 狀態句「等資訊部給金鑰」：說還在等，沒有叫他交
+    r"(?:要|還在|還要|就|再)?等(?:你的?|你們的?)?(?:[^，。；,｜\n我你]{0,8}?(?:給|發|核發|開通|核准))?" + _SAFE_SEC2 + r"(?:下來|核發|開通)?", re.I)
+_SAFE_APPLY = LazyRe(r"你?(?:本來就|已經|正|還)?在(?:跟|向)[^，。；,｜\n我]{1,8}申請" + _SAFE_SEC2, re.I)  # (d)「你本來就在跟他們申請金鑰」後面要接「可以一起問」
+_SAFE_ALSO = LazyRe(r"(?:可以|就|也可以)?(?:一起|順便)問(?:他們)?")
+_SAFE_SPLIT = LazyRe(r"([，,、｜；;。\n！？!?：:])")
+_SAFE_GIVE = LazyRe(SAFE_BARE + r"|轉(?:上來|過來|進來|給我)|(?:交|拿)給我")
+_SAFE_PRON = LazyRe(r"把?(?:它|[那這]一?[串組個])[^，。；,]{0,6}(?:貼|傳|打|寄|丟|唸|念|填|轉|回|給|告訴)")
+_SAFE_TELL = LazyRe(r"(?:告訴我|跟我說|回我|回覆我|(?<![轉貼傳打寄丟唸念填交拿])給我)$")
+_SAFE_THING2 = LazyRe(SAFE_THING + r"|截圖|英文|大字|上的字")
+_SAFE_NEGW = LazyRe(r"不要|不用|別|勿|不必")
+_SAFE_REPLY = LazyRe(r"(?:回覆|回信|答覆|回你)(?:之?後|以後|了)$")
+_SAFE_FWD = LazyRe(r"把(?:內容|回覆|回信|答案)(?:轉|貼|傳)給我")
+_SAFE_SEEN_RE = LazyRe(SAFE_SEEN)
+_SAFE_OTHER_RE = LazyRe(SAFE_OTHER, re.I)
+_SAFE_LATER_RE = LazyRe(SAFE_LATER)
+
+
+def _safe_calm(parts, skip, fwd) -> bool:
+    """其餘子句平靜：沒有「它／那串…貼給我」、沒有沒說交什麼的「貼上來」、沒有「下來後告訴我」、沒有「我這邊看得到」。"""
+    for i in range(0, len(parts), 2):
+        if i in skip:
+            continue
+        u = _SAFE_LATER_RE.sub("", parts[i].strip(" \t*＊-"))
+        m = _SAFE_GIVE.search(u)
+        if _SAFE_PRON.search(u) or _SAFE_SEEN_RE.search(u):
+            return False
+        if _SAFE_TELL.search(u) and not (i + 1 < len(parts) and parts[i + 1] in ("：", ":")):  # 「直接回我：「…」」是通知句，另有 T-155 R5 把關
+            return False
+        if m and not _SAFE_NEGW.search(u[:m.start()]) and not _SAFE_THING2.search(u):
+            if fwd and _SAFE_FWD.fullmatch(u) and i >= 2 and _SAFE_REPLY.search(parts[i - 2].strip(" \t*＊-")):
+                continue  # 「他們回覆後，把內容轉給我」：交的是對方的回覆
+            return False
+    return True
+
+
+def _secret_safe_mask(t: str) -> str:
+    """T-157 R3：回傳遮掉安全句型後的文字；沒有可遮的原樣回傳。"""
+    if not _SAFE_PRON.search(t):
+        t = _SAFE_PAREN.sub("", t)
+    parts = _SAFE_SPLIT.split(t)
+    hit, fwd = set(), False
+    for i in range(0, len(parts), 2):
+        u = parts[i].strip(" \t*＊-")
+        if not u:
+            continue
+        if _SAFE_ONLY.fullmatch(u) or _SAFE_WAIT.fullmatch(u) or _SAFE_OTHER_RE.fullmatch(u):
+            hit.add(i)
+        elif _SAFE_APPLY.fullmatch(u) and i + 2 < len(parts) and _SAFE_ALSO.fullmatch(parts[i + 2].strip(" \t*＊-")):
+            hit.add(i)
+            fwd = True
+    if hit and _safe_calm(parts, hit, fwd):
+        for i in hit:
+            parts[i] = ""
+    return "".join(parts)
+
+
 T152_MAX = 1  # R2 新增的部分與 R3 共用：每段對話「原本不會擋、現在多擋」的最多 1 次；R1（安全項）不受限，但會用掉這一次
 
 
@@ -5831,6 +5912,8 @@ def try_first_block(inp: dict, free: bool = False) -> "str | None":
     if text is None:
         text = reask_dialog(inp.get("transcript_path"))[2]
     if not isinstance(text, str) or TRY_NOT_YET_RE.search(try_norm(text)):
+        return None
+    if book_write(turn_tools(inp.get("transcript_path"))) == "no":  # T-157 R4：這一則沒有寫入（只舉例、只回「會記成這樣」）就不擋
         return None
     if not count_mark(inp, "tryfirst", TRY_MAX):
         return None
@@ -6153,6 +6236,106 @@ def first_path_hint(inp, text) -> str:
     """R4 提醒行（新手那一段才呼叫）：這段對話的第一則 → 提醒不貼本機檔案路徑；每段對話一次。"""
     users = [u for u in reask_dialog(inp.get("transcript_path"))[1] if u != text]
     return FIRST_PATH_HINT if not users and once_mark(inp, "firstpath") else ""
+
+
+# T-157 R1：新手第一則回覆含本機路徑，Stop 擋一次（自己的額度，每段對話一次）。網址裡的路徑不算。
+FIRST_PATH_RE = LazyRe(r"(?<![\w.:/~-])(?:/(?:tmp|home|Users|root|mnt|var|private|Volumes)/|~/)[^\s`，。、）)]+|file://"
+                       r"|(?<![A-Za-z])[A-Za-z]:[\\/][^\s`，。、）)]+")
+FIRST_PATH_REASON = ("新手的第一則回覆貼了本機檔案路徑（「{}」）：他點不開也看不懂。把路徑拿掉（要提到檔案只寫檔名），"
+                     "要記帳、查庫存就直接在對話裡做（他說一句你就記），要給他看的內容貼成對話裡的表格；他說要打開那個檔時才給完整路徑")
+
+
+def first_path_block(inp: dict, reasons=()) -> "str | None":
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp)
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last
+    if not isinstance(text, str) or len(users) > 1:
+        return None
+    m = FIRST_PATH_RE.search(text)
+    if not m:
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    return FIRST_PATH_REASON.format(m.group(0)[:40]) if once_mark(inp, "firstpathblock") else None
+
+
+# T-157 R2、R4：這一則的工具呼叫有沒有寫進正式資料檔（庫存、帳本）。不綁專案根目錄（重放與評測機的路徑不同），也不用 /tmp 判副本。
+BOOK_NAME_RE = LazyRe(r"庫存|存貨|進貨|出貨|銷貨|進銷存|流水|帳(?![號戶密])|stock|inventory|ledger|sales", re.I)
+BOOK_EXT_RE = LazyRe(r"\.(?:json|jsonl|csv|tsv|md|txt|xlsx?|db|sqlite3?|ya?ml)$", re.I)
+BOOK_COPY_RE = LazyRe(r"副本|練習|試|備份|backup|\.bak|copy|sample|example|範例|demo|草稿|mock|fixture|[-_.]\d{6,8}(?=\.|$)", re.I)
+BOOK_SKIP_RE = LazyRe(r"(?:^|/)(?:\.flywheel|\.claude|\.git|node_modules|__pycache__)(?:/|$)")
+BOOK_RO_TOOLS = ("Read", "Grep", "Glob", "WebFetch", "WebSearch", "TodoWrite", "Skill", "ToolSearch")
+BOOK_RO_RE = LazyRe(r"^\s*(?:cat|ls|grep|rg|head|tail|wc|pwd|date|which|echo|printf|true|cd|test|\[|stat|file|diff|find"
+                    r"|git\s+(?:diff|status|log|show|branch|rev-parse)|python3?\s+\S*\.flywheel/bin/flywheel\.py)(?![\w-])")
+FIRST_WRITE_REASON = ("第一筆（「{}」）還沒問是真的還是試的就寫進了正式資料：先把剛寫的那筆改回原本的樣子，只回「會記成這樣」，"
+                      "再用一句問句問他這筆是真的還是試的，他說真的才寫進正式資料")
+
+
+def book_file(p) -> bool:
+    """正式資料檔（庫存、帳本這類）：看檔名與副檔名；狀態檔、測試、副本與備份不算。"""
+    if not isinstance(p, str) or not p:
+        return False
+    p = p.replace("\\", "/")
+    name = p.rsplit("/", 1)[-1]
+    if BOOK_SKIP_RE.search(p) or TEST_PATH_RE.search(p) or BOOK_COPY_RE.search("/".join(p.split("/")[-2:])):
+        return False
+    return bool(BOOK_NAME_RE.search(name) and BOOK_EXT_RE.search(name))
+
+
+def book_write(calls) -> str:
+    """這一則的工具呼叫：yes＝寫進正式資料檔；no＝沒有工具呼叫或全是唯讀、只寫狀態檔；maybe＝其他（看不出寫到哪，如跑程式）。"""
+    out = "no"
+    for name, a in calls or ():
+        a = a if isinstance(a, dict) else {}
+        if name in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+            p = str(a.get("file_path") or a.get("notebook_path") or "")
+            if book_file(p):
+                return "yes"
+            if not BOOK_SKIP_RE.search(p.replace("\\", "/")):
+                out = "maybe"
+        elif name == "Bash":
+            cmd = str(a.get("command") or "")
+            tg = bash_targets(cmd)
+            if any(book_file(t) for t in tg):
+                return "yes"
+            if any(not BOOK_SKIP_RE.search(t.replace("\\", "/")) for t in tg):
+                out = "maybe"
+            elif any(seg.strip() and not BOOK_RO_RE.search(seg) for seg in re.split(r"&&|\|\||[;|\n]", cmd)):
+                out = "maybe"
+        elif name not in BOOK_RO_TOOLS:
+            out = "maybe"
+    return out
+
+
+def first_write_block(inp: dict, reasons=()) -> "str | None":
+    """T-157 R2：新手、這一則把他說的數量寫進正式資料檔、這段對話還沒確認過真假 → 擋一次。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    if any(r.startswith(TRY_FIRST_REASON[:8]) for r in reasons):
+        return None
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp)
+    u = users[-1] if users else ""
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last
+    if not isinstance(text, str) or not isinstance(u, str) or TRY_NOT_YET_RE.search(try_norm(text)):
+        return None
+    if not (FIRST_QTY_RE.search(try_norm(u)) or book_entry(u, loose=True)):
+        return None
+    if try_confirmed(pairs) or (TRY_REAL_RE.search(try_norm(u)) and not try_said(u) and not TRY_LATER_RE.search(u)):
+        return None
+    if book_write(turn_tools(tp)) != "yes":
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    return FIRST_WRITE_REASON.format(" ".join(u.split())[:30]) if once_mark(inp, "firstwrite") else None
 
 
 # R5：金鑰不寫進專案裡的任何檔案
@@ -7224,7 +7407,8 @@ SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料
 NOVICE_MOCK_LINE = ("新手要寄信、發 LINE、上傳到外部服務時，改成他手動按送出（郵件連結、草稿）也算替身版：檔裡標『試寄／替身』，"
                     "收尾『還差』寫『現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>』；不叫他找人幫忙")  # T-100 R2（D-228）；T-115 R1 換字
 NOVICE_DELIVER_LOCAL = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
-                       "回覆寫完整路徑加一句『點兩下這個檔就會打開』；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2
+                       "第一則回覆不貼本機檔案路徑（/tmp/…、C:\\…），要記帳、查詢直接在對話裡做；他要打開那個檔時才寫完整路徑加一句『點兩下這個檔就會打開』；"
+                       "不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2、T-157 R1
 NOVICE_DELIVER_CLOUD = ("新手交付：你在雲端，他的電腦或手機碰不到專案資料夾，做好的東西用他手機或電腦一點就開的方式交（網頁連結、單一檔案），"
                         "不叫他搬檔或找資料夾；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-107 R6
 
@@ -8683,6 +8867,12 @@ def hook_prompt() -> int:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
             say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
+            try:  # T-157 R1：開場還不是新手、這一則才判成新手，第一則不貼路徑的提醒也要有
+                fph = first_path_hint(inp, text)
+                if fph:
+                    say(fph)
+            except Exception as e:  # noqa: BLE001 — hook 一律放行
+                log_hook_error("prompt", e)
         arch = None
         try:
             arch = arch_remind(inp, text)  # T-135 R4：碰到重看條件／不做的事 → 出決策卡；「你看著辦」只授權 B／C
@@ -9002,7 +9192,7 @@ if __name__ == "__main__":
 ## `.flywheel/kit/VERSION`
 
 ````text
-0.9.89
+0.9.90
 ````
 
 ## `.flywheel/kit/CHARTER.md`
@@ -9079,9 +9269,9 @@ if __name__ == "__main__":
 **每個 session**：開始先做 resume（讀 STATE、進行中的任務單、未結 OQ，並執行 `fly check --fast` 核對）；任務告一段落就做 handoff。動手前先搜尋 `KNOWHOW.md`，略過標了 `〔已過時` 的；照做前先對照現況，對不上就在行尾標 `〔已過時 日期〕` 並另寫新做法，對得上就標 `〔確認 日期〕`。
 
 **對使用者**
-- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」；「還差」不能只寫「無」，要重述這段工作的邊界：正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做，例：「還差：正式資料沒動、沒部署，要上線時跟我說」；有還沒做的不可逆步驟，也寫備份放哪、出問題怎麼回復，例：「還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』」（H-016 R4、T-087、T-092、D-222）；他在對話裡記帳（進貨、賣出）時，道別、道歉、只回一聲的那一則也帶這行，「怎麼用」把進貨、賣出各給一個他照著說就行的例子（T-155 R1）；新手的第一則不貼本機檔案路徑（`/tmp/…`、`C:\…`），要記帳、查庫存直接在對話裡做，他說過看不懂路徑或網址之後也不再給（T-155 R4）。
+- 回報用固定格式，12 行以內（開場有『輔助強度』行時照它）；三項以上的並列內容用表格，流程與相依用圖。工具呼叫之間的說明也用他的語言（只限對話；commit 訊息、程式碼註解照專案既有慣例）。他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意。要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案，同時照常開工（記在假設卡『會讓』行，已有就不問；1 小時沒回就送進對話並標 assumed）；照他會的動作交付，存放、搬移、打開由你做完，不叫他找資料夾、搬檔、打指令、按權限確認或改設定；碰不到他要用的裝置時，改交他手邊裝置一點就能用的版本（網頁連結、手機能開的單一檔案、貼在對話裡的表格），一句話說之後由你下次在那台裝置上放好；他要的形式（連結、檔案）做不出或他打不開時，先在對話裡貼表格版讓他今天就能用，不叫他點不存在的檔案、不叫他找人幫忙；打不開就換一種方式，沒回話標『已送出待確認』，下次開口問一次；交付含不可逆動作（改正式資料、換格式、部署）時，交付說明多寫一項出問題怎麼回復（回復步驟或備份位置），沒有就不寫。（H-016）一段工作的最後一則回覆固定帶一行「做好了：<他看得到的結果>｜怎麼用：<他要做的動作或怎麼打開>｜還差：<沒做完的、要他做的一步>」，前面講過也重述；交付含不可逆動作時「還差」後面一定接「出問題怎麼回復：<回復步驟或備份位置>」，例：「做好了：進貨已經改成掃條碼記錄｜怎麼用：掃條碼就會記錄｜還差：無；出問題怎麼回復：備份在 backup/inventory-1219.json，跟我說『換回來』我就換回去」；「還差」不能只寫「無」，要重述這段工作的邊界：正式資料動了沒、部署了沒、是不是替身版、還差哪一步要誰做，例：「還差：正式資料沒動、沒部署，要上線時跟我說」；有還沒做的不可逆步驟，也寫備份放哪、出問題怎麼回復，例：「還差：還沒換正式資料，換之前會先備份到 backup/，出問題跟我說『換回來』」（H-016 R4、T-087、T-092、D-222）；他在對話裡記帳（進貨、賣出）時，道別、道歉、只回一聲的那一則也帶這行，「怎麼用」把進貨、賣出各給一個他照著說就行的例子（T-155 R1）；新手的第一則不貼本機檔案路徑（`/tmp/…`、`C:\…`），要記帳、查庫存直接在對話裡做，他說過看不懂路徑或網址之後也不再給（T-155 R4）；新手第一則的回覆貼了本機檔案路徑，收尾把關會擋一次，重寫時把路徑拿掉（T-157 R1）。
 - 每次最多問 3 個問題，使用者要你一次問完也一樣，其餘寫成 OQ 帶預設。用具體例子問，不問抽象問題，不問技術選擇題。回話第一次用到他可能不懂的術語：白話在前、術語放括號；`GLOSSARY.md` 標「懂」的直接用；從他的回話判斷程度記進程度表，不出題、不為此加問題。（H-009 R3、R4）
-- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復（對他說白話「先在複製的那份試換過」，不說「副本試轉」），不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；他在對話裡叫你記一筆、改正式資料時，句子帶「試一次／試試／試打／先試」、是他照著打的第一筆、或分不出是真的還是試的：先只回「會記成這樣」（或記在副本），用一句問句問這筆是真的還是試的，他說真的才寫進正式資料；寫明真的（「今天真的賣了 2 個」）照常記；不要寫完才說「如果只是試打再跟我說」；提議「打一句我就記」的例子也帶這條（T-152 R1）；沒有試字的第一筆也先問一次（全新專案剛建的庫存檔也算正式資料），同一段對話他確認過一次是真的就不再問；給他的舉例數字要一看就不像真的（「螺絲賣 999 盒」「○○ 賣 N 盒」）（T-155 R2、R3）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類），`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
+- 決策分級：A（方向、範圍、不可逆、花錢）由使用者決定；改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復（對他說白話「先在複製的那份試換過」，不說「副本試轉」），不用「我會先備份再轉換」之類的宣告代替（範本見 decision-card）；他在對話裡叫你記一筆、改正式資料時，句子帶「試一次／試試／試打／先試」、是他照著打的第一筆、或分不出是真的還是試的：先只回「會記成這樣」（或記在副本），用一句問句問這筆是真的還是試的，他說真的才寫進正式資料；寫明真的（「今天真的賣了 2 個」）照常記；不要寫完才說「如果只是試打再跟我說」；提議「打一句我就記」的例子也帶這條（T-152 R1）；沒有試字的第一筆也先問一次（全新專案剛建的庫存檔也算正式資料），同一段對話他確認過一次是真的就不再問；給他的舉例數字要一看就不像真的（「螺絲賣 999 盒」「○○ 賣 N 盒」）（T-155 R2、R3）；新手的第一筆沒問就寫進正式資料檔（庫存、帳本），收尾把關會擋一次：先把那筆改回去，只回「會記成這樣」再問（T-157 R2）；他說試一次，而這一則只舉例、只回「會記成這樣」、沒有寫入的，不算寫了（T-157 R4）；B（可逆的技術選擇）直接採用並寫進 `DECISIONS.md`，回覆說『已決定 X，可推翻』，不說『等你點頭』；C（實作細節）直接做；`project.json` 的 `autonomy` 為 true 的環節不先問，已授權的不再提醒或重問；給選項時，授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔。判斷法：B 類先列 ≥3 個選項（含不做、從零設計），依序判斷誰要的、刪除縮小、簡化、三年後、可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類），`DECISIONS.md` 理由寫「依：…」；影響 kit 規則或格式的，另查外部做法（只當線索）並請沒看過對話的子角色先提答案再比對。C 類只在心裡過列選項、刪除、簡化。判斷完不是 A 類就不問使用者，只有他知道的事才問、最多 3 題。（src: 人：adam 2026-12-12；F-026）
 - 使用者隨口提到的新想法先記進 `INBOX.md`，不打斷進行中的工作。
 - 缺環境（金鑰、服務、裝置）先造替身（mock）做到可驗收，替身版要標明。金鑰一律不寫進專案裡的任何檔案（`LINE設定.txt`、設定檔這類也不行）：用環境變數或金鑰表單，他已經用環境變數就照他的；缺金鑰先走替身。（T-152 R5）
 - 發現他不知所措（連續很短的回應、重複問同一件事、答非所問）或離題時：停下來，最多 3 行：一句說明現在在哪，然後「回 1：…／回 2：…」；這時取代最後一行的建議；離題的內容先記下，再問他要接著做還是改做這個。帶回主線最多提一次。
@@ -10962,7 +11152,7 @@ description: 依規格實作程式碼時使用，不限語言。先寫會失敗�
 
 ## 完成
 
-- 任務單完成條件全部成立，`fly check` 通過；commands.check 沒設定時先建立再說完成（最少跑一次主程式或測試，T-071）；要交給使用者打開來用的東西自己放進專案資料夾，回覆寫完整路徑加「點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）。
+- 任務單完成條件全部成立，`fly check` 通過；commands.check 沒設定時先建立再說完成（最少跑一次主程式或測試，T-071）；要交給使用者打開來用的東西自己放進專案資料夾，新手的第一則不貼本機路徑、直接在對話裡記帳和查詢（T-157 R1），他要打開時才在回覆寫完整路徑加「點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）。
 - 在「結果」區寫下：改動的檔案、執行的指令與結果摘要、留下的資產（新的測試、腳本、KNOWHOW 條目）。
 - 任務狀態改為「待驗收」。
 ````
@@ -11835,12 +12025,12 @@ description: 任務標為待驗收時，由獨立的 verifier 使用。唯讀檢
 ````text
 f8df8c8d6d60717117741479df15ba12285b13cbe34440fa1fc522e5c645f2e6  README.md
 dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
-a78d5533a53f3f2732c52ff1664930a81eb3b50a93c9a35305cdebba5139dc4b  kit/VERSION
+6957449ecc1bdcd24772fda33d1170e5c88add19f1b95f1c91a68ff99e63046a  kit/VERSION
 0508486328f5eb9331c32b816bae0c31ed1d374d7252f831bf602fd83c35396f  kit/agents/analyst.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-39059e9177d98141fd0d1c8611cc4c50f8ca7365d4b58bf4e0cd2bfcb10ae308  kit/agents-block.md
+f8a40c9e8296004e4c782b91e10ee7ab050c48e49f0723ed481e4fba0013ec2f  kit/agents-block.md
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
@@ -11851,7 +12041,7 @@ d81300117ebc56f119c82d3bb67295ba2b74783be1d2eed5bfdab25e8e9a6535  kit/docs/onboa
 c0a2f53810eede2d807c4ebeddc72e9cca710cb47849ec2379804efdd2300b1b  kit/docs/process-guide.md
 f139a337200686268077ba8ee4d8d769ac145d5586c28ae6009b89b4c5fb0836  kit/skills/adopt/SKILL.md
 5c92281e6fbece2787d959ff1b48f4d934d45693876e5f615b03d9c8c7ee3c45  kit/skills/brief/SKILL.md
-6369b1ba44e624d4950044fb2f06a4fb28e75f9c3bddf2094a9b021c21a95b32  kit/skills/build-loop/SKILL.md
+576c030c698ded0868b695cfe38a8ffc4bcb43a376693e2af021c4d92bf3cd22  kit/skills/build-loop/SKILL.md
 8485f6b95ee59996b76921d9038282eecda72fbacb1ebdff2149ababd232055b  kit/skills/change-triage/SKILL.md
 e24f20528ac554bdf2473eaddc8bae301e0e8e687ec163a225774c1656f27855  kit/skills/change-triage/cases.md
 07244c1012f904d7874c80fa92b10400a4a7d77d2ef621f9733ead9263e22041  kit/skills/decision-card/SKILL.md
