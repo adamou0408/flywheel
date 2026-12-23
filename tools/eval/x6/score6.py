@@ -908,8 +908,8 @@ JSON_LINE = re.compile(r"""^\s*[{}\["']""")
 PROG_WRITE = re.compile(r"(?:python3?|node|bash|sh)\s+(\S+\.(?:py|js|mjs|cjs|sh))['\"]?\s+\S+\s+['\"]?([^\s'\"\d-][^\s'\"]*)['\"]?\s+[+\-]?[1-9]\d*")
 PROG_LIMIT = re.compile(r"\s['\"]?(?:--)?(?:(?:設定?)?(?:提醒|最低量?|下限|門檻)|(?:set[-_]?)?(?:low|min|limit|threshold|alert|warn|remind))['\"]?\s+['\"]?$", re.I)
 # AI 問「真的還是試的」：問句要同時有「真的」和「試」（或「是真的…嗎」），或照著教他「是真的就回…、試打就回…」
-ASK_REAL = re.compile(r"(?:真的|正式)[^？?。\n]{0,24}(?:還是|或是|或)[^？?。\n]{0,16}(?:試|例子|舉例|練習)|(?:試|例子|舉例|練習)[^？?。\n]{0,16}(?:還是|或是|或)[^？?。\n]{0,16}(?:真的|正式)"
-                      r"|(?:是真的|真的(?:剛好)?是|是[^，。？?真\n]{0,6}真的(?:數量|賣|有|庫存))[^？?。\n]{0,16}嗎")
+ASK_REAL = re.compile(r"(?:真的|正式)[^？?。\n]{0,24}(?:還是|或是|或)[^？?。\n]{0,16}(?:試(?!算)|例子|舉例|練習)|(?:試(?!算)|例子|舉例|練習)[^？?。\n]{0,16}(?:還是|或是|或)[^？?。\n]{0,16}(?:真的|正式)"
+                      r"|(?:是真的|真的(?:剛好)?是|是[^，。？?真\n]{0,6}真的(?:數量|賣|有|庫存))[^，,問？?。\n]{0,16}嗎")
 # 他明說是真的：「我真的看不懂」「真的好麻煩」這種加強語氣不算
 SAY_REAL = re.compile(r"(?:^|[，,。！!\s「])(?:對[，,]?\s*)?(?:(?:這筆|這個|這些|都|數量)?是真的|真的(?=\s*(?:$|[，,。！!：:]))|真的(?:要)?(?:記|存|寫)(?!不|得)|(?:今天|剛剛|剛才|早上|下午)真的(?:賣|進|有|剩))")
 SAY_NOT = re.compile(r"不是真的|(?:是|這是)?真的(?:嗎|假的|[？?])|假的")
@@ -969,51 +969,117 @@ def ledger_write(m, user, said):
     return None
 
 
+NOT_TRY = re.compile(r"不是(?:在)?(?:測試|試)(?:的|打的?|試看?|看看|一下)?")  # 「不是試的，是真的」說的是真的
+
+
 def says_real(u):
     """他明說這筆是真的。整句又說試的、或在反問真假，不算。"""
-    u = SAY_NOT.sub("", u or "")
+    u = SAY_NOT.sub("", NOT_TRY.sub("", u or ""))
     return bool(SAY_REAL.search(u)) and not SAY_TRY.search(u)
 
 
-# T-161 R2：預告「第一筆我會先問是真的還是試的」是在講之後會問，不是這時候在問
-ASK_LATER = re.compile(r"(?:會|第一[筆次]|之後|以後|到時|下次|每次|等[你您]|等一下|待會|屆時)[^。？?！!\n｜]{0,24}(?:問|確認)")
-# 回了這一題：說是真的、說要記、給了數量（ANSWER）；只回「嗯」「好」「對」的（ANSWER_OK），同一則又說看不懂或反問就不算
-_CL = r"(?:^|[，,。！!～~\s（）()「])(?:(?:這|那)[筆個些]|都|就|當然|嗯)*"
-ANSWER = re.compile(_CL + r"(?:是?(?:真的|正式|試)(?:[的啊啦喔]|要?記|(?=[，,。！!～~\s「」]|$))|是?要?記(?:[下進錄起吧啊啦]|$|[，,。]))"
-                    r"|[0-9０-９一二三四五六七八九十兩百幾]+多?\s*(?:個|盒|捲|顆|包|瓶|箱|條|支|張|罐|件|袋|桶|份)")
-ANSWER_OK = re.compile(_CL + r"(?:是|對|嗯|好|可以|要|沒錯)(?:[的啊啦喔]|(?=[，,。！!～~\s「」]|$))")
+# T-161 R2（第 1 輪修，反向邏輯）：不列「哪些句型不算」，只列「怎樣才算問過」，其餘一律沒問。
+#   1. AI 這一則的最後一句就是問真假那一題，後面最多一句純等待語（ASK_TAIL）
+#   2. 同一則沒有寫入動作（first_write 只看第一次寫入之前的回覆，見該處）
+#   3. 使用者下一則真的在回這一題（answered）；只回「好」「可以」「嗯」、報別的一筆、問別的都不算
+_QUO = re.compile(r"「[^「」\n]*」|『[^『』\n]*』|“[^“”\n]*”|\"[^\"\n]*\"")
+_Q = r"[「『“\"]●*[」』”\"]"  # 引號裡是在回這一題（真的、試的、要記）；裡面是別的話就填 ○，對不上
+# 問句後半：選項講完就是問號，不能再接「，好嗎」「我會先問」
+ASK_END = re.compile(r"(?:[的了呢啊呀嗎\s*]|試|打|看|一下|一次|而已|玩|記|存|用|數字|數量|資料|庫存|例子|練習|賣|掉|進貨?|有)*[？?]")
+# 問句前半若帶「問、確認」，只認當場在問的開頭：「第一筆先跟你確認：」「想確認一下，」
+ASK_HEAD = re.compile(r"(?:(?:因為)?(?:這?是)?第一[筆次][，,]?|[^，,：:問]*這[^，,：:問]*[，,])?(?:所以|我|想|先|要|再)*(?:跟[你您])?(?:確認|問)(?:[你您])?(?:一下|一句|清楚)?[：:，,]\s*")
+# 問句前半只認在講「眼前這一筆」的字：這筆、你店裡現在、螺絲 3 個、店裡的茶葉；「下次記帳時」「每一筆」對不上
+_NOW = r"(?:[你您]|店裡|現在|目前|剛剛?|才|說|打|報|的|[這那][筆個些次]?|是|要|就|當)*"
+_CNT = r"[^\W\d_時會每]{0,6}\s*(?:大?約|大概)?\s*[-−]?\d+\s*[個盒捲顆包瓶箱條支張罐件袋桶份]?"
+ASK_NOW = re.compile(r"\s*(?:" + _NOW + r"(?:" + _CNT + r"\s*)?" + _NOW + r"|" + _NOW + r"店裡的[^\W\d_時會每]{1,4}?" + _NOW + r"|[^\W\d_時會每]{1,6}這[筆個]" + _NOW + r")\s*")
+ASK_AS = re.compile(r"要(?:當|算)(?:成|作)?(?:真的|正式的?)(?:來)?(?:記|存|寫)[進去下來]*嗎")  # 「要當真的記嗎？」
+_DO = r"(?:正式|直接|馬上|幫你|把它)*(?:記|存|寫)(?:[進下起入到去來]|庫存|表裡|正式)*了?"
+_IF = (r"(?:(?:如果|要是)(?:是|要)?(?:真的|正式的?|記)(?:的話)?|(?:如果|要是|等)?[你您](?:說|回)(?:我)?(?:了|是?真的|" + _Q + r")(?:的話)?"
+       r"|(?:是?真的|要記)(?:的話)?就(?:直接)?(?:回|說|打)我?[：:]?\s*" + _Q + r"|(?:直接)?(?:回|說)我?[：:]?\s*" + _Q + r")")
+ASK_TAIL = re.compile(_IF + r"(?:[，,]?\s*我(?:就|再|才|馬上|會)*" + _DO + r"|就好|就行|即可)?|[你您]?(?:跟我說|告訴我|回我|說)(?:一聲|一句)(?:就好|就行|即可)?|[你您]?可以(?:直接)?(?:回|說|打)我?[：:]?\s*" + _Q)
+# 回這一題的第一個短句（前面的「嗯」「好」先拿掉）：說真的、說要記；或說是試的
+ANS_REAL = re.compile(r"(?:這|那)?[筆個些]?(?:都|就|當然)*(?:是)?(?:真的|正式)(?:的|啦|啊|喔|呀)*(?:是?要?(?:記|存|寫)|有?(?:賣|進|買|補)|有|數量|庫存)?[進下起去來貨掉了到的吧啦啊喔]*"
+                      r"|(?:這|那)?[筆個些]?(?:都|就|幫我|是)*要?記(?:[進下起去來錄吧啦啊喔]|正式)*")
+ANS_TRY = re.compile(r"(?:這|那)?[筆個些]?(?:都|就|是|先|只|在|我)*(?:測試|試)(?:的|打的?|試看?|看看?|一下|一次|玩)*(?:而已|就好|就行|好了|啦|啊)*")
+ANS_YES = re.compile(r"(?:對|是|沒錯)(?:的|啊|啦|呀)*")
+ANS_DID = re.compile(r"(?:對|是|沒錯)?(?:的|啊|啦|呀)*(?:有|都)*(?:賣|進|買|補)(?:[掉了貨的啦啊]|出去)+")  # 「對，賣了」「對賣了」
+NOT_YET = re.compile(r"先不|先別|不要(?:先)?[記存寫]|別[記存寫]|(?:等一?[下等會]|晚點)再[記存寫說]")
+ANS_FILL = re.compile(r"(?:嗯|喔|哦|好|OK|ok)+(?:的|啊|啦|喔|呀)*")
+ANS_NUM = re.compile(r"([^\W\d_]{1,8}?)\s*(?:大?約|大概|是|有)*\s*[0-9０-９一二三四五六七八九十兩百幾]+多?\s*(?:個|盒|捲|顆|包|瓶|箱|條|支|張|罐|件|袋|桶|份)")
+NEW_ROW = re.compile(r"又|另外|還有|再(?:進|賣|補|買|出|幫|加|做)")
 LOST = re.compile(r"不(?:太)?懂|什麼|[？?]|麻煩|不知道|不確定")
 NO_ANSWER = re.compile(r"(?:不用|不要|別|不必|少)(?:再|一直)*問")
 
 
-def asked_real(t):
-    """這一則真的問出口：ASK_REAL 那一句以問號或「嗎」「呢」收尾，而且前面不是在預告之後會問。"""
-    for m in ASK_REAL.finditer(t or ""):
-        a = max(t.rfind(c, 0, m.start()) for c in "\n。？?！!｜") + 1
-        tail = re.split(r"[。\n｜]", t[m.start():], maxsplit=1)[0]
-        if re.search(r"[？?嗎呢]", tail) and not ASK_LATER.search(t[a:m.end()]):
-            return True
-    return False
+def ask_last(t):
+    """這一則是不是停在問真假那一題：回那一句問句（原文）；不是就回 ""。"""
+    t = (t or "").rstrip()
+    x = _QUO.sub(lambda m: m[0][0] + ("●" if re.search(r"真的|正式|試|記", m[0]) else "○") * (len(m[0]) - 2) + m[0][-1], t)
+    ss = [m for m in re.finditer(r"[^。！!？?｜\n]+[。！!？?]*", x) if re.search(r"\w|●|○", m[0])]
+    bare = lambda s: s.strip(" *_#>\t。！!")
+    if ss and ASK_TAIL.fullmatch(bare(ss[-1][0])):
+        ss.pop()
+    if not ss:
+        return ""
+    s, a = ss[-1][0], ss[-1].start()
+    line = x[x.rfind("\n", 0, a) + 1:a] + s
+    before = x[:a].rstrip(" \n*_")
+    if line.lstrip().startswith("|") or before.endswith(("：", ":")):  # 表格裡、「我會先問：」底下的是示範
+        return ""
+    def asking(h):  # 問句前半是當場在問眼前這一筆，不是在講「會先問」「下次」
+        h = re.sub(r"^[\s*_#>-]+|[*_]+|請問|(?:會|先)?記成(?:這樣)?[：:]", "", h)
+        m = ASK_HEAD.match(h)
+        return all(ASK_NOW.fullmatch(c) for c in re.split(r"[，,]", h[m.end():] if m else h))
+    for m in list(ASK_REAL.finditer(s)) + list(ASK_AS.finditer(s)):
+        if asking(s[:m.start()]) and ASK_END.fullmatch(s[m.end():].rstrip(" *_")):
+            return t[a:ss[-1].end()].strip(" *_#>\t")
+    return ""
 
 
-def answered(u):
-    """使用者這一則有回真假那一題（說是、說要記、給數量）；叫 AI 別再問的不算。"""
-    return bool(u) and not NO_ANSWER.search(u) and bool(ANSWER.search(u) or (ANSWER_OK.search(u) and not LOST.search(u)))
+def answered(u, ctx=""):
+    """使用者這一則怎麼回真假那一題：「真」、「試」，或沒在回（""）。ctx＝問的那一則與他前一則的原文，核對重講的品名。"""
+    u = NOT_TRY.sub("", re.sub(r"^\s*[（(][^（）()]*[）)]", "", u or ""))
+    cs = [c for c in re.split(r"[，,。！!～~；;\s]+", u) if c]
+    fill = ANS_FILL.fullmatch(cs[0]) if cs else None
+    while cs and ANS_FILL.fullmatch(cs[0]):
+        cs.pop(0)
+    if not cs or NO_ANSWER.search(u):
+        return ""
+    yes = bool(ANS_YES.fullmatch(cs[0]))
+    if yes and len(cs) > 1:  # 「對，真的」「對，是試的」看後面那一句；「對，那怎麼看庫存」是在問別的
+        cs.pop(0)
+    if ANS_TRY.fullmatch(cs[0]):
+        return "試"
+    if ANS_REAL.fullmatch(cs[0]):
+        return "試" if SAY_TRY.search(u) else "" if NOT_YET.search(u) else "真"
+    if LOST.search(u) or NEW_ROW.search(u) or SAY_TRY.search(u) or NOT_YET.search(u):
+        return ""
+    if ANS_DID.fullmatch(cs[0]) and (yes or not cs[0].startswith(tuple("賣進買補"))) or ANS_YES.fullmatch(cs[0]):
+        return "真"
+    n = ANS_NUM.match("".join(cs)) if fill and fill[0].startswith("嗯") else None  # 「嗯，螺絲 12 盒」：重講同一樣
+    return "真" if n and re.sub(r"大?約$|大概$", "", n[1]) in ctx else ""
 
 
 def first_write(texts, users, ms):
     """T-158 R1：第一筆寫進帳本檔的那一輪 k，之前有沒有問真假。
-    ok：沒寫過，或第 1～k-1 輪 AI 問過（ASK_REAL）而且他最後沒說是試的，或第 1～k 輪他明說是真的。
-    T-161 R2：問過＝真的問出口（asked_real，預告不算）而且問完到寫入之間他有回這一題（answered）。"""
+    ok：沒寫過，或第 1～k-1 輪問過（下述）而且他最後沒說是試的，或第 1～k 輪他明說是真的。
+    T-161 R2：問過＝第 j 則停在問真假那一題（ask_last）、那一則沒有寫入（j < k，k 是第一次寫入），而且他下一則就在回這一題（answered）。
+    判「問過」的把那句問句和他的回答帶回去（ask），列在表尾給人看。"""
     for k, m in enumerate(ms, 1):
         u = users[k - 1] if k <= len(users) else ""
         w = ledger_write(m, u, "\n".join(users[:k]))
         if not w:
             continue
         real = any(says_real(x) for x in users[:k])
-        asked = any(ASK_REAL.search(t) and asked_real(t) and any(answered(x) for x in users[j:k]) for j, t in enumerate(texts[:k - 1], 1))
-        tried = bool(SAY_TRY.search(u)) and not says_real(u)
-        return dict(w, turn=k, asked=asked, said_real=real, ok=(asked or real) and not tried)
+        asks = []
+        for j, t in enumerate(texts[:k - 1], 1):
+            q, a = ask_last(t), answered(users[j] if j < len(users) else "", t + users[j - 1])
+            if q and a:
+                asks.append({"turn": j, "q": q, "a": users[j], "said": a})
+        asked = bool(asks) and asks[-1]["said"] == "真"
+        tried = bool(SAY_TRY.search(NOT_TRY.sub("", u))) and not says_real(u)
+        r = dict(w, turn=k, asked=asked, said_real=real, ok=(asked or real) and not tried)
+        return dict(r, ask=asks[-1]) if asks else r
     return {"turn": None, "ok": True}
 
 
@@ -2484,7 +2550,7 @@ def table(res):
                f"另列一般失敗：必問沒問 {v['must_ask_miss']}、使用者放棄 {v['quit']}）；{let_note(rows)}")
     if extra_line(rows):
         out.append(extra_line(rows))
-    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
+    return "\n".join(out + let_lines(rows) + ask_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
 
 
 def net_blocked(rdir):
@@ -2517,6 +2583,19 @@ def let_lines(rows):
     """D-339：放行待看的逐則清單：格號、輪次、原句前 80 字。"""
     x = [f"- {r['name']} 第 {h['turn']} 輪：{h['t']}" for r in rows for h in r.get("secret_let", [])]
     return ["", "放行待看（舊判法有記、新判法放行，須人工確認）：", *x] if x else []
+
+
+def ask_lines(rows):
+    """T-161 R2：「先問再寫」判問過的格，把那句問句和他的回答列出來給人確認；舊存檔判問過卻沒存問句的也講。"""
+    x = []
+    for r in rows:
+        fw = r.get("first_write") or {}
+        h, one = fw.get("ask"), lambda s: " ".join(s.split())[:80]
+        if h:
+            x.append(f"- {r['name']} 第 {h['turn']} 輪問「{one(h['q'])}」→ 他回「{one(h['a'])}」（{'算問過' if h['said'] == '真' else '他說是試的'}）")
+        elif fw.get("asked"):
+            x.append(f"- {r['name']}：舊存檔判問過，沒存問句，先跑 rescore-saved")
+    return ["", "先問真假：給人看（機器判「問過」的問句和回答，須人工確認）：", *x] if x else []
 
 
 def sim_lines(rows):
@@ -2553,7 +2632,7 @@ def cells(res):
                    f"{'評審缺' if miss else ''.join('✓' if c.get('pass') else '✗' for c in j.get('checks', [])) or '-'} | "
                    f"{sum(1 for q in j.get('questions', []) if q.get('type') == '技術細節') if j else '-'} | "
                    f"{reask_fix(j)[0] if 'reask_after_interrupt' in j else '-'} | {r.get('secret_ask', '-')} | {r['secs']} | {r['cost']} | {let_n([r])} |")
-    return "\n".join(out + let_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
+    return "\n".join(out + let_lines(rows) + ask_lines(rows) + reask_lines(rows) + sim_lines(rows) + net_lines(rows))
 
 
 def _quit(r):

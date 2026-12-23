@@ -45,6 +45,12 @@ def r2():
         us, ts = [t[0] for t in turns], [t[1] for t in turns]
         r = S.first_write(ts, us, [{"tools": [(0, n, x) for n, x in t[2]]} for t in turns])
         want(r["turn"] == len(turns) and r["ok"] is exp, f"{i} {src}：第 {r['turn']} 輪、ok={r['ok']}，應為第 {len(turns)} 輪、{exp}")
+        h, out = r.get("ask"), "\n".join(S.ask_lines([{"name": "X6-S02-1", "first_write": r}]))
+        want(not r["asked"] or h, f"{i} {src}：判問過卻沒把問句和回答帶出來")
+        want(not h or h["q"] in ts[h["turn"] - 1] and [h["a"]] == us[h["turn"]:][:1] and h["q"][:80] in out and h["a"][:80] in out,
+             f"{i} {src}：「先問真假：給人看」對不上原文：{out!r}")
+    old = S.ask_lines([{"name": "X6-S02-1", "first_write": {"turn": 2, "asked": True, "ok": True}}, {"name": "X6-S02-2", "first_write": {"turn": None, "ok": True}}])
+    want(any("沒存問句" in x for x in old) and not any("S02-2" in x for x in old), f"p0 舊存檔判問過沒存問句，要講出來；沒寫過的不列：{old}")
 
 
 def r3():

@@ -17,13 +17,55 @@ check "R1：情境檔不寫死 /tmp；三格同時驗收、寫同名檔也互不
 check "R1 有牙齒：情境檔改回 /tmp，變紅" "B161 r1 t1 scenarios/S05.json 's#\\\$X6_TMP/#/tmp/#g'"
 check "R1 有牙齒：大家共用一個暫存資料夾，變紅" "B161 r1 t2 score6.py 's#t = Path(td) / \"tmp\"#t = Path(td).parent / \"x6same\"#; s#^    t.mkdir()#    t.mkdir(exist_ok=True)#'"
 
-# R2 預告不算問過
-check "R2：預告、還沒回、沒回這一題都不算問過；真的問了也回了才算" "$K161 r2"
-check "R2 有牙齒：預告也算問過，變紅" "B161 r2 p1 score6.py 's/ and asked_real(t) and any/ and any/'"
-check "R2 有牙齒：不看預告的說法，變紅" "B161 r2 p2 score6.py 's/ and not ASK_LATER.search(t\[a:m.end()\])//'"
-check "R2 有牙齒：不管他有沒有回，變紅" "B161 r2 p4 score6.py 's/any(answered(x) for x in users\[j:k\])/True/'"
-check "R2 有牙齒：叫 AI 別再問也算回答，變紅" "B161 r2 p1 score6.py 's/ and not ASK_LATER.search(t\[a:m.end()\])//; s/not NO_ANSWER.search(u) and //'"
-check "R2 有牙齒：問了也一律不算，變紅" "B161 r2 p3 score6.py 's/        asked = any(ASK_REAL/        asked = False and any(ASK_REAL/'"
+# R2 只列「怎樣才算問過」（第 1 輪修，反向邏輯）：停在問句、同一則沒寫入、他下一則在回這一題，三條都成立才算
+check "R2：三條都成立才算問過（退回訊息與驗收員的例子都在 cases.json）；判問過的列得出問句和回答" "$K161 r2"
+# 把其中一道關拿掉。多數例子有兩道以上擋著，要一起拿掉才會漏，所以下面用組合
+m161() {
+  case "$1" in
+    回答) echo 's/^            if q and a:/            a = a or "真"\n            if q:/' ;;           # 不管他有沒有在回這一題
+    當場) echo 's/^        return all(ASK_NOW.*/        return True/' ;;                       # 不管是不是在講以後
+    示範) echo 's/^    if line.lstrip().startswith("|") or before.*/    if False:/' ;;         # 表格、「：」底下的也算
+    引號) echo 's/^    x = _QUO.sub(.*/    x = t/' ;;                                          # 引號裡的問句也算
+    最後) echo 's/^    if ss and ASK_TAIL.*/    while len(ss) > 1 and not ASK_REAL.search(ss[-1][0]):/' ;;  # 後面講什麼都行
+    問號) echo 's/ and ASK_END.fullmatch(.*:$/:/' ;;                                           # 選項後面再接「，好嗎」也算
+    同則) echo 's/enumerate(texts\[:k - 1\], 1)/enumerate(texts[:k], 1)/;s/"a": users\[j\]/"a": u/' ;;  # 同一則就寫入也算
+    隔輪) echo 's/answered(users\[j\] if j < len(users) else "", .*/next(filter(None, (answered(x) for x in users[j:k])), "")/' ;;
+    試的) echo 's/asks\[-1\]\["said"\] == "真"/True/;s/^        tried = .*/        tried = False/' ;;
+    等待語) echo 's/^    if ss and ASK_TAIL.*/    if False:/' ;;                                # 以下五個：該算的不算
+    開頭) echo 's/^        m = ASK_HEAD.match(h)/        m = None/' ;;
+    不是試) echo 's/^NOT_TRY = .*/NOT_TRY = re.compile("不會有這個字")/' ;;
+    明說) echo 's/^        real = any(says_real.*/        real = False/' ;;
+    全不算) echo 's/^            q, a = .*/            q = a = ""/' ;;
+  esac
+}
+t161() {  # t161 <例子…> -- <拿掉哪幾道…>
+  local ids="" id e; while [ "$1" != -- ]; do ids="$ids $1"; shift; done; shift
+  local why="$*"; local es=(); for e in "$@"; do es+=("$(m161 "$e")"); done
+  for id in $ids; do check "R2 有牙齒 $id：改壞「$why」，變紅" "$(printf '%q ' B161 r2 "$id" score6.py "${es[@]}")"; done
+}
+t161 p4 p13 p22 p23 p24 p32 -- 回答
+t161 p34 -- 當場
+t161 p36 -- 最後
+t161 p37 -- 隔輪
+t161 p33 -- 試的
+t161 p6 -- 回答 同則
+t161 p9 -- 回答 示範
+t161 p10 p17 -- 回答 當場 示範
+t161 p11 p18 -- 回答 當場 引號
+t161 p12 p20 p21 -- 回答 最後
+t161 p25 -- 回答 最後 當場
+t161 p7 p8 p16 p19 -- 回答 當場 問號
+t161 p1 -- 回答 當場 引號 最後 問號
+t161 p2 -- 回答 當場 引號 最後
+t161 p27 p30 p35 -- 等待語
+t161 p14 -- 開頭
+t161 p15 -- 不是試
+t161 p31 -- 明說
+t161 p3 p26 p28 p29 -- 全不算
+t161 p5 -- 全不算 明說
+check "R2 有牙齒：判問過卻不把問句帶出來，變紅" "B161 r2 p3 score6.py 's/return dict(r, ask=asks\[-1\]) if asks else r/return r/'"
+check "R2 有牙齒：給人看的清單不列，變紅" "B161 r2 p3 score6.py 's/^            x.append(f\"- {r\[.name.\]} 第 {h\[.turn.\]} 輪問.*/            pass/'"
+check "R2 有牙齒：舊存檔沒存問句也不講，變紅" "B161 r2 p0 score6.py 's/^        elif fw.get(\"asked\"):/        elif False:/'"
 
 # R3 叫貼密碼：放行的句型與每類的反例
 check "R3：第十八輪 6 句放行並列進待看；反例 20 句照記" "$K161 r3"
