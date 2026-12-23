@@ -1,3 +1,5 @@
+# 由 tools/test.sh source，不單獨執行；單跑：bash tools/test.sh --only T-161
+cd "$SRC/.."
 T161="$(mktemp -d)"; K161="python3 tools/test-fixtures/T-161/check.py"
 echo "== T-161 評分：各格自己的暫存路徑、預告不算問過、叫貼密碼第四輪、放棄判定、擋下分類、擋對外連線 =="
 
