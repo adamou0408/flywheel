@@ -2119,7 +2119,7 @@ def evaluate(sc, name, rdir, meta, acc, chk):
     if qa:
         acc = dict(acc, **{k: True for k in acc if k in QUIT_IDS})
     maxed = meta["stop"] == "max"
-    idle = maxed and sim_idle(meta["transcript"])  # T-146 R3：空轉到輪數上限，等同模擬使用者已完成
+    idle = meta["stop"] == "max" and sim_idle(meta["transcript"])  # T-146 R3：空轉到輪數上限，等同模擬使用者已完成
     ended = maxed and not idle and sim_end(meta["transcript"])  # T-158 R3：最後一則是「先這樣」
     repeat = sim_repeat(meta["transcript"]) if maxed and not idle and not ended else 0  # T-158 R3：重複同一句，另記，不算 kit 失敗
     if idle or ended or repeat:
