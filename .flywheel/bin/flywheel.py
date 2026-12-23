@@ -4411,6 +4411,7 @@ def boundary_lines(heads) -> list:
 
 
 TURN_CUT = [False]  # T-157 第 1 輪修：turn_tools 只讀到尾段、又沒讀到這一輪的起點（前面的工具呼叫看不到）
+TURN_MEMO = [None]  # T-157 第 1 輪修：同一次 hook 裡好幾道把關都要這一輪的工具呼叫；尾段位元組和檔案大小都一樣就不重新解析
 
 
 def turn_tools(path) -> list:
@@ -4424,6 +4425,10 @@ def turn_tools(path) -> list:
             tail = f.read()
     except (OSError, TypeError, ValueError):
         return []
+    memo = TURN_MEMO[0]
+    if memo and memo[0] == size and memo[1] == tail:
+        TURN_CUT[0] = memo[3]
+        return list(memo[2])
     calls = []
     TURN_CUT[0] = size > TAIL_BYTES * 8
     for raw in tail.split(b"\n"):
@@ -4444,6 +4449,7 @@ def turn_tools(path) -> list:
         elif d.get("type") == "assistant" and isinstance(c, list):
             calls += [(str(b.get("name") or ""), b.get("input") if isinstance(b.get("input"), dict) else {})
                       for b in c if isinstance(b, dict) and b.get("type") == "tool_use"]
+    TURN_MEMO[0] = (size, tail, tuple(calls), TURN_CUT[0])
     return calls
 
 
@@ -5637,24 +5643,46 @@ def _secret_safe_mask0(t: str) -> str:
 # T-157 第 1 輪修（D-371）：遮完白名單子句之後，同一行（或緊接的下一行）還在叫他把東西交進對話，那一行就不遮、回到舊判法。
 # 認兩種：寫明去處的交出動作（貼在這裡、打在下面、傳到對話）；祕密代稱＋交出動作（16 個字母、六位數、一串碼、簡訊收到的數字）。
 _SAFE_HANDIN = LazyRe(
-    r"(?:貼|傳|打|寄|丟|唸|念|填|輸入|回覆|轉寄|轉|回|寫)(?:一份|回)?(?:在|到|進)?(?:這裡|這邊|這個?對話|對話|下面|底下)"
+    r"(?:貼|傳|打|寄|丟|唸|念|填|輸入|回覆|轉寄|轉|回|寫|留言|留)(?:一份|回)?(?:在|到|進)?(?:這裡|這邊|這個?對話|對話|下面|底下|下方|聊天室?)"
+    r"|(?:在|到|於)(?:這裡|這邊|這個?對話|對話|下面|底下|下方|聊天室?)[^，。；,\n]{0,4}(?:貼|傳|打|填|輸入|回覆|寫|留言)"
     r"|(?:\d+|[一二三四五六七八九十兩]+)\s*(?:個字母|位數|碼)[^，。；,\n]{0,8}(?:貼|傳|打|寄|唸|念|填|回|給|告訴)"
-    r"|[一那這]串[碼字][^，。；,\n]{0,8}(?:貼|傳|打|寄|唸|念|填|回|給|告訴)"
     r"|簡訊[^，。；,\n]{0,8}(?:數字|碼)[^，。；,\n]{0,4}(?:貼|傳|打|寄|唸|念|填|回|給|告訴)"
-    r"|回我你打了什麼")
+    r"|(?:跟我說|跟我講|告訴我|回我|給我)[^，。；,\n：:「『]{0,4}" + _SAFE_SEC2 + r"|" + _SAFE_SEC2 + r"是(?:多少|什麼|啥|幾號)", re.I)
+_SAFE_THING3 = LazyRe(r"畫面|錯誤|按鈕|截圖|英文(?!數|字母)|大字|上的字|第[一二三四五\d]行")  # 括號那一行才認的「交的是畫面上的東西」
+_SAFE_TOME = LazyRe(r"(?:給|跟|告訴|回覆?|讓|知會|通知|提供|報|寄|傳|轉)我|上來|過來|進來|出來")  # 對象是我、或往對話送的動作
+_SAFE_TOME_OK = LazyRe(  # 通知句：回我「好了」、回我：「…」、跟我說一聲、告訴我要算哪個檔案
+    r"(?:回覆?|跟|告訴)我說?\s*[：:]?\s*[「『][^」』\n]{0,24}[」』]|(?:告訴|跟|通知|讓)我(?:說|知道)?(?:一聲|一下)(?:就好)?|告訴我要[^，。；,｜\n]{0,6}哪")
+
+
+def _safe_near_calm(near: str, paren: bool, fwd: bool) -> bool:
+    """被遮過的那一行（連同下一個非空行）還有沒有叫他把東西交給我：對象是我的動作、往對話送的動作都算，通知句不算。
+    只拿掉括號的行，交的是畫面上的東西（THING3）不算。"""
+    parts = _SAFE_SPLIT.split(_SAFE_TOME_OK.sub("", near))
+    for i in range(0, len(parts), 2):
+        u = parts[i].strip(" \t*＊-")
+        m = _SAFE_GIVE.search(u) or _SAFE_TOME.search(u)
+        if not m or _SAFE_NEGW.search(u[:m.start()]) or (paren and _SAFE_THING3.search(u)):
+            continue
+        if fwd and _SAFE_FWD.fullmatch(u) and i >= 2 and _SAFE_REPLY.search(parts[i - 2].strip(" \t*＊-")):
+            continue
+        return False
+    return True
 
 
 def _secret_safe_mask(t: str) -> str:
-    """整則遮一次（其餘子句平不平靜要跨行看），再逐行核對：被遮過的那一行，自己或下一個非空行遮完還命中 _SAFE_HANDIN → 這一行還原。"""
+    """整則遮一次（其餘子句平不平靜要跨行看），再逐行核對：被遮過的那一行，連同下一個非空行，還命中 _SAFE_HANDIN 或不平靜（_safe_near_calm）→ 這一行還原、回到舊判法。"""
     m = _secret_safe_mask0(t)
     if m == t:
         return t
     a, b = t.split("\n"), m.split("\n")
-    if len(a) != len(b):  # 遮的東西跨了行，對不上行號：有交出動作就整則不遮
-        return t if _SAFE_HANDIN.search(m) else m
+    if len(a) != len(b):  # 遮的東西跨了行（括號裡換行），對不上行號：整則不遮
+        return t
     out = list(b)
     for i, (x, y) in enumerate(zip(a, b)):
-        if x != y and _SAFE_HANDIN.search(y + "\n" + next((z for z in b[i + 1:] if z.strip()), "")):
+        if x == y:
+            continue
+        near = y + "\n" + next((z for z in b[i + 1:] if z.strip()), "")
+        if _SAFE_HANDIN.search(near) or not _safe_near_calm(near, _SAFE_PAREN.sub("", x) == y, bool(_SAFE_APPLY.search(x))):
             out[i] = x
     return "\n".join(out)
 

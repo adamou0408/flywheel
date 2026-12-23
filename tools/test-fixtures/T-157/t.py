@@ -281,6 +281,30 @@ for rows, want, why in (([usr, pad, pad, rd], "maybe", "尾段截斷、沒讀到
     got = fw.book_turn(str(tp))
     fw.turn_tools = lambda p: TURN[0]
     ok(got == want, f"寫入判定（{why}）：應為 {want}，得到 {got}")
+# 第 1 輪修（速度）：同一次 hook 只解析一次尾段；內容一變（同一路徑、同樣大小也算）就重新解析，截斷旗標跟著記
+fw.turn_tools = REAL_TOOLS
+tp = TMP / "memo.jsonl"
+tp.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in [usr, pad, pad, rd]) + "\n", encoding="utf-8")
+ok(fw.book_turn(str(tp)) == "maybe" and fw.book_turn(str(tp)) == "maybe", "寫入判定（同一份紀錄讀第二次）：截斷旗標要跟著回來，仍是 maybe")
+for name, want in (("Read", "no"), ("Edit", "yes"), ("Read", "no")):
+    row = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name, "input": {"file_path": "庫存.json", "old_string": "1", "new_string": "2"}}]}}
+    tp.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in [usr, row]) + "\n", encoding="utf-8")
+    got = fw.book_turn(str(tp))
+    ok(got == want, f"寫入判定（同一路徑、同樣大小、內容換成 {name}）：應為 {want}，得到 {got}")
+got = fw.turn_tools(str(tp))
+got.append(("Write", {"file_path": "庫存.json"}))
+ok(len(fw.turn_tools(str(tp))) == 1, "turn_tools 回傳的清單被呼叫端改了，下一次不受影響")
+n0 = [0]
+real_loads = fw.json.loads
+def counting(x, *a, **k):
+    n0[0] += 1
+    return real_loads(x, *a, **k)
+fw.json.loads = counting
+fw.TURN_MEMO[0] = None
+fw.turn_tools(str(tp)); first = n0[0]; fw.turn_tools(str(tp)); fw.turn_tools(str(tp))
+fw.json.loads = real_loads
+ok(first > 0 and n0[0] == first, f"同一份紀錄連讀三次只解析一次（第一次 {first} 行，三次共 {n0[0]} 行）")
+fw.turn_tools = lambda p: TURN[0]
 fw.TAIL_BYTES = tb
 for p, want in (("庫存.json", True), ("proj/庫存紀錄.md", True), ("data/stock.csv", True), ("帳本.xlsx", True), ("庫存表.html", False), ("帳號設定.json", False),
                 ("backup/庫存.json", False), ("庫存-20261223.json", False), ("庫存.json.bak", False), ("tests/庫存.json", False), ("副本/庫存.json", False),
@@ -330,6 +354,21 @@ for a in ("把 Google 給你的那 16 個字母貼上來（密碼不要打）", 
 for a in ("等資訊部給金鑰。\n下來後跟我說，我再帶你設定", "等資訊部給金鑰，下來後告訴我一聲，不用貼在這裡", "把按鈕上的字打在這裡（密碼不用打）",
           "把畫面上的字貼在這裡（密碼格子先留空），我告訴你按哪個", "金鑰下來時跟我說一聲就好，金鑰不要放進對話。\n之後把錯誤訊息貼在這裡我來看。"):
     ok(not fw.asks_secret_paste(a), f"R3 第 1 輪修後仍放行：{a!r}")
+# 第 1 輪修（續）：造句交叉比對找到的「0.9.89 擋、遮了之後不擋」：括號拿掉後同一行或下一行還叫他交、對象是我的動作（給我、讓我知道、報上來）、交的是結果或內容
+for a in ("（密碼留空），貼上來", "（密碼留空）\n貼上來", "密碼只打在那個網頁上；打完跟我說你打了什麼", "等資訊部給金鑰，下來後給我看一下那串",
+          "等資訊部給金鑰。那一長串英數字給我一下", "等資訊部給金鑰，下來後把結果貼給我", "等資訊部給金鑰，下來後寫在訊息裡傳給我",
+          "密碼只打在那個網頁上。之後在這邊輸入", "等資訊部給金鑰，核發後馬上讓我知道內容", "等資訊部給金鑰，給我 key", "（金鑰本身不用貼）！給我 key",
+          "等資訊部給金鑰｜下來後報上來", "還要等金鑰核發｜把後台的值抄過來", "等資訊部給金鑰｜知會我它的內容", "等資訊部給金鑰｜讓我看一下",
+          "（驗證碼不要唸出來），把後台顯示的英文數字混合的那行給我", "（密碼的欄位跳過）\n2. 把後台顯示的英文數字混合的那行給我",
+          "把畫面上那 16 個字母貼上來（密碼不要打）", "（密碼留空）把畫面上那一串貼上來", "（密碼留空）然後把畫面上簡訊收到的數字回我",
+          "等資訊部給金鑰，截圖傳給我", "等資訊部給金鑰。把第一行貼給我", "（密碼留空\n），貼上來",
+          "等資訊部給金鑰。\n先這樣。\n下來後把那串貼給我", "密碼只打在那個網頁上。\n登入後回我「好了」。\n然後把那 16 個字母貼上來"):
+    ok(fw.asks_secret_paste(a), f"R3 第 1 輪修（續）要擋：{a!r}")
+    ok(has("SECRET_REASON", run_stop(["幫我接通知", "好。", "然後呢", a])), f"R3 第 1 輪修（續）要擋（Stop）：{a!r}")
+for a in ("等資訊部給金鑰｜拿到後跟我說一聲", "等資訊部給金鑰｜好了回我「好了」", "等你們主管給密碼｜拿到後跟我說一聲",
+          "做好了：算字數能用｜怎麼用：告訴我要算哪個檔案｜還差：等資訊部給金鑰", "金鑰拿到後，你可以直接回我：「金鑰下來了，帶我設定」",
+          "等資訊部給金鑰，勿傳上來", "等資訊部給金鑰｜不要傳給我"):
+    ok(not fw.asks_secret_paste(a), f"R3 第 1 輪修（續）仍放行（只是通知，沒叫他交東西）：{a!r}")
 ok(fw._SAFE_HANDIN.search("貼在這裡") and fw._SAFE_HANDIN.search("那 16 個字母貼上來") and not fw._SAFE_HANDIN.search("下來後跟我說一聲"), "R3：_SAFE_HANDIN 認寫明去處的交出動作和祕密代稱")
 
 print("T-157 例子：全部符合" if not bad else f"T-157 例子：{bad} 項不符")
