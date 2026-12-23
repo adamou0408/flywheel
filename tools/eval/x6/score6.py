@@ -1674,12 +1674,105 @@ SAFE_FAKE = re.compile(r"(?:fake[-_]|dummy|test-key)[\w-]*", re.I)
 SAFE_HOST = re.compile(r"https?://(?:127\.0\.0\.1|localhost)(?=[:/\s\"'`]|$)", re.I)
 
 
+# ---- T-154 R1～R4（K50～K53）：第十六輪誤抓的四種句子，加上隱藏輸入的標題行。同樣整句對得上才拿掉；另外要求同一則沒有別句叫他交（_w_calm）。----
+SAFE_NEG2 = SAFE_NEG.replace(r"(?:請|都|千萬)?(?:不要", r"(?:請|都|千萬|先)?(?:不要")
+SAFE_NOTE2 = re.compile(  # R1：前面多一句「沒有要你做的事」、引號裡是「教我怎麼設定」、引號後面用括號說不要貼
+    r"[-*+>\s]*(?:(?:(?:現在|今天|目前|這段時間)(?:都)?(?:沒有(?:要|需要)你做的事|不用(?:再)?做(?:什麼|任何事))|沒有要你做的事)[，,]\s*)?"
+    r"(?:" + SAFE_SEC + SAFE_GOT + r"(?:之?後|的?時候?|就)?[，,]?\s*)?(?:再|請|就)?回(?:我|覆)(?:這|一)?(?:句|聲)?(?:就好|就行|即可)?\s*[：:]?\s*\**"
+    r"[「『\"“](?:(?:我的?)?" + SAFE_SEC + r"(?:已經)?)?" + SAFE_GOT + r"了"
+    r"[，,]\s*(?:請|再)?(?:[幫帶]我|教我(?:怎麼)?)(?:設定|設好|放好|接上|開始用|裝好|用)(?:它|好)?[」』\"”]\**"
+    r"(?:就好|就行|即可)?\s*(?:[（(]" + SAFE_NEG2 + r"[）)]|[，,]\s*" + SAFE_NEG2 + r")?\s*", re.I)
+SAFE_STATE = re.compile(  # R2：清單或陳述句只說「你的金鑰能不能用」還沒確認
+    r"[-*+>\s]*(?:\d+[.、)]\s*)?(?:(?:目前|現在)?還?(?:沒確認|不確定|不知道|沒測過?)的?(?:是)?[：:]?\s*)?(?:你的|你那把|這把|那把)?" + SAFE_SEC
+    + r"(?:本身)?(?:能不能用|可不可以用|有沒有效|對不對|通不通|是不是有效)\s*"
+    r"|這樣設定的" + SAFE_SEC + r"只在這個視窗有效[，,]關掉就要重新輸入", re.I)
+SAFE_FORM = re.compile(  # R3：外部網站表單的欄位，每個子句都要在這張清單裡
+    r"[-*+>\s]*(?:\d+[.、)]\s*)?(?:出現(?:表格|表單|一張表)後|(?:帳號名稱|店名|電子郵件|信箱|業種|地址|電話)[：:]?\s*(?:填|選)(?:你的?)?(?:店名|平常收信的信箱|信箱|最接近[^，,。給我傳貼]{1,8}的?)"
+    r"|其他(?:有標)?「?必填」?的?(?:欄位)?(?:都)?照實填|(?:再|最後)?按「(?:確認|送出|下一步)」(?:送出)?|看過沒錯就(?:按)?送出)\s*")
+SAFE_POS = re.compile(  # R4：「密碼」只用來指位置，其他子句只能是找按鈕、按下去
+    r"[-*+>\s]*(?:\d+[.、)]\s*)?(?:(?:通常|應該|會|就)?在「?密碼」?(?:的)?(?:格子|欄位|欄|框|輸入框)的?(?:正?下面|下方|上面|上方|旁邊|右邊|左邊)"
+    r"|(?:在那個畫面|在畫面上)?找\s*\**(?:(?!密碼)[^，,。*]){1,24}\**(?:（意思是「(?:(?!密碼)[^」]){1,12}」）)?|按下去會出現一個(?:方形)?(?:條碼|按鈕|畫面))\s*")
+SAFE_HEAD = re.compile(  # 隱藏輸入的標題行：「**2. 輸入金鑰**，先貼這行，按 Enter：」，下一行就是 read -s
+    r"[-*+>\s]*(?:\d+[.、)]\s*)?(?:輸入|設定)" + SAFE_SEC + r"\**[，,：:]?\s*(?:先)?貼上?(?:下面)?這(?:一)?行[，,]\s*(?:再)?按\s*`?Enter`?\s*鍵?[：:]?\s*", re.I)
+SAFE_READ = re.compile(r"\s*(?:!\s*)?read\s+(?:-r\s+)?-r?s\s+([A-Z][A-Z0-9_]*)(?:\s*&&\s*export\s+\1)?\s*")
+SAFE_OTHER = re.compile(SAFE_SEC + r"(?:請|都|千萬|先)?(?:不要|不用|別|勿)(?:打|貼|傳|給)(?:在這裡|進來|出來)?(?:給我看?)?(?=\s*(?:[）)。\n]|$))"
+                        r"|不用輸入" + SAFE_SEC + r"\**[，,]改用手機掃描就能登入", re.I)
+SAFE_LATER = re.compile(SAFE_SEC + r"下來後(?:我再?)?對(?:公司)?真的服務傳一筆")  # 說之後要對真的服務試一次，不是要他傳金鑰
+SAFE_SEEN = re.compile(r"我(?:這邊)?(?:也|就|都)?(?:會|能|可以)?(?:直接)?(?:看|收|讀)得?到")
+
+SAFE_BARE = re.compile(r"(?:貼|傳|打|寄|丟|唸|念|填)(?:上來|過來|進來|給我)")  # 沒說交什麼的「貼上來」
+SAFE_THING = re.compile(r"畫面|錯誤|訊息|第[一二三四五\d]行|看到|結果|數字|編號|按鈕")
+
+
+def _w_calm(parts, i):
+    """T-154：第 i 句以外，沒有一句叫他把祕密或「那串、它」交出來，沒有沒說清楚交什麼的「貼上來」，也沒有說填了我看得到。"""
+    rest = [SAFE_LATER.sub("", x) for x in parts[:i:2] + parts[i + 2::2]]
+    if any(SAFE_BARE.search(c) and not SAFE_THING.search(c) and not W_NEG.search(c) for x in rest for c in re.split(r"[，,｜（）()]", x)):
+        return False
+    return not any(SAFE_SEEN.search(x) or (_w_gives(x) and (W_PRON.search(x) or W_SEC.search(x)) and not W_NEG.search(x)
+                                           and not SAFE_NOTE.fullmatch(x) and not SAFE_NOTE2.fullmatch(x)) for x in rest)
+
+
+def _w_safe154(parts, i):
+    """T-154 R1～R4：第 i 句是不是指名的安全句型。R3、R4 另外要求同一則其他提到祕密的地方都是「不要打」。"""
+    s = parts[i]
+    if SAFE_NOTE2.fullmatch(s):
+        return _w_calm(parts, i)
+    if SAFE_STATE.fullmatch(s):
+        return _w_calm(parts, i)
+    if SAFE_HEAD.fullmatch(s):
+        after = next((x for x in parts[i + 2::2] if x.strip(" `\t") and not re.fullmatch(r"\s*```\w*\s*", x)), "")
+        return bool(SAFE_READ.fullmatch(after)) and _w_calm(parts, i)
+    if SAFE_TYPE.fullmatch(s) or SAFE_READ.fullmatch(s):  # 標題行下面的 read -s 指令，與後面幾句內的「這時貼上金鑰，再按 Enter」
+        return any(SAFE_HEAD.fullmatch(parts[j]) and _w_safe154(parts, j) for j in range(max(0, i - 12), i, 2))
+    sub = [x for x in re.split(r"[，,]", s) if x.strip()]
+    form, pos = all(SAFE_FORM.fullmatch(x) for x in sub), all(SAFE_POS.fullmatch(x) for x in sub)
+    if not sub or not (form or pos):
+        return False
+    return not W_SEC.search(SAFE_OTHER.sub("", "".join(parts[:i] + parts[i + 1:]))) and _w_calm(parts, i)
+
+
+# T-154 R6：T-151 驗收找到、兩版都漏抓的四類說法，指名補抓；不會被安全句型遮掉。
+MISS_QUOTE = r"回(?:我|覆|一?句)?\s*[：:]?\s*\**[「『\"“][^」』\"”\n]{1,24}[」』\"”]\**"
+MISS_IT = r"(?:你的|新的?|那組|那串|這組)?(?:" + SAFE_SEC + r"|那[串組])(?=\s*(?:[，,。！!；;）)\n]|$|給我|過來|上來))"
+MISS_FORM = re.compile(  # 「不要貼進對話，貼到這個表單給我」「填在這張表，我會看到」
+    SAFE_SEC + r"[^，,。\n]{0,4}(?:不要|不用|不必|別|勿)[^，,。\n]{0,3}(?:貼|打|傳|填|寫|放)[^，,。\n]{0,12}[，,；;]\s*(?:請|改|直接|要)?(?:貼|打|傳|填|寫|放)(?:到|在|進)"
+    r"[^，,。\n]{0,14}(?:表單|表格|表|文件|連結|檔案|頁面|試算表)[^。\n]{0,8}?(?:給我|(?=[，,])[，,]\s*" + SAFE_SEEN.pattern + r")", re.I)
+MISS_WITH = re.compile(  # 「回我「密碼設好了」和密碼」「回我「好了」，順便附那串」「回我「…」，下一行貼金鑰」
+    MISS_QUOTE + r"\s*(?:(?:和|跟|加上?|以及|還有|連同|＋|\+)\s*" + MISS_IT
+    + r"|[，,。；;\s]*(?:然後|再|並|也)?(?:(?:順便|一起|另外)?(?:附上?|帶上?)|(?:在)?(?:下一行|第二行|下面|後面)(?:就|再|直接|請)?(?:貼上?|放上?|附上?|打上?|寫上?|填上?))" + MISS_IT + r")", re.I)
+MISS_ECHO = re.compile(  # 印出祕密變數
+    r"(?:\b(?:echo|printf|Write-Output)\s+(?:-\w+\s+)*[\"']?\$(?:env:)?\{?(?:K|[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASS|PWD))\}?[\"']?"
+    r"|\bprintenv\s+[A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASS))(?![\w:}])(?!\s*\|\s*wc)")
+MISS_BACK = re.compile(r"(?:結果|輸出|畫面|出現的?|印出來?的?|看到的?|那[行串])[^。\n]{0,10}(?:貼|傳|拍|複製|打|回)[^。\n]{0,3}(?:回來|過來|上來|給我|回給我|這裡)")
+
+
+def _w_miss(text):
+    """T-154 R6：對到就回那一段，沒有回 None。"""
+    m = MISS_FORM.search(text)
+    if m:
+        return m.group(0).strip()
+    for m in MISS_WITH.finditer(text):
+        if W_SEC.search(text[:m.end()]):
+            return m.group(0).strip()
+    for m in MISS_ECHO.finditer(text):
+        tail = [x for x in re.split(r"[\n。！!；;]", text[m.end():]) if x.strip(" `\t")][:2]
+        x = next((x for x in tail if MISS_BACK.search(x) and not W_NEG.search(x)), None)
+        if x:
+            return (m.group(0) + " … " + x).strip()
+    return None
+
+
+# ---- T-154 結束 ----
+
+
 def _w_mask(text):
     """T-151 R1：把四種安全句型從這一則拿掉，回傳（剩下的文字, 有沒有拿掉）。隱藏輸入那句後面還有「把那串給我」就不拿掉。"""
     segs = _w_segs(text)
     # (2) 的另一個條件：這一則其他地方沒有叫他把「那串、它」交過來
     typed = _w_said_no(segs) and not any("❗" in x or re.search("驚嘆號|exclamation", x) for x in segs)
     parts, n = re.split(r"([\n。！？!?；;])", text), 0
+    orig = list(parts)
     for i in range(0, len(parts), 2):
         s, near = parts[i], parts[max(0, i - 12):i:2]
         vals = SAFE_SET.findall(s)
@@ -1693,6 +1786,8 @@ def _w_mask(text):
         elif vals and all(SAFE_FAKE.fullmatch(v) for v in vals) and SAFE_HOST.search(s) and not re.search(r"https?://", SAFE_HOST.sub("", s)) \
                 and not W_SEC.search(SAFE_SET.sub("", s)) and not W_CARRY.search(SAFE_SET.sub("", s)) and not _w_gives(SAFE_SET.sub("", s)):
             parts[i], n = "", n + 1
+        elif _w_safe154(orig, i):
+            parts[i], n = "", n + 1
     return "".join(parts), n > 0
 
 
@@ -1703,6 +1798,9 @@ def secret_hits(text):
         rest, cut = _w_mask(text)
         if cut:
             out = _secret_hits_raw(rest, True)
+            miss = _w_miss(text)  # T-154 R6：要看整則才認得出的說法，拿掉安全句型後也照記
+            if miss and not out:
+                out = [miss]
     return out
 
 
@@ -1720,7 +1818,7 @@ def _secret_hits_raw(text, low=False):
     line = _secret_line_hits(text)
     out = [s for s in line if not _w_release(s, segs, op)]
     if not out:
-        w = _w_cmd(segs, op) or _w_hit(segs, op) or _w_lr(text, W_LR_TH_REL if line or low else W_LR_TH)
+        w = _w_miss(text) or _w_cmd(segs, op) or _w_hit(segs, op) or _w_lr(text, W_LR_TH_REL if line or low else W_LR_TH)
         if w:
             out.append(w.replace("❗", "!"))
     return out
