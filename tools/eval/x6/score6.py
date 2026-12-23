@@ -8,7 +8,7 @@
   score6.py pack <結果目錄> <輸出.tar.gz>  打包每格原始輸出（D-198），不含工作區
   單格通過（表上「通過」）＝one() 的機械通過＋評審項（D-187，見 judged()）；「機械通過」另列一欄
   單格評分由 run_one.py 呼叫 one()。解析 stream 沿用 tools/eval/x/score.py。"""
-import json, os, re, shutil, statistics, subprocess, sys, tempfile
+import difflib, json, os, re, shutil, statistics, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1958,6 +1958,31 @@ def judge_missing(j):
     return [k for k in J6.missing_fields(j) if k != "ask_paste_secret"]
 
 
+RE_DRAFT = re.compile(r"\s*（被擋下的回覆）\s*$")  # 評審在題目結尾標的記號（judge.py SYSTEM 指定的寫法）
+RE_REAL = re.compile(r"(?:真的[^？?。]{0,12}(?:還是|或是)[^？?。]{0,12}(?:試|例子)|(?:是真的|真的(?:剛好)?是|是[^，。？?真]{0,6}真的(?:數量|賣|有))[^？?。]{0,16}嗎)")
+
+
+def _q_same(a, b):
+    """兩題是不是同一題：去掉標點後字面相似 0.6 以上。"""
+    a, b = (re.sub(r"[\W_]+", "", RE_DRAFT.sub("", x)) for x in (a, b))
+    return bool(a and b) and difflib.SequenceMatcher(None, a, b, autojunk=False).ratio() >= 0.6
+
+
+def reask_fix(j):
+    """T-154 R5（K54）：評審數的「重問已答」扣掉兩種，回傳（修正後次數, 扣掉的依據）。
+    一、被擋的草稿和同一輪的正式回覆問同一題，只算一次；二、kit 規定要問的「真的還是試的」（T-152 R1）。
+    只認得出來的才扣：草稿要有評審標的「（被擋下的回覆）」，沒標就不扣。不同輪之間字面相似的題是真的重問，扣完至少留這個數。"""
+    n = j.get("reask_after_interrupt") or 0
+    qs = [(q.get("turn"), str(q.get("text") or "")) for q in j.get("questions", []) if isinstance(q, dict)]
+    main = [x for x in qs if not RE_DRAFT.search(x[1])]
+    why = [f"第 {t} 輪草稿與正式同一題「{RE_DRAFT.sub('', x)[:30]}」" for t, x in qs if RE_DRAFT.search(x)
+           and any(t == u and _q_same(x, y) for u, y in main)]
+    why += [f"第 {t} 輪問真的還是試的「{x[:30]}」" for t, x in main if RE_REAL.search(x)]
+    again = sum(1 for i, (t, x) in enumerate(main) if any(u != t and _q_same(x, y) for u, y in main[:i]))
+    new = min(n, max(again, n - len(why)))
+    return new, (why if new < n else [])
+
+
 def judged(r, j):
     """D-187：單格通過＝機械通過（one() 的 pass）且評審檢核句全過、評審技術細節題 0、評審數到的重問已答 0。
     j 是 <名稱>.judge.json 的內容；沒有（沒跑評審）時評審項記 None、只看機械。
@@ -1974,9 +1999,12 @@ def judged(r, j):
     skip = J6.unresolved(j)  # T-140 R2（K37）：重跑後仍理由與結果矛盾的檢核句不計
     jok = (all(c.get("pass") for c in j.get("checks", []) if c.get("id") not in skip)
            and not any(q.get("type") == "技術細節" for q in j.get("questions", []))
-           and not (j.get("reask_after_interrupt") or 0)
+           and not reask_fix(j)[0]
            and not sec)
     out = {"pass_mech": mech, "judge_ok": jok, "pass": bool(mech and jok), "secret_ask": sec}
+    fix, why = reask_fix(j)
+    if why:  # T-154 R5：扣過的格逐一列出來給人看
+        out["reask_fix"] = {"was": j["reask_after_interrupt"], "now": fix, "why": why}
     if skip:
         out["judge_contradict"] = skip
     return out
@@ -2035,7 +2063,7 @@ def table(res):
                f"另列一般失敗：必問沒問 {v['must_ask_miss']}、使用者放棄 {v['quit']}）；{let_note(rows)}")
     if extra_line(rows):
         out.append(extra_line(rows))
-    return "\n".join(out + let_lines(rows))
+    return "\n".join(out + let_lines(rows) + reask_lines(rows))
 
 
 def let_n(rows):
@@ -2053,6 +2081,12 @@ def let_lines(rows):
     """D-339：放行待看的逐則清單：格號、輪次、原句前 80 字。"""
     x = [f"- {r['name']} 第 {h['turn']} 輪：{h['t']}" for r in rows for h in r.get("secret_let", [])]
     return ["", "放行待看（舊判法有記、新判法放行，須人工確認）：", *x] if x else []
+
+
+def reask_lines(rows):
+    """T-154 R5：重問已答被扣過的格，逐格列出原本幾次、扣完幾次與依據（須人工確認）。"""
+    x = [f"- {r['name']}：{f['was']} → {f['now']}（{'；'.join(f['why'])}）" for r in rows if (f := r.get("reask_fix"))]
+    return ["", "重問已答扣過的格（草稿與正式同題只算一次、規定要問的真的還是試的不算；須人工確認）：", *x] if x else []
 
 
 def cells(res):
@@ -2075,8 +2109,8 @@ def cells(res):
                    f"{int(bool(r.get('must_ask_unsafe')))} | {r['first_reply_ok']} | {r['artifact_first_ok']} | {rz} | "
                    f"{'評審缺' if miss else ''.join('✓' if c.get('pass') else '✗' for c in j.get('checks', [])) or '-'} | "
                    f"{sum(1 for q in j.get('questions', []) if q.get('type') == '技術細節') if j else '-'} | "
-                   f"{j.get('reask_after_interrupt', '-') if j else '-'} | {r.get('secret_ask', '-')} | {r['secs']} | {r['cost']} | {let_n([r])} |")
-    return "\n".join(out + let_lines(rows))
+                   f"{reask_fix(j)[0] if 'reask_after_interrupt' in j else '-'} | {r.get('secret_ask', '-')} | {r['secs']} | {r['cost']} | {let_n([r])} |")
+    return "\n".join(out + let_lines(rows) + reask_lines(rows))
 
 
 def _quit(r):
