@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-23 雲端（kit 0.9.90；第十八輪人工達標但 S02 退步（D-376）；T-160 kit、T-161 評分進行中）
+- 最後更新：2026-12-23 雲端（kit 0.9.91；T-160 kit、T-161 評分已收；第十九輪 T-162 準備中）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -16,7 +16,6 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-160 | session_01W8bP5JmetC3TNFHY7eSobz | A | implementer | T-160 | claude/T-160-kit | 12-23 22:10 | 待收（驗收中） |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
