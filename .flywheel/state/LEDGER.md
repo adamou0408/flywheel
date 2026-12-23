@@ -172,3 +172,4 @@
 | 2026-12-23 | T-152 | implementer | full | strong | cloud | L | 3 | 0 | 0 | flywheel.py R1 試一次反向判、R5 金鑰檔反向判、R2/R3 擋、R4 提醒與 lead-check 警告、T-152 例子 319 項＋57 改壞版、speed.py、cells.py | 未實跑評測；三次驗收、一次 lead 補丁 |
 | 2026-12-23 | T-153 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round16.md、raw 兩包、K50～K54、kit 建議 8 項 | 評測約 USD 56.77＋無效 5.47（D-327）；第十六輪達標（人工判讀） |
 | 2026-12-23 | T-154 | implementer | full | strong | cloud | M | 0 | 0 | 0 | score6 K50～K53 白名單、K54 重問扣除、R6 漏抓 7 種、T-154.sh 36 條改壞版、results-T-154.md | 未花評審費；重算 21 包 |
+| 2026-12-23 | T-155 | implementer | full | strong | cloud | L | 2 | 0 | 0 | close_last_block、try_confirmed、key_file_aside＋L13 補丁、T-155.sh 54 條改壞版、results-T-155.md 重放報告 | kit 0.9.89；第 2 次退回由 lead 套驗收員 patch（D-364） |

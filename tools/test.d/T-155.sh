@@ -11,8 +11,11 @@ t155teeth() {
 # R5 金鑰檔：要有放進的動作才擋
 t155teeth "R5 三種放行句型都不放行（副檔名、交付網頁、讀取句照擋）" 's/ if not key_file_aside(body, m)\]$/]/'
 t155teeth "D-363 必修 1：提到檔名一律放行（9 句不擋）" 's/^    files = \[m for m in files if not key_file_aside(body, m)\]$/    files = []/'
-t155teeth "D-363 必修 1：網頁檔同一句有金鑰字樣也放行" 's/^    if ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent):$/    if ext in KEY_PAGE_EXT:/'
-t155teeth "D-363 必修 1：「打開 X，裡面有…說明」照擋" 's/^    return bool(KEY_OPEN_READ_RE.match(body, m.end(1)))$/    return False/'
+t155teeth "D-363 必修 1：網頁檔同一句有金鑰字樣也放行" 's/^    if not (read or (ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent))):$/    if not (read or ext in KEY_PAGE_EXT):/'
+t155teeth "D-363 必修 1：「打開 X，裡面有…說明」照擋" 's/^    read = KEY_OPEN_READ_RE.match(body, m.end(1))$/    read = None/'
+t155teeth "L13：放行句型後面兩句叫他放進去也放行" 's/^    if any(KEY_ASIDE_PUT_RE.search(x) for x in rest\[:2\]):$/    if False:/'
+t155teeth "L13：別句有金鑰字樣又叫他放進去也放行" 's/^    return not any(KEY_WORD_RE.search(x.group(0)) and KEY_ASIDE_PUT_RE.search(x.group(0)) for x in .*$/    return True/'
+t155teeth "L13：放進的說法不認「第 N 行」" 's/|存檔|第[^|]*行|最後一行)"$/|存檔)"/'
 t155teeth "D-363 必修 1：回到要有列舉的動詞才擋" 's/^    files = \[m for m in files if not key_file_aside(body, m)\]$/    files = files if KEY_PUT_RE.search(body) else []/'
 t155teeth "R5 sheets.new 當成檔名" 's/|cc|info|xyz|new)/|cc|info|xyz)/'
 t155teeth "R6 嫌環境變數麻煩之後，放進動作不認存好、存檔" 's/|(?:存|放|貼)好|存檔)"$/)"/'

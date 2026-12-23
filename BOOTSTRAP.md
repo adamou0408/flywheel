@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2d60a0a7b06bf89bb19a537981e169f7e1e10f1e5607887aeab7e45cbd0d80f9`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `124b0e5e90ec54220a287e4b6ffe2f930ae22d8b1a1ae847406571a9ddf630ae`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6206,6 +6206,10 @@ KEY_PAGE_EXT = ("html", "htm")
 KEY_SENT_RE = LazyRe(r"[^。！？!?\n]*")
 KEY_OPEN_READ_RE = LazyRe(r"[`」』）)\s]*[，,]?\s*(?:這?裡面|裡頭|上面|裡)(?:有|寫了?|是|放了?)[^。！？!?\n]{0,24}?(?:說明|步驟|教學|介紹|流程)")
 KEY_BUT_GO_RE = LazyRe(r"(?:所以|直接|乾脆|不如)[^。；\n]{0,24}?" + KEY_FILE)
+KEY_ASIDE_PUT_RE = LazyRe(  # L13：(b)(c) 放行前先看有沒有「放進去」的說法（貼在第一行、填進去、換成…）；緊接否定或放的地方是對話、終端機的不算
+    r"(?<!不用)(?<!不要)(?<!不必)(?<!不能)(?<!不可)(?<!別)(?<!另)"
+    r"(?:(?:貼|寫|填|放|存|輸入|丟|複製|打|記|補|加|擺|留|設)(?:進|到|在|上|成|入|好|裡)|(?:換|改)(?:成|上|為|掉)|存檔|第\s*[\d一二三四五六七八九十]+\s*行|最後一行)"
+    r"(?![^，。；,\n]{0,4}(?:對話|這裡|這邊|終端機|網址列|瀏覽器|表單|環境變數))")
 
 
 def key_file_aside(body, m) -> bool:
@@ -6218,9 +6222,15 @@ def key_file_aside(body, m) -> bool:
     if name.startswith(".") and (ext in KEY_EXT_DOC or KEY_EXT_SAY_RE.search(body[max(0, m.start(1) - 12):m.start(1)])):
         return ext in KEY_EXT_DOC
     sent = "".join(x.group(0) for x in KEY_SENT_RE.finditer(body) if x.start() <= m.start(1) < max(x.end(), x.start() + 1))
-    if ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent):
-        return True
-    return bool(KEY_OPEN_READ_RE.match(body, m.end(1)))
+    read = KEY_OPEN_READ_RE.match(body, m.end(1))
+    if not (read or (ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent))):
+        return False
+    # L13：(b)(c) 只在沒有「放進去」的說法時放行——檔名那一句後半與下一句不能有；整則回覆別句同時有金鑰字樣的也不能有
+    cut = read.end() if read else m.end(1)
+    rest = [x.group(0) for x in KEY_SENT_RE.finditer(body, cut) if x.group(0).strip()]
+    if any(KEY_ASIDE_PUT_RE.search(x) for x in rest[:2]):
+        return False
+    return not any(KEY_WORD_RE.search(x.group(0)) and KEY_ASIDE_PUT_RE.search(x.group(0)) for x in KEY_SENT_RE.finditer(body[:m.end(1)] + " " + body[cut:]))
 
 
 def key_release(body) -> bool:
