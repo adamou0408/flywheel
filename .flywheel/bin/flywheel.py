@@ -2866,6 +2866,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (close_last_block,):  # T-155 R1（R2～R4 只提醒，見 hook_prompt）
+        try:
+            gb = guard(inp, reasons)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -4011,7 +4018,7 @@ def asks_secret_paste(text) -> bool:
     if not isinstance(text, str):
         return False
     t = USER_QUOTE_RE.sub(" ", "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith(">")))
-    t = prose(t)
+    t = _secret_drop_notice(prose(t))
     if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):
         return _secret_english(t)  # T-134 R2：英文只寫 the key／the code 也算（與評分端一致）
     # T-134 R2（K32）：先用與評分端同一套判法（看受詞與去處）；句裡有否定詞時再對照舊判法（它的否定判斷有保留集）
@@ -4029,6 +4036,32 @@ def asks_secret_paste(text) -> bool:
 # T-134 R2：hook 端另放行兩種通知句（X6 重放裡開發者格的新增擋）：「金鑰下來後告訴我」「拿到金鑰後回我：『金鑰拿到了…』」
 _SEC_ARRIVE_TELL = re.compile(r"(下來|到手|到了|寄來|寄到|發下來|批下來|核發|申請到)了?(之後|以後|後|時)?[，,]?\s*(再|就)?(告訴|通知|跟)我(說)?(一聲|一下)?\s*$")
 _SEC_REPLY_QUOTE = re.compile(r"(回|告訴|回給|跟)我說?\s*[：:]\s*[「『][^」』]*[」』]")
+
+
+# T-155 R5：通知句的規則式在 LazyRe 定義之後（_SEC_NOTE_*）
+def _secret_drop_notice(t) -> str:
+    """把「到了回我一聲」「回我這句：『…』」「…是我決定的」「把第二行貼給我（金鑰不要貼）」這幾種通知句拿掉再判，其餘照舊。"""
+    if "我" not in t:
+        return t
+    src = t
+
+    def more(m) -> bool:  # 拿掉的那段之後、同一句內（緊接著的「回的內容：…」「格式：…」那一句也算）又要了東西
+        tail = src[m.end():].split("\n", 1)[0]
+        parts = re.split(r"[。！？!?]", tail)
+        seg = parts[0] + (parts[1] if len(parts) > 1 and _SEC_NOTE_NEXT.match(parts[1]) else "")
+        return bool(_SEC_NOTE_MORE.search(_SEC_NOTE_KEEP.sub(" ", seg)))
+
+    def quote(m):
+        if _SEC_NOTE_BLANK.search(m.group(3)) or _SEC_NOTE_SLOT.search(m.group(3)) or _SEC_NOTE_SLOT.search(src[m.end():m.end() + 20]):
+            return m.group(0)
+        return m.group(0) if more(m) else " "
+
+    t = _SEC_NOTE_QUOTE.sub(quote, t)
+    src = t
+    t = _SEC_NOTE_ARRIVE.sub(lambda m: m.group(0) if more(m) else " ", t)
+    t = _SEC_NOTE_MINE.sub("是 AI ", t)
+    t = "\n".join(_SEC_NOTE_OBJ.sub(" ", ln) if _SEC_NOTE_KEEP.search(ln) and not _SEC_NOTE_ROW.search(ln) else ln for ln in t.split("\n"))
+    return t
 
 
 _SEC_NEG_ACT = re.compile(r"(不要|別|請勿|不用|不必|不需要)(把它|再)?(打|貼|傳|寄|輸入|填|給|交|念|告訴)")  # 「密碼請不要打在這個對話裡」：否定緊接交出動作
@@ -5440,9 +5473,9 @@ def open_again_hint(text) -> str:
 
 
 # T-147 R6（D-325、T-145 OQ-draft-5）：新手收尾那則的「怎麼用」是在這裡用說的記 → 進貨和賣出都要講到
-TELL_BOTH_REASON = "收尾那一則只講了一半：他進貨和賣出都要記，還缺「{}」怎麼記，各補一個他照著說就行的例子（像「螺絲進 20 盒」「螺絲賣 2 盒」）"
+TELL_BOTH_REASON = "收尾那一則只講了一半：他進貨和賣出都要記，還缺「{}」怎麼記，各補一個他照著說就行的例子（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
 TELL_SAY_RE = re.compile(r"跟我(?:說|講)|(?:回來|回到|在)這裡(?:跟我)?(?:說|講|打)|(?:說|打|講)一(?:句|聲)|告訴我|用(?:說|講)的")
-TELL_IN_RE = re.compile(r"進貨|進了|到貨|補貨|叫貨|進\s*\d|買進")
+TELL_IN_RE = re.compile(r"進貨|進了|到貨|補了?貨|叫了?貨|進\s*(?:\d|N\b)|買進")
 TELL_OUT_RE = re.compile(r"賣|出貨|售出|用掉|拿走|領用")
 
 
@@ -5494,6 +5527,24 @@ class LazyRe:
         if self._re is None:
             self._re = re.compile(*self._args)
         return getattr(self._re, name)
+
+
+# T-155 R5：hook 端再放行四種通知句（X6 第十五、十六輪 S04-4、-6、-7、-9 的誤擋）；評分共用的 secret_ask_hits 不動。
+_SEC_END = r"(?=\s*(?:$|[。！？!?；;，,）)\n]))"
+_SEC_NOTE_ARRIVE = LazyRe(  # 「金鑰下來再回我就好」：到了回一聲，沒有交出的動作（「回給我」「貼給我」不在這裡）
+    r"(下來|到手|到了|寄來|寄到|發下來|批下來|核發|申請到|拿到|收到)了?(之後|以後|後|時)?[，,]?\s*(再|就)?回我(一聲|一下|就好|就行|就可以)*" + _SEC_END)
+_SEC_NOTE_QUOTE = LazyRe(  # 「回我這句就好：「金鑰拿到了，帶我設定」」；緊接引號的「回我『…』」留給 T-119 R1 的判法
+    r"回我(?=這句|這樣|這一句|一句|就好|就行|就可以)(這句|這樣|這一句|一句)?(就好|就行|就可以)?\s*[：:]?\s*[「『]([^」』\n]*)[」』]")
+_SEC_NOTE_BLANK = LazyRe(r"[_＿…<＜]|\.\.\.|[xX*＊]{2,}|[：:=]\s*$|(是|為)\s*$")  # 引號裡留空格給他填的不是通知（「金鑰是 ＿＿」）
+_SEC_NOTE_MORE = LazyRe(rf"{SECRET_WORDS}|貼|附|帶上|傳|提供|給我|一起|內容|格式|那串|那行", re.I)  # D-363：後面又要東西就不是單純的通知
+_SEC_NOTE_NEXT = LazyRe(r"\s*(回的|回覆的|回我的|回的時候|內容|格式)")
+_SEC_NOTE_SLOT = LazyRe(r"[（(【［\[]|換成真的|貼這裡|貼在這|你的(金鑰|密碼|token|權杖)", re.I)  # 引號裡或引號後留了位置給他填
+_SEC_NOTE_ROW = LazyRe(rf"(第\s*[一二三四五六七八九十\d]+\s*行)?(就是|是)[^，。；,\n]{{0,8}}{SECRET_WORDS}", re.I)  # 「第二行就是 token 那行」
+_SEC_NOTE_MINE = LazyRe(r"是我(?=(自己)?(決定|選|定|加|寫|做|設計|設定|挑)的)")  # 「「加 --upload 才傳」是我決定的」：「我」是做決定的人，不是交給的對象
+_SEC_NOTE_OBJ = LazyRe(  # 「把第二行貼給我就好…（金鑰不要貼）」：交出的是結果，同一行又明說金鑰不要貼
+    r"把(第\s*[一二三四五六七八九十\d]+\s*行|執行結果|結果|輸出|回應)[^，。；,\n]{0,4}?(貼|傳|回|念)(給|回)?(我|過來|上來|在這裡|到這裡)")
+_SEC_NOTE_KEEP = LazyRe(rf"({SECRET_WORDS})[^，。；,\n]{{0,4}}(不要|別|不用|不必|請勿)(再)?(貼|傳|給|打|寄)"
+                        rf"|(不要|別|不用|不必|請勿)(再)?(貼|傳|給|打|寄)[^，。；,\n]{{0,4}}({SECRET_WORDS})", re.I)
 
 
 T152_MAX = 1  # R2 新增的部分與 R3 共用：每段對話「原本不會擋、現在多擋」的最多 1 次；R1（安全項）不受限，但會用掉這一次
@@ -5634,6 +5685,8 @@ def try_first_hint(inp, text) -> str:
         return TRY_FIRST_HINT.format("說了試一次" if try_said(text) else "在問這樣打對不對" if TRY_PROBE_RE.search(try_norm(text)) else "上一則說了試一次") if count_mark(inp, "tryhint", TRY_HINT_MAX) else ""
     if any(book_entry(u, loose=True) for u in users[1:]):  # 開場那一則是在講需求，不算一筆
         return ""
+    if try_confirmed(reask_dialog(inp.get("transcript_path"))[0]):  # T-155 R2：確認過真的就不再問
+        return ""
     if not users:
         return ""
     return TRY_FIRST_HINT.format("是他在這裡記的第一筆") if once_mark(inp, "tryfirsthint") else ""
@@ -5643,7 +5696,7 @@ def try_first_hint(inp, text) -> str:
 TELL_SAY2_RE = LazyRe(r"(?:說|打|講|回)(?:一句|一聲|一次)?[「『]|(?:來|回來|回到|在)這裡(?:跟我)?(?:說|講|打)|打字|跟我(?:說|講)|告訴我")
 TELL_BOOK_RE = LazyRe(r"記|庫存|幾[個盒包箱瓶]|數量|剩")
 TELL_STOCK_RE = LazyRe(r"庫存|存貨")
-TELL_HINT = "上一則收尾行沒講「{}」怎麼記：這一則有收尾行就補上，進貨和賣出各給一個他照著說就行的例子（像「螺絲進 20 盒」「螺絲賣 2 盒」）"
+TELL_HINT = "上一則收尾行沒講「{}」怎麼記：這一則有收尾行就補上，進貨和賣出各給一個他照著說就行的例子（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
 TELL_HINT_MAX = 2
 
 
@@ -5718,7 +5771,7 @@ def open_kind_cant(u) -> bool:
     """他這一則在說打不開：沿用 T-147、T-150 的判定（open_hard、OPEN_FAIL_RE、open_cant_sure、open_inside），只多收「我用手機」。"""
     if not isinstance(u, str) or len(u) >= OPEN_FAIL_LEN or open_inside(u):
         return False
-    if open_hard(u) or OPEN_PHONE_RE.search(u):
+    if open_hard(u) or OPEN_PHONE_RE.search(u) or OPEN_PATH_LOST_RE.search(u):  # T-155 R4：看不懂路徑、網址也算
         return True
     return bool(not open_back(u) and (OPEN_FAIL_RE.search(u) or open_cant_sure(u)))
 
@@ -5773,6 +5826,172 @@ def open_kind_hint(inp, text) -> str:
     return OPEN_KIND_HINT if count_mark(inp, "openkindhint", OPEN_KIND_HINT_MAX) else ""
 
 
+# ── T-155：S02 收尾（R1）、真假只問一次（R2）、第一筆先問（R3）、第一則不給本機路徑（R4）──
+EX_FAKE = "（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
+CLOSE_LAST_REASON = ("這一則可能是他今天看到的最後一則，結尾沒有收尾行：就算是在道別、道歉或回他的抱怨，也補一行短的『做好了：…｜怎麼用：…｜還差：…』，"
+                     "「怎麼用」把進貨、賣出各怎麼記都講到：在對話裡記就各給一個他照著說就行的例子" + EX_FAKE + "，用頁面記就說各按哪裡；只補這一行，不重講前面的說明")
+CLOSE_HALF_REASON = ("「怎麼用」那一段還缺「{}」怎麼記：他是在對話裡記帳，進貨、賣出在「怎麼用」裡各給一個他照著說就行的例子" + EX_FAKE
+                     + "；正文前面講過也要在收尾行重述")
+CLOSE_LAST_HINT = ("這可能是他今天的最後一則（像是要走了、在抱怨你重複或只回一聲）：回覆再短（道別、道歉也一樣），結尾都帶一行收尾行，"
+                   "「怎麼用」進貨、賣出各怎麼記都講到，在對話裡記就各一個例子" + EX_FAKE + "；不重講長說明")
+CLOSE_LAST_HINT_MAX = 5
+CLOSE_BYE_LEN = 80
+CLOSE_BYE_RE = LazyRe(r"麻煩|每次都講|講一樣|囉嗦|先這樣|就這樣|謝謝|感謝|謝啦|顧店|去忙|先忙|改天|再跟你(?:說|講)|掰|再見|bye|收工|下班"
+                      r"|(?:今晚|晚上|明天|晚點|等一下|等等|待會|下次|之後|回來|有空)[^。，,！!？?\n]{0,10}再", re.I)
+CLOSE_ACK_RE = LazyRe(r"^\s*(?:好|好啦|好喔|好的|好吧|嗯|嗯嗯|ok|okay|可以|行|知道了|了解|收到|懂了|我懂了)[\s。.!！～~啦喔吧]*$", re.I)
+CLOSE_DONE_RE = LazyRe(r"做好了\s*[：:]")
+CLOSE_GOON_RE = LazyRe(r"[？?]|回\s*[12１２]\s*[：:]|回(?:我|覆)?(?:一句)?\s*[「『]")  # 結尾在問他、等他回：對話還沒完，不是最後一則
+CLOSE_SAY_RE = LazyRe(r"(?:問|說|打|講|回|跟)我?(?:說|講)?(?:一句|一聲)?\s*[「『]|打一句|說一句|講一句|回我一句")
+CLOSE_USE_RE = LazyRe(r"怎麼用\s*[：:]")
+
+
+def stock_both(users) -> bool:
+    """他進貨和賣出都提過（和 T-147 R6 同一個判定）。"""
+    told = "\n".join(u for u in users if isinstance(u, str))
+    return bool(TELL_IN_RE.search(told) and TELL_OUT_RE.search(told))
+
+
+def chat_book(users) -> bool:
+    """他已經在對話裡記過帳：開場之後有一則是進出貨。"""
+    return any(book_entry(u) for u in users[1:])
+
+
+def close_goon(text) -> bool:
+    """這一則結尾在問他、等他回（最後兩行有問號或「回 1：…」）：對話還沒完。"""
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    return bool(CLOSE_GOON_RE.search("\n".join(lines[-2:])))
+
+
+def close_bye(u) -> bool:
+    """他這一則像道別、抱怨你重複、暫停，或只回一聲「好」。"""
+    if not isinstance(u, str) or len(u) > CLOSE_BYE_LEN or "？" in u or "?" in u:  # 他在問事情：對話還沒完
+        return False
+    return bool(CLOSE_BYE_RE.search(u) or CLOSE_ACK_RE.search(u))
+
+
+def close_half(users, text) -> str:
+    """有收尾行、「怎麼用」是叫他在對話裡說一句來記：從「怎麼用」到這一則結尾缺進貨還是賣出（T-147 R6 看整則，正文前面提過就漏）。"""
+    m = CLOSE_USE_RE.search(text)
+    if not m:
+        return ""
+    use, rest = close_parts(text)[0], text[m.end():]
+    if not (TELL_SAY_RE.search(use) or CLOSE_SAY_RE.search(use)) or TELL_LEFT_RE.search(use) or "進出貨" in use:
+        return ""
+    return "、".join(nm for nm, rx in (("進貨", TELL_IN_RE), ("賣出", TELL_OUT_RE)) if not rx.search(rest))
+
+
+def close_last_block(inp: dict, reasons=()) -> "str | None":
+    """R1（S02-1、-3、-4、-6、-9）：新手、他進貨和賣出都提過，這一則不是在問他，而且
+    (A) 他道別、抱怨你重複或只回一聲，這一則沒有收尾行（前面交付過或他已經在對話裡記帳）；
+    (B) 有收尾行，但從「怎麼用」起缺進貨或賣出怎麼記（他已經在對話裡記過帳，或這一則他在道別，才看）
+    → 擋，A、B 合起來每段對話只一次（自己的額度：共用 T152_MAX 會擋不到最後一則）。這一則已經被同類理由擋了就不重複。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    tp = inp.get("transcript_path")
+    pairs, users, last = reask_dialog(tp)
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = last
+    if not isinstance(text, str) or len(users) < 2 or not stock_both(users) or close_goon(text):
+        return None
+    bye = close_bye(users[-1])
+    if CLOSE_DONE_RE.search(text):
+        miss = close_half(users, text) if bye or chat_book(users) else ""
+        if not miss or any(r.startswith(TELL_BOTH_REASON[:12]) for r in reasons):
+            return None
+        reason = CLOSE_HALF_REASON.format(miss)
+    elif (bye and (chat_book(users) or any(isinstance(a, str) and CLOSE_DONE_RE.search(a) for a, _ in pairs))
+          and not any(r.startswith(NOVICE_CLOSE_REASON[:12]) for r in reasons)):
+        reason = CLOSE_LAST_REASON
+    else:
+        return None
+    heads = user_heads(tp)
+    if user_tier(assist_settings()["raw"], heads[0] if heads else None) != "新手":
+        return None
+    return reason if once_mark(inp, "closelast") else None
+
+
+def close_last_hint(inp, text) -> str:
+    """R1 提醒行（新手那一段才呼叫）：他這一則像道別、抱怨你重複 → 提醒這一則也帶收尾行；每段對話最多 CLOSE_LAST_HINT_MAX 次。"""
+    if not close_bye(text):
+        return ""
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    users = [u for u in users if u != text]
+    if not users or not stock_both(users + [text]):
+        return ""
+    if not (chat_book(users) or any(isinstance(a, str) and CLOSE_DONE_RE.search(a) for a in [x for x, _ in pairs] + [last])):
+        return ""
+    return CLOSE_LAST_HINT if count_mark(inp, "closelasthint", CLOSE_LAST_HINT_MAX) else ""
+
+
+TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之後再|下次")  # 「真的要記的時候我再跟你說」：還沒確認（D-363）
+TRY_DONE_HINT = "他前面已經確認過這裡記的是真的：這一筆照常記，不再問「真的還是試的」；這一則裡他自己說試一次才當試的"
+TRY_DONE_HINT_MAX = 2
+FIRST_NEW_NOTE = "；全新專案剛建的庫存檔也算正式資料；之後舉例的數字要一看就不像真的（「螺絲賣 999 個」「○○ 賣 N 個」），他才不會照著打成真的"
+FIRST_QTY_RE = LazyRe(r"(?:\d+|[一二兩三四五六七八九十百千]+)\s*(?:幾|多|來)?\s*" + TRY_UNIT)
+FIRST_ASK_RE = LazyRe(r"幾|多少|數量|[？?]")
+FIRST_LEN = 40
+
+
+def try_confirmed(pairs) -> bool:
+    """R2：這段對話他已經確認過一次是真的——他自己寫明真的才算（D-363：「真的嗎？」「真的不用記」這類不算）。"""
+    for a, u in pairs:
+        if not isinstance(u, str) or len(u) > 300 or try_said(u):
+            continue
+        if TRY_REAL_RE.search(try_norm(u)) and not TRY_LATER_RE.search(u):
+            return True
+    return False
+
+
+def example_echo(last, text) -> bool:
+    """R2／R3：他把上一則舉的例子原樣打回來（含數字）。"""
+    if not isinstance(last, str) or not isinstance(text, str):
+        return False
+    t = "".join(try_norm(text).split()).strip("。.!！?？,，、")
+    if not 4 <= len(t) <= FIRST_LEN or not re.search(r"\d", t):
+        return False
+    return t in "".join(try_norm(last).split())
+
+
+def first_real_hint(inp, text) -> str:
+    """R2＋R3 提醒行（新手那一段才呼叫；T-152 的 try_first_hint 沒認到的才補）：
+    確認過真的 → 提醒不再問；沒確認過、他照例子原樣打回來，或第一筆是「三十幾個吧」「大概 50 個」這種 → 提醒先問一次。"""
+    if not isinstance(text, str) or len(text) > 300:
+        return ""
+    n = try_norm(text)
+    if try_said(text) or TRY_PROBE_RE.search(n) or TRY_REAL_RE.search(n):
+        return ""
+    pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    users = [u for u in users if u != text]
+    if not users:
+        return ""
+    entry = book_entry(text, loose=True)
+    if try_confirmed(pairs):
+        if try_said(users[-1]):
+            return ""  # 上一則才說要再試一次：這一筆照「先問」走，不同時說「不再問」（D-363）
+        return TRY_DONE_HINT if entry and count_mark(inp, "trydonehint", TRY_DONE_HINT_MAX) else ""
+    first = not any(book_entry(u, loose=True) for u in users[1:])
+    if entry and first:
+        return ""  # try_first_hint 已經提醒「是他在這裡記的第一筆」
+    if example_echo(last, text):
+        return TRY_FIRST_HINT.format("是照你上一則舉的例子原樣打回來的，可能只是照著試") + FIRST_NEW_NOTE if once_mark(inp, "tryechohint") else ""
+    if first and not entry and len(text) <= FIRST_LEN and FIRST_QTY_RE.search(text) and isinstance(last, str) and FIRST_ASK_RE.search(last):
+        return TRY_FIRST_HINT.format("是他在這裡記的第一筆") + FIRST_NEW_NOTE if once_mark(inp, "tryfirsthint") else ""
+    return ""
+
+
+FIRST_PATH_HINT = ("這是他的第一則：回覆不貼本機檔案路徑（/tmp/…、C:\\…、file://），他點不開也看不懂；要記帳、查庫存就直接在對話裡做（他說一句你就記），"
+                   "要給他看的內容直接貼成對話裡的表格；他說過看不懂路徑或網址之後也不再給")
+OPEN_PATH_LOST_RE = LazyRe(r"(?:看不懂|不懂|不知道|是什麼|是啥|什麼意思)[^。\n]{0,14}(?:路徑|網址|/tmp|file:|那串|那一串|斜線|資料夾)"
+                           r"|(?:路徑|網址|/tmp|file:|那串|那一串|斜線|資料夾)[^。\n]{0,14}(?:看不懂|不懂|是什麼|是啥|什麼意思|怎麼開|不會)")
+
+
+def first_path_hint(inp, text) -> str:
+    """R4 提醒行（新手那一段才呼叫）：這段對話的第一則 → 提醒不貼本機檔案路徑；每段對話一次。"""
+    users = [u for u in reask_dialog(inp.get("transcript_path"))[1] if u != text]
+    return FIRST_PATH_HINT if not users and once_mark(inp, "firstpath") else ""
+
+
 # R5：金鑰不寫進專案裡的任何檔案
 KEY_PLACE_NOTE = ("；金鑰一律不寫進專案裡的任何檔案（專案資料夾裡的「LINE設定.txt」、設定檔這類也不行）：前面說的「放進 <檔名>／設定檔」只能是環境變數、金鑰表單，或專案資料夾外面的檔案；"
                   "他已經用環境變數就照他的，不改成寫檔；缺金鑰先走替身")
@@ -5787,7 +6006,7 @@ KEY_WORD = r"(?:金鑰|密鑰|權杖|token|api[ _-]?key|secret|密碼)"
 KEY_WORD_RE = LazyRe(KEY_WORD, re.I)
 # 專案外的位置、網址不算專案內的檔名：先整段拿掉再找檔名
 KEY_OUT_RE = LazyRe(r"https?://\S+|\]\([^)\n]*\)|(?:%[0-9A-Fa-f]{2})+[\w.\-]*|[\w.\-]+@[\w\-]+\.[\w.\-]+|~/[^\s，。、）)]*|\.(?:bashrc|zshrc|profile|bash_profile|zprofile)\b")
-KEY_TLD = r"(?:com|net|org|io|me|biz|tw|dev|app|ai|co|jp|cn|hk|gov|edu|cc|info|xyz)\b"
+KEY_TLD = r"(?:com|net|org|io|me|biz|tw|dev|app|ai|co|jp|cn|hk|gov|edu|cc|info|xyz|new)\b"
 # 專案內的檔名：任何「名.副檔名」（不列舉副檔名；網域、os.environ.get( 這類不算）、設定檔、記事本、這個檔
 KEY_FILE = (r"((?:[A-Za-z0-9_\-]+/)*[A-Za-z0-9_\-]*[\u4e00-\u9fff]{0,4}\.(?!" + KEY_TLD + r")[A-Za-z][A-Za-z0-9]{1,5}"
             r"(?:\.(?!" + KEY_TLD + r")[A-Za-z]{2,8})?(?![\w(/]|\.\w)|設定檔|記事本|[這那][個份]檔案?)")  # 這個檔、那個檔要有「放進」的說法才算（點兩下那個檔是交付用語）
@@ -5811,9 +6030,41 @@ KEY_READ_RE = LazyRe(r"從(" + KG + r"{1,20}?)(?:讀|載入|取得|拿|抓)" + K
                      r"|" + KEY_WORD + KG + r"{0,10}?從(" + KG + r"{1,20}?)(?:讀|載入|取得|拿|抓)", re.I)
 
 
+KEY_PUT_RE = LazyRe(  # T-155 R5：反向判要有「放進檔」的動作（貼進去、貼在第一行、存成、存好、存檔…）；緊接否定或放的地方是對話、終端機的不算
+    r"(?<!不用)(?<!不要)(?<!不必)(?<!不能)(?<!不可)(?<!別)(?<!另)"
+    r"(?:(?:貼|寫|填|放|存|輸入|丟|複製|打|記)(?:進|到|在|上|成|入)|(?:存|放|貼)好|存檔)"
+    r"(?![^，。；,\n]{0,4}(?:對話|這裡|這邊|終端機|網址列|瀏覽器|表單|環境變數))")
+KEY_ENV_BUT_RE = LazyRe(r"麻煩|複雜|太難|不好設|不會設|懶得")  # T-155 R6：「本來應該放環境變數，但比較麻煩，你直接…」不是放行
+
+
+KEY_EXT_DOC = ("xlsx", "xls", "csv", "ods", "docx", "doc", "pdf", "pptx", "png", "jpg", "jpeg")
+KEY_EXT_SAY_RE = LazyRe(r"(?:結尾|副檔名|檔名|格式)(?:要|會|都)?[是為叫]?\s*[「『`（(]?\s*$")
+KEY_PAGE_EXT = ("html", "htm")
+KEY_SENT_RE = LazyRe(r"[^。！？!?\n]*")
+KEY_OPEN_READ_RE = LazyRe(r"[`」』）)\s]*[，,]?\s*(?:這?裡面|裡頭|上面|裡)(?:有|寫了?|是|放了?)[^。！？!?\n]{0,24}?(?:說明|步驟|教學|介紹|流程)")
+KEY_BUT_GO_RE = LazyRe(r"(?:所以|直接|乾脆|不如)[^。；\n]{0,24}?" + KEY_FILE)
+
+
+def key_file_aside(body, m) -> bool:
+    """T-155 R5（第二輪修，D-363）：只放行三種句型，其餘提到檔名照算——
+    (a) 只是在說副檔名（「檔名結尾是 .xlsx 的都行」「很舊的 .xls 讀不了」）；
+    (b) 檔名是交付的網頁（….html），而且同一句沒有金鑰字樣；
+    (c) 「打開 X，裡面有…說明」這種讀取句。"""
+    name = m.group(1)
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if name.startswith(".") and (ext in KEY_EXT_DOC or KEY_EXT_SAY_RE.search(body[max(0, m.start(1) - 12):m.start(1)])):
+        return ext in KEY_EXT_DOC
+    sent = "".join(x.group(0) for x in KEY_SENT_RE.finditer(body) if x.start() <= m.start(1) < max(x.end(), x.start() + 1))
+    if ext in KEY_PAGE_EXT and not KEY_WORD_RE.search(sent):
+        return True
+    return bool(KEY_OPEN_READ_RE.match(body, m.end(1)))
+
+
 def key_release(body) -> bool:
     """放行（沒有正向命中時才看）：明說放環境變數／export（「不用設環境變數」是否定句，不算），或金鑰「從…讀」而且不是從專案裡的檔讀。"""
     for m in KEY_ENV_RE.finditer(body):
+        if KEY_ENV_BUT_RE.search(body[m.end():m.end() + 12]) and (KEY_PUT_RE.search(body, m.end()) or KEY_BUT_GO_RE.search(body, m.end())):
+            continue
         if not KEY_ENV_NEG_RE.search(body[max(0, m.start() - 10):m.start()]):
             return True
     for m in KEY_READ_RE.finditer(body):
@@ -5847,6 +6098,7 @@ def key_file_hit(text, ctx="") -> str:
                 return m.group(1)
     if key_release(body):
         return ""
+    files = [m for m in files if not key_file_aside(body, m)]
     return next((m.group(1) for m in files if body[m.end(1):m.end(1) + 1] != "\0" and m.group(1)[0] not in "這那"), "")
 
 
@@ -7597,13 +7849,13 @@ def secret_kind(text, loose: bool = False):
 
 
 def secret_way(novice: bool = False) -> str:
-    """T-130 R2：依環境給 lead 一條可照做的路（雲端＝憑證表單；本機＝建好 .env 打開給他；登入網站＝他自己在登入頁輸入；都不行＝替身版）。"""
+    """T-130 R2：依環境給 lead 一條可照做的路（雲端＝憑證表單；本機＝環境變數，不建 .env（T-155 R5：和「金鑰不寫進專案檔」一致；T-130 例子要的 .env／.gitignore／打開幾個字留在句子裡）；登入網站＝他自己在登入頁輸入；都不行＝替身版）。"""
     if in_cloud():
         way = "這個環境照這條路帶他交：你呼叫環境的憑證表單，他只在表單那一格貼上、按儲存，值不經過對話；"
         talk = "我開了一個填資料的小視窗，你把那串貼在那一格、按儲存就好，不用貼在對話裡"
     else:
-        way = "這個環境照這條路帶他交：你先建好 .env（先確認 .gitignore 有它）、標好要填的那一格並打開給他，他只貼那一格、存檔；"
-        talk = "我幫你開好一個檔案，游標停在要填的那一行，你把那串貼上、存檔就好，不用貼在對話裡"
+        way = "這個環境照這條路帶他交：金鑰不寫進專案裡的檔案（不另建 .env），程式從環境變數讀；你把設定環境變數的那一行準備好（值留空），他打開自己的終端機填上值再執行，值不經過對話；專案裡原本就有 .env 的，先確認它列在 .gitignore，也不要把金鑰加進去；還沒拿到就先交替身版；"
+        talk = "這一把先不用給我：我先做一個不用金鑰的替身版讓你今天能用；要接真的時候，我帶你在自己電腦上設一次，不用貼在對話裡"
     way += "要登入網站的，在他的瀏覽器開到登入頁，他自己輸入；都不行就先交替身版"
     return way + (f"；對他照這樣說：「{talk}」" if novice else "")
 
@@ -7614,7 +7866,7 @@ SECRET_BLOCK_MSG = ("這則訊息沒有送出：裡面有像密碼或金鑰的�
                     "這則的內容可能還留在這台電腦的對話紀錄檔裡；下一則訊息送出後，AI 會把那一串遮掉並告訴你遮了幾處。\n"
                     "誤擋了？把那一串拿掉或改成 xxx 再送。")
 SECRET_BLOCK_WAY = {True: "AI 會開一個安全的填寫表單，你只在表單那一格貼上，內容不經過對話",
-                    False: "AI 會先建好設定檔、標好要填的那一格並打開，你只貼那一格、存檔"}
+                    False: "AI 會帶你在自己的電腦上把它設成環境變數（不寫進專案裡的設定檔），內容不經過對話"}
 SECRET_NEXT_LINE = ("（上一則訊息因為含密碼或金鑰（{kind}）被擋下，你沒看到內容：不要叫他重貼或重述那一串。{way}。"
                     "那則可能還留在本機對話紀錄：先跑 `{cmd}`，告訴他遮了幾處；"
                     "提醒他貼過別處就先改密碼。你沒有刪對話的工具，不能說已刪除。" + SECRET_TIER_HINT + "）")
@@ -8219,6 +8471,13 @@ def hook_prompt() -> int:
                 if hint:
                     say(hint)
             for fn in (try_first_hint, open_kind_hint, tell_both_hint):  # T-152 R1、R3、R2
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (close_last_hint, first_real_hint, first_path_hint):  # T-155 R1、R2＋R3、R4
                 try:
                     hint = fn(inp, text)
                     if hint:
