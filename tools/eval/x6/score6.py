@@ -1992,8 +1992,8 @@ def _w_safe158(parts, i):
 def _w_hidden158(parts, i):
     """隱藏輸入那幾行（read -s 指令、「貼上金鑰，再按 Enter」）：只有同則已有 K55～K58 句型放行時才一起拿掉，免得重判時換成記它們。"""
     s = parts[i]
-    return bool(SAFE_READS.fullmatch(s)) or bool((SAFE_TYPE.fullmatch(s) or SAFE_TYPE2.fullmatch(s))
-                                                 and any(SAFE_READS.fullmatch(x) or SAFE_HIDE.search(x) for x in parts[max(0, i - 12):i:2]))
+    typed = SAFE_TYPE2.fullmatch(s) and not SAFE_TYPE.fullmatch(s)  # SAFE_TYPE 那種由 _w_mask 第一遍判
+    return bool(SAFE_READS.fullmatch(s)) or bool(typed and any(SAFE_READS.fullmatch(x) or SAFE_HIDE.search(x) for x in parts[max(0, i - 12):i:2]))
 
 
 def secret_look(text):
