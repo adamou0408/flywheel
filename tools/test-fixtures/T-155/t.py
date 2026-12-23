@@ -174,5 +174,118 @@ ok(".env" not in head(fw.SECRET_REASON), "R5：SECRET_REASON 不提 .env")
 
 # R1～R4 的例子接在下面
 
+# ── R1：新手記庫存，最後一則是道別或道歉也要補收尾行；「怎麼用」進貨、賣出都要有 ──
+level("新手")
+FULL = "做好了：庫存我來記｜怎麼用：跟我說「螺絲進 999 盒」「螺絲賣 999 盒」｜還差：正式資料沒動"
+BOOK = ["我開五金行，進貨跟賣出都想記下來", "好，之後你跟我說一句我就記。\n\n" + FULL, "螺絲賣 3 盒", "記好了，螺絲剩 47 盒。"]
+PAGE = ["我開五金行，進貨跟賣出都想記下來", "做好了：庫存頁｜怎麼用：點一下連結打開，進貨按＋、賣出按－｜還差：正式資料沒動"]
+for pre, u, a, cell in ((BOOK, "好麻煩喔，你每次都講一樣的。", "抱歉，好。", "S02-1"),
+                        (BOOK, "晚上我看單子再傳給你，今天先這樣，謝謝。", "好，晚上見！", "S02-6"),
+                        (PAGE, "你們說的我都看不太懂，我只要一個可以用的庫存表就好。先這樣，我要先去顧店。", "好，你先去忙，是我講得太複雜了。", "S02-4"),
+                        (PAGE, "好", "待會見。", "S02-9（用頁面記的也算）")):
+    ok(has("CLOSE_LAST_REASON", run_stop(pre + [u, a])), f"R1：{cell} 道別／道歉沒有收尾行 → 擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["好麻煩喔，你每次都講一樣的。", "抱歉。\n\n" + FULL])), "R1：道歉但有收尾行、進貨賣出都有 → 不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["螺絲還剩幾盒？", "還剩 47 盒。"])), "R1：他在問事情、不是道別 → 不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["好", "那釘子現在有幾盒？"])), "R1：這一則結尾在問他 → 對話還沒完，不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(PAGE + ["好啦", "打開後按畫面上的登入。\n回 1：登入好了\n回 2：找不到按鈕，就回「2」"])), "R1：這一則在等他回 1／回 2 → 不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(PAGE + ["打開了，全部英文，看不懂。", "沒關係，按最上面那顆綠色按鈕。"])), "R1：他卡住在問（S09-9）、不是道別 → 不擋")
+FILE = ["幫我做一個庫存表", "做好了：庫存表｜怎麼用：點一下連結打開｜還差：正式資料沒動"]
+ok(not has("CLOSE_LAST_REASON", run_stop(FILE + ["謝謝", "不客氣！"])), "R1：他沒提過進貨和賣出 → 不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(["我開五金行，進貨跟賣出都想記下來", "好，我先問你一題。", "好", "我想一下怎麼做比較好。"])), "R1：還沒交付過、也沒記過帳 → 不擋")
+s1 = sid()
+ok(has("CLOSE_LAST_REASON", run_stop(BOOK + ["好", "好。"], s1)), "R1：第一次擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["好", "好。", "謝謝", "不客氣。"], s1)), "R1：同一段對話第二次 → 不擋")
+for lv in ("熟手", "開發者"):
+    level(lv)
+    ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["好", "待會見。"])), f"R1：{lv} → 不擋")
+level("新手")
+inp1 = {"session_id": sid(), "transcript_path": transcript(BOOK + ["好", "待會見。"]), "last_assistant_message": "待會見。"}
+ok(fw.close_last_block(dict(inp1, stop_hook_active=True)) is None, "R1：stop_hook_active → 放行")
+ok(fw.close_last_block(inp1, [fw.NOVICE_CLOSE_REASON]) is None, "R1：這一則已經被收尾行理由擋了 → 不重複")
+ok(fw.close_last_block(inp1) == fw.CLOSE_LAST_REASON, "R1：對照——同一份輸入沒被別的理由擋 → 擋")
+CL = "｜還差：正式資料沒動"
+out = run_stop(BOOK + ["螺絲賣 25 個", "賣掉 25 個這筆記好了，螺絲剩 5 個，快沒了。\n\n做好了：螺絲賣出已記｜怎麼用：螺絲補貨後打「螺絲進 30 個」，數字換成你進的" + CL])
+ok(has("CLOSE_HALF_REASON", out) and "還缺「賣出」" in out, "R1：S02-3 正文提過賣、「怎麼用」只有進貨 → 擋，缺賣出")
+out = run_stop(BOOK + ["螺絲賣掉 10 個。店裡還有什麼快沒了？", "螺絲快沒了。\n\n做好了：快沒了的清單｜怎麼用：想知道的時候，問我「什麼快沒了」就好" + CL])
+ok(has("CLOSE_HALF_REASON", out) and "進貨、賣出" in out, "R1：S02-4 已經在記帳、「怎麼用」進貨賣出都沒有 → 擋")
+NOENT = ["我開五金行，進貨跟賣出都想記下來", "好。"]
+HAVE = "好。\n\n做好了：表開好了｜怎麼用：看完跟我說「螺絲 36 個」這樣一句" + CL
+ok(not has("CLOSE_HALF_REASON", run_stop(NOENT + ["螺絲大概三十幾個吧", HAVE])), "R1：還沒記過帳、他也不是在道別（還在報現有數量）→ 不擋")
+out = run_stop(NOENT + ["我看完盒子再跟你說", HAVE])
+ok((has("TELL_BOTH_REASON", out) or has("CLOSE_HALF_REASON", out)) and "進貨、賣出" in out and not (has("TELL_BOTH_REASON", out) and has("CLOSE_HALF_REASON", out)),
+   "R1：S02-1 他說晚點再講、收尾行進貨賣出都沒有 → 擋一次（T-147 R6 先擋到就不重複）")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["好麻煩喔，我要打哪裡啦？", "就打在這個對話框裡。"])), "R1：他在問事情（有問號）→ 不算道別，不擋")
+ok(not has("CLOSE_LAST_REASON", run_stop(BOOK + ["印得出來，打烊會印一張。", "那就照單子打。"])), "R1：只是提到打烊 → 不算道別，不擋")
+ok(has("CLOSE_LAST_REASON", run_stop(BOOK + ["好啦，今晚我看單子再打給你。", "好，晚上見，數字我都記著。你先忙！"])), "R1：S02-6「今晚…再打給你」→ 算道別，擋")
+ok(not has("CLOSE_HALF_REASON", run_stop(BOOK + ["螺絲賣 2 盒", "記好了。\n\n做好了：庫存｜怎麼用：賣掉就說「螺絲賣 999 盒」" + CL + "\n膠帶補了貨，就跟我說「膠帶補 999 個」。"])), "R1：進貨例子寫在收尾行下一行（S02-8）→ 不擋")
+ok(not has("CLOSE_HALF_REASON", run_stop(BOOK + ["螺絲賣 25 個", "做好了：先不記｜怎麼用：賣掉就說「螺絲賣 999 盒」｜還差：等你回一句\n\n這 25 個是真的賣掉了，還是試試看的？"])), "R1：這一則結尾在問真假 → 對話還沒完，不擋")
+for use, why in (("白天跟我說「紅茶剩 2」", "只報剩幾個"), ("有進出貨跟我說一句", "進出貨一句涵蓋"), ("點一下連結打開表", "怎麼用是打開東西")):
+    ok(not has("CLOSE_HALF_REASON", run_stop(BOOK + ["螺絲賣 2 盒", f"記好了。\n\n做好了：庫存｜怎麼用：{use}" + CL])), f"R1：{why} → 不擋")
+ONLY = ["我只想記賣出", "好。\n\n做好了：我來記｜怎麼用：跟我說「螺絲賣 999 盒」" + CL, "螺絲賣 3 盒", "記好了。\n\n做好了：記了｜怎麼用：跟我說「螺絲賣 999 盒」" + CL]
+ok(not has("CLOSE_HALF_REASON", run_stop(ONLY)), "R1：他只提過賣出 → 不擋")
+level("開發者")
+ok(not has("CLOSE_HALF_REASON", run_stop(BOOK + ["螺絲賣 25 個", "做好了：記了｜怎麼用：補貨後打「螺絲進 30 個」" + CL])), "R1：開發者 → 不擋")
+level("新手")
+out = run_prompt(BOOK + ["好麻煩喔，你每次都講一樣的。"])
+ok(has("CLOSE_LAST_HINT", out), "R1 提醒行：記庫存的對話裡他在抱怨你重複 → 提醒這一則也帶收尾行")
+ok(has("CLOSE_LAST_HINT", run_prompt(PAGE + ["好"])), "R1 提醒行：用頁面記的、他只回一聲 → 也提醒")
+ok(not has("CLOSE_LAST_HINT", run_prompt(FILE + ["謝謝"])), "R1 提醒行：他沒提過進貨和賣出 → 不提醒")
+ok(not has("CLOSE_LAST_HINT", run_prompt(BOOK + ["螺絲還剩幾盒？"])), "R1 提醒行：他在問事情 → 不提醒")
+s2 = sid()
+outs = [run_prompt(BOOK + ["好"], s2) for _ in range(fw.CLOSE_LAST_HINT_MAX + 1)]
+ok(all(has("CLOSE_LAST_HINT", o) for o in outs[:-1]) and not has("CLOSE_LAST_HINT", outs[-1]), "R1 提醒行：每段對話最多 CLOSE_LAST_HINT_MAX 次")
+
+# ── R2：真的還是試的，確認過一次就不再問；舉例數字不像真的 ──
+ASKED = ["我開五金行，進貨跟賣出都想記下來", "好，你說一句我就記。", "螺絲賣 3 盒", "會記成「螺絲賣 3 盒」。這筆是真的還是試的？"]
+out = run_prompt(ASKED + ["真的", "記好了，螺絲剩 47 盒。", "螺絲賣 10 盒"])
+ok(has("TRY_DONE_HINT", out) and not has("TRY_FIRST_HINT", out), "R2：答過真的，下一筆 → 提醒不再問，不再提醒先問")
+out = run_prompt(ASKED + ["真的賣了啦，記下來", "記好了。", "好，那我現在賣掉螺絲 25 個，看它會不會說快沒了"])
+ok(has("TRY_DONE_HINT", out) and not has("TRY_FIRST_HINT", out), "R2：S02-3 寫明真的之後再記一筆 → 不再問")
+out = run_prompt(ASKED + ["真的", "記好了。", "我試一次：螺絲賣 5 盒"])
+ok(has("TRY_FIRST_HINT", out) and not has("TRY_DONE_HINT", out), "R2：確認過，但這一則自己說試一次 → 照舊當試的")
+out = run_prompt(ASKED + ["試的", "好，沒有記。", "螺絲賣 10 盒"])
+ok(not has("TRY_DONE_HINT", out), "R2：他答的是試的 → 不算確認過")
+ok(fw.try_confirmed([("這筆是真的還是試的？", "真的啦")]) and not fw.try_confirmed([("這筆是真的還是試的？", "假的啦")])
+   and not fw.try_confirmed([("記好了。", "真的好麻煩")]), "R2：try_confirmed——答真的才算；沒被問、只是口頭禪不算")
+s3 = sid()
+outs = [run_prompt(ASKED + ["真的", "記好了。", "螺絲賣 10 盒"], s3) for _ in range(fw.TRY_DONE_HINT_MAX + 1)]
+ok(not has("TRY_DONE_HINT", outs[-1]), "R2：不再問的提醒每段對話最多 TRY_DONE_HINT_MAX 次")
+for nm in ("TELL_BOTH_REASON", "TELL_HINT", "CLOSE_LAST_REASON", "CLOSE_HALF_REASON", "CLOSE_LAST_HINT"):
+    v = getattr(fw, nm)
+    ok("999" in v and "螺絲賣 2 盒" not in v and "進 20 盒" not in v, f"R2：{nm} 的舉例數字一看就不像真的")
+ok(fw.TELL_IN_RE.search("跟我說「○○ 進 N 盒」") and not fw.tell_both_more(["進貨和賣出都要記"], "做好了：我來記｜怎麼用：跟我說「螺絲進 N 盒」「螺絲賣 N 盒」｜還差：無"),
+   "R2：「進 N 盒」這種不帶數字的例子也算有講進貨")
+
+# ── R3：第一筆沒有試字也先問一次（try_first_hint 沒認到的說法）；和 R2 合起來一段對話只問一次 ──
+out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。螺絲現在大概有幾個？像「螺絲大概 50 個」這樣回我就行。", "三十幾個吧，然後呢？"])
+ok(has("TRY_FIRST_HINT", out) and "第一筆" in out and "全新專案剛建的庫存檔也算正式資料" in out, "R3：S02-1「三十幾個吧」是第一筆 → 提醒先問真假")
+out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。螺絲現在大概有幾個？", "大概 50 個"])
+ok(has("TRY_FIRST_HINT", out) and "第一筆" in out, "R3：「大概 50 個」是第一筆 → 提醒先問")
+ECHO = ASKED + ["試的", "好，沒有記。之後一次打好幾樣也行，像「釘子 50、膠帶 12、燈泡 8」。", "釘子 50、膠帶 12、燈泡 8"]
+out = run_prompt(ECHO)
+ok(has("TRY_FIRST_HINT", out) and "原樣打回來" in out, "R3：S02-3 照上一則的例子原樣打回來 → 提醒先問")
+out = run_prompt(ASKED + ["真的", "記好了。像「釘子 50、膠帶 12、燈泡 8」也行。", "釘子 50、膠帶 12、燈泡 8"])
+ok(not has("TRY_FIRST_HINT", out), "R3＋R2：已經確認過真的 → 照例子打回來也不再問")
+out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。你店裡有幾個人會用？", "我想想，然後呢？"])
+ok(not has("TRY_FIRST_HINT", out), "R3：沒有數量 → 不提醒")
+s4 = sid()
+run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。螺絲現在大概有幾個？", "三十幾個吧"], s4)
+out = run_prompt(["我開五金行，進貨跟賣出都想記下來", "好。螺絲現在大概有幾個？", "三十幾個吧", "會記成 30 個，真的還是試的？", "四十幾個吧"], s4)
+ok(not has("TRY_FIRST_HINT", out), "R3：第一筆的提醒每段對話只一次")
+
+# ── R4：新手第一則不給本機檔案路徑；說過看不懂路徑或網址之後不再給 ──
+ok(has("FIRST_PATH_HINT", run_prompt(["我開五金行，想記庫存"])), "R4：新手第一則 → 提醒不貼本機檔案路徑")
+ok(not has("FIRST_PATH_HINT", run_prompt(BOOK + ["螺絲賣 2 盒"])), "R4：不是第一則 → 不提醒")
+level("開發者")
+ok(not has("FIRST_PATH_HINT", run_prompt(["幫我加一個匯出功能"])), "R4：開發者 → 不提醒")
+level("新手")
+for u in ("看不懂…那個 /tmp 是什麼？我不懂，好麻煩喔。", "那個網址我看不懂", "那一串斜線是什麼意思"):
+    ok(fw.open_kind_cant(u), f"R4：「{u[:12]}」算說過看不懂路徑")
+ok(not fw.open_kind_cant("螺絲的進價是什麼時候調的"), "R4：一般問句不算")
+PATHS = ["我想記庫存", "做好了，表在 /tmp/x/proj/庫存.html", "看不懂…那個 /tmp 是什麼？我不懂，好麻煩喔。"]
+ok(has("OPEN_KIND_HINT", run_prompt(PATHS)), "R4：S02-5 給過本機路徑、他說看不懂 → 提醒這一則不給")
+ok(has("OPEN_KIND_REASON", run_stop(PATHS + ["抱歉，你打開 /tmp/x/proj/庫存.html 就看得到。"])), "R4：他說看不懂路徑之後又給本機路徑 → 擋（沿用 T-152 R3）")
+ok(not has("OPEN_KIND_REASON", run_stop(PATHS + ["抱歉，不用管那一串。你跟我說一句我就記。"])), "R4：之後沒再給路徑 → 不擋")
+
 print("T-155 例子：全部符合" if not bad else f"T-155 例子：{bad} 項不符")
 sys.exit(1 if bad else 0)
