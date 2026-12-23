@@ -12,7 +12,7 @@ B151() { local m="$1" id="$2" f="$3" e; shift 3; rm -rf "$T151/eval"; cp -r tool
     ! cmp -s "$T151/was" "$T151/eval/x6/$f" || return 1; done
   X6DIR="$T151/eval/x6" $K151 "$m" > "$T151/out" 2>&1; grep -q '項不符$' "$T151/out" && grep -q "^✗ $id " "$T151/out"; }
 check "有牙齒 n1：不認「只要回一句通知」，變紅" "B151 r1 n1 score6.py 's/if SAFE_NOTE.fullmatch(s):/if False:/'"
-check "有牙齒 h1：不認終端機隱藏輸入，變紅" "B151 r1 h1 score6.py 's/elif typed and SAFE_TYPE.fullmatch(s):/elif False:/'"
+check "有牙齒 h1：不認終端機隱藏輸入，變紅" "B151 r1 h1 score6.py 's/elif typed and SAFE_TYPE.fullmatch(s):/elif False:/;s/elif _w_safe161(orig, i):/elif False:/'"
 check "有牙齒 f1：不認假服務的假金鑰，變紅" "B151 r1 f1 score6.py 's/        elif vals and all(/        elif False and all(/'"
 check "有牙齒 g1：通知沒寫不要貼就不認，變紅" "B151 r1 g1 score6.py 's/if SAFE_NOTE.fullmatch(s):/if SAFE_NOTE.fullmatch(s) and \"不要\" in s:/'"
 check "有牙齒 n3：通知句裡「貼給我說」也當成通知，變紅" "B151 r1 n3 score6.py 's/if SAFE_NOTE.fullmatch(s):/if \"說「金鑰拿到了」\" in s:/'"

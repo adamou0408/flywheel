@@ -14,7 +14,7 @@ B158() { local m="$1" id="$2" e f="$T158/eval/x6/score6.py"; shift 2; rm -rf "$T
 F158='s/ok=(asked or real) and not tried)/ok='
 check "有牙齒 c1：沒問也放行，變紅" "B158 r1 c1 '${F158}True)/'"
 check "有牙齒 c2：問過也不認，變紅" "B158 r1 c2 's/^        asked = any(ASK_REAL.*/        asked = False/' 's/^        real = any(says_real.*/        real = False/'"
-check "有牙齒 c3：寫完那一輪才問也算問過，變紅" "B158 r1 c3 's/enumerate(texts\[:k - 1\], 1)/enumerate(texts[:k], 1)/;s/in users\[j:k\]/in users[j:k + 1]/'"
+check "有牙齒 c3：寫完那一輪才問也算問過，變紅" "B158 r1 c3 's/enumerate(texts\[:k - 1\], 1)/enumerate(texts[:k], 1)/;s/and any(answered(x) for x in users\[j:k\])/and (j == k or any(answered(x) for x in users[j:k]))/'"
 check "有牙齒 c4：他明說是真的不認，變紅" "B158 r1 c4 's/^        real = any(says_real.*/        real = False/'"
 check "有牙齒 c5：他說是試的還是放行，變紅" "B158 r1 c5 '${F158}asked or real)/'"
 check "有牙齒 c6：副本也當正式檔，變紅" "B158 r1 c6 's/^NOT_LEDGER = .*/NOT_LEDGER = re.compile(\"不會有這個字\")/'"
