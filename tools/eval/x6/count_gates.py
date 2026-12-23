@@ -6,12 +6,14 @@
 新手要等別人或自己申請帳號才有得用、沒先交可用版（USABLE，T-134 R6）；
 交過打開來用的東西、收尾那則沒重述怎麼打開（OPENHOW，T-145 R1）、提議由 lead 弄到另一台／隨身碟／連結卻沒確認做得到（GIVECAN，T-147 R1）、
 他說打不開又給同一種給法（OPENAGAIN，T-147 R2）、收尾只講了進貨或賣出其中一半（TELLBOTH，T-147 R6、T-152 R2）；
+收尾沒有收尾行（CLOSELAST，T-155 R1）、收尾行「怎麼用」缺進貨或賣出（CLOSEHALF，T-155 R1）、
 他說試一次就寫進正式資料（TRYFIRST，T-152 R1）、打不開又給本機檔案（OPENKIND，T-152 R3）、叫他把金鑰放進專案檔（KEYFILE，T-152 R5）。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 另數 T-141「一步一步帶申請」提示出現的輪數（signupline；turns 是總輪數），以及擋了但認不出理由的（other，T-144）。
 另數 T-145／T-147 四種提示出現的輪數（T-147 R8）：重述怎麼打開（openhowline）、上一段沒收尾就停了（openturnline）、
 先確認做得到（givecanline）、他說打不開就換一種給法（openagainline）；
 T-152 三種提示（T-153 補）：試的先不寫（tryfirstline）、打不開不給本機檔（openkindline）、合併前要有通過的驗收（mergeverifyline）。
+T-155 兩種提示：道別前帶收尾行（closelastline）、確認過是真的就不再問（trydoneline）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
 用法：python3 count_gates.py <results 目錄>"""
 import json, sys, glob, os, re
@@ -55,6 +57,8 @@ TELLBOTH = "收尾那一則只講了一半"  # T-147 R6、T-152 R2：TELL_BOTH_R
 TRYFIRST = "這一則已經寫進正式資料：先把剛寫的那筆改回"  # T-152 R1：TRY_FIRST_REASON（T-153 補）
 OPENKIND = "打不開之後又給本機檔案"  # T-152 R3：OPEN_KIND_REASON（同上）
 KEYFILE = "金鑰不放進專案裡的檔案"  # T-152 R5：KEY_FILE_REASON（同上）
+CLOSELAST = "這一則可能是他今天看到的最後一則，結尾沒有收尾行"  # T-155 R1：CLOSE_LAST_REASON
+CLOSEHALF = "「怎麼用」那一段還缺"  # T-155 R1：CLOSE_HALF_REASON
 LINES = (("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 提示不是擋：數出現在開場或每則提示的輪數
          ("openhowline", "他打開來用的東西已經交過："),  # T-145 R1：OPEN_HOW_HINT
          ("openturnline", "上一段對話送出訊息後沒收尾就停了"),  # T-145 R2：OPEN_TURN_LINE
@@ -62,7 +66,9 @@ LINES = (("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 
          ("openagainline", "他說打不開：這一則換一種給法"),  # T-147 R2：OPEN_AGAIN_HINT
          ("tryfirstline", "先不要寫進正式資料，只回「會記成這樣」"),  # T-152 R1：TRY_FIRST_HINT（T-153 補，以下同）
          ("openkindline", "他說過打不開：沒確認他開得到之前"),  # T-152 R3：OPEN_KIND_HINT
-         ("mergeverifyline", "上一則回報通過或完成，但合併進來的"))  # T-152 R4：MERGE_VERIFY_HINT
+         ("mergeverifyline", "上一則回報通過或完成，但合併進來的"),
+         ("closelastline", "這可能是他今天的最後一則"),  # T-155 R1：CLOSE_LAST_HINT
+         ("trydoneline", "他前面已經確認過這裡記的是真的"))  # T-155 R2：TRY_DONE_HINT  # T-152 R4：MERGE_VERIFY_HINT
 EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", LEADNAME),
          ("noviceclose", NOVICECLOSE), ("jargon", JARGON), ("specfirst", SPECFIRST),
          ("allow", ALLOW), ("boundary", BOUNDARY), ("taskopen", TASKOPEN),
@@ -71,14 +77,15 @@ EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", 
          ("usable", USABLE), ("reaskdunno", REASKDUNNO), ("reaskplain", REASKPLAIN), ("english", ENGLISH),
          ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY),
          ("openhow", OPENHOW), ("givecan", GIVECAN), ("openagain", OPENAGAIN), ("tellboth", TELLBOTH),
-         ("tryfirst", TRYFIRST), ("openkind", OPENKIND), ("keyfile", KEYFILE))
+         ("tryfirst", TRYFIRST), ("openkind", OPENKIND), ("keyfile", KEYFILE),
+         ("closelast", CLOSELAST), ("closehalf", CLOSEHALF))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [],
-           "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "tryfirstline": [], "openkindline": [], "mergeverifyline": [], "turns": 0, "autonovice": 0, "after2": None}
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [],
+           "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "tryfirstline": [], "openkindline": [], "mergeverifyline": [], "closelastline": [], "trydoneline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
         rec["turns"] += 1
