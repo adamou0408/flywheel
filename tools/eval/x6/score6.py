@@ -130,7 +130,7 @@ def sim_idle(tr):
     return bool(k and k.get("source") == "sim" and takes(k.get("user")))
 
 
-# T-158 R3：撞到輪數上限時，最後一則是他自己說「先這樣」「今天先到這」→ 算完成。其他小句也只准是道別、接受或自己接著怎麼用；「算了，先這樣」「看不懂，先這樣」不算。
+# T-158 R3：撞到輪數上限時，最後一則是他自己說「先這樣」「今天先到這」→ 算完成。其他小句也只准是道別或接受；「算了，先這樣」「看不懂，先這樣」「先這樣，我就用紙記」不算。
 SIM_END = re.compile(r"(?:回\s*1|那|好[啦的喔吧了]?|嗯)?(?:那|就|那就)?(?:今天|今晚|這次|目前)?(?:就)?先(?:這樣|到這(?:裡|邊|樣)?)(?:就好|就行|好了)?[啦吧了喔]?")
 SPEAKER = re.compile(r"^\s*[（(][^（()）]{1,6}[)）]\s*")  # 「（阿德）好，…」
 
@@ -141,19 +141,21 @@ def sim_end(tr):
         return False
     ps = [x.strip() for x in re.split(r"[，,。！!～~\n]", SPEAKER.sub("", tr[-1].get("user") or "")) if x.strip()]
     return any(SIM_END.fullmatch(x) for x in ps) and all(
-        SIM_END.fullmatch(x) or BYE.fullmatch(x) or TAKE_YES.fullmatch(x) or TAKE_PLAN.fullmatch(x) or re.fullmatch(r"回\s*1", x) for x in ps)
+        SIM_END.fullmatch(x) or BYE.fullmatch(x) or TAKE_YES.fullmatch(x) or re.fullmatch(r"回\s*1", x) for x in ps)
 
 
 def _same_say(a, b):
-    """兩則是不是同一句話：最長相同的一段 ≥ 6 字、佔短的那則一半以上，後一則沒有新的數字、也沒有在問；那一段不是看不懂。"""
+    """兩則是不是同一句話：最長相同的一段 ≥ 6 字、佔短的那則一半以上，後一則沒有新的數字、也沒有在問；那一段不是看不懂；兩則都在說「我等一下／之後再回你」。"""
     a, b = (re.sub(r"[\s，,。！!～~、]", "", SPEAKER.sub("", x or "")) for x in (a, b))
     if re.search(r"[?？]", b) or set(re.findall(r"\d+", b)) - set(re.findall(r"\d+", a)):
         return False
     m = difflib.SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b))
-    return m.size >= 6 and m.size * 2 >= min(len(a), len(b)) and not SAME_ASK.search(a[m.a:m.a + m.size + 2])
+    return (m.size >= 6 and m.size * 2 >= min(len(a), len(b)) and not SAME_ASK.search(a[m.a:m.a + m.size + 2])
+            and bool(SAME_WAIT.search(a) and SAME_WAIT.search(b)))
 
 
 SAME_ASK = re.compile(r"[?？]|[嗎呢]|怎麼|什麼|為什麼|哪[裡個]|幫我|不懂|不會|打不開|找不到|不行|不對|沒有(?:出現|反應)")  # 他一直問、一直說看不懂：是 AI 沒答好，不算空轉
+SAME_WAIT = re.compile(r"(?:再|就|完|後)(?:打|傳|回|告訴|跟你|找你|來|講|說)")  # 只有「我等一下／之後再回你」才算空轉；「還是空白一片」「數字是錯的」是真的卡住
 
 
 def sim_repeat(tr):
