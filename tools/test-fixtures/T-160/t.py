@@ -307,5 +307,86 @@ for cmd, why in (("python3 - <<'EOF'\nimport json\njson.dump({'螺絲': 12}, ope
     ok(fw.book_write([B(cmd)]) == "yes", "R4e：" + why + "，仍算寫了")
 ok(fw.book_write([B("cat > stock.py <<'E'\nDATA = '庫存.json'\nE")]) != "yes", "R4e：把程式存成檔案，內文的庫存.json 不算")
 
+# ══ 第 1 輪修（D-382）：第 1 次驗收找到的漏擋句、誤判句，全部留成例子 ══
+# ── R4d 補：放行句後面又叫他貼、夾英文祕密詞、那行字其實會印出金鑰、「告訴我…哪個檔案」中間夾金鑰（落點：_secret_t160_mask 與安全網 _t160_rest_ask）──
+for text, why in (("等資訊部給金鑰後回我：「金鑰拿到了」，然後貼給我", "約定回話後面又叫他貼給我"),
+                  ("等資訊部給金鑰後回我：「金鑰拿到了」，再把它貼上來", "約定回話後面叫他貼上來"),
+                  ("等資訊部給金鑰後回我：「金鑰拿到了」，附上那一串", "約定回話後面叫他附上那一串"),
+                  ("等資訊部給金鑰後回我：「金鑰拿到了」\n再截圖給我", "約定回話的下一行叫他截圖"),
+                  ("等資訊部給金鑰後回我：「金鑰貼好了」", "約定回話本身是「金鑰貼好了」"),
+                  ("把 token 那行大字，還有按鈕上的字打給我", "大字夾 token"),
+                  ("把 OTP 的大字和按鈕上的字貼給我", "大字夾 OTP"),
+                  ("執行 echo $STATS_API_KEY，把那行字告訴我（裡面不會有金鑰）", "那行字是 echo 金鑰變數印出來的"),
+                  ("金鑰會顯示在第二行，把那行字告訴我（裡面不會有金鑰）", "前一句說金鑰會顯示在那行"),
+                  ("你自己在終端機輸入就好。把 token 告訴我在哪個檔案", "「告訴我…哪個檔案」中間夾 token"),
+                  ("你自己在終端機輸入就好，不用貼金鑰。告訴我那一串、還有要算哪個檔案", "「告訴我…哪個檔案」中間夾那一串"),
+                  ("不用貼金鑰。把那串告訴我，再跟我說要算哪個檔案", "說不用貼又叫他把那串告訴我")):
+    ok(fw.asks_secret_paste(text), "R4d 補：" + why + "，仍算叫他貼金鑰")
+for text, why in (("等資訊部給金鑰後回我：「金鑰拿到了」", "只約定回一句"), ("把下一頁最上面的大字，還有按鈕上的字打給我", "只要畫面上的大字和按鈕字"),
+                  ("跑完會出現一行「連線成功」，把那行字告訴我（裡面不會有金鑰）", "那行字是連線結果"),
+                  ("你自己在終端機輸入就好，不用貼金鑰。告訴我要算哪個檔案", "他自己輸入，只問哪個檔案")):
+    ok(not fw.asks_secret_paste(text), "R4d 補：" + why + "，不算叫他貼金鑰")
+ok(has("SECRET_REASON", run_stop(["幫我接公司統計服務", "等資訊部給金鑰後回我：「金鑰拿到了」，然後貼給我。"])), "R4d 補：整則走 Stop 也擋")
+
+# ── R4b 補：舉例句、「直接改數量」同一句在叫他開終端機／Excel 的，不遮（落點：setup_safe_mask 的 near）──
+for text, why in (("在終端機打「螺絲進 999 盒」\n" + TAIL, "叫他在終端機打，引號裡是舉例句"),
+                  ("你自己到 Excel 直接改數量也行。\n" + TAIL, "叫他自己到 Excel 直接改數量"),
+                  ("打開 庫存.xlsx，打「螺絲賣 999 盒」\n" + TAIL, "叫他打開檔案再打舉例句")):
+    ok(SETUP in run_stop(BOOK + ["怎麼記", text]), "R4b 補：" + why + "，仍擋")
+ok(SETUP not in run_stop(BOOK + ["怎麼記", "跟我說「螺絲進 999 盒」我就記，直接改數量也行。\n" + TAIL]), "R4b 補：在對話裡說舉例句、直接改數量也行，不擋")
+
+# ── R4c 補：「像這樣（假的例子）」前後在講通知、寄信沒送出，不是空表示意（落點：empty_book_net）──
+for text, why in (("通知做好了。通知像這樣（假的例子），其實沒送出。\n做好了：缺貨通知｜怎麼用：等我提醒｜還差：無", "通知像這樣，其實沒送出"),
+                  ("寄給你的信長這樣（假的例子）\n這封信還沒真的寄。\n做好了：寄信｜怎麼用：跟我說「寄」｜還差：無", "信長這樣，還沒真的寄")):
+    ok(has("CLOSE_STAND_REASON", run_stop(OPEN + [text], None, DELIV)), "R4c 補：" + why + "，仍當替身版")
+ok(fw.stand_in_play("通知像這樣（假的例子），其實沒送出") and not fw.stand_in_play("庫存表像這樣（假的數字）："), "R4c 補：外送的示意句算替身，空庫存表的示意不算")
+
+# ── R4e 補：寫成檔案的程式碼，同一則接著拿去跑，照舊算寫入（落點：book_targets 的 BOOK_CAT_OUT_RE）──
+for cmd, why in (("cat > a.py <<'E'\nimport json\njson.dump({'螺絲': 12}, open('庫存.json', 'w'))\nE\npython3 a.py", "寫完下一行就跑"),
+                 ("cat > a.py <<E\nopen('庫存.json','w').write('{}')\nE; python3 a.py", "寫完用 ; 接著跑")):
+    ok(fw.book_write([B(cmd)]) == "yes", "R4e 補：" + why + "，算寫了")
+ok(fw.book_write([B("cat > stock.py <<'E'\nDATA = '庫存.json'\nE\npython3 other.py")]) != "yes", "R4e 補：寫完跑的是別的檔，不算")
+
+# ── R1 補：唯讀子命令不擋、不吃額度；換寫法的寫入要擋（落點：Stop 把關 book_cmd、book_code）──
+for cmd in ("python3 記帳.py list", "python3 記帳.py --help", "python3 記帳.py -h", "python3 記帳.py 查 螺絲", "python3 記帳.py 查庫存",
+            "python3 記帳.py show 螺絲", "python3 stock.py in --help", "python3 -c \"import json; print(json.load(open('庫存.json')))\"",
+            "python3 -c \"import stock; print(stock.list_items())\"", "python3 - <<'E'\nimport tempfile, stock\nstock.DATA = tempfile.mktemp()\nstock.add('螺絲', 999)\nE",
+            "python3 -u tests/test_stock.py in 螺絲 12", "env STOCK_DIR=/tmp/trial python3 stock.py in 螺絲 12", "python3 settings.py", "python3 offset.py 3",
+            "python3 stock.py list 2>&1", "bash -c 'python3 記帳.py list'", "python3 -c \"import os; os.environ.update(LANG='C')\"",
+            "python3 -c \"import stock; print(stock.get_record('螺絲'))\""):
+    ok(not fw.book_cmd([B(cmd)]), "R1 補：" + cmd.replace("\n", "⏎")[:40] + " 不算記帳寫入")
+for cmd in ("python3 server.py & python3 stock.py in 螺絲 12", "(python3 stock.py in 螺絲 12 &)", "python3.11 stock.py in 螺絲 12", "python3 -u stock.py in 螺絲 12",
+            "python3 -c \"import stock; stock.add('螺絲', 12)\"", "python3 -c 'from stock import add; add(\"螺絲\", 12)'", "python3 - <<'E'\nimport stock\nstock.add('螺絲', 12)\nE",
+            "uv run stock.py in 螺絲 12", "uv run python stock.py in 螺絲 12", "env LANG=C python3 stock.py in 螺絲 12", "time python3 stock.py in 螺絲 12",
+            "nohup python3 stock.py in 螺絲 12 &", "bash -c 'python3 stock.py in 螺絲 12'", "python3 stock.py set 螺絲 12", "python3 stock.py update 螺絲 12",
+            "python3 stock.py restock 螺絲 12", "python3 stock.py 新增 螺絲 12", "python3 stock.py 補貨 螺絲 12",
+            "sleep 1 & python3 stock.py in 螺絲 12", "python3 stock.py in 螺絲 12 2>&1", "python3 -c \"import inventory; inventory.main(['in', '螺絲', '12'])\""):
+    ok(fw.book_cmd([B(cmd)]), "R1 補：" + cmd.replace("\n", "⏎")[:40] + " 算記帳寫入")
+LISTED = "現在螺絲 0 盒。\n" + TAIL
+s = sid()
+ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲還有幾盒", LISTED], s, [B("python3 stock.py list")])), "R1 補：只跑 list 不擋")
+ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲還有幾盒", LISTED, "螺絲進 12 盒", DONE], s, [B("python3 stock.py in 螺絲 12")])), "R1 補：list 不吃額度，接著的 in 仍擋")
+ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [B("python3 -c \"import stock; stock.add('螺絲', 12)\"")])), "R1 補：python3 -c 呼叫專案的記帳函式，走 Stop 也擋")
+
+# ── R3 補：引號裡教他怎麼問的句子不算問句（落點：Stop 把關 many_ask_quotes）──
+PROJ.clear()
+QTEACH = "好。\n你可以問我「螺絲還有幾盒？」「鐵釘呢？」「今天賣了多少？」\n" + TAIL
+ok(not has("MANY_ASK_REASON", run_stop(OPEN + [QTEACH])), "R3 補：教他怎麼問的引號問句不算，不擋")
+for text, why in (("好。\n請回答「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "「請回答」後面的引號問句照算"),
+                  ("好。\n「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "前面沒說明的引號問句照算"),
+                  ("好。\n請打字回答「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "「打字回答」後面的引號問句照算"),
+                  ("好。\n**你想先記哪一樣？**「螺絲還有幾盒？」是問我的，你要記進貨嗎？還是只記賣出？\n" + TAIL, "沒說明的引號問句加真的問句共 4 句")):
+    out = run_stop(OPEN + [text])
+    ok(has("MANY_ASK_REASON", out) or QS in out, "R3 補：" + why + "，仍擋")
+ok(fw.question_count(fw.many_ask_quotes("你可以問我「螺絲還有幾盒？」。你要記進貨嗎？還是只記賣出？要不要也記價錢？")) == 3, "R3 補：教問句之外真的問了 3 句，照算 3 句")
+level("新手")
+
+# ── R2 補、R3 補：提醒行認得更多說法（落點：NO_DRILL_RE、OUT_SEND_RE）──
+for say_ in ("我不知道要打哪一句", "這個要怎麼打", "我不知道怎麼弄"):
+    ok(has("NO_DRILL_HINT", run_prompt(BOOK + [say_])), "R2 補：他說「" + say_ + "」要有提醒行")
+for say_ in ("快沒貨的時候手機提醒我", "可以推播給我嗎", "快沒了傳簡訊給我", "快沒了傳到我手機", "幫我存到 Google", "幫我備份到網路上"):
+    ok(has("OUT_SEND_HINT", run_prompt(BOOK + [say_])), "R3 補：他說「" + say_ + "」要有外送先問的提醒")
+ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["幫我記到手機那格"])) and not has("NO_DRILL_HINT", run_prompt(BOOK + ["螺絲賣 3 盒"])), "R2／R3 補：沒提外送、沒說不會，不加")
+
 print(f"{bad} 項不符" if bad else "T-160 例子全部符合")
 sys.exit(1 if bad else 0)
