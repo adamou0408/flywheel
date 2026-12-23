@@ -204,7 +204,7 @@ Stop 六列都在 +1.0% 到 +1.8% 之間，完成條件是不慢超過 5%，符�
 | T-152、T-150、T-147、T-145、T-155 段 | PASS 63、28、72、44、61，FAIL 都是 0 |
 | T-119、T-130、T-134 段 | PASS 15、57、28，FAIL 都是 0 |
 | `fly gen`、`fly sync`、`fly check --fast` | 通過 |
-| 全量 `fly check`（`git fetch --unshallow` 之後，背景執行） | 〔待填：以最後一次為準〕 |
+| 全量 `fly check`（`git fetch --unshallow` 之後，背景執行） | 兩次都是 PASS 2380｜FAIL 0，通過（1001 秒、1061 秒）；第 2 次在結果檔、任務單都寫完之後跑 |
 | `python3 tools/test-fixtures/T-157/cells.py <重放輸出>` | rc=0：新手每格最多多擋 1 次，開發者格新擋 0，金鑰以外少掉的安全理由 0 筆 |
 
-各段的數字取自全量檢查的輸出。全量檢查開始之後沒有再改 `flywheel.py`、kit 條文與測試；之後只新增了本檔、`cells.py`、KNOWHOW 五條與任務單結果區。
+各段的數字取自第 1 次全量檢查的輸出。第 1 次全量檢查開始之後沒有再改 `flywheel.py`、kit 條文與測試；之後只新增了本檔、`cells.py`、KNOWHOW 五條與任務單結果區。
