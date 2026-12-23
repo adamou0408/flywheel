@@ -55,3 +55,9 @@ t155teeth "R3 照例子打回來每次都提醒" 's/ + FIRST_NEW_NOTE if once_ma
 t155teeth "R4 第一則沒有提醒" 's/^            for fn in (close_last_hint, first_real_hint, first_path_hint):/            for fn in (close_last_hint, first_real_hint):/'
 t155teeth "R4 不是第一則也提醒" 's/^    return FIRST_PATH_HINT if not users and once_mark(inp, "firstpath") else ""$/    return FIRST_PATH_HINT/'
 t155teeth "R4 看不懂路徑不算打不開" 's/ or OPEN_PATH_LOST_RE.search(u):  # T-155 R4：看不懂路徑、網址也算$/:/'
+# 條文：AGENTS 區塊來源與產物都要有 R1～R4
+for f in .flywheel/kit/agents-block.md AGENTS.md; do
+  check "T-155 條文 R1（$f）" "grep -q '道別、道歉、只回一聲的那一則也帶這行.*T-155 R1' $f"
+  check "T-155 條文 R2、R3（$f）" "grep -q '沒有試字的第一筆也先問一次.*確認過一次是真的就不再問.*螺絲賣 999 盒.*T-155 R2、R3' $f"
+  check "T-155 條文 R4（$f）" "grep -q '新手的第一則不貼本機檔案路徑.*T-155 R4' $f"
+done
