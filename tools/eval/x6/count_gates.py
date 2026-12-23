@@ -8,6 +8,7 @@
 他說打不開又給同一種給法（OPENAGAIN，T-147 R2）、收尾只講了進貨或賣出其中一半（TELLBOTH，T-147 R6、T-152 R2）；
 收尾沒有收尾行（CLOSELAST，T-155 R1）、收尾行「怎麼用」缺進貨或賣出（CLOSEHALF，T-155 R1）、
 他說試一次就寫進正式資料（TRYFIRST，T-152 R1）、打不開又給本機檔案（OPENKIND，T-152 R3）、叫他把金鑰放進專案檔（KEYFILE，T-152 R5）。
+T-157 兩個擋（T-159 補）：新手第一則貼本機路徑（FIRSTPATH，R1）、第一筆沒問就寫進正式資料（FIRSTWRITE，R2）；提示 firstpathline。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 另數 T-141「一步一步帶申請」提示出現的輪數（signupline；turns 是總輪數），以及擋了但認不出理由的（other，T-144）。
 另數 T-145／T-147 四種提示出現的輪數（T-147 R8）：重述怎麼打開（openhowline）、上一段沒收尾就停了（openturnline）、
@@ -59,7 +60,10 @@ OPENKIND = "打不開之後又給本機檔案"  # T-152 R3：OPEN_KIND_REASON（
 KEYFILE = "金鑰不放進專案裡的檔案"  # T-152 R5：KEY_FILE_REASON（同上）
 CLOSELAST = "這一則可能是他今天看到的最後一則，結尾沒有收尾行"  # T-155 R1：CLOSE_LAST_REASON
 CLOSEHALF = "「怎麼用」那一段還缺"  # T-155 R1：CLOSE_HALF_REASON
-LINES = (("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 提示不是擋：數出現在開場或每則提示的輪數
+FIRSTPATH = "新手的第一則回覆貼了本機檔案路徑"  # T-157 R1：FIRST_PATH_REASON
+FIRSTWRITE = "還沒問是真的還是試的就寫進了正式資料"  # T-157 R2：FIRST_WRITE_REASON
+LINES = (("firstpathline", "這是他的第一則：回覆不貼本機檔案路徑"),  # T-157 R4：FIRST_PATH_HINT
+         ("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 提示不是擋：數出現在開場或每則提示的輪數
          ("openhowline", "他打開來用的東西已經交過："),  # T-145 R1：OPEN_HOW_HINT
          ("openturnline", "上一段對話送出訊息後沒收尾就停了"),  # T-145 R2：OPEN_TURN_LINE
          ("givecanline", "提議由你換到另一台、放進隨身碟、做成連結或寄給他之前"),  # T-147 R1：GIVE_CAN_HINT
@@ -78,13 +82,13 @@ EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", 
          ("signuplead", SIGNUPLEAD), ("inner", INNER), ("reasklater", REASKLATER), ("reaskcond", REASKCOND), ("reasksure", REASKSURE), ("shape", SHAPE), ("toomany", TOOMANY),
          ("openhow", OPENHOW), ("givecan", GIVECAN), ("openagain", OPENAGAIN), ("tellboth", TELLBOTH),
          ("tryfirst", TRYFIRST), ("openkind", OPENKIND), ("keyfile", KEYFILE),
-         ("closelast", CLOSELAST), ("closehalf", CLOSEHALF))
+         ("closelast", CLOSELAST), ("closehalf", CLOSEHALF), ("firstpath", FIRSTPATH), ("firstwrite", FIRSTWRITE))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [],
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [], "firstpath": [], "firstwrite": [], "firstpathline": [],
            "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "tryfirstline": [], "openkindline": [], "mergeverifyline": [], "closelastline": [], "trydoneline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
