@@ -1421,7 +1421,9 @@ def bash_targets(cmd: str) -> list:
     cmd = re.sub(_HEREDOC, r"\2", cmd, flags=re.S)
     out += [t for t in re.findall(r"(?<![<&\d])(?:\d?>>?|&>>?)\s*['\"]?([^\s'\";&|<>()]+)", cmd) if t != "/dev/null"]
     # T-163 R7：引號裡的 & | ; 不切（sed -i 's/a/b/; s/c/d/' specs/x.md 要認得出在改 specs）；引號沒配對的照舊切
-    hid = re.sub(r"'[^'\n]*'|\"(?:\\.|[^\"\\\n])*\"", lambda m: m.group(0).translate(SH_HIDE), cmd)
+    hid = cmd  # 沒有引號就不用藏（判定不變，省一次比對）
+    if "'" in cmd or '"' in cmd:
+        hid = re.sub(r"'[^'\n]*'|\"(?:\\.|[^\"\\\n])*\"", lambda m: m.group(0).translate(SH_HIDE), cmd)
     for seg in re.split(r"&&|\|\||[;|\n]", hid):
         seg = seg.translate(SH_SHOW)
         try:
@@ -6186,7 +6188,9 @@ def close_look_hint(inp, text) -> str:
 
 
 def close_short(u) -> bool:
-    return isinstance(u, str) and len(u) <= 300 and bool(CLOSE_SHORT_RE.search(u) and CLOSE_SHORT_NO_RE.search(u))
+    if not isinstance(u, str) or not ("做好了" in u or "還差" in u or "怎麼用" in u):  # 先篩：CLOSE_SHORT_RE 一定要有這三個詞之一（判定不變）
+        return False
+    return len(u) <= 300 and bool(CLOSE_SHORT_RE.search(u) and CLOSE_SHORT_NO_RE.search(u))
 
 
 def close_short_hint(inp, text) -> str:
@@ -6250,6 +6254,7 @@ FIRST_LEN = 40
 # T-163 R2：AI 問了這筆是不是真的、他明確說好；或他明說「直接記」（給了數量、或說不要再問）——都算他確認過是真的
 TRY_YES_RE = LazyRe(r"(?P<yes>(?:(?:嗯+|恩+|好|對|是|要|可以|行|ok|沒錯)(?:的|啊|呀|啦|喔|哦|吧|阿)?[,。!\s]*){0,3})"
                     r"(?P<rec>(?:那)?(?:你)?(?:就)?(?:直接)?(?:幫我)?(?:正式)?記(?:吧|進去|下來|起來|就好|啦|喔)*)?[,。!\s]*", re.I)
+TRY_YES_HEAD = frozenset("嗯恩好對是要可行oOｏＯ沒那你就直幫正記")  # TRY_YES_RE 能開頭的字（含全形 ｏ）；改 TRY_YES_RE 要一起改
 TRY_ASKQ_RE = LazyRe(r"[^。!?\n]+\?")
 TRY_ABA_RE = LazyRe(r"(.)不\1")  # 要不要、是不是：不當否定
 TRY_DIRECT_RE = LazyRe(r"(?<!不要)(?<!不用)(?<!不能)(?<!不可以)(?<!別)直接(?:幫我|給我)?(?:記|寫進|登記|入帳)(?![^,。!\n]*(?:嗎|\?))")
@@ -6261,6 +6266,8 @@ DIRECT_BOOK_HINT = ("他明說直接記（給了數量，或說不要再問）�
 
 def try_direct(u) -> bool:
     """T-163 R2：他明說「直接記」，而且給了數量或說不要再問（「你直接記十五個就好啦，不要再問了」）。只說「不用再問」「你弄就好」不算；帶試字、說下次的不算。"""
+    if not isinstance(u, str) or "直" not in u:  # 先篩：正規化不會多出「直」字，省一次正規化（判定不變）
+        return False
     n = try_norm(u)
     if "直接" not in n or len(n) > 300 or try_said(u) or TRY_LATER_RE.search(n):
         return False
@@ -6270,6 +6277,8 @@ def try_direct(u) -> bool:
 def try_yes(a, u) -> bool:
     """T-163 R2：上一則 AI 最後一個問句在問這筆要不要當真的記，他明確說好（「嗯，好。」「對，記吧」「要，直接記進去。」）。
     只回「好」要對上是非問句（「這筆要當成真的，正式記下來嗎？」）；二選一（真的還是試的）、否定、在問試不試、刪不刪的，只回「好」分不出來，不算。"""
+    if not isinstance(a, str) or not isinstance(u, str) or u.lstrip(" \t\u3000")[:1] not in TRY_YES_HEAD:  # 先篩開頭字（判定不變）
+        return False
     n = try_norm(u)
     if not n or len(n) > 20 or not isinstance(a, str):
         return False
