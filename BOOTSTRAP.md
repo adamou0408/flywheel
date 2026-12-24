@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `a69810d8e701ee35c24530bb84784d53dd739f20b57546e1e9f7ad0f7e7745c4`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `390e494fd0197e74df128eb54e89219e11198782a1fa4227647b4bd2df969dc7`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6419,10 +6419,20 @@ TRY_YES_RE = LazyRe(r"(?P<yes>(?:(?:嗯+|恩+|好|對|是|要|可以|行|ok|沒�
                     r"(?P<rec>(?:那)?(?:你)?(?:就)?(?:直接)?(?:幫我)?(?:正式)?記(?:吧|進去|下來|起來|就好|啦|喔)*)?[,。!\s]*", re.I)
 TRY_YES_HEAD = frozenset("嗯恩好對是要可行oOｏＯ沒那你就直幫正記")  # TRY_YES_RE 能開頭的字（含全形 ｏ）；改 TRY_YES_RE 要一起改
 TRY_ASKQ_RE = LazyRe(r"[^。!?\n]+\?")
+TRY_YES_OH_RE = LazyRe(r"是[喔哦]+[,。!\s]*")  # 「是喔」多半是「喔，這樣啊」，不算答應
+TRY_YES_WAIT_RE = LazyRe(r"等|再(?:記|說|正式|跟|告訴|給|來)|之前|之後|以後|晚點|待會|才(?:記|算|能|可以|要)|先(?:放|給|看|不|別|記在)|到時|的時候|錯|副本|複製|草稿|樣子")
 TRY_ABA_RE = LazyRe(r"(.)不\1")  # 要不要、是不是：不當否定
-TRY_DIRECT_RE = LazyRe(r"(?<!不要)(?<!不用)(?<!不能)(?<!不可以)(?<!別)直接(?:幫我|給我)?(?:記|寫進|登記|入帳)(?![^,。!\n]*(?:嗎|\?))")
 TRY_NOASK_RE = LazyRe(r"(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)")
-TRY_QTY_RE = LazyRe(r"\d|[一二兩三四五六七八九十百千]+" + TRY_UNIT)
+# 驗收補丁（T-163 R2）：改白名單——含「直接」的那個小句要整句是乾淨的指示才算；
+# 前面多了別的字（不要、如果、老闆說、明天再、誰叫你）、後面多了別的字（看看、不對、在副本、了）都不算
+TRY_NOASK_TAIL = r"(?:(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)我?了?[啦吧喔哦啊嘛呀]*)?"
+TRY_DIRECT_CL_RE = LazyRe(TRY_NOASK_TAIL + r"(?:那|啊|欸|好啦|好|嗯|對|你|妳|您|就|都|請|拜託|麻煩|幫我|給我|這筆|這次)*"
+                          r"直接(?:幫我|給我)?(?:記|寫進去|登記|入帳)(?:進去|下來|起來|上去)?"
+                          r"(?P<qty>\s*(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)\s*" + TRY_UNIT + r"?)?"
+                          r"(?:就好了?|就可以了?|就行了?|就對了)?[啦吧喔哦啊嘛呀]*" + TRY_NOASK_TAIL)
+TRY_DIRECT_SPLIT_RE = LazyRe(r"[,。!?;、\n]")
+TRY_DIRECT_NO_RE = LazyRe(r"如果|要是|假如|假設|萬一|的話|除非|可是|但是|不過|等我|等你|等一下|等等|先不要|先別|算了|開玩笑|亂講|亂說|亂打|騙你|才怪|刪掉|改回|取消")  # 整則有條件、轉折、先等、反悔：不算
+TRY_DIRECT_Q_RE = LazyRe(r"嗎|\?|好不好|可不可以|會不會|是不是|能不能|行不行|對不對|要不要")  # 「直接」之後有問句：不算
 DIRECT_BOOK_HINT = ("他明說直接記（給了數量，或說不要再問）：算他確認這一筆是真的，照他給的數量記，這一則和之後都不再問「真的還是試的」；"
                     "記完用一句話說記了什麼、要改跟你說一聲就改")
 
@@ -6434,7 +6444,16 @@ def try_direct(u) -> bool:
     n = try_norm(u)
     if "直接" not in n or len(n) > 300 or try_said(u) or TRY_LATER_RE.search(n):
         return False
-    return bool(TRY_DIRECT_RE.search(n) and (TRY_QTY_RE.search(n) or TRY_NOASK_RE.search(n)))
+    if TRY_DIRECT_NO_RE.search(n) or TRY_DIRECT_Q_RE.search(n[n.index("直接"):]):
+        return False
+    qty = False
+    for c in TRY_DIRECT_SPLIT_RE.split(n):
+        if "直接" in c:
+            m = TRY_DIRECT_CL_RE.fullmatch(c.strip())
+            if not m:  # 不確定就不算（反向邏輯）
+                return False
+            qty = qty or bool(m.group("qty"))
+    return bool(qty or TRY_NOASK_RE.search(n) or book_entry(u))
 
 
 def try_yes(a, u) -> bool:
@@ -6448,12 +6467,16 @@ def try_yes(a, u) -> bool:
     m = TRY_YES_RE.fullmatch(n)
     if not m or not (m.group("yes") or m.group("rec")):
         return False
+    if TRY_YES_OH_RE.fullmatch(n):
+        return False
     qs = TRY_ASKQ_RE.findall(try_norm(a[-600:]))
     if not qs:
         return False
     q = qs[-1]
     real = re.search(r"真的|正式", q)
     if re.search(r"刪|改回|取消|清掉|還原|退", q) or (re.search(r"試|假|練習", q) and not real):
+        return False
+    if TRY_YES_WAIT_RE.search(q):  # 驗收補丁：問的是「之後再記／先給你看／記在副本／記錯的」，回「好」不算
         return False
     if m.group("rec"):  # 他自己說了「記」
         return bool(real or re.search(r"記|寫進|入帳", q))
