@@ -179,3 +179,4 @@
 | 2026-12-23 | T-159 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十八輪結果檔、原始輸出、S05 互撞與 ntfy 外送的發現 | 評測費約 USD 93.42 |
 | 2026-12-23 | T-161 | implementer | full | strong | cloud | L | 2 | 0 | 0 | net_guard.py、$X6_TMP 各格暫存路徑、先問真假反向判法＋給人看表、cases.json r2 52 條、頂層名稱不重複測試 | 第 2 次退回由 lead 套驗收員 patch（D-380） |
 | 2026-12-23 | T-160 | implementer | full | strong | cloud | L | 2 | 0 | 0 | first_cmd_block、book_cmd 反向判法、many_ask_block、no_drill／few_ask／out_send 提醒行、replay_cells.py、phases.py、mktools.py、T-160.sh 90 條改壞版 | kit 0.9.91；第 2 次退回由 lead 套驗收員 patch（D-383） |
+| 2026-12-24 | T-162 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十九輪結果檔、原始輸出（已換假值）、userEmail 外洩發現 | 評測費約 USD 113.38 |
