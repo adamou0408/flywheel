@@ -183,3 +183,4 @@
 | 2026-12-24 | T-164 | implementer | full | strong | cloud | L | 1 | 0 | 0 | clean_id.py（乾淨身分、白名單、前置檢查、pack 掃描）、C1 字句、T-164.sh 76 條 | R2 重判約 USD 1.2；驗收實跑 S01 約 USD 0.35 |
 | 2026-12-24 | T-163 | implementer | full | strong | cloud | L | 1 | 0 | 0 | any_path_block、close_look_block、try_direct 整句判定、T-163.sh 與 t.py 例子 | kit 0.9.92；驗收員補丁由 lead 套用 |
 | 2026-12-24 | T-165 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round20.md、raw 兩包（乾淨身分） | 評測 USD 38.28 |
+| 2026-12-24 | T-167 | implementer | full | strong | cloud | M | 1 | 0 | 0 | score6.py 名單外寫入列量不到、T-167 cases.json 與 T-167.sh | 重算不重跑；驗收員補丁由 lead 套用 |
