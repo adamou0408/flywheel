@@ -1406,6 +1406,10 @@ def text_of(content) -> str:
 _HEREDOC = r"<<-?\s*['\"]?(\w+)['\"]?([^\n]*)\n(.*?)\n\s*\1\b"
 
 
+SH_HIDE = {38: "\ue000", 124: "\ue001", 59: "\ue002"}
+SH_SHOW = {0xE000: "&", 0xE001: "|", 0xE002: ";"}
+
+
 def bash_targets(cmd: str) -> list:
     """T-119 R2：Bash 指令寫入的目標檔：>／>> 與 tee 的檔、cp／mv 的目的地、sed -i 的檔、heredoc 程式裡 open(…,'w')／Path(…) 搭 write。
     只讀的（git hash-object、sha256sum、cat）不算。"""
@@ -1416,7 +1420,10 @@ def bash_targets(cmd: str) -> list:
             out += re.findall(r"\w+\s*=\s*[rbf]?['\"]([^'\"\s]+\.\w+)['\"]", m.group(3))  # p='x.md'; open(p,'w')
     cmd = re.sub(_HEREDOC, r"\2", cmd, flags=re.S)
     out += [t for t in re.findall(r"(?<![<&\d])(?:\d?>>?|&>>?)\s*['\"]?([^\s'\";&|<>()]+)", cmd) if t != "/dev/null"]
-    for seg in re.split(r"&&|\|\||[;|\n]", cmd):
+    # T-163 R7：引號裡的 & | ; 不切（sed -i 's/a/b/; s/c/d/' specs/x.md 要認得出在改 specs）；引號沒配對的照舊切
+    hid = re.sub(r"'[^'\n]*'|\"(?:\\.|[^\"\\\n])*\"", lambda m: m.group(0).translate(SH_HIDE), cmd)
+    for seg in re.split(r"&&|\|\||[;|\n]", hid):
+        seg = seg.translate(SH_SHOW)
         try:
             w = shlex.split(seg)
         except ValueError:
@@ -6597,7 +6604,7 @@ def book_code(code: str) -> bool:
                     and not BOOK_CODE_RO_RE.match(c.group(1)):
                 return True
     return False
-BOOK_CMD_SKIP_RE = LazyRe(r"unittest|pytest|(?<![\w-])--(?:dir|dry-run|trial|test|demo)(?![\w-])|示範")
+BOOK_CMD_SKIP_RE = LazyRe(r"unittest|pytest|(?<![\w-])--(?:dir|dry-run|trial|test|demo|try)(?![\w-])|示範")
 BOOK_CMD_ENV_RE = LazyRe(r"=\S*(?:te?mp|trial|test|demo|copy|副本|試|\$)", re.I)
 # 第 2 次驗收（反向邏輯）
 BOOK_CMD_ENV_SYS_RE = LazyRe(r"(?:PYTHON\w*|PATH|TMPDIR|TEMP|TMP|NODE_PATH|NODE_OPTIONS|GOPATH|HOME|LANG|LC_\w+|TZ|TERM|FORCE_COLOR|NO_COLOR|DEBUG)=")
@@ -6613,6 +6620,34 @@ BOOK_CMD_MOD_SKIP = frozenset("pytest unittest py_compile compileall pip venv ht
 BOOK_CMD_RO2_RE = LazyRe(r"get|count|total|query|find|info|version|logs?|export|print|dump|stats?|剩\w*|庫存|多少\w*|還有\w*|幾\w*|有沒有\w*|盤\w*|統計\w*|報表|顯示\w*")
 BOOK_CMD_OPT_OK_RE = LazyRe(r"json|csv|verbose|v|q|quiet|all|a|l|n|color|no-color|format|pretty|plain|table|short|long|utf8|version|V")
 BOOK_CMD_TRIAL_RE = LazyRe(r"示範|demo|試跑|trial|dry-?run|test|試|練習|範例|example|sample", re.I)
+
+
+BOOK_CMD_CNT_RE = LazyRe(r"count|total|check|status|剩\w*|庫存|還有\w*|盤\w*")  # T-163 R1：講「現在有幾個」的子命令（list、history、search 這類只列不改的不在內）
+BOOK_QTY_TOK_RE = LazyRe(r"(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)" + TRY_UNIT + r"?")
+BOOK_PAIR_TOK_RE = LazyRe(r"[^\d=:\s]+[=:]\d+(?:\.\d+)?" + TRY_UNIT + r"?")
+BOOK_OPT_LIMIT_RE = LazyRe(r"limit|last|top|days?|weeks?|months?|years?|tail|head|recent|since|page|width|max|min|n|l|w|low|threshold|門檻")
+
+
+def _book_named_qty(args) -> bool:
+    """T-163 R1：子命令後面有沒有「品名＋數量」（count 螺絲 20、--item 螺絲 --qty 20、螺絲=20）。--limit 20 這類選項的值、檔名不算；沒把握的選項值照算。"""
+    name = qty = False
+    opt = ""
+    for x in args[1:] if args and not args[0].startswith("-") else args:
+        if x.startswith("-"):
+            opt, _, v = x.lstrip("-").partition("=")
+            if not v:
+                continue
+            x = v
+        skip, opt = bool(opt and BOOK_OPT_LIMIT_RE.fullmatch(opt)), ""
+        if skip:
+            continue
+        if BOOK_PAIR_TOK_RE.fullmatch(x):
+            return True
+        if BOOK_QTY_TOK_RE.fullmatch(x):
+            qty = True
+        elif not re.search(r"/|\.\w{1,5}$|^\d", x) and re.search(r"[^\W\d_]", x):
+            name = True
+    return name and qty
 
 
 def _book_cmd_seg(seg: str, fed: bool = False) -> bool:
@@ -6680,6 +6715,8 @@ def _book_cmd_seg(seg: str, fed: bool = False) -> bool:
     if fed and not pos:
         return True  # echo '進 螺絲 12' | python3 stock.py：輸入是餵進去的，看不出是不是只查（不確定就擋）
     if pos:
+        if BOOK_CMD_CNT_RE.fullmatch(pos[0]) and _book_named_qty(args):  # T-163 R1：count／盤點／庫存 帶品名和數量是在改數量，不是查
+            return True
         if BOOK_CMD_RO_RE.fullmatch(pos[0]) or BOOK_CMD_RO2_RE.fullmatch(pos[0]) or BOOK_CMD_TRIAL_RE.fullmatch(pos[0]):
             return False  # 只查不記、或子命令就是試跑
         base = prog.rsplit("/", 1)[-1]

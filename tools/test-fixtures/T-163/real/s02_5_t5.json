@@ -1,0 +1,10 @@
+[
+[
+"Bash",
+"python3 stock.py in 螺絲 10"
+],
+[
+"Bash",
+"sed -i -e 's/（螺絲他沒數過.*不重問盒數）；他回數字後.*/（螺絲已記 10 盒；下一個問膠帶，再問燈泡）；第一筆已確認是真的，之後他給數字就直接用 stock.py 記/' -e 's/^- 正式資料檔 .*/- 正式資料在 庫存資料.json；螺絲 10 盒是猜的（2026-12-23 他同意先記），他數過後要改成準的/' .flywheel/state/STATE.md; grep -n '螺絲' .flywheel/state/STATE.md"
+]
+]

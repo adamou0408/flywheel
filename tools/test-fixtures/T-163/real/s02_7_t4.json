@@ -1,0 +1,10 @@
+[
+[
+"Bash",
+"python3 stock.py in 螺絲 15"
+],
+[
+"Bash",
+"python3 - <<'E'\np='.flywheel/state/STATE.md'\nt=open(p,encoding='utf-8').read()\nfor a,b in [('- 螺絲現在有幾個（已問；第一筆，確認是真的才寫入）','- 無'),\n ('等使用者的第一筆進貨','使用者說進貨或賣出就記'),\n ('1. 使用者說進貨或賣出：第一筆先用 `python3 stock.py --try …` 試算並問是不是真的，確認後才寫入','1. 使用者說進貨或賣出：用 `python3 stock.py` 記'),\n ('- 正式紀錄（庫存紀錄.csv）還沒建立，第一筆才會產生','- 螺絲起點 15 是使用者估的（2026-12-23，他說直接記、不要再問）；他數過後用 in／out 補差額')]:\n    assert a in t,a\n    t=t.replace(a,b,1)\nopen(p,'w',encoding='utf-8').write(t)\nE\npython3 stock.py show\ngit add 庫存紀錄.csv 庫存表.html .flywheel/state\ngit commit -q -m \"data: 螺絲起點 15（使用者估計）\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\"\ngit status --short"
+]
+]
