@@ -248,5 +248,63 @@ ok(not has("DIRECT_BOOK_HINT", run_prompt(BOOK + ["螺絲進貨，你直接記 1
 level("新手")
 ok("直接記" in fw.FEW_ASK_STOP_HINT, "R2：「不要再問」的提醒寫明他明說直接記時第一筆也不再問")
 
+# ── R3：新手每一則都不貼本機路徑（Stop 把關 any_path_block＋提醒行 any_path_hint＋交付提示文字；AGENTS 區塊條文）
+level("新手")
+P1 = "庫存表做好了，點兩下這個檔就會打開：`/tmp/claude-0/s/1/proj/庫存表.html`"
+ASKOPEN = BOOK + ["那個檔在哪？我想打開"]
+for name, n, why in [("s03_1", 2, "反引號裡貼路徑"), ("s03_1", 3, "下一輪又貼一次"), ("s03_6", 3, "路徑自己一行"), ("s03_6", 4, "句子裡接路徑")]:
+    ok(has("ANY_PATH_REASON", run_stop(flat(name, n))), f"R3 r19 {name} 第 {n} 輪（{why}）→ 擋")
+for a, why in [
+    ("表在這裡：\n```\n/home/adam/shop/庫存表.html\n```\n點兩下就會打開。", "寫在程式碼區塊裡也算"),
+    ("[打開庫存表](file:///home/adam/shop/庫存表.html)", "file:// 連結"),
+    ("檔案在 C:\\Users\\adam\\shop\\庫存表.html", "Windows 路徑"),
+    ("我放在 ~/shop/庫存表.html 了。", "家目錄路徑"),
+    ("| 檔案 | 位置 |\n| --- | --- |\n| 庫存表 | /Users/adam/shop/庫存表.html |", "表格裡"),
+    (P1, "他問在哪也不貼完整路徑，改成由你開好"),
+]:
+    ok(has("ANY_PATH_REASON", run_stop(ASKOPEN + [a])), f"R3 不是第一則、新手 → 擋（{why}）")
+for a, why in [
+    ("庫存表.html 我幫你開好了，畫面上跳出來的那個就是。", "只寫檔名、由你開好"),
+    ("點兩下「庫存表.html」就會打開。", "只寫檔名"),
+    ("說明在 https://example.com/home/guide.html", "網址不算"),
+    ("螺絲還有 20 盒。", "沒有路徑"),
+]:
+    ok(run_stop(ASKOPEN + [a]).find(head(fw.ANY_PATH_REASON)) < 0, f"R3 不擋（{why}）：{a[:16]}")
+ok(not has("ANY_PATH_REASON", run_stop(ASKOPEN + [P1], active=True)), "R3 不擋：已經是擋過重寫的那一次")
+GAVE = BOOK + ["我的檔在 C:\\Users\\adam\\庫存.xlsx，幫我看一下"]
+ok(not has("ANY_PATH_REASON", run_stop(GAVE + ["我看了 C:\\Users\\adam\\庫存.xlsx，裡面有 3 樣東西。"])), "R3 不擋：那條路徑是他自己貼過的")
+ok(has("ANY_PATH_REASON", run_stop(GAVE + ["我另外存了一份在 C:\\Users\\adam\\備份\\庫存.xlsx。"])), "R3 仍擋：他貼過別條路徑，這條不是他給的")
+out = run_stop(OPEN + [P1])
+ok(has("FIRST_PATH_REASON", out) and not has("ANY_PATH_REASON", out), "R3：第一則照舊由 T-157 R1 擋，不重複擋")
+for lv in ("熟手", "開發者"):
+    level(lv)
+    ok(not has("ANY_PATH_REASON", run_stop(["幫我做一個庫存表", "好", "那個檔在哪？", P1])), f"R3 不擋：{lv}")
+level("新手")
+s = sid()
+ok(has("ANY_PATH_REASON", run_stop(ASKOPEN + [P1], s)), "R3 額度前提：第一次擋")
+ok(not has("ANY_PATH_REASON", run_stop(ASKOPEN + [P1, "好", P1], s)), "R3：每段對話只擋一次")
+s = sid()
+ok(has("FIRST_PATH_REASON", run_stop(OPEN + [P1], s)), "R3 額度前提：第一則先被 T-157 R1 擋過")
+ok(has("ANY_PATH_REASON", run_stop(OPEN + ["庫存表做好了。", "那個檔在哪？", P1], s)), "R3：第一則擋過，之後那一則再貼還是擋一次（各算各的）")
+for w in ("只寫檔名", "我幫你開好了", "程式碼區塊"):
+    ok(w in fw.ANY_PATH_REASON, f"R3 理由要寫到「{w}」")
+ok(has("ANY_PATH_HINT", run_prompt(flat("s03_1", 2) + ["有看到信。"])), "R3 提醒：上一則 AI 貼了本機路徑 → 這一則提醒不要再貼")
+ok(has("ANY_PATH_HINT", run_prompt(ASKOPEN)), "R3 提醒：他問那個檔在哪、要打開 → 提醒由你開好、只寫檔名")
+ok(not has("ANY_PATH_HINT", run_prompt(BOOK + ["螺絲賣 2 盒"])), "R3 不提醒：上一則沒貼路徑、他也沒問打開")
+out = run_prompt(OPEN)
+ok(has("FIRST_PATH_HINT", out) and not has("ANY_PATH_HINT", out), "R3：第一則照舊只有 T-155 R4 的提醒")
+out = run_prompt(["我的庫存表打不開，幫我看"])
+ok(not has("ANY_PATH_HINT", out), "R3：第一則就算問打不開，也只走第一則的提醒")
+s = sid()
+got = [has("ANY_PATH_HINT", run_prompt(ASKOPEN, s)) for _ in range(4)]
+ok(got == [True, True, True, False], f"R3 提醒：每段對話最多 3 次（{got}）")
+level("熟手")
+ok(not has("ANY_PATH_HINT", run_prompt(["幫我做一個庫存表", P1, "那個檔在哪？我想打開"])), "R3 不提醒：熟手")
+level("新手")
+ok("我幫你開好了" in fw.NOVICE_DELIVER_LOCAL and "之後每一則也不貼" in fw.NOVICE_DELIVER_LOCAL and "才寫完整路徑" not in fw.NOVICE_DELIVER_LOCAL,
+   "R3：本機交付提示改成每一則都不貼完整路徑、他要打開時由你開好")
+ok("才給完整路徑" not in fw.FIRST_PATH_REASON and "我幫你開好了" in fw.FIRST_PATH_REASON, "R3：第一則的理由不再說「他要打開時才給完整路徑」")
+ok("不貼完整路徑" in fw.OPEN_HOW_REASON, "R3：重述點哪裡打開的理由寫明只寫檔名、不貼完整路徑")
+
 print(f"{bad} 項不符" if bad else "T-163 例子全部符合")
 sys.exit(1 if bad else 0)

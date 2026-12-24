@@ -9,7 +9,7 @@ t157teeth() {
   check "T-157 有牙齒：$1 → 例子測試變紅" "! cmp -s .flywheel/bin/flywheel.py '$T157/fw$T157N.py' && python3 tools/test-fixtures/T-157/t.py '$T157/fw$T157N.py' 2>&1 | grep -q '項不符'"
 }
 t157teeth "R1 自動判成新手那條路沒接提醒" 's/^                fph = first_path_hint(inp, text)$/                fph = ""/'
-t157teeth "R1 交付提示改回一律給完整路徑" 's/第一則回覆不貼本機檔案路徑（[^）]*），要記帳、查詢直接在對話裡做；他要打開那個檔時才寫完整路徑/在回覆寫完整路徑/'
+t157teeth "R1 交付提示改回一律給完整路徑" 's/第一則回覆不貼本機檔案路徑（[^）]*），要記帳、查詢直接在對話裡做；之後每一則也不貼，提到檔案只寫檔名；他要打開那個檔時由你開好、說『我幫你開好了』，或只寫檔名/在回覆寫完整路徑/'  # T-163 R3 改了這句，字面同步
 t157teeth "R1、R2 把關沒接上" 's/^    for guard in (first_path_block, first_write_block):  # T-157 R1、R2$/    for guard in ():/'
 t157teeth "R1 不限第一則" 's/^    if not isinstance(text, str) or len(users) > 1:$/    if not isinstance(text, str):/'
 t157teeth "R1 不限新手" '/^def first_path_block/,/^def book_file/s/^    if user_tier(assist_settings()\["raw"\], heads\[0\] if heads else None) != "新手":$/    if False:/'

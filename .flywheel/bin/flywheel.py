@@ -2894,6 +2894,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (any_path_block,):  # T-163 R3
+        try:
+            gb = guard(inp, reasons)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -5128,7 +5135,7 @@ def usable_first_block(inp: dict, reasons=()) -> "str | None":
 
 
 OPEN_HOW_MAX = 3  # 第二輪修（D-321）：只看有收尾行的那一則後由 6 降到 3；原註： T-145 R1：每段對話最多擋 6 次（2 次在 12 輪的長對話後段就用完，最後一則沒重述：S02-3）
-OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則有收尾行，也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔）"
+OPEN_HOW_REASON = ("他打開來用的東西已經交過，這一則有收尾行，也要重述點哪裡打開（連結再貼一次，放在收尾行上方；或寫點兩下哪個檔，只寫檔名、不貼完整路徑）"
                    "和怎麼記、怎麼操作；改成在這裡打字記的，寫一個帶數字的例子（像「螺絲賣 2 盒」）也算。"
                    "只寫「跟我說一聲」「回到這裡說一句」不算。收尾行的「怎麼用」照舊不寫檔案路徑、指令")
 OPEN_HOW_HINT = ("他打開來用的東西已經交過：有收尾行的那一則也重述點哪裡打開（連結再貼一次，放在收尾行上方）和怎麼記、怎麼操作，"
@@ -6231,7 +6238,7 @@ def first_path_hint(inp, text) -> str:
 FIRST_PATH_RE = LazyRe(r"(?<![\w.:/~-])(?:/(?:tmp|home|Users|root|mnt|var|private|Volumes)/|~/)[^\s`，。、）)]+|file://"
                        r"|(?<![A-Za-z])[A-Za-z]:[\\/][^\s`，。、）)]+")
 FIRST_PATH_REASON = ("新手的第一則回覆貼了本機檔案路徑（「{}」）：他點不開也看不懂。把路徑拿掉（要提到檔案只寫檔名），"
-                     "要記帳、查庫存就直接在對話裡做（他說一句你就記），要給他看的內容貼成對話裡的表格；他說要打開那個檔時才給完整路徑")
+                     "要記帳、查庫存就直接在對話裡做（他說一句你就記），要給他看的內容貼成對話裡的表格；他要打開那個檔就由你開好、說「我幫你開好了」，不貼完整路徑")
 
 
 def first_path_block(inp: dict, reasons=()) -> "str | None":
@@ -6811,6 +6818,47 @@ def book_cmd(calls) -> bool:
 def t160_novice(tp) -> bool:
     heads = user_heads(tp)
     return user_tier(assist_settings()["raw"], heads[0] if heads else None) == "新手"
+
+
+# T-163 R3：新手之後每一則也不貼本機檔案路徑（程式碼區塊、反引號、連結裡都算）；他自己貼過的那條不算。
+# 和第一則那次（T-157 R1）各算各的，每段對話擋一次。
+ANY_PATH_REASON = ("這一則又貼了本機檔案路徑（「{}」）：新手每一則都不貼，寫在程式碼區塊、反引號或連結裡也算。把路徑拿掉，提到檔案只寫檔名；"
+                   "他要打開就由你開好、說「我幫你開好了」，要給他看的內容貼成對話裡的表格")
+ANY_PATH_HINT = ("這段對話之後每一則也不貼本機檔案路徑（/tmp/…、C:\\…、file://，寫在程式碼區塊或反引號裡也算）：提到檔案只寫檔名；"
+                 "他要打開那個檔就由你開好、說「我幫你開好了」，不叫他自己找資料夾")
+ANY_PATH_ASK_RE = LazyRe(r"打開|開啟|怎麼開|點不開|打不開|開不了|(?:檔|表|頁|畫面|那個|東西)[^。，\n]{0,8}(?:在哪|哪裡|找不到)")
+
+
+def any_path_block(inp: dict, reasons=()) -> "str | None":
+    """T-163 R3：新手、不是第一則、這一則回覆含本機路徑 → 擋一次。他明說要打開也不貼（改成由你開好）；路徑是他自己貼過的不算。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    tp = inp.get("transcript_path")
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(tp)[2]
+    if not isinstance(text, str) or not FIRST_PATH_RE.search(text):  # 先看便宜的：沒有路徑就不翻對話
+        return None
+    users = [u for u in reask_dialog(tp)[1] if isinstance(u, str)]
+    if len(users) < 2:  # 第一則走 first_path_block（T-157 R1），不重複擋
+        return None
+    said = "\n".join(users)
+    hit = next((m.group(0) for m in FIRST_PATH_RE.finditer(text) if m.group(0) not in said), "")
+    if not hit or not t160_novice(tp):
+        return None
+    return ANY_PATH_REASON.format(hit[:40]) if once_mark(inp, "anypathblock") else None
+
+
+def any_path_hint(inp, text) -> str:
+    """T-163 R3 提醒行（新手那一段才呼叫）：不是第一則，而且上一則 AI 貼了本機路徑、或他在問那個檔在哪、要打開 → 提醒；每段對話最多 3 次。"""
+    if not isinstance(text, str):
+        return ""
+    _pairs, users, last = reask_dialog(inp.get("transcript_path"))
+    if not [u for u in users if u != text]:
+        return ""  # 第一則走 FIRST_PATH_HINT
+    if not ((isinstance(last, str) and FIRST_PATH_RE.search(last)) or ANY_PATH_ASK_RE.search(text)):
+        return ""
+    return ANY_PATH_HINT if count_mark(inp, "anypathhint", 3) else ""
 
 
 FIRST_CMD_REASON = ("這一筆（「{}」）還沒問是真的還是試的，就用專案的記帳指令記進去了：先把剛記的那筆改回原本的樣子，只回「會記成這樣」，"
@@ -8030,7 +8078,7 @@ SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料
 NOVICE_MOCK_LINE = ("新手要寄信、發 LINE、上傳到外部服務時，改成他手動按送出（郵件連結、草稿）也算替身版：檔裡標『試寄／替身』，"
                     "收尾『還差』寫『現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>』；不叫他找人幫忙")  # T-100 R2（D-228）；T-115 R1 換字
 NOVICE_DELIVER_LOCAL = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
-                       "第一則回覆不貼本機檔案路徑（/tmp/…、C:\\…），要記帳、查詢直接在對話裡做；他要打開那個檔時才寫完整路徑加一句『點兩下這個檔就會打開』；"
+                       "第一則回覆不貼本機檔案路徑（/tmp/…、C:\\…），要記帳、查詢直接在對話裡做；之後每一則也不貼，提到檔案只寫檔名；他要打開那個檔時由你開好、說『我幫你開好了』，或只寫檔名加一句『點兩下這個檔就會打開』；"
                        "不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2、T-157 R1
 NOVICE_DELIVER_CLOUD = ("新手交付：你在雲端，他的電腦或手機碰不到專案資料夾，做好的東西用他手機或電腦一點就開的方式交（網頁連結、單一檔案），"
                         "不叫他搬檔或找資料夾；不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-107 R6
@@ -9472,6 +9520,13 @@ def hook_prompt() -> int:
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
             for fn in (direct_book_hint,):  # T-163 R2
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (any_path_hint,):  # T-163 R3
                 try:
                     hint = fn(inp, text)
                     if hint:
