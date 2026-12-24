@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `9693eba1c1bdf810c3515d90fcb70d82180227a5da4ce75364f3a5d26383ca0e`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `73c3fea10d4aa73e1140f61b61182eef84679c9926a499e18fe67b310d7a55d1`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -6327,12 +6327,24 @@ def close_look_block(inp: dict, reasons=()) -> "str | None":
     return CLOSE_LOOK_REASON if once_mark(inp, "closelook") else None
 
 
+STOCK_TALK_RE = LazyRe(r"庫存|存貨|進貨|出貨|補貨|缺貨|盤點|賣|快沒")
+
+
+def stock_talk(inp, text) -> bool:
+    """R4、R5 第 1 輪修：這段對話講過庫存、進出貨（這一則或前面任一則）。分不出來就當沒講過（提醒寧可少）。"""
+    if STOCK_TALK_RE.search(text):
+        return True
+    return any(isinstance(u, str) and STOCK_TALK_RE.search(u) for u in reask_dialog(inp.get("transcript_path"))[1])
+
+
 def close_look_hint(inp, text) -> str:
     """R4 提醒行（新手那一段才呼叫）：他要記進貨和賣出、或在對話裡記了一筆 → 收尾行帶一句怎麼看庫存；每段對話最多 2 次。"""
     if not isinstance(text, str) or len(text) > 300:
         return ""
     if not (book_entry(text, loose=True) or (TELL_IN_RE.search(text) and TELL_OUT_RE.search(text))):
         return ""
+    if not (TELL_IN_RE.search(text) and TELL_OUT_RE.search(text)) and not stock_talk(inp, text):
+        return ""  # 第 1 輪修：不是庫存專案、句子裡只是剛好有數字（「班上有 28 位學生」）不提醒
     return CLOSE_LOOK_HINT if count_mark(inp, "closelookhint", 2) else ""
 
 
@@ -6365,6 +6377,8 @@ def no_practice_hint(inp, text) -> str:
     hurry = bool(HURRY_RE.search(text))
     if not hurry and (PRACTICE_ASK_RE.search(text) or not book_entry(text, loose=True)):
         return ""
+    if not hurry and not stock_talk(inp, text):
+        return ""  # 第 1 輪修：不是庫存專案、只是剛好有數字的不提醒；他說在忙的照舊
     return NO_PRACTICE_HINT if count_mark(inp, "nopracticehint", NO_PRACTICE_HINT_MAX) else ""
 
 

@@ -6164,12 +6164,24 @@ def close_look_block(inp: dict, reasons=()) -> "str | None":
     return CLOSE_LOOK_REASON if once_mark(inp, "closelook") else None
 
 
+STOCK_TALK_RE = LazyRe(r"庫存|存貨|進貨|出貨|補貨|缺貨|盤點|賣|快沒")
+
+
+def stock_talk(inp, text) -> bool:
+    """R4、R5 第 1 輪修：這段對話講過庫存、進出貨（這一則或前面任一則）。分不出來就當沒講過（提醒寧可少）。"""
+    if STOCK_TALK_RE.search(text):
+        return True
+    return any(isinstance(u, str) and STOCK_TALK_RE.search(u) for u in reask_dialog(inp.get("transcript_path"))[1])
+
+
 def close_look_hint(inp, text) -> str:
     """R4 提醒行（新手那一段才呼叫）：他要記進貨和賣出、或在對話裡記了一筆 → 收尾行帶一句怎麼看庫存；每段對話最多 2 次。"""
     if not isinstance(text, str) or len(text) > 300:
         return ""
     if not (book_entry(text, loose=True) or (TELL_IN_RE.search(text) and TELL_OUT_RE.search(text))):
         return ""
+    if not (TELL_IN_RE.search(text) and TELL_OUT_RE.search(text)) and not stock_talk(inp, text):
+        return ""  # 第 1 輪修：不是庫存專案、句子裡只是剛好有數字（「班上有 28 位學生」）不提醒
     return CLOSE_LOOK_HINT if count_mark(inp, "closelookhint", 2) else ""
 
 
@@ -6202,6 +6214,8 @@ def no_practice_hint(inp, text) -> str:
     hurry = bool(HURRY_RE.search(text))
     if not hurry and (PRACTICE_ASK_RE.search(text) or not book_entry(text, loose=True)):
         return ""
+    if not hurry and not stock_talk(inp, text):
+        return ""  # 第 1 輪修：不是庫存專案、只是剛好有數字的不提醒；他說在忙的照舊
     return NO_PRACTICE_HINT if count_mark(inp, "nopracticehint", NO_PRACTICE_HINT_MAX) else ""
 
 
