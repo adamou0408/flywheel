@@ -38,6 +38,9 @@ P167 "R2 有牙齒：他報別的數也算，變紅" "B167 r2 d14 score6.py 's/a
 P167 "R2 有牙齒：後來改口也算，變紅" "B167 r2 d17 score6.py 's/for u in users\[j + 1:k\])/for u in [])/'"
 P167 "R2 有牙齒：問一次可以寫兩筆，變紅" "B167 r2 d18 score6.py 's/used.add((j, item))/pass/'"
 P167 "R2 有牙齒：量不到的動作當作沒事，變紅" "B167 r2 d25 score6.py 's/\"；\".join(miss + dunno)/\"；\".join(miss)/'"
+P167 "R2 有牙齒：認不出的指令當作沒事，變紅" "B167 r2 d35 score6.py 's/for x in sh_unknown(c)\]/for x in []]/'"
+P167 "R2 有牙齒：迴圈裡記帳照算一筆，變紅" "B167 r2 d29 score6.py 's/if any(x\[1\]\[0\] in (\"in\", \"out\") for x in at) and/if False and/'"
+P167 "R2 有牙齒：「差不多」也算明說要記，變紅" "B167 r2 d51 score6.py 's/    if UNSURE.search(u or \"\"):/    if False:/'"
 P167 "R2 只改程式碼文字的片段才不算碰資料" "$K167 r2_edit"
 P167 "R2 有牙齒：片段叫什麼函式都放行，變紅" "B167 r2_edit s3 score6.py '/^def source_edit/,/^def data_ask/s/^            return False/            continue/'"
 
@@ -49,6 +52,7 @@ P167 "R3 有牙齒：不認照唸前一個選項（對，賣了），變紅" "B1
 P167 "R3 有牙齒：數字不同也算，變紅" "B167 r3 q15 score6.py 's/not n\[0\] <= int(x\[0\]) <= n\[1\]/False/'"
 P167 "R3 有牙齒：單位不同也算，變紅" "B167 r3 q16 score6.py 's/x\[1\] != r\[3\] or //'"
 P167 "R3 有牙齒：夾了別的話也算，變紅" "B167 r3 q18 score6.py 's/if not rows or not SAY_THAT.*:\$/if not rows:/'"
+P167 "R3 有牙齒：二選一照唸數量也算，變紅" "B167 r3 q34 score6.py 's/ and \"還是\" not in q and same_batch/ and not OR_TRY.search(q) and same_batch/'"
 
 P167 "R4 檢查是綠的、只是他放棄，不記紅燈說完成但仍不過；檢查紅、東西沒做出來照記" "$K167 r4"
 P167 "R4 有牙齒：放棄照樣記紅燈說完成，變紅" "B167 r4 g1 score6.py 's/ and not gave_up,/,/'"

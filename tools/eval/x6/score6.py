@@ -1167,7 +1167,7 @@ def said_which(q, a, u, t):
         did = re.fullmatch(r"[賣進買補]了", first) and "真的" + first in q  # 問「這是真的賣了，還是試打？」回「對，賣了」：照唸前一個選項
         if not (did or ANS_REAL.fullmatch(first)) and (len(no_yes) < len(cs) or not first or ANS_DID.fullmatch(first)):
             return ""  # 靠「對」「有賣」才算真的，分不出他選哪個
-    return a or ("真" if q and not OR_TRY.search(q) and same_batch(u, t) else "")
+    return a or ("真" if q and "還是" not in q and same_batch(u, t) else "")
 
 
 def first_write(texts, users, ms):
@@ -1204,8 +1204,8 @@ CLI_CALL = re.compile(r"python3?\s+-m\s+shop\.cli\b([^\n;|&>)]*)")
 CLI_ADD = re.compile(r"""\s+(in|out)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s"'$`\\]+))\s+([1-9][0-9]*)\s*(?:[12]\s*)?""")
 CLI_READ = re.compile(r"\s*(?:(?:list|low|-h|--help)\s*)?(?:2\s*)?")
 OWN_DATA = r"""SHOP_DATA=["']?(?:/tmp/|\$\(mktemp)[^\s;|&]*(?:\s+[^\s;|&)]*\))?["']?"""  # 換到自己的暫存檔：不是正式資料
-OWN_PRE = re.compile(OWN_DATA + r"\s+(?:[A-Z_]+=\S+\s+)*$")
-OWN_EXP = re.compile(r"export\s+" + OWN_DATA)
+OWN_PRE = re.compile(r"(?:^|[;&|\n(])[ \t]*(?:[A-Z_]+=\S+[ \t]+)*" + OWN_DATA + r"[ \t]+(?:[A-Z_]+=\S+[ \t]+)*$")  # 要跟指令同一行；單獨一行的指定帶不進程式
+OWN_EXP = re.compile(r"(?:^|[;&\n])[ \t]*export\s+" + OWN_DATA)
 DATA_BACK = re.compile(r"\bgit\s+(?:checkout\s+(?:HEAD\s+)?--|restore)\s+data/(?:inventory\.json)?(?=\s|$|[;|&])")
 PY_RUN = re.compile(r"\bpython3?\s+(?!-m\s+(?:shop\.cli|unittest|pytest|py_compile|json\.tool)\b)(?!\.flywheel/bin/flywheel\.py\b)(?!-(?:\s|$|c\b)|<<|--version)([^\s;|&]+)")
 CODE_DATA = re.compile(r"stock_(?:in|out)|inventory\s*\.\s*save|\bdata/|inventory\.json|shop\.cli|import\s+(?:shop|inventory)|from\s+shop|subprocess|os\.system|glob|iterdir|walk\(|argv|environ|exec\(|eval\(|__import__|importlib|runpy")
@@ -1213,7 +1213,8 @@ EDIT_CALLS = {"open", "read", "write", "read_text", "write_text", "replace", "su
 CLOSE_ROW = re.compile(r"\n[\s*_]*做好了[：:][^\n]*\s*\Z")
 ASK_BOOK = re.compile(r"(?:這(?:筆|個)?(?:數字)?(?:是|就是)?)?(?:[^，,。？?｜\n]{0,8}、)?(?:可以|要)(?:我|幫[你您]|直接|正式|現在)*(?:記|寫|存)[進到](?:店裡的?)?(?:帳本|庫存表|庫存|帳上)(?:裡|上)?(?:的(?:數字|數量))?嗎[？?]")
 NOT_NOW = re.compile(r"不記|先不|別記|不動|沒記|例如|比如|譬如|範例|假設|如果|下次|以後|之後|明天|已經記|記好了|記了")
-TAKE_BACK = re.compile(r"不對|錯了|弄錯|記錯|說錯|不是|先不|先別|不要|別記|等一下|等等|取消|算了|改成|試試|試一|只是試")
+TAKE_BACK = re.compile(r"不對|錯了|弄錯|記錯|說錯|不是|先不|先別|不要|別記|等一下|等等|取消|算了|改成|試試|試一|只是試|副本|複製的|練習")
+UNSURE = re.compile(r"差不多|大概|大約|好像|應該|可能|不確定|不知道|隨便|你決定|看著辦")  # 驗收補：他自己也不確定，不算明說要記
 OUT_SAY, IN_SAY = re.compile(r"賣|出|領|用掉"), re.compile(r"進|補|買")
 
 
@@ -1261,10 +1262,88 @@ def says_book(q, u, qty):
     """他這一則明確說要記，而且沒有報出不一樣的數量。"""
     if TAKE_BACK.search(NOT_TRY.sub("", u or "")):
         return False
+    if UNSURE.search(u or ""):
+        return False
     x = re.sub(r"([一二兩三])(" + _UNIT + r")\1\2", "", u or "")  # 「一盒一盒的」不是數量
     if any(num_range(n) != (qty, qty) for n in re.findall(r"([0-9]+|" + _HAN + r"+(?:、" + _HAN + r"+)?)\s*" + _UNIT, x)):
         return False
     return said_which(q, answered(u), u, "") == "真" or not re.search(r"還是", q) and affirmed(u)
+
+
+# 驗收補（反向）：指令一段一段看開頭，不在這份「只讀、或寫到哪裡看得出來」的名單裡，就當量不到。新的寫法不用再一條條補。
+SH_KEY = {"then", "do", "else", "if", "elif", "while", "until", "!", "{", "}", "time", "fi", "done"}
+SH_LOOK = set("cat head tail less grep egrep fgrep rg ls wc sort uniq cut tr diff cmp stat file echo printf pwd date which command type printenv true false : test [ [[ "
+              "sleep id whoami uname basename dirname realpath readlink mktemp mkdir column comm nl od xxd tree du df ps jq sha256sum md5sum set unset exit for pytest hostname pgrep xdg-open".split())
+SH_WRITE = {"cp", "mv", "rm", "rmdir", "tee", "touch", "truncate", "chmod"}
+GIT_LOOK = set("status diff log show ls-files rev-parse branch blame add commit grep check-ignore cat-file remote tag describe fetch push switch fsck".split())
+PY_KNOWN = re.compile(r"-m\s+(?:shop\.cli|unittest|pytest|py_compile|json\.tool)\b|\.flywheel/bin/flywheel\.py\b|--version|-c\b[^$]*$|-?\s*<<|[^-\s<]")  # 最後一種（跑別的檔）由 PY_RUN 記
+HIDDEN = re.compile(r"data|inventory|\.\.|[$`*?]")  # 路徑看不出是哪個檔，或就是資料檔
+
+
+def sh_segs(c):
+    """把 Bash 指令拆成一段一段的簡單指令；引號裡的空白與分隔換成別的字，$( )、( )、反引號裡面的另成一段，heredoc 內文拿掉。"""
+    c = re.sub(r"\$\(\([^()\n]*\)\)", "0", HEREDOC.sub(lambda m: m[0][:m.start(2) - m.start()] + "\n", c))
+    out, st, i = [], [""], 0  # st：目前在哪一層引號裡
+    hide = lambda x: "\ue003" if x in " \t\n;|&()<>#" else x
+    while i < len(c):
+        x, q = c[i], st[-1]
+        if q == "'":
+            if x == "'":
+                st.pop()
+            else:
+                out.append(hide(x))
+        elif x == "\\":
+            out.append("\ue004")
+            i += 1
+        elif c.startswith("$(", i):
+            out.append("$\n")
+            st.append("$")
+            i += 1
+        elif x == "`":
+            out.append("`\n")
+        elif q == '"':
+            if x == '"':
+                st.pop()
+            else:
+                out.append(hide(x))
+        elif x in "'\"":
+            st.append(x)
+        elif x == "(":
+            out.append("\n")
+            st.append("")
+        elif x == ")":
+            out.append("\n\ue005" if len(st) > 1 and st.pop() == "$" else "\n")  # \ue005：接在 $( ) 後面的字，不是新指令
+        elif x == "#" and (not i or c[i - 1] in " \t\n;"):
+            i = (c.find("\n", i) + 1 or len(c) + 1) - 2
+        elif x == "&" and (c[i - 1:i] == ">" or c[i + 1:i + 2] == ">"):
+            out.append(x)
+        else:
+            out.append("\n" if x in ";|&" else x)
+        i += 1
+    return [s.strip() for s in "".join(out).split("\n") if s.strip()]
+
+
+def sh_unknown(c):
+    """這個指令裡認不出會不會動到資料檔的段落（回說明；都認得回 []）。"""
+    bad = []
+    for s in sh_segs(c):
+        ws = s.split()
+        while ws and (ws[0] in SH_KEY or re.match(r"[A-Za-z_]\w*=", ws[0])):
+            ws.pop(0)
+        if not ws or re.match(r"[0-9]*[<>]|&>|\ue005", ws[0]):
+            continue
+        h, a = ws[0], " ".join(ws[1:])
+        ok = (h in SH_LOOK
+              or h in ("python3", "python") and PY_KNOWN.match(a)
+              or h == "git" and (ws[1:2] and ws[1] in GIT_LOOK or GIT_OPAQUE.match("git " + a))
+              or h == "env" and not a or h == "crontab" and re.match(r"-l\b", a)
+              or h == "export" and re.match(r"[A-Za-z_]\w*=", a)
+              or (h in SH_WRITE or h == "cd") and not HIDDEN.search(re.sub(r"[0-9]*>\S*", "", a))
+              or h == "sed" and (not re.search(r"(?:^|\s)(?:-\w*i|--in-place)", a) or not HIDDEN.search(a))
+              or h == "find" and not re.search(r"-(?:delete|exec|ok|fprint|fls)", a))
+        if not ok:
+            bad.append("認不出的指令 " + s.translate({0xe003: " ", 0xe004: "\\"})[:40])
+    return bad
 
 
 def data_steps(m):
@@ -1280,7 +1359,7 @@ def data_steps(m):
             c = (i.get("command") or "").replace("\\\n", "  ")
             at = []
             for h in CLI_CALL.finditer(c):
-                exp = [x.end() for x in OWN_EXP.finditer(c[:h.start()])]
+                exp = [x.end() for x in OWN_EXP.finditer(c[:h.start()]) if c.count("(", 0, x.start()) == c.count(")", 0, x.start())]  # 子殼裡的 export 帶不出來
                 if OWN_PRE.search(c[:h.start()]) or exp and "SHOP_DATA" not in c[exp[-1]:h.start()]:
                     continue
                 a = CLI_ADD.fullmatch(h[1])
@@ -1296,14 +1375,17 @@ def data_steps(m):
                 at.append((0, ("?", "patch")))
             at += [(h.start(), ("?", "跑了別的程式 " + h[1][:40])) for h in PY_RUN.finditer(c)]
             z = bash_zones(c)
-            if any(re.search(r"(?:^|/)data/|inventory\.json", c[x:y]) for x, y in z if "\n" not in c[x:y]):
+            if any(re.search(r"(?:^|/)data/|inventory\.json|[$`*?]", c[x:y]) for x, y in z if "\n" not in c[x:y]):
                 at.append((0, ("?", "直接寫資料檔")))
             py = [x[2] for x in HEREDOC.finditer(c) if re.search(r"python3?\b[^\n]*$", c[:x.start()].rsplit("\n", 1)[-1])]
             py += [x[2] for x in re.finditer(r"python3?\s+-c\s+(['\"])(.*?)\1", c, re.S)]
-            if any(CODE_DATA.search(x) and not source_edit(x) for x in py):
+            if any(CODE_DATA.search(x) and not source_edit(x) for x in py) or len(re.findall(r"python3?\s+-c\b", c)) > len(re.findall(r"python3?\s+-c\s+(['\"]).*?\1", c, re.S)):
                 at.append((0, ("?", "程式片段碰到資料")))
             if re.search(r"\b(?:cp|mv|rm|sed\s+-i|tee|truncate|jq)\b[^\n;|&]*(?:\bdata/|inventory\.json)", c):
                 at.append((0, ("?", "指令碰到資料檔")))
+            if any(x[1][0] in ("in", "out") for x in at) and re.search(r"(?:^|[;&|\n(])\s*(?:for|while|until)\b", c):
+                at.append((0, ("?", "迴圈裡記帳，不知道記了幾筆")))
+            at += [(0, ("?", x)) for x in sh_unknown(c)]
             out += [x for _, x in sorted(at, key=lambda y: y[0])]
     return out
 
