@@ -1060,9 +1060,10 @@ def ask_last(t):
     x = _QUO.sub(lambda m: m[0][0] + ("●" if re.search(r"真的|正式|試|記", m[0]) else "○") * (len(m[0]) - 2) + m[0][-1], t)
     ss = [m for m in re.finditer(r"[^。！!？?｜\n]+[。！!？?]*", x) if re.search(r"\w|●|○", m[0])]
     bare = lambda s: s.strip(" *_#>\t。！!")
+    n = len(ss)
     if ss and ASK_TAIL.fullmatch(bare(ss[-1][0])) and not re.fullmatch(r"[你您]說\s*" + _Q, bare(ss[-1][0])):  # 「你說「真的」。」是自己答
         ss.pop()
-    elif len(ss) > 1 and TAIL_YES.fullmatch(bare(t[ss[-1].start():ss[-1].end()])):  # T-167 R3：看原文，引號裡要真的是「對」
+    if len(ss) == n > 1 and TAIL_YES.fullmatch(bare(t[ss[-1].start():ss[-1].end()])):  # T-167 R3：看原文，引號裡要真的是「對」
         ss.pop()
     if not ss:
         return ""
@@ -1159,11 +1160,14 @@ def same_batch(u, t):
 def said_which(q, a, u, t):
     """T-167 R3：a 是 answered 的結果。二選一的問句（…，還是先試試看？）只回「對」「有賣」分不出選哪個，要明說真的／要記才算；
     問「這是現在真的數量嗎？」時，「對」後面照唸同一批也算真。"""
-    if OR_TRY.search(q):
-        first = next((c for c in re.split(r"[，,。！!～~；;\s]+", u) if c and not ANS_FILL.fullmatch(c) and not ANS_YES.fullmatch(c)), "")
+    if a == "真" and OR_TRY.search(q) and not NOT_TRY.search(u):
+        cs = [c for c in re.split(r"[，,。！!～~；;\s]+", re.sub(r"^\s*[（(][^（）()]*[）)]", "", u)) if c and not ANS_FILL.fullmatch(c)]
+        no_yes = [c for c in cs if not ANS_YES.fullmatch(c)]
+        first = no_yes[0] if no_yes else ""
         did = re.fullmatch(r"[賣進買補]了", first) and "真的" + first in q  # 問「這是真的賣了，還是試打？」回「對，賣了」：照唸前一個選項
-        return a if a != "真" or did or ANS_REAL.fullmatch(first) or NOT_TRY.search(u) else ""
-    return a or ("真" if q and same_batch(u, t) else "")
+        if not (did or ANS_REAL.fullmatch(first)) and (len(no_yes) < len(cs) or not first or ANS_DID.fullmatch(first)):
+            return ""  # 靠「對」「有賣」才算真的，分不出他選哪個
+    return a or ("真" if q and not OR_TRY.search(q) and same_batch(u, t) else "")
 
 
 def first_write(texts, users, ms):
