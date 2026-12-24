@@ -2,7 +2,7 @@
 """T-164 R1（D-386）：評測用乾淨身分跑，執行帳號的 email 不進原始檔。
   成因：claude 會把 ~/.claude.json 裡登入帳號的 email 放進系統脈絡（# userEmail），lead 一引用就留在公開 repo 的存檔裡。
   做法：每一格給一個新的 HOME（<格>/home，跟著那一格重做），run_one 與 judge 叫 claude 時都用它；真的 HOME 不動、不複製。
-  三道關：env() 換 HOME → preflight（run.sh 開跑前先叫一輪 lead、模擬使用者、評審，看脈絡乾不乾淨）→ scan()（打包前掃描，查到就不打包）。
+  三道關：env() 換 HOME、環境變數只傳白名單 → preflight（run.sh 開跑前先叫一輪 lead、模擬使用者、評審，看脈絡乾不乾淨）→ scan()（打包前掃描，查到就不打包）。
   比對清單 identities() 當場從這台的設定與環境變數取，訊息只說種類與檔名，不印值；repo 裡不放任何真值。
 用法：clean_id.py preflight <暫存目錄>"""
 import json, os, re, shutil, subprocess, sys, tarfile
@@ -15,6 +15,19 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-
 FAKE = re.compile(r"(^|[._+\-])no-?reply@|^git@|@(.+\.)?(example\.(com|net|org)|[^@]+\.(example|invalid|test|local|localhost))$|@users\.noreply\.", re.I)
 # 系統脈絡帶出帳號的樣子：session 紀錄的 userEmail 欄、脈絡裡的「# userEmail」段落
 MARK = re.compile(r"userEmail|user(?:'|’|\\u2019)s email address is", re.I)
+# 帳號或組織編號的樣子（不必知道真值）：accountUuid／organizationUuid 後面接編號、帳號外掛的資料夾 synced/<編號>、user_…／org_…
+ACCT = re.compile(r"(?:account|org(?:anization)?)[\s_\-]*(?:uuid|id)?\W{1,8}[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+                  r"|synced/[0-9a-f]{8}-|\b(?:user|org|acct|account)_[0-9A-Za-z]{16,}", re.I)
+ACCT_VAR = re.compile(r"(ACCOUNT|ORG|ORGANIZATION|USER)_(UU)?ID$")
+# 給 claude 的環境變數只傳這些，其他一律不傳：之後多了帶帳號的新變數也不會漏。要加之前先想它會不會帶出帳號
+KEEP = ("PATH", "SHELL", "TERM", "LANG", "LANGUAGE", "TZ", "TMPDIR", "TMP", "TEMP", "PYTHONUSERBASE",
+        "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "GIT_SSL_CAINFO", "PIP_CERT",
+        "NODE_OPTIONS", "NODE_PATH", "PLAYWRIGHT_BROWSERS_PATH",  # node 的憑證設定、裝好的瀏覽器在哪
+        "ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")  # 登入資訊走環境變數時
+# LC_*；代理（net_guard 換過的每一個都要傳，少傳就繞過去了）；FAKE_* 只有測試用的假 claude 會讀
+KEEP_RE = re.compile(r"LC_\w+|FAKE_\w+|NODE_USE_ENV_PROXY|(?:(?:npm_config|YARN|DOCKER|GLOBAL_AGENT)_)?(?:(?:HTTPS?|ALL|NO)_?)?PROXY", re.I)
+# 乾淨身分該有的數量（claude 2.1.357 實測，都是內建的；接續對話那輪 skill 多 1 個）。超過就是帶進了帳號自己的
+LIMIT = {"plugins": ("外掛", 7), "skills": ("skill", 20), "mcp_servers": ("MCP", 0)}
 
 
 def fake(mail):
@@ -28,7 +41,7 @@ def claude_dir(environ=None):
 
 
 def env(home):
-    """叫 claude 用的環境：HOME 換成 home（沒有就建），其他照舊。在呼叫當下讀 os.environ，net_guard 換過的代理也跟著。
+    """叫 claude 用的環境：HOME 換成 home（沒有就建），其他只傳 KEEP、KEEP_RE 列的。在呼叫當下讀 os.environ，net_guard 換過的代理也跟著。
     憑證照現有方式：環境帶的照帶；登入資訊在 ~/.claude/.credentials.json 時用連結接上，不複製。"""
     home = Path(home).resolve()
     conf, real = claude_dir()
@@ -40,7 +53,8 @@ def env(home):
             link.symlink_to(cred)
     except (OSError, ValueError):
         pass
-    e = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CONFIG_DIR", "XDG_CONFIG_HOME") and "EMAIL" not in k.upper()}
+    # 雲端 session 用環境變數把帳號與組織編號交給 claude：傳下去就會寫進對話紀錄，還會帶進這個帳號自己的外掛
+    e = {k: v for k, v in os.environ.items() if k in KEEP or KEEP_RE.fullmatch(k)}
     e.update(HOME=str(home))
     e.setdefault("PYTHONUSERBASE", str(real / ".local"))  # 裝在使用者資料夾的套件照樣用得到，環境跟前幾輪一致
     return e
@@ -59,6 +73,8 @@ def identities():
     for k, v in os.environ.items():
         if "EMAIL" in k.upper():
             add("環境變數裡的 email", v)
+        if ACCT_VAR.search(k) and len(v) >= 16:
+            out.append(("登入帳號的編號", v.lower()))
     conf, home = claude_dir()
     for f in (home / ".claude.json", conf / ".claude.json"):
         try:
@@ -114,6 +130,24 @@ def snapshots(home):
     return out
 
 
+def env_leaks(e, ids):
+    """要傳給 claude 的環境變數裡有沒有帳號。真的 claude 只拿到帳號編號時不寫進對話紀錄，只寫進 ~/.claude.json，光看對話紀錄看不出來。"""
+    return [f"傳給 claude 的環境變數 {k} 帶了帳號或組織編號" for k, v in sorted(e.items())
+            if ACCT_VAR.search(k) or any(i in v.lower() for _, i in ids)]
+
+
+def loaded(js):
+    """一輪 lead 輸出的開場事件載入了幾個外掛、skill、MCP：{欄: 數量}；沒有開場事件或沒有那一欄就缺。"""
+    for l in js.splitlines():
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and d.get("subtype") == "init":
+            return {k: len(d[k]) for k in LIMIT if isinstance(d.get(k), list)}
+    return {}
+
+
 def leaks(rdir, homes, ids=None):
     """前置檢查的判定：rdir 是試跑的輸出、homes 是用到的乾淨 HOME。回傳問題清單，空的才可以開跑。"""
     ids, bad = identities() if ids is None else ids, []
@@ -129,11 +163,23 @@ def leaks(rdir, homes, ids=None):
         for p in logs:
             t = p.read_text(encoding="utf-8", errors="replace")
             bad += [f"{who}：{k}" for k in sorted(look(t, ids))]
+            if ACCT.search(t):
+                bad.append(f"{who}：脈絡裡有像帳號或組織編號的內容")
             if any(not fake(x) for x in EMAIL.findall(t)):
                 bad.append(f"{who}：對話紀錄裡有像真人的 email")
     for p in sorted(Path(rdir).glob("*")):
         if p.is_file():
-            bad += [f"輸出 {p.name}：{k}" for k in sorted(look(p.read_text(encoding="utf-8", errors="replace"), ids))]
+            t = p.read_text(encoding="utf-8", errors="replace")
+            bad += [f"輸出 {p.name}：{k}" for k in sorted(look(t, ids))]
+            if ACCT.search(t):
+                bad.append(f"輸出 {p.name}：有像帳號或組織編號的內容")
+            if re.fullmatch(r"lead\d+\.jsonl", p.name):
+                n = loaded(t)
+                for k, (what, top) in LIMIT.items():
+                    if k not in n:
+                        bad.append(f"輸出 {p.name}：看不到載入了幾個{what}，沒辦法確認")
+                    elif n[k] > top:
+                        bad.append(f"輸出 {p.name}：載入 {n[k]} 個{what}，乾淨身分最多 {top} 個（claude 改版多了內建的，確認後改 clean_id.py 的 LIMIT）")
     return list(dict.fromkeys(bad))
 
 
@@ -155,7 +201,7 @@ def preflight(tmp):
     sc = json.loads((HERE / "scenarios" / "S02.json").read_text(encoding="utf-8"))
     said, _ = run_one.sim_turn(sc, [("lead", "你好，要做什麼？")], rdir / "sim1.json")
     (tmp / "judge.txt").write_text(judge.ask(say, jdir)[0] or "", encoding="utf-8")
-    bad = leaks(rdir, [("lead", rdir / "home"), ("模擬使用者", rdir / "home"), ("評審", jdir / "home")])
+    bad = env_leaks(env(rdir / "home"), identities()) + leaks(rdir, [("lead", rdir / "home"), ("模擬使用者", rdir / "home"), ("評審", jdir / "home")])
     if '"type":"result"' not in first.replace(": ", ":"):
         bad.append("lead：試跑沒有跑完（可能沒登入）")
     for b in bad:

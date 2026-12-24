@@ -24,6 +24,7 @@ def want(ok, msg):
 
 
 MAIL, OTHER, UUID = "qa.owner@" + "evaltest.zz", "someone@" + "elsewhere.zz", "0f1e2d3c-aaaa-bbbb-cccc-0123456789ab"
+UUID2 = "9a8b7c6d-dddd-eeee-ffff-ba9876543210"  # 不是這台的編號，只看得出樣式
 # 假的 claude：照真的樣子把 HOME 裡登入帳號的 email 放進 session 紀錄與輸出。FAKE_*：模擬之後 claude 改版的樣子
 FAKE = r"""#!/usr/bin/env python3
 import json, os, sys
@@ -35,17 +36,27 @@ except (OSError, KeyError, ValueError):
     mail = ""
 mail = mail or os.environ.get("FAKE_LEAK", "")
 d = home / ".claude" / "projects" / "p"; d.mkdir(parents=True, exist_ok=True)
+org = os.environ.get("CLAUDE_CODE_ORGANIZATION_UUID") or os.environ.get("FAKE_ORG")  # 只有帳號編號時，真的 claude 不寫這一列
 rows = [{"type": "user"}] if os.environ.get("FAKE_NOSNAP") else [{"type": "attachment", "attachment": {"type": "session_context", "context": {"userEmail": f"The user's email address is {mail}."} if mail else {}}}]
+rows += [{"type": "credential_org", "organizationUuid": org}] if org else []  # 真的 claude 也會寫這一列
 with open(d / f"{os.getpid()}.jsonl", "a") as f:
     f.write("".join(json.dumps(r) + "\n" for r in rows))
-seen = json.dumps({"mail": mail, "home": str(home), "env": [k for k in os.environ if "EMAIL" in k], "base": os.environ.get("PYTHONUSERBASE")})
+seen = json.dumps({"mail": mail, "home": str(home), "env": sorted(os.environ), "base": os.environ.get("PYTHONUSERBASE")})
 if "--system-prompt" in a:
     print(json.dumps({"result": "好 " + seen, "total_cost_usd": 0}))
 else:
-    print(json.dumps({"type": "system", "subtype": "init", "session_id": "s1"}))
+    n = dict({"plugins": 7, "skills": 20, "mcp_servers": 0}, **json.loads(os.environ.get("FAKE_LOAD", "{}")))
+    print(json.dumps(dict({"type": "system", "subtype": "init", "session_id": "s1"}, **{k: ["x"] * v for k, v in n.items() if v is not None})))
     if not os.environ.get("FAKE_DIE"):
         print(json.dumps({"type": "result", "subtype": "success", "result": seen, "session_id": "s1", "total_cost_usd": 0}))
 """
+
+
+# 該傳的、不該傳的（後兩個是還不存在的名字：白名單才擋得住）
+PASS = {"LC_ALL": "C.UTF-8", "SSL_CERT_FILE": "/ca.crt", "NODE_USE_ENV_PROXY": "1", "HTTPS_PROXY": "http://127.0.0.1:9", "no_proxy": "localhost",
+        "npm_config_https_proxy": "http://127.0.0.1:9", "ANTHROPIC_BASE_URL": "https://api.example.com"}
+STOP = {"CLAUDE_CONFIG_DIR": "", "XDG_CONFIG_HOME": "/nowhere", "CLAUDE_CODE_SESSION_ID": "s", "GH_TOKEN": "fake", "CCR_PROXY_ENABLED": "1",
+        "CLAUDE_CODE_NEW_TENANT": UUID, "SOME_FUTURE_ACCOUNT": UUID}
 
 
 def stage(td):
@@ -57,7 +68,8 @@ def stage(td):
     (home / ".gitconfig").write_text("[user]\n\temail = noreply@anthropic.com\n")
     (binp / "claude").write_text(FAKE); (binp / "claude").chmod(0o755)
     e = {k: v for k, v in os.environ.items() if "EMAIL" not in k.upper() and k not in ("CLAUDE_CONFIG_DIR", "PYTHONUSERBASE")}
-    return dict(e, HOME=str(home), PATH=f"{binp}:{os.environ['PATH']}", GIT_AUTHOR_EMAIL=MAIL)
+    return dict(e, HOME=str(home), PATH=f"{binp}:{os.environ['PATH']}", GIT_AUTHOR_EMAIL=MAIL,
+                CLAUDE_CODE_ACCOUNT_UUID=UUID, CLAUDE_CODE_ORGANIZATION_UUID=UUID, **PASS, **STOP)
 
 
 def swap(env):
@@ -84,10 +96,17 @@ def r1a():
         for i, who, t in (("a1", "lead", lead), ("a2", "模擬使用者", sim), ("a3", "評審", jud)):
             want(t and MAIL not in t, f"{i} {who}看得到執行帳號的 email")
             want("GIT_AUTHOR_EMAIL" not in t, f"a4 {who}的環境變數還帶著 email")
+            want("_ACCOUNT_UUID" not in t and "_ORGANIZATION_UUID" not in t, f"a8 {who}的環境變數還帶著帳號或組織編號")
+            want(not [k for k in STOP if f'"{k}"' in names(t)], f"a9 {who}多傳了不在白名單的環境變數：{[k for k in STOP if f'"{k}"' in names(t)]}")
+            want(not [k for k in ("PATH", "HOME", *PASS) if f'"{k}"' not in names(t)], f"a10 {who}少傳了執行要用的環境變數")
         want(str(rdir / "home") in lead and str(rdir / "home") in sim and str(jdir / "home") in jud, "a5 沒有各用自己的 HOME")
         want("realhome/.local" in lead, "a6 使用者資料夾的套件路徑沒帶過去")
         cred = rdir / "home" / ".claude" / ".credentials.json"
         want(cred.is_symlink(), "a7 憑證沒有用連結接上（不能複製，也不能漏）")
+
+
+def names(t):
+    return t.replace('\\"', '"')
 
 
 def r1b():
@@ -104,6 +123,16 @@ def r1b():
         c, o = go("mask", FAKE_LEAK="dev@example.com"); want(c == 1, "b4 userEmail 是假網域也要停（代表身分沒換乾淨）")
         c, o = go("nosnap", FAKE_NOSNAP="1"); want(c == 1 and "找不到系統脈絡" in o, "b5 沒有脈絡可看卻放行")
         c, o = go("die", FAKE_DIE="1"); want(c == 1 and "沒有跑完" in o, "b6 沒登入卻放行")
+        c, o = go("org", FAKE_ORG=UUID2); want(c == 1 and "像帳號或組織編號" in o, "b8 對話紀錄裡有別的帳號或組織編號的樣式卻放行")
+        want(UUID2 not in o, "b9 訊息印出了編號")
+        for i, k, n in (("b10", "plugins", 8), ("b11", "skills", 21), ("b12", "mcp_servers", 1)):
+            c, o = go(i, FAKE_LOAD=json.dumps({k: n})); want(c == 1 and f"載入 {n} 個" in o, f"{i} {k} 比乾淨身分多卻放行")
+        c, o = go("nolist", FAKE_LOAD='{"skills": null}'); want(c == 1 and "沒辦法確認" in o, "b13 看不到載入數量卻放行")
+    sys.path.insert(0, str(X6))
+    import clean_id
+    for i, e in (("b14", {"CLAUDE_CODE_ACCOUNT_UUID": UUID2}), ("b15", {"SOMETHING": f"x-{UUID.upper()}"})):
+        got = clean_id.env_leaks(dict(e, PATH="/bin"), [("登入帳號的編號", UUID)])
+        want(len(got) == 1 and UUID not in got[0].lower() and UUID2 not in got[0], f"{i} 傳下去的環境變數帶了編號卻沒擋，或訊息印出了值")
     ls = [l for l in (X6 / "run.sh").read_text(encoding="utf-8").splitlines() if not l.lstrip().startswith("#")]
     at = [next((i for i, l in enumerate(ls) if k in l), -1) for k in ("set -euo", "clean_id.py\" preflight", "run_one.py")]
     want(-1 < at[0] < at[1] < at[2] and "||" not in ls[at[1]], "b7 run.sh 沒有在跑格子之前先檢查，或檢查沒過也往下跑")
@@ -144,6 +173,8 @@ def r1c():
         c, o, f = go("c13", f"問 {OTHER}", env=blank); want(c != 0, "c13 查不到這台的帳號 email 時，像真人的 email 要擋")
         c, o, f = go("c14", ok, env=blank); want(c == 0, "c14 查不到帳號 email，但只有範例網域，不該擋")
         c, o, f = go("c15", f"問 {OTHER}", env=dict(env, X6_REAL_EMAILS=OTHER)); want(c != 0, "c15 自己補的清單沒用上")
+        c, o, f = go("c16", f"account {UUID}", env=dict(blank, X6_REAL_EMAILS=MAIL)); want(c != 0, "c16 編號只在環境變數裡，沒拿來比對")
+        c, o, f = go("c17", f"account {UUID2}"); want(c == 0, "c17 不是這台的編號，打包不該擋")
 
 
 def r3():
