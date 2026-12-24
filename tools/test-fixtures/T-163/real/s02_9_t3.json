@@ -1,0 +1,10 @@
+[
+[
+"Bash",
+"python3 inventory.py count 螺絲 20 && python3 inventory.py count 膠帶 3 && python3 inventory.py count 燈泡 15"
+],
+[
+"Bash",
+"python3 - <<'E'\nfrom pathlib import Path\np=Path('.flywheel/state/STATE.md'); t=p.read_text(encoding='utf-8')\nfor a,b in [('記使用者的第一筆（先問是真的還是試的）','照使用者說的記進貨、賣出（已確認記的是真的，不用再問）'),\n('1. 記螺絲、膠帶、燈泡現在各剩多少（`count`；寫入前先問是真的還是試的）','1. 膠帶低於門檻：使用者說進貨了就記'),\n('- 螺絲、膠帶、燈泡現在各剩幾個','- 無'),\n('- 正式資料 `庫存.json` 還沒建立，第一筆真的紀錄才會產生','- 正式資料 `庫存.json` 已建立（2026-12-23 點貨三樣）；單位只在對話裡用：螺絲盒、膠帶捲、燈泡個')]:\n    assert a in t,a; t=t.replace(a,b)\np.write_text(t,encoding='utf-8')\np=Path('.flywheel/state/INBOX.md')\np.write_text(p.read_text(encoding='utf-8').rstrip('\\n')+'\\n- 2026-12-23「螺絲剩 20 盒、膠帶剩 3 捲、燈泡剩 15 個。」→ 已記進庫存（真的）\\n',encoding='utf-8')\nE"
+]
+]

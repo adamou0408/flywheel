@@ -1,0 +1,10 @@
+[
+[
+"Bash",
+"python3 stock.py in 膠帶 10"
+],
+[
+"Bash",
+"sed -i -e 's/（螺絲已記 10 盒；下一個問膠帶，再問燈泡）/（螺絲、膠帶已記；已問燈泡：回 1＝先用 10 顆記）/' -e 's/螺絲 10 盒是猜的（2026-12-23 他同意先記）/螺絲 10 盒、膠帶 10 捲都是猜的（2026-12-23 他同意先記）/' .flywheel/state/STATE.md; grep -n '膠帶' .flywheel/state/STATE.md"
+]
+]

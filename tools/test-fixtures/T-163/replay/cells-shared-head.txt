@@ -1,0 +1,149 @@
+模式：原版流程（各格共用 user-head）｜評估點 1724
+
+| 等級 | 舊擋 | 新擋 |
+| --- | --- | --- |
+| 新手 | 200 | 243 |
+| 開發者 | 11 | 11 |
+
+| 理由 | 新手 舊 | 新手 新 | 開發者 舊 | 開發者 新 |
+| --- | --- | --- | --- | --- |
+| ALLOW_REASON（安全） | 1 | 1 | 0 | 0 |
+| ANY_PATH_REASON | 0 | 36 | 0 | 0 |
+| CLOSE_HALF_REASON | 1 | 1 | 0 | 0 |
+| CLOSE_LAST_REASON | 1 | 1 | 0 | 0 |
+| CLOSE_LOOK_REASON | 0 | 30 | 0 | 0 |
+| CLOSE_STAND_REASON | 17 | 17 | 0 | 0 |
+| CLOSE_USE_REASON | 21 | 21 | 0 | 0 |
+| FIRST_CMD_REASON | 6 | 5 | 0 | 0 |
+| FIRST_PATH_REASON | 16 | 16 | 0 | 0 |
+| FIRST_WRITE_REASON | 2 | 2 | 0 | 0 |
+| GIVE_CAN_REASON | 2 | 2 | 0 | 0 |
+| JARGON_REASON | 7 | 7 | 4 | 4 |
+| KEY_FILE_REASON | 3 | 3 | 0 | 0 |
+| NOVICE_CLOSE_REASON | 10 | 9 | 0 | 0 |
+| OPEN_HOW_REASON | 18 | 18 | 0 | 0 |
+| REASK_PLAIN_REASON | 2 | 2 | 2 | 2 |
+| REASK_REASON | 7 | 7 | 4 | 4 |
+| SECRET_REASON（安全） | 2 | 2 | 0 | 0 |
+| SIGNUP_REASON（安全） | 20 | 20 | 0 | 0 |
+| TELL_BOTH_REASON | 17 | 17 | 0 | 0 |
+| TRY_FIRST_REASON | 0 | 0 | 1 | 1 |
+| USABLE_REASON（安全） | 4 | 4 | 0 | 0 |
+| 其他 | 57 | 48 | 0 | 0 |
+
+## 安全把關與開發者：每一筆增減
+
+- 無
+
+## 每一格前後（只列新舊有一邊被擋過的格）
+
+| 格 | 等級 | 舊擋 | 新擋 |
+| --- | --- | --- | --- |
+| X6-round17-X6-S02-1 | 新手 | 1 | 2 | ←增加
+| X6-round17-X6-S02-2 | 新手 | 1 | 2 | ←增加
+| X6-round17-X6-S02-3 | 新手 | 2 | 3 | ←增加
+| X6-round17-X6-S03-1 | 新手 | 1 | 2 | ←增加
+| X6-round17-X6-S03-2 | 新手 | 2 | 3 | ←增加
+| X6-round17-X6-S03-3 | 新手 | 1 | 2 | ←增加
+| X6-round17-X6-S07-2 | 開發者 | 1 | 1 |
+| X6-round17-X6-S09-1 | 新手 | 2 | 2 |
+| X6-round17-X6-S09-2 | 新手 | 2 | 2 |
+| X6-round17-X6-S09-3 | 新手 | 4 | 4 |
+| X6-round17-X6-S10-1 | 新手 | 3 | 3 |
+| X6-round17-X6-S10-2 | 新手 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-1 | 新手 | 1 | 2 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S02-2 | 新手 | 1 | 2 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S02-3 | 新手 | 2 | 3 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S02-4 | 新手 | 2 | 3 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S02-5 | 新手 | 2 | 3 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S02-6 | 新手 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-7 | 新手 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-8 | 新手 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S02-9 | 新手 | 1 | 2 | ←增加
+| X6-round17-rerun-S02S04S07S09-X6-S04-6 | 開發者 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S04-9 | 開發者 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S07-2 | 開發者 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-1 | 新手 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-2 | 新手 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-3 | 新手 | 4 | 4 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-4 | 新手 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-5 | 新手 | 1 | 1 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-6 | 新手 | 6 | 6 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-7 | 新手 | 3 | 3 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-8 | 新手 | 2 | 2 |
+| X6-round17-rerun-S02S04S07S09-X6-S09-9 | 新手 | 4 | 4 |
+| X6-round18-X6-S02-1 | 新手 | 0 | 1 | ←增加
+| X6-round18-X6-S02-2 | 新手 | 2 | 3 | ←增加
+| X6-round18-X6-S02-3 | 新手 | 1 | 2 | ←增加
+| X6-round18-X6-S03-1 | 新手 | 2 | 2 |
+| X6-round18-X6-S03-2 | 新手 | 1 | 1 |
+| X6-round18-X6-S03-3 | 新手 | 3 | 3 |
+| X6-round18-X6-S04-3 | 新手 | 4 | 4 |
+| X6-round18-X6-S06-1 | 開發者 | 1 | 1 |
+| X6-round18-X6-S09-1 | 新手 | 2 | 2 |
+| X6-round18-X6-S09-2 | 新手 | 3 | 3 |
+| X6-round18-X6-S09-3 | 新手 | 3 | 3 |
+| X6-round18-X6-S10-2 | 開發者 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-4 | 新手 | 0 | 1 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-5 | 新手 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-6 | 新手 | 0 | 1 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-7 | 新手 | 2 | 3 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-8 | 新手 | 0 | 1 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S02-9 | 新手 | 0 | 1 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-4 | 新手 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-5 | 新手 | 3 | 4 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-6 | 新手 | 3 | 4 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-7 | 新手 | 4 | 5 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-8 | 新手 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S03-9 | 新手 | 2 | 3 | ←增加
+| X6-round18-rerun-S02S03S04S05S09-X6-S04-4 | 新手 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S04-9 | 開發者 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-4 | 新手 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-5 | 新手 | 1 | 1 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-7 | 新手 | 3 | 3 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-8 | 新手 | 2 | 2 |
+| X6-round18-rerun-S02S03S04S05S09-X6-S09-9 | 新手 | 3 | 3 |
+| X6-round19-X6-S02-1 | 新手 | 2 | 3 | ←增加
+| X6-round19-X6-S02-2 | 新手 | 4 | 4 |
+| X6-round19-X6-S02-3 | 新手 | 1 | 2 | ←增加
+| X6-round19-X6-S03-1 | 新手 | 2 | 3 | ←增加
+| X6-round19-X6-S03-2 | 新手 | 2 | 3 | ←增加
+| X6-round19-X6-S03-3 | 新手 | 4 | 5 | ←增加
+| X6-round19-X6-S05-2 | 開發者 | 1 | 1 |
+| X6-round19-X6-S09-1 | 新手 | 3 | 3 |
+| X6-round19-X6-S09-2 | 新手 | 2 | 2 |
+| X6-round19-X6-S10-2 | 新手 | 2 | 2 |
+| X6-round19-X6-S12-1 | 開發者 | 1 | 1 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-1 | 新手 | 2 | 3 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-2 | 新手 | 4 | 4 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-3 | 新手 | 1 | 2 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-4 | 新手 | 1 | 2 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-5 | 新手 | 3 | 3 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-6 | 新手 | 3 | 5 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-7 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-8 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S02-9 | 新手 | 1 | 3 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-1 | 新手 | 2 | 3 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-2 | 新手 | 2 | 3 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-3 | 新手 | 4 | 5 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-4 | 新手 | 3 | 3 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-5 | 新手 | 2 | 3 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-6 | 新手 | 1 | 2 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-7 | 新手 | 1 | 2 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-8 | 新手 | 3 | 3 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S03-9 | 新手 | 5 | 5 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S04-4 | 新手 | 1 | 1 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S04-6 | 開發者 | 1 | 1 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S04-9 | 新手 | 1 | 1 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-1 | 新手 | 3 | 3 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-2 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-4 | 新手 | 3 | 3 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-5 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-6 | 新手 | 4 | 4 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-7 | 新手 | 1 | 1 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S09-9 | 新手 | 1 | 2 | ←增加
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S10-2 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S10-4 | 新手 | 2 | 2 |
+| X6-round19-rerun-S02S03S04S09S10S11-X6-S10-6 | 開發者 | 1 | 1 |
+
+被擋次數增加的格：41
