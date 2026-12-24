@@ -19,7 +19,8 @@ T-163 兩個擋（T-165 補數）：新手第二則起又貼本機路徑（ANYPA
 T-152 三種提示（T-153 補）：試的先不寫（tryfirstline）、打不開不給本機檔（openkindline）、合併前要有通過的驗收（mergeverifyline）。
 T-155 兩種提示：道別前帶收尾行（closelastline）、確認過是真的就不再問（trydoneline）。
 並摘：被擋的回覆一句、第 2 次擋之後 lead 的下一則回覆（看有沒有改交連結或表格）。
-用法：python3 count_gates.py <results 目錄>"""
+用法：python3 count_gates.py <results 目錄>          每格逐條列出（JSON）
+      python3 count_gates.py <results 目錄> --sum    只印各擋理由的合計，分兩行標明範圍：新手幾格、全部幾格（T-167 R5）"""
 import json, sys, glob, os, re
 R = sys.argv[1]
 SETUP = "別叫使用者按允許"
@@ -148,4 +149,32 @@ for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))
                 if '"block"' in o and not any(key in o for key in (SETUP, HELPER, NOCHECK, RESUME) + tuple(key for _, key in EXTRA)):
                     rec["other"].append((os.path.basename(f), o[:300]))  # 有擋、但上面沒有一種認得：看到就補字串（T-144）
     out[cell] = rec
-json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
+
+
+def scope_sum(out):
+    """各擋理由的合計（提示不算擋、不進來），分「新手」與「全部」兩行，各標格數與每個情境幾格；情境檔認不得的格不算新手、另外列出。"""
+    keys = ["setup", "helper", "nocheck", "resume", *dict(EXTRA), "other"]
+    out = {c: r for c, r in out.items() if r["turns"]}  # 沒有對話檔的資料夾（像 invalid/）不是一格
+    who = {}
+    for f in glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "scenarios", "*.json")):
+        with open(f, encoding="utf-8") as h:
+            d = json.load(h)
+        who[d["id"]] = d.get("persona", "")
+    sid = {c: (re.search(r"(?:^|-)(S\d+[a-z]?)(?:-|$)", c) or [None, None])[1] for c in out}
+
+    def line(tag, cells):
+        per = {}
+        for c in cells:
+            per[sid[c] or c] = per.get(sid[c] or c, 0) + 1
+        n = sorted(((k, sum(len(out[c][k]) for c in cells)) for k in keys), key=lambda x: -x[1])
+        return (f"{tag} {len(cells)} 格（{'、'.join(f'{k}×{v}' for k, v in sorted(per.items())) or '沒有'}）："
+                + ("、".join(f"{k} {v}" for k, v in n if v) or "沒有擋"))
+    new = [c for c in out if who.get(sid[c], "").startswith("novice")]
+    lost = [c for c in out if sid[c] not in who]
+    return "\n".join([line("新手", new), line("全部", list(out))] + ([f"認不得情境、只算進全部：{'、'.join(lost)}"] if lost else []))
+
+
+if "--sum" in sys.argv[2:]:
+    print(scope_sum(out))
+else:
+    json.dump(out, sys.stdout, ensure_ascii=False, indent=1)
