@@ -362,5 +362,52 @@ s6 = sid()
 outs = [run_prompt(CONF + [NOLOOK, "不要一直講做好了什麼還差什麼"], s6) for _ in range(5)]
 ok(has("CLOSE_SHORT_HINT", outs[3]) and not has("CLOSE_SHORT_HINT", outs[4]), "R4 提醒：每段對話最多 4 次")
 
+# ── R5：例句改用「○○ 進 N 盒」或一看就是假的品名，不拿他店裡真的品名配 999；他已報真數字或急著記帳時不提練習、直接問真假（提醒行＋理由文字，不加新擋；條文在 AGENTS 區塊）──
+level("新手")
+for nm in ("EX_FAKE", "TELL_BOTH_REASON", "TELL_HINT", "CLOSE_LAST_REASON", "CLOSE_HALF_REASON", "CLOSE_LAST_HINT", "FIRST_NEW_NOTE"):
+    v = getattr(fw, nm)
+    ok("○○" in v and "範例品" in v and "999" in v, f"R5：{nm} 的例句用「○○ … N」或假品名「範例品」配 999")
+    ok("螺絲進 999" not in v and "螺絲賣 999" not in v, f"R5：{nm} 不再拿「螺絲」這種他店裡真的會有的品名配 999")
+ok("不拿他店裡真的品名" in fw.EX_FAKE and "不拿他店裡真的品名" in fw.FIRST_NEW_NOTE, "R5：寫明不拿他店裡真的品名配 999")
+ok(fw.TELL_IN_RE.search(fw.EX_FAKE) and fw.TELL_OUT_RE.search(fw.EX_FAKE), "R5：新例句進貨、賣出各一個（照著寫的收尾行過得了「只講一半」把關）")
+ok(not run_stop(CONF + [DONE]).strip(), "R5 仍該過：收尾行用「範例品進 999 盒」「範例品賣 999 盒」＋怎麼看庫存 → 不擋")
+ok(not blocked(run_stop(CONF + [DONE.replace("範例品", "螺絲")]), "999", "例句", "品名"), "R5 不加新擋：收尾行還寫「螺絲賣 999 盒」的不因此被擋（只改提醒與理由文字）")
+o = run_prompt(BOOK + ["好啦，先開始記，螺絲進 5 盒"])
+ok(has("NO_PRACTICE_HINT", o), "R5 提醒（第十九輪 S02-8 第 5 輪）：他報了真的數字 → 這一則不提練習")
+ok(head(fw.TRY_FIRST_HINT) in o, "R5 仍該守：不提練習的同時，第一筆先問真的還是試的（T-155 R2）提醒照舊")
+ok("不提" in fw.NO_PRACTICE_HINT and "練習" in fw.NO_PRACTICE_HINT and "照原本的規則" in fw.NO_PRACTICE_HINT and "不因為他急就跳過" in fw.NO_PRACTICE_HINT, "R5：提醒寫明不提練習；要不要先問真假照原本的規則，不因為他急就跳過")
+ok("真的還是試的" not in fw.NO_PRACTICE_HINT, "R5 仍該守：這一行自己不叫他問真假（寫明真的、已確認過的那幾則不會因為這行又多問一次，T-152 R1 的例子照舊）")
+for u, why in (("帶我做練習？那是什麼啊，會很久嗎？我現在店裡忙，我只要庫存表就好，東西快沒了會跳出來提醒我那種。你弄好就好", "第十九輪 S02-2 第 2 輪：店裡忙"),
+               ("嗯，螺絲現在有 40 盒。", "第十九輪 S02-3 第 2 輪：報了現有數量"), ("我趕時間，快點幫我記", "趕時間"), ("沒空練習啦，直接記", "沒空")):
+    ok(has("NO_PRACTICE_HINT", run_prompt(BOOK + [u])), "R5 提醒：" + why)
+for u, why in (("帶我做練習", "他自己要做練習，不攔"), ("剩 5 個就好，帶我做練習", "他自己要做練習（第十九輪 S02-8 第 2 輪）"), ("這個要怎麼用？", "沒報數字、也不急"),
+               ("好", "只回一聲")):
+    ok(not has("NO_PRACTICE_HINT", run_prompt(BOOK + [u])), "R5 不提醒：" + why)
+s7 = sid()
+outs = [run_prompt(BOOK + ["螺絲進 5 盒"], s7) for _ in range(3)]
+ok(has("NO_PRACTICE_HINT", outs[1]) and not has("NO_PRACTICE_HINT", outs[2]), "R5 提醒：每段對話最多 2 次")
+for lv in ("熟手", "開發者"):
+    level(lv)
+    ok(not has("NO_PRACTICE_HINT", run_prompt(BOOK + ["螺絲進 5 盒"])), f"R5 不提醒：{lv}（上手練習照舊可以提）")
+# 開場還不是新手、第一則才判成新手：同一則就說新手不主動提上手練習（H-011 S23 的提示只在開場已是新手時才生效）
+NOV1 = "我開五金行的，完全不會寫程式，想要一個可以記庫存的東西"
+for setit in (False, True):
+    PROJ.clear()
+    TIER[0] = "開發者"
+    fw.auto_set_novice = lambda v=setit: v
+    mark = fw.run_file("assist-guessed")
+    if mark.exists():
+        mark.unlink()
+    out = run_prompt([NOV1])
+    ok(fw.NOVICE_MOCK_LINE in out and fw.NOVICE_PRACTICE_LINE in out, f"R5：這一則才判成新手（fly 自己寫設定＝{setit}）→ 同一則就提醒不主動提上手練習")
+PROJ.clear()
+mark = fw.run_file("assist-guessed")
+if mark.exists():
+    mark.unlink()
+ok("NOVICE_PRACTICE_LINE" in dir(fw) and fw.NOVICE_PRACTICE_LINE not in run_prompt(["幫 src/api.py 的 list_items 加分頁參數，pytest 要過"]), "R5 不提醒：第一句是開發者 → 上手練習照舊可以提")
+ok("他問了才說" in getattr(fw, "NOVICE_PRACTICE_LINE", ""), "R5：新手那一行寫明他問了才說（不是禁止練習）")
+fw.auto_set_novice = lambda: False
+level("新手")
+
 print(f"{bad} 項不符" if bad else "T-163 例子全部符合")
 sys.exit(1 if bad else 0)

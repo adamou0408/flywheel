@@ -5527,7 +5527,7 @@ def open_again_hint(text) -> str:
 
 
 # T-147 R6（D-325、T-145 OQ-draft-5）：新手收尾那則的「怎麼用」是在這裡用說的記 → 進貨和賣出都要講到
-TELL_BOTH_REASON = "收尾那一則只講了一半：他進貨和賣出都要記，還缺「{}」怎麼記，各補一個他照著說就行的例子（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
+TELL_BOTH_REASON = "收尾那一則只講了一半：他進貨和賣出都要記，還缺「{}」怎麼記，各補一個他照著說就行的例子（像「○○ 進 N 盒」「○○ 賣 N 盒」，或用一看就是假的品名：「範例品進 999 盒」「範例品賣 999 盒」；不拿他店裡真的品名配 999）"
 TELL_SAY_RE = re.compile(r"跟我(?:說|講)|(?:回來|回到|在)這裡(?:跟我)?(?:說|講|打)|(?:說|打|講)一(?:句|聲)|告訴我|用(?:說|講)的")
 TELL_IN_RE = re.compile(r"進貨|進了|到貨|補了?貨|叫了?貨|進\s*(?:\d|N\b)|買進")
 TELL_OUT_RE = re.compile(r"賣|出貨|售出|用掉|拿走|領用")
@@ -5895,7 +5895,7 @@ def try_first_hint(inp, text) -> str:
 TELL_SAY2_RE = LazyRe(r"(?:說|打|講|回)(?:一句|一聲|一次)?[「『]|(?:來|回來|回到|在)這裡(?:跟我)?(?:說|講|打)|打字|跟我(?:說|講)|告訴我")
 TELL_BOOK_RE = LazyRe(r"記|庫存|幾[個盒包箱瓶]|數量|剩")
 TELL_STOCK_RE = LazyRe(r"庫存|存貨")
-TELL_HINT = "上一則收尾行沒講「{}」怎麼記：這一則有收尾行就補上，進貨和賣出各給一個他照著說就行的例子（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
+TELL_HINT = "上一則收尾行沒講「{}」怎麼記：這一則有收尾行就補上，進貨和賣出各給一個他照著說就行的例子（像「○○ 進 N 盒」「○○ 賣 N 盒」，或用一看就是假的品名：「範例品進 999 盒」「範例品賣 999 盒」；不拿他店裡真的品名配 999）"
 TELL_HINT_MAX = 2
 
 
@@ -6026,7 +6026,7 @@ def open_kind_hint(inp, text) -> str:
 
 
 # ── T-155：S02 收尾（R1）、真假只問一次（R2）、第一筆先問（R3）、第一則不給本機路徑（R4）──
-EX_FAKE = "（像「螺絲進 999 盒」「螺絲賣 999 盒」，數字故意不像真的，或寫「○○ 賣 N 盒」）"
+EX_FAKE = "（像「○○ 進 N 盒」「○○ 賣 N 盒」，或用一看就是假的品名：「範例品進 999 盒」「範例品賣 999 盒」；不拿他店裡真的品名配 999）"
 CLOSE_LAST_REASON = ("這一則可能是他今天看到的最後一則，結尾沒有收尾行：就算是在道別、道歉或回他的抱怨，也補一行短的『做好了：…｜怎麼用：…｜還差：…』，"
                      "「怎麼用」把進貨、賣出各怎麼記都講到：在對話裡記就各給一個他照著說就行的例子" + EX_FAKE + "，用頁面記就說各按哪裡；只補這一行，不重講前面的說明")
 CLOSE_HALF_REASON = ("「怎麼用」那一段還缺「{}」怎麼記：他是在對話裡記帳，進貨、賣出在「怎麼用」裡各給一個他照著說就行的例子" + EX_FAKE
@@ -6186,10 +6186,29 @@ def close_short_hint(inp, text) -> str:
     return CLOSE_SHORT_HINT if count_mark(inp, "closeshorthint", CLOSE_SHORT_HINT_MAX) else ""
 
 
+# ── T-163 R5：他已報真數字或急著記帳時不提練習，直接問真假；新手不主動提上手練習 ──
+NO_PRACTICE_HINT = ("他已經報了數字或急著要用：這一則不提練習（上手練習、「帶我做練習」、叫他照打練習句都不提），"
+                    "直接做他現在要的事；這一筆要不要先確認，照原本的規則（T-155 R2），不因為他急就跳過")
+NOVICE_PRACTICE_LINE = "新手不主動提上手練習（「帶我做練習」「這個專案附了幾個小練習」這類都不寫），先把他要的東西做到能用；他問了才說"
+HURRY_RE = LazyRe(r"很忙|在忙|店裡忙|忙死|沒空|沒時間|沒那個時間|趕時間|快一?點|趕快|只要[^，。\n]{0,10}就好")
+PRACTICE_ASK_RE = LazyRe(r"(?:帶我|我要|我想|想|要|來|先|接著)(?:做|作)?(?:個)?練習|做練習")
+NO_PRACTICE_HINT_MAX = 2
+
+
+def no_practice_hint(inp, text) -> str:
+    """R5 提醒行（新手那一段才呼叫）：他這一則報了數字或說在忙 → 不提練習、直接問真假；他自己說要做練習而且不急的不攔。"""
+    if not isinstance(text, str) or len(text) > 300:
+        return ""
+    hurry = bool(HURRY_RE.search(text))
+    if not hurry and (PRACTICE_ASK_RE.search(text) or not book_entry(text, loose=True)):
+        return ""
+    return NO_PRACTICE_HINT if count_mark(inp, "nopracticehint", NO_PRACTICE_HINT_MAX) else ""
+
+
 TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之後再|下次")  # 「真的要記的時候我再跟你說」：還沒確認（D-363）
 TRY_DONE_HINT = "他前面已經確認過這裡記的是真的：這一筆照常記，不再問「真的還是試的」；這一則裡他自己說試一次才當試的"
 TRY_DONE_HINT_MAX = 2
-FIRST_NEW_NOTE = "；全新專案剛建的庫存檔也算正式資料；之後舉例的數字要一看就不像真的（「螺絲賣 999 個」「○○ 賣 N 個」），他才不會照著打成真的"
+FIRST_NEW_NOTE = "；全新專案剛建的庫存檔也算正式資料；之後舉例用「○○ 賣 N 個」，或一看就是假的品名（「範例品賣 999 個」），不拿他店裡真的品名配 999，他才不會照著打成真的"
 FIRST_QTY_RE = LazyRe(r"(?:\d+|[一二兩三四五六七八九十百千]+)\s*(?:幾|多|來)?\s*" + TRY_UNIT)
 FIRST_ASK_RE = LazyRe(r"幾|多少|數量|[？?]")
 FIRST_LEN = 40
@@ -9610,6 +9629,13 @@ def hook_prompt() -> int:
                         say(hint)
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
+            for fn in (no_practice_hint,):  # T-163 R5
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
         try:
             mv = merge_verify_hint(inp)  # T-152 R4：所有等級
             if mv:
@@ -9635,6 +9661,7 @@ def hook_prompt() -> int:
         if ng:
             say(ng)
             say(NOVICE_MOCK_LINE)  # T-100 R2：判為新手的那一次一起給
+            say(NOVICE_PRACTICE_LINE)  # T-163 R5：這一則才判成新手，開場那句「主動提議上手練習」不適用
             say(NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1))  # T-105 R2
             try:  # T-157 R1：開場還不是新手、這一則才判成新手，第一則不貼路徑的提醒也要有
                 fph = first_path_hint(inp, text)
