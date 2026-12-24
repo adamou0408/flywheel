@@ -16,7 +16,7 @@
 | 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
-| flywheel T-165 | session_01W8bP5LWnjv8vcpkPjw33Rj | A | implementer | T-165 | claude/T-165-x6r20 | 12-24 15:18 | 進行中 |
+| flywheel T-165 | session_01W8bP5LWnjv8vcpkPjw33Rj | A | implementer | T-165 | claude/T-165-x6r20 | 12-24 15:18 | 待收（驗收中） |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
