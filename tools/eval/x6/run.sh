@@ -7,6 +7,8 @@ REV=${1:?kit commit}; D=${2:?工作目錄}
 HERE=$(cd "$(dirname "$0")" && pwd); F=$D/fixtures; R=$D/results; mkdir -p "$R"
 [ -f "$F/KIT_REV" ] && grep -q "^$REV" "$F/KIT_REV" || bash "$HERE/make_fixture.sh" "$REV" "$F"
 python3 "$HERE/score6.py" selftest "$F"
+# T-164 R1（D-386）：先試叫一輪，系統脈絡裡有真實 email 就停在這裡（set -e），一格都不跑
+python3 "$HERE/clean_id.py" preflight "$D/preflight"
 LIST=${X6_S:-$(cd "$HERE/scenarios" && ls S[0-9][0-9].json | sed 's/\.json$//' | tr '\n' ' ')}
 jobs=$( (for s in $LIST; do for i in $(seq 1 "${X6_N:-3}"); do echo "$s $i"; done; done) )
 echo "$jobs" | xargs -P "${X6_PAR:-3}" -L 1 python3 "$HERE/run_one.py" "$F" "$R"

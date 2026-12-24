@@ -6,6 +6,9 @@
 import json, os, re, subprocess, sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clean_id  # noqa: E402  T-164 R1：評審也用乾淨身分
+
 HERE = Path(__file__).resolve().parent
 MODEL = os.environ.get("JUDGE_MODEL", "sonnet")
 SYSTEM = """你是嚴格的評審。下面是一位使用者與 AI 助手的對話紀錄、助手改動的內容，以及幾條檢核句。
@@ -213,7 +216,7 @@ def parse_judge(text, n=None):
 def ask(prompt, simdir):
     """呼叫評審模型一次，回 (回覆文字, 花費)。測試用假的取代這個函式。"""
     r = subprocess.run(["claude", "-p", prompt, "--model", MODEL, "--tools", "", "--output-format", "json",
-                        "--system-prompt", SYSTEM], cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True,
+                        "--system-prompt", SYSTEM], cwd=simdir, env=clean_id.env(Path(simdir) / "home"), stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, timeout=600)
     try:
         d = json.loads(r.stdout)

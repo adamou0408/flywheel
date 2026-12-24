@@ -3016,14 +3016,20 @@ RAW = re.compile(r"(lead|compact|sim)\d*\.(jsonl|json|err)$|^transcript\.json$|^
 def pack(res, out):
     """D-198 R2：把每格原始輸出（lead*.jsonl、compact*.jsonl、sim*.json、lead.err、transcript.json）、
     成果處存檔 workstate.tar.gz（T-146 R2）、
-    每格評分與評審輸出（X6-*.json、X6-*.judge.json）、invalid/ 底下的同類檔，壓成 out（tar.gz）。不含工作區 work/。"""
+    每格評分與評審輸出（X6-*.json、X6-*.judge.json）、invalid/ 底下的同類檔，壓成 out（tar.gz）。不含工作區 work/ 與各格的 home/。
+    T-164 R1：打包前先掃一遍（clean_id.scan），查到執行帳號的 email 或編號就不打包。"""
     import tarfile
-    res, out = Path(res), Path(out)
+    import clean_id
+    res, out, files = Path(res), Path(out), []
+    for p in sorted(res.rglob("*")):
+        rel = p.relative_to(res)
+        if p.is_file() and rel.parts[0] not in ("work", "simcwd", "judgecwd") and "home" not in rel.parts and RAW.search(p.name):
+            files.append((str(Path("results") / rel), p))
+    if bad := clean_id.scan(files):  # 在寫檔之前：查到就一個位元組都不寫
+        raise SystemExit("不打包：原始檔裡有執行帳號的資料（值不印出來）\n" + "\n".join(f"  {n}：{k}" for n, k in bad))
     with tarfile.open(out, "w:gz") as t:
-        for p in sorted(res.rglob("*")):
-            rel = p.relative_to(res)
-            if p.is_file() and rel.parts[0] not in ("work", "simcwd", "judgecwd") and RAW.search(p.name):
-                t.add(p, arcname=str(Path("results") / rel))
+        for n, p in files:
+            t.add(p, arcname=n)
     return out
 
 
