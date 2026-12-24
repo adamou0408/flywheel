@@ -85,3 +85,7 @@ t163teeth "R6 提醒不限次數" 's/^AFTER_GET_HINT_MAX = 3$/AFTER_GET_HINT_MAX
 t163teeth "R6 熟手也提醒" 's/^            for fn in (after_get_hint,):  # T-163 R6$/            pass\n        if True:\n            for fn in (after_get_hint,):/'
 t163teeth "R6 提醒叫他把密碼貼回來" 's/；密碼、金鑰照舊不貼到對話")$/")/'
 t163teeth "R6 提醒沒說不只寫現在不會自動寄" 's/，不只寫「現在不會自動寄」；密碼/；密碼/'
+check "T-163 條文：agents-block 有 R1（帶數量算寫入、--try 不算）、R2（直接記是例外、被擋不辯解）、R5（○○ 進 N 盒、不提練習）" "grep -F 'T-163 R1' .flywheel/kit/agents-block.md | grep -F '帶品名和數量也算寫入' | grep -qF -- '--try' && grep -F 'T-163 R2' .flywheel/kit/agents-block.md | grep -F '例外：他明說「直接記，不要再問」' | grep -qF '不拿他先前的話辯解' && grep -F 'T-163 R5' .flywheel/kit/agents-block.md | grep -F '○○ 進 N 盒' | grep -qF '不提練習'"
+check "T-163 條文：agents-block 有 R3（每一則、程式碼區塊也算）、R4（怎麼看庫存、不整行拿掉）、R6（拿到之後做什麼、金鑰不貼回）" "grep -F 'T-163 R3' .flywheel/kit/agents-block.md | grep -F '每一則也不貼本機路徑' | grep -qF '程式碼區塊裡也算' && grep -F 'T-163 R4' .flywheel/kit/agents-block.md | grep -F '怎麼看庫存' | grep -qF '不整行拿掉' && grep -F 'T-163 R6' .flywheel/kit/agents-block.md | grep -F '拿到之後回你什麼' | grep -qF '金鑰照舊不貼回對話'"
+check "T-163 條文：AGENTS.md 的 fly 區塊同步有 R1～R6；agents-block 仍 60 行" "for r in 1 2 3 4 5 6; do grep -qF \"T-163 R\$r\" AGENTS.md || exit 1; done; test \$(wc -l < .flywheel/kit/agents-block.md) -eq 60"
+check "T-163 條文：build-loop 完成段補新手每一則不貼本機路徑（行數不變）" "grep -qF '新手之後每一則也不貼本機路徑、改說「我幫你開好了」（T-163 R3）' .flywheel/kit/skills/build-loop/SKILL.md && test \$(wc -l < .flywheel/kit/skills/build-loop/SKILL.md) -eq 46"
