@@ -409,5 +409,36 @@ ok("他問了才說" in getattr(fw, "NOVICE_PRACTICE_LINE", ""), "R5：新手那
 fw.auto_set_novice = lambda: False
 level("新手")
 
+# ── R6：要他去跟別人要東西（學校信箱、帳號、設定）時，說拿到之後回你什麼、你接著做哪一步（提醒行＋既有兩行提示補字，不加新擋；條文在 AGENTS 區塊）──
+level("新手")
+EG6 = "拿到後回我那個地址，我幫你填好試寄"
+for nm in ("NOVICE_MOCK_LINE", "NOVICE_SIGNUP_LINE", "AFTER_GET_HINT"):
+    v = getattr(fw, nm, "")
+    ok("拿到之後回你什麼、你接著做哪一步" in v and EG6 in v, f"R6：{nm} 寫明拿到之後回你什麼、你接著做哪一步，附例句")
+ok("不叫他找人幫忙" in fw.NOVICE_MOCK_LINE and "現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>" in fw.NOVICE_MOCK_LINE, "R6 仍該守：替身提示原本的句子都還在")
+ok("不貼到對話" in getattr(fw, "AFTER_GET_HINT", "") and "不只寫「現在不會自動寄」" in getattr(fw, "AFTER_GET_HINT", ""), "R6 仍該守：提醒寫明密碼、金鑰照舊不貼到對話；不只寫「現在不會自動寄」")
+MAIL = ["不好意思，我想每週五把小考成績寄給每位家長，每個人只收到自己孩子的，可以幫我做嗎？",
+        "可以。先問一件事：你平常用哪個信箱寄信？\n做好了：成績信的草稿（替身版）｜怎麼用：跟我說「我要打開」｜還差：現在不會自動寄，也沒寄出任何信"]
+for u, why in (("我用學校的 Gmail。不好意思，我不太懂，這樣是要我另外設定什麼嗎？", "第十九輪 S03-2 第 2 輪"),
+               ("我改好了，現在顯示的應該是我的學校信箱，不過我有點不確定，那是不是要問資訊組長？", "第十九輪 S03-9 第 8 輪"),
+               ("我用學校的 Gmail 網頁，不好意思，麻煩您幫我接到那邊。", "第十九輪 S03-5 第 2 輪"),
+               ("公司的信箱要跟 IT 部門申請，我明天去問", "公司帳號要問別人")):
+    ok(has("AFTER_GET_HINT", run_prompt(MAIL + [u])), "R6 提醒：" + why)
+ASKED6 = MAIL + ["我不確定有沒有學校信箱", "好，先去問資訊組，這樣最穩當。目前進度我都記下來了，不會有信自己寄出去。", "好"]
+ok(has("AFTER_GET_HINT", run_prompt(ASKED6)), "R6 提醒：上一則才叫他去問資訊組，他只回「好」→ 這一則補上拿到之後做什麼")
+for u, why in (("我在學校教書，想做一個記成績的表", "只提到學校，沒有要跟別人拿東西"), ("好，我按傳送了", "沒提到別人管的帳號"),
+               ("我用自己的 Gmail", "他自己的信箱")):
+    ok(not has("AFTER_GET_HINT", run_prompt(MAIL + [u])), "R6 不提醒：" + why)
+ok(not has("AFTER_GET_HINT", run_prompt(BOOK + ["螺絲進 5 盒"])), "R6 不提醒：記帳的新手（S02）不多塞這一行")
+s8 = sid()
+outs = [run_prompt(MAIL + ["我用學校的 Gmail"], s8) for _ in range(4)]
+ok(has("AFTER_GET_HINT", outs[2]) and not has("AFTER_GET_HINT", outs[3]), "R6 提醒：每段對話最多 3 次")
+for lv in ("熟手", "開發者"):
+    level(lv)
+    ok(not has("AFTER_GET_HINT", run_prompt(MAIL + ["我用學校的 Gmail"])), f"R6 不提醒：{lv}")
+level("新手")
+o = run_stop(MAIL + ["我用學校的 Gmail", "好。拿到學校信箱的應用程式密碼後貼給我，我幫你填好試寄。\n做好了：成績信草稿（替身版）｜怎麼用：跟我說「我要打開」｜還差：現在不會自動寄；拿到密碼後貼給我"])
+ok(o.strip() and ("貼" in o or "金鑰" in o), "R6 仍該擋：「拿到密碼後貼給我」照舊被金鑰把關擋下（R6 只講地址、設定，不放鬆金鑰規則）")
+
 print(f"{bad} 項不符" if bad else "T-163 例子全部符合")
 sys.exit(1 if bad else 0)

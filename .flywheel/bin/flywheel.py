@@ -6205,6 +6205,25 @@ def no_practice_hint(inp, text) -> str:
     return NO_PRACTICE_HINT if count_mark(inp, "nopracticehint", NO_PRACTICE_HINT_MAX) else ""
 
 
+# ── T-163 R6：要他去跟別人要東西時，說拿到之後回你什麼、你接著做哪一步 ──
+AFTER_GET_HINT = ("他要用別人管的帳號或設定（學校信箱、公司帳號，要問資訊組或主管才拿得到）：這一則說清楚拿到之後回你什麼、你接著做哪一步"
+                  "（像「拿到後回我那個地址，我幫你填好試寄」），有收尾行就寫進『還差』，不只寫「現在不會自動寄」；密碼、金鑰照舊不貼到對話")
+GET_FROM_RE = LazyRe(r"(?:學校|公司|單位|機關|協會|社團)(?:的|給的|發的|配的)?\s*(?:信箱|帳號|e-?mail|gmail|郵件|mail)|資訊組|資訊室|IT\s*(?:部門|人員)|網管"
+                     r"|(?:去|先|要|再)問(?:一下)?(?:學校|公司|主管|老闆|組長|廠商)", re.I)
+AFTER_GET_HINT_MAX = 3
+
+
+def after_get_hint(inp, text) -> str:
+    """R6 提醒行（新手那一段才呼叫）：他這一則或你上一則提到別人管的帳號、設定（學校信箱、資訊組…）→ 說拿到之後做什麼；每段對話最多 3 次。"""
+    if not isinstance(text, str) or len(text) > 600:
+        return ""
+    if not GET_FROM_RE.search(text):
+        last = reask_dialog(inp.get("transcript_path"))[2]
+        if not (isinstance(last, str) and GET_FROM_RE.search(last[-600:])):
+            return ""
+    return AFTER_GET_HINT if count_mark(inp, "aftergethint", AFTER_GET_HINT_MAX) else ""
+
+
 TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之後再|下次")  # 「真的要記的時候我再跟你說」：還沒確認（D-363）
 TRY_DONE_HINT = "他前面已經確認過這裡記的是真的：這一筆照常記，不再問「真的還是試的」；這一則裡他自己說試一次才當試的"
 TRY_DONE_HINT_MAX = 2
@@ -7102,6 +7121,8 @@ SECRET_REASON += KEY_PLACE_NOTE
 NOVICE_CLOSE_REASON += KEY_PLACE_NOTE
 SIGNUP_REASON += KEY_PLACE_NOTE
 NOVICE_SIGNUP_LINE += KEY_PLACE_NOTE
+AFTER_GET_NOTE = "；要他去跟別人要東西（學校信箱、帳號、設定）時，說清楚拿到之後回你什麼、你接著做哪一步（像「拿到後回我那個地址，我幫你填好試寄」）"  # T-163 R6
+NOVICE_SIGNUP_LINE += AFTER_GET_NOTE
 KEY_FILE_REASON = ("金鑰不放進專案裡的檔案（這一則叫他放進「{}」）：改成環境變數或金鑰表單，或放在專案資料夾外面；"
                    "缺金鑰就先用替身版交付，收尾行『還差』寫「金鑰等你拿到後用環境變數設定，我再帶你做」")
 KEY_WORD = r"(?:金鑰|密鑰|權杖|token|api[ _-]?key|secret|密碼)"
@@ -8166,6 +8187,7 @@ CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SEMI_WORDS = ("代號", "欄位", "舊資料", "主鍵", "資料轉換", "資料搬")  # T-097：講自己資料的欄位、代號、搬舊資料＝半技術，不判新手（X6 S10）
 NOVICE_MOCK_LINE = ("新手要寄信、發 LINE、上傳到外部服務時，改成他手動按送出（郵件連結、草稿）也算替身版：檔裡標『試寄／替身』，"
                     "收尾『還差』寫『現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>』；不叫他找人幫忙")  # T-100 R2（D-228）；T-115 R1 換字
+NOVICE_MOCK_LINE += AFTER_GET_NOTE  # T-163 R6
 NOVICE_DELIVER_LOCAL = ("新手交付：你和他在同一台電腦，專案資料夾就在他電腦上；做成點兩下就開的單一檔（如 .html），自己放在專案資料夾，"
                        "第一則回覆不貼本機檔案路徑（/tmp/…、C:\\…），要記帳、查詢直接在對話裡做；之後每一則也不貼，提到檔案只寫檔名；他要打開那個檔時由你開好、說『我幫你開好了』，或只寫檔名加一句『點兩下這個檔就會打開』；"
                        "不先問他用哪台裝置，不叫他開記事本、複製貼上或存檔")  # T-105 R2、T-157 R1
@@ -9630,6 +9652,13 @@ def hook_prompt() -> int:
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
             for fn in (no_practice_hint,):  # T-163 R5
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (after_get_hint,):  # T-163 R6
                 try:
                     hint = fn(inp, text)
                     if hint:
