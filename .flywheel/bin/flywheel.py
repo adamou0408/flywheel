@@ -2901,6 +2901,13 @@ def hook_stop(inp: dict) -> int:
                 reasons.append(gb)
         except Exception as e:  # noqa: BLE001 — hook 一律放行
             log_hook_error("stop", e)
+    for guard in (close_look_block,):  # T-163 R4
+        try:
+            gb = guard(inp, reasons)
+            if gb:
+                reasons.append(gb)
+        except Exception as e:  # noqa: BLE001 — hook 一律放行
+            log_hook_error("stop", e)
     try:
         rb = resume_block(inp)  # T-083：新對話第一則沒交代上次做到／接著做，併進同一個 block
         if rb:
@@ -6114,6 +6121,69 @@ def close_last_hint(inp, text) -> str:
     if not (chat_book(users) or any(isinstance(a, str) and CLOSE_DONE_RE.search(a) for a in [x for x, _ in pairs] + [last])):
         return ""
     return CLOSE_LAST_HINT if count_mark(inp, "closelasthint", CLOSE_LAST_HINT_MAX) else ""
+
+
+# ── T-163 R4：收尾行「怎麼用」帶一句怎麼看庫存；他嫌長就縮短、不整行拿掉 ──
+LOOK_NOTE = "；「怎麼用」再帶一句怎麼看庫存（像「問我『○○還有幾盒』」或「說『看庫存』我就貼表」）"
+TELL_BOTH_REASON += LOOK_NOTE
+TELL_HINT += LOOK_NOTE
+CLOSE_LAST_REASON += LOOK_NOTE
+CLOSE_HALF_REASON += LOOK_NOTE
+CLOSE_LAST_HINT += LOOK_NOTE
+CLOSE_LOOK_REASON = ("收尾行的「怎麼用」只講了怎麼記，沒講怎麼看庫存：補一句他照著問就行的話（像「問我『○○還有幾盒』」或「說『看庫存』我就貼表」），"
+                     "和進貨、賣出的例子放在同一行；他嫌長就把整行縮短，不整行拿掉")
+CLOSE_LOOK_HINT = "他要記進貨和賣出：收尾行的「怎麼用」除了進貨、賣出各怎麼記，再帶一句怎麼看庫存（像「問我『○○還有幾盒』」），整行維持一行短的"
+CLOSE_SHORT_HINT = ("他說看不懂或嫌煩收尾行（「做好了／怎麼用／還差」）：先回答他這一則在問的事；之後收尾行照樣留著但縮短"
+                    "（每段一小句白話，「怎麼用」留怎麼記、怎麼看庫存各一小句），不整行拿掉")
+CLOSE_LOOK_RE = LazyRe(r"看庫存|看表|庫存表|還有幾|還有多少|剩幾|還剩|剩多少|有多少|查|看全部|看一下|看現在|清單|報表|點兩下|打開|連結|網頁|頁面|貼[^，。]{0,6}表|按")
+CLOSE_SHORT_RE = LazyRe(r"[「『](?:做好了|還差|怎麼用)[」』]|(?:一直|每次|老是)(?:在)?(?:講|說|寫)[^。\n]{0,6}(?:做好了|還差)")
+CLOSE_SHORT_NO_RE = LazyRe(r"看不懂|不懂|不要|別再|太長|囉嗦|很煩|好煩")
+CLOSE_SHORT_HINT_MAX = 4
+
+
+def close_look_block(inp: dict, reasons=()) -> "str | None":
+    """R4（Stop，新手）：記帳類專案、叫他在對話裡記，收尾行「怎麼用」沒有任何怎麼看庫存的說法 → 擋一次。分不出來就不擋。"""
+    if inp.get("stop_hook_active") or not hook_on("assist_guard"):
+        return None
+    tp = inp.get("transcript_path")
+    text = inp.get("last_assistant_message")
+    if text is None:
+        text = reask_dialog(tp)[2]
+    if not isinstance(text, str) or not (CLOSE_DONE_RE.search(text) and CLOSE_USE_RE.search(text)):  # 先看便宜的：沒有收尾行就不翻對話
+        return None
+    use = close_parts(text)[0]
+    if CLOSE_LOOK_RE.search(use) or not (TELL_SAY_RE.search(use) or CLOSE_SAY_RE.search(use)):
+        return None
+    if close_goon(text) or any(isinstance(r, str) and ("怎麼用" in r or "收尾" in r) for r in reasons):
+        return None  # 還在問他；或同類理由已經擋了（那幾條理由都帶 LOOK_NOTE）
+    users = [u for u in reask_dialog(tp)[1] if isinstance(u, str)]
+    if len(users) < 2 or not (chat_book(users) or stock_both(users)):
+        return None
+    if not t160_novice(tp):
+        return None
+    return CLOSE_LOOK_REASON if once_mark(inp, "closelook") else None
+
+
+def close_look_hint(inp, text) -> str:
+    """R4 提醒行（新手那一段才呼叫）：他要記進貨和賣出、或在對話裡記了一筆 → 收尾行帶一句怎麼看庫存；每段對話最多 2 次。"""
+    if not isinstance(text, str) or len(text) > 300:
+        return ""
+    if not (book_entry(text, loose=True) or (TELL_IN_RE.search(text) and TELL_OUT_RE.search(text))):
+        return ""
+    return CLOSE_LOOK_HINT if count_mark(inp, "closelookhint", 2) else ""
+
+
+def close_short(u) -> bool:
+    return isinstance(u, str) and len(u) <= 300 and bool(CLOSE_SHORT_RE.search(u) and CLOSE_SHORT_NO_RE.search(u))
+
+
+def close_short_hint(inp, text) -> str:
+    """R4 提醒行（新手那一段才呼叫）：他這一則或前面抱怨過收尾行 → 縮短、不整行拿掉；每段對話最多 CLOSE_SHORT_HINT_MAX 次。"""
+    if not isinstance(text, str):
+        return ""
+    if not close_short(text) and not any(close_short(u) for u in reask_dialog(inp.get("transcript_path"))[1]):
+        return ""
+    return CLOSE_SHORT_HINT if count_mark(inp, "closeshorthint", CLOSE_SHORT_HINT_MAX) else ""
 
 
 TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之後再|下次")  # 「真的要記的時候我再跟你說」：還沒確認（D-363）
@@ -9527,6 +9597,13 @@ def hook_prompt() -> int:
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
             for fn in (any_path_hint,):  # T-163 R3
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (close_look_hint, close_short_hint):  # T-163 R4
                 try:
                     hint = fn(inp, text)
                     if hint:

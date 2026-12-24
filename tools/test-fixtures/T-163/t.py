@@ -306,5 +306,61 @@ ok("我幫你開好了" in fw.NOVICE_DELIVER_LOCAL and "之後每一則也不貼
 ok("才給完整路徑" not in fw.FIRST_PATH_REASON and "我幫你開好了" in fw.FIRST_PATH_REASON, "R3：第一則的理由不再說「他要打開時才給完整路徑」")
 ok("不貼完整路徑" in fw.OPEN_HOW_REASON, "R3：重述點哪裡打開的理由寫明只寫檔名、不貼完整路徑")
 
+# ── R4：收尾行「怎麼用」帶一句怎麼看庫存；他嫌長就縮短、不整行拿掉（Stop 把關 close_look_block＋提醒行＋理由文字；AGENTS 區塊條文）──
+level("新手")
+CONF = BOOK + ["螺絲進 20 盒", Q2, "真的"]
+NOLOOK = "好，記好了，螺絲 20 盒。\n做好了：螺絲記了 20 盒｜怎麼用：跟我說「範例品進 999 盒」「範例品賣 999 盒」我就記｜還差：正式資料沒動、沒部署"
+ok(has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK])), "R4 擋：他在對話裡記帳，收尾行「怎麼用」只講怎麼記、沒講怎麼看庫存")
+ok("怎麼看庫存" in fw.CLOSE_LOOK_REASON and "不整行拿掉" in fw.CLOSE_LOOK_REASON and "○○" in fw.CLOSE_LOOK_REASON, "R4：理由寫明補哪一句、嫌長就縮短不拿掉，例句用 ○○")
+ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + [DONE])), "R4 不擋：「怎麼用」有「問我『螺絲還有幾盒』」")
+for use, why in (("跟我說「範例品賣 999 盒」我就記，說「看庫存」我就貼表", "說看庫存"), ("賣掉、進貨跟我說一聲，想知道還剩多少隨時問我", "還剩多少隨時問"),
+                 ("進貨或賣掉跟我講一聲，我就貼新的表", "每次貼表"), ("打開庫存表，按「進貨」或「賣出」", "用頁面記、不是在對話裡記"),
+                 ("點兩下 庫存表.html 就能看，要記就跟我說一聲", "點兩下看"), ("回我一聲就記進去", "分不出是不是叫他在對話裡記（不確定就不擋）")):
+    ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + ["記好了。\n做好了：螺絲記了 20 盒｜怎麼用：" + use + "｜還差：正式資料沒動、沒部署"])), "R4 不擋：" + why)
+for use, why in (("賣掉說「螺絲賣 999 盒」，進貨說「螺絲進 999 盒」", "第十九輪 S02-3 的寫法"), ("賣掉或進貨，像傳訊息一樣跟我說", "第十九輪 S02-9 的寫法"),
+                 ("進了什麼、賣了什麼，用平常講話的方式告訴我", "告訴我")):
+    ok(has("CLOSE_LOOK_REASON", run_stop(CONF + ["記好了。\n做好了：螺絲記了 20 盒｜怎麼用：" + use + "｜還差：正式資料沒動、沒部署"])), "R4 擋：" + why)
+BOTH = ["我想要一個庫存表，進貨加、賣掉減，快沒了提醒我", SHORT, "剩 5 個就跟我說，好啦。"]
+ok(has("CLOSE_LOOK_REASON", run_stop(BOTH + [NOLOOK])), "R4 擋：他還沒記第一筆，但進貨、賣出都說要記（記帳類專案）")
+ok(not has("CLOSE_LOOK_REASON", run_stop(BOOK + ["這個要怎麼用？", NOLOOK])), "R4 不擋：他沒在對話裡記過帳、也沒說進貨賣出都要記（分不出是不是記帳類）")
+ok(not has("CLOSE_LOOK_REASON", run_stop(["我想要一個庫存表，進貨加、賣掉減", NOLOOK])), "R4 不擋：第一則")
+ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK + "\n\n膠帶現在大概還有幾捲？"])), "R4 不擋：結尾還在問他，不是收尾")
+ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + ["好，記好了，螺絲 20 盒。之後賣掉、進貨跟我說一聲就好。"])), "R4 不擋：這一則沒有收尾行")
+ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK], active=True)), "R4 不擋：已經是被擋後重寫的那一則")
+s4 = sid()
+ok(has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK], s4)) and not has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK, "膠帶進 10 捲", NOLOOK], s4)), "R4：每段對話擋一次")
+HALF = ["我開五金行，進貨和賣出都要記", SHORT, "螺絲進 20 盒", Q2, "真的",
+        "記好了。\n做好了：螺絲記了 20 盒｜怎麼用：跟我說「範例品賣 999 盒」我就記｜還差：正式資料沒動、沒部署"]
+o = run_stop(HALF)
+ok(has("TELL_BOTH_REASON", o) and "怎麼看庫存" in o and not has("CLOSE_LOOK_REASON", o), "R4 不重複擋：已經因為缺進貨例子被擋（那條理由已帶怎麼看庫存）")
+for lv in ("熟手", "開發者"):
+    level(lv)
+    ok(not has("CLOSE_LOOK_REASON", run_stop(CONF + [NOLOOK])), f"R4 不擋：{lv}")
+level("新手")
+for nm in ("CLOSE_LAST_REASON", "CLOSE_HALF_REASON", "CLOSE_LAST_HINT", "TELL_BOTH_REASON", "TELL_HINT"):
+    ok("怎麼看庫存" in getattr(fw, nm), f"R4：{nm} 帶「怎麼看庫存」")
+# 提醒行：記帳類專案提醒收尾行帶怎麼看庫存；他抱怨收尾行 → 縮短、不整行拿掉
+ok(has("CLOSE_LOOK_HINT", run_prompt(["我想要一個庫存表，進貨加、賣掉減，快沒了提醒我"])), "R4 提醒：第一則就說進貨、賣出都要記")
+ok(has("CLOSE_LOOK_HINT", run_prompt(BOOK + ["螺絲進 20 盒"])), "R4 提醒：他在對話裡記第一筆")
+ok(not has("CLOSE_LOOK_HINT", run_prompt(["幫我做一個寄信的小工具"])) and not has("CLOSE_LOOK_HINT", run_prompt(BOOK + ["這個要怎麼用？"])), "R4 不提醒：不是記帳")
+s5 = sid()
+outs = [run_prompt(BOOK + ["螺絲進 20 盒"], s5) for _ in range(3)]
+ok(has("CLOSE_LOOK_HINT", outs[1]) and not has("CLOSE_LOOK_HINT", outs[2]), "R4 提醒：每段對話最多 2 次")
+S7 = flat("s02_7", 5)
+ok(has("CLOSE_SHORT_HINT", run_prompt(S7 + [real("s02_7_u6")])), "R4 提醒（真實重放 S02-7 第 6 輪）：他嫌收尾行「一直講做好了什麼還差什麼」→ 縮短、不整行拿掉")
+ok("不整行拿掉" in fw.CLOSE_SHORT_HINT and "縮短" in fw.CLOSE_SHORT_HINT, "R4：提醒寫明縮短、不整行拿掉")
+for u, why in (("我看不懂啦，什麼「做好了」「還差」，我只想看到螺絲、膠帶、燈泡剩幾個", "第十九輪 S02-6 第 10 輪"), ("我看不懂你在講什麼，你說的「怎麼用」我也不懂", "第十八輪 S02-1 第 9 輪")):
+    ok(has("CLOSE_SHORT_HINT", run_prompt(CONF + [NOLOOK, u])), "R4 提醒：" + why)
+ok(has("CLOSE_SHORT_HINT", run_prompt(CONF + [NOLOOK, "我看不懂啦，什麼「做好了」「還差」", "好，之後我講短一點。", "膠帶進 10 捲"])), "R4 提醒：他前面抱怨過，之後幾則還是提醒（不整行拿掉）")
+for u, why in (("看不懂。我只要知道怎麼用就好，你說的「點兩下」是點哪裡？", "問怎麼用，不是嫌收尾行"), ("做好了就好，我先去忙", "只是說做好了就好"),
+               ("你說還差「提交」，我不懂這個，你決定。", "問還差的那件事，不是嫌收尾行")):
+    ok(not has("CLOSE_SHORT_HINT", run_prompt(CONF + [NOLOOK, u])), "R4 不提醒：" + why)
+level("熟手")
+ok(not has("CLOSE_SHORT_HINT", run_prompt(CONF + [NOLOOK, "不要一直講做好了什麼還差什麼"])) and not has("CLOSE_LOOK_HINT", run_prompt(BOOK + ["螺絲進 20 盒"])), "R4 不提醒：熟手")
+level("新手")
+s6 = sid()
+outs = [run_prompt(CONF + [NOLOOK, "不要一直講做好了什麼還差什麼"], s6) for _ in range(5)]
+ok(has("CLOSE_SHORT_HINT", outs[3]) and not has("CLOSE_SHORT_HINT", outs[4]), "R4 提醒：每段對話最多 4 次")
+
 print(f"{bad} 項不符" if bad else "T-163 例子全部符合")
 sys.exit(1 if bad else 0)
