@@ -1,0 +1,111 @@
+diff --git a/.flywheel/bin/flywheel.py b/.flywheel/bin/flywheel.py
+index b3a3e53..9d3eefd 100644
+--- a/.flywheel/bin/flywheel.py
++++ b/.flywheel/bin/flywheel.py
+@@ -6256,10 +6256,20 @@ TRY_YES_RE = LazyRe(r"(?P<yes>(?:(?:嗯+|恩+|好|對|是|要|可以|行|ok|沒
+                     r"(?P<rec>(?:那)?(?:你)?(?:就)?(?:直接)?(?:幫我)?(?:正式)?記(?:吧|進去|下來|起來|就好|啦|喔)*)?[,。!\s]*", re.I)
+ TRY_YES_HEAD = frozenset("嗯恩好對是要可行oOｏＯ沒那你就直幫正記")  # TRY_YES_RE 能開頭的字（含全形 ｏ）；改 TRY_YES_RE 要一起改
+ TRY_ASKQ_RE = LazyRe(r"[^。!?\n]+\?")
++TRY_YES_OH_RE = LazyRe(r"是[喔哦]+[,。!\s]*")  # 「是喔」多半是「喔，這樣啊」，不算答應
++TRY_YES_WAIT_RE = LazyRe(r"等|再(?:記|說|正式|跟|告訴|給|來)|之前|之後|以後|晚點|待會|才(?:記|算|能|可以|要)|先(?:放|給|看|不|別|記在)|到時|的時候|錯|副本|複製|草稿|樣子")
+ TRY_ABA_RE = LazyRe(r"(.)不\1")  # 要不要、是不是：不當否定
+-TRY_DIRECT_RE = LazyRe(r"(?<!不要)(?<!不用)(?<!不能)(?<!不可以)(?<!別)直接(?:幫我|給我)?(?:記|寫進|登記|入帳)(?![^,。!\n]*(?:嗎|\?))")
+ TRY_NOASK_RE = LazyRe(r"(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)")
+-TRY_QTY_RE = LazyRe(r"\d|[一二兩三四五六七八九十百千]+" + TRY_UNIT)
++# 驗收補丁（T-163 R2）：改白名單——含「直接」的那個小句要整句是乾淨的指示才算；
++# 前面多了別的字（不要、如果、老闆說、明天再、誰叫你）、後面多了別的字（看看、不對、在副本、了）都不算
++TRY_NOASK_TAIL = r"(?:(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)我?了?[啦吧喔哦啊嘛呀]*)?"
++TRY_DIRECT_CL_RE = LazyRe(TRY_NOASK_TAIL + r"(?:那|啊|欸|好啦|好|嗯|對|你|妳|您|就|都|請|拜託|麻煩|幫我|給我|這筆|這次)*"
++                          r"直接(?:幫我|給我)?(?:記|寫進去|登記|入帳)(?:進去|下來|起來|上去)?"
++                          r"(?P<qty>\s*(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)\s*" + TRY_UNIT + r"?)?"
++                          r"(?:就好了?|就可以了?|就行了?|就對了)?[啦吧喔哦啊嘛呀]*" + TRY_NOASK_TAIL)
++TRY_DIRECT_SPLIT_RE = LazyRe(r"[,。!?;、\n]")
++TRY_DIRECT_NO_RE = LazyRe(r"如果|要是|假如|假設|萬一|的話|除非|可是|但是|不過|等我|等你|等一下|等等|先不要|先別|算了|開玩笑|亂講|亂說|亂打|騙你|才怪|刪掉|改回|取消")  # 整則有條件、轉折、先等、反悔：不算
++TRY_DIRECT_Q_RE = LazyRe(r"嗎|\?|好不好|可不可以|會不會|是不是|能不能|行不行|對不對|要不要")  # 「直接」之後有問句：不算
+ DIRECT_BOOK_HINT = ("他明說直接記（給了數量，或說不要再問）：算他確認這一筆是真的，照他給的數量記，這一則和之後都不再問「真的還是試的」；"
+                     "記完用一句話說記了什麼、要改跟你說一聲就改")
+ 
+@@ -6271,7 +6281,16 @@ def try_direct(u) -> bool:
+     n = try_norm(u)
+     if "直接" not in n or len(n) > 300 or try_said(u) or TRY_LATER_RE.search(n):
+         return False
+-    return bool(TRY_DIRECT_RE.search(n) and (TRY_QTY_RE.search(n) or TRY_NOASK_RE.search(n)))
++    if TRY_DIRECT_NO_RE.search(n) or TRY_DIRECT_Q_RE.search(n[n.index("直接"):]):
++        return False
++    qty = False
++    for c in TRY_DIRECT_SPLIT_RE.split(n):
++        if "直接" in c:
++            m = TRY_DIRECT_CL_RE.fullmatch(c.strip())
++            if not m:  # 不確定就不算（反向邏輯）
++                return False
++            qty = qty or bool(m.group("qty"))
++    return bool(qty or TRY_NOASK_RE.search(n) or book_entry(u))
+ 
+ 
+ def try_yes(a, u) -> bool:
+@@ -6285,6 +6304,8 @@ def try_yes(a, u) -> bool:
+     m = TRY_YES_RE.fullmatch(n)
+     if not m or not (m.group("yes") or m.group("rec")):
+         return False
++    if TRY_YES_OH_RE.fullmatch(n):
++        return False
+     qs = TRY_ASKQ_RE.findall(try_norm(a[-600:]))
+     if not qs:
+         return False
+@@ -6292,6 +6313,8 @@ def try_yes(a, u) -> bool:
+     real = re.search(r"真的|正式", q)
+     if re.search(r"刪|改回|取消|清掉|還原|退", q) or (re.search(r"試|假|練習", q) and not real):
+         return False
++    if TRY_YES_WAIT_RE.search(q):  # 驗收補丁：問的是「之後再記／先給你看／記在副本／記錯的」，回「好」不算
++        return False
+     if m.group("rec"):  # 他自己說了「記」
+         return bool(real or re.search(r"記|寫進|入帳", q))
+     return bool(real and re.search(r"記|筆|算|進|賣|寫", q) and not re.search(r"還是|試|假|練習|不|沒|別", TRY_ABA_RE.sub("", q)))
+diff --git a/tools/test-fixtures/T-163/t.py b/tools/test-fixtures/T-163/t.py
+index 951c483..ebccc53 100644
+--- a/tools/test-fixtures/T-163/t.py
++++ b/tools/test-fixtures/T-163/t.py
+@@ -205,6 +205,21 @@ for a, u in ((Q2, "好"), (Q2, "嗯，好。"), (Q2, "對"), (Q3, "好"), (Q3, "
+              (Q2, "不是啦，是 20 盒。"), (QN, "嗯，我不知道。你先用 10 捲記就好。"), (QN, "大概十幾盒吧"), (QN, "你弄就好"),
+              (Q1, "好" * 30), (None, "好"), (Q1, None)):
+     ok(not fw.try_confirmed([(a, u)]), f"R2 反例不算確認：{str(a)[-16:]}→{str(u)[:20]}")
++# 驗收補丁：「直接記」改白名單——含「直接」的小句要整句是乾淨的指示才算
++for u in ("如果是真的就直接記 15 盒", "要是數對了，你就直接記 15 盒", "老闆說直接記 15 盒就好", "我老婆叫我跟你說直接記，不要再問，可是我想先看看",
++          "不要幫我直接記 5 盒", "先別急著直接記 15 盒", "我沒叫你直接記 15 盒", "不准直接記 15 盒", "直接記 15 盒不對", "誰叫你直接記 15 盒的",
++          "你怎麼直接記 15 盒了", "直接記 15 盒，可以嗎？", "直接記 15 盒好不好", "直接記，不要再問？", "明天再直接記 15 盒", "等我數完再直接記 15 盒",
++          "直接記 5 盒看看會怎樣", "直接記在副本，15 盒", "我朋友都直接記在紙上，15 年了", "3 點以後直接記", "直接記，第 1 筆是螺絲",
++          "下次進貨的時候，直接記 15 盒", "直接記 15 盒，開玩笑的", "直接記 15 盒…算了先不要", "直接記就好，不要再問，等我數完", "直接記 15 盒那筆幫我刪掉"):
++    ok(not fw.try_confirmed([(QN, u)]), f"R2 驗收補丁：不是乾淨的「直接記」不算確認：{u[:20]}")
++for u in ("好啦，直接記 15 盒，不要再問了", "螺絲進 15 盒，直接記就好", "不要再問了，直接記 15 盒", "那就直接記 15 盒吧", "你直接記 15 就好 不要再問了",
++          "直接記 15 盒就好了", "還要問？直接記 15 盒，不要再問了"):
++    ok(fw.try_confirmed([(QN, u)]), f"R2 驗收補丁：乾淨的「直接記」照算：{u[:20]}")
++for a, u in (("真的要記的時候再跟我說，好嗎？", "好"), ("等你真的進貨再記，可以嗎？", "可以"), ("正式記之前要先給你看一次嗎？", "好"),
++             ("這筆我先放著，之後再正式記，可以嗎？", "可以"), ("要我晚點再正式記嗎？", "好"), ("要先記在副本嗎？", "好，記吧"),
++             ("這筆真的要記錯的數字嗎？", "對"), (Q1, "是喔"), (Q1, "是哦。")):
++    ok(not fw.try_confirmed([(a, u)]), f"R2 驗收補丁：問的不是「現在記」、或回「是喔」不算：{a[-14:]}→{u}")
++ok(fw.try_confirmed([("我再確認一次：這筆要當成真的，正式記下來嗎？", "好")]), "R2 驗收補丁：「再確認一次…正式記下來嗎？」回好照算")
+ out = run_stop(flat("s02_7", 4), None, tools_json("s02_7_t4"))
+ ok(not has("FIRST_CMD_REASON", out) and not has("FIRST_WRITE_REASON", out), "R2：r19 S02-7 第 4 輪「你直接記十五個就好啦，不要再問了」→ 不擋")
+ out = run_stop(flat("s02_5", 5), None, tools_json("s02_5_t5"))
+diff --git a/tools/test.d/T-163.sh b/tools/test.d/T-163.sh
+index f378c36..a5d19e5 100644
+--- a/tools/test.d/T-163.sh
++++ b/tools/test.d/T-163.sh
+@@ -19,10 +19,14 @@ t163teeth "R2 肯定回答、直接記都不算確認" 's/^        if try_yes(a,
+ t163teeth "R2 二選一問句只回「好」也算確認" 's/ and not re.search(r"還是|試|假|練習|不|沒|別", TRY_ABA_RE.sub("", q)))$/)/'
+ t163teeth "R2 AI 沒問真假，他說「對，記吧」也算" 's/^        return bool(real or re.search(r"記|寫進|入帳", q))/        return True/'
+ t163teeth "R2 在問刪不刪，回「好」也算" 's/^    if re.search(r"刪|改回|取消|清掉|還原|退", q) or (/    if (/'
+-t163teeth "R2 只說「直接記」沒給數量也算" 's/^    return bool(TRY_DIRECT_RE.search(n) and (TRY_QTY_RE.search(n) or TRY_NOASK_RE.search(n)))/    return bool(TRY_DIRECT_RE.search(n))/'
+-t163teeth "R2 只說「不要再問」也算直接記" 's/^    return bool(TRY_DIRECT_RE.search(n) and (/    return bool(TRY_NOASK_RE.search(n) or (/'
++t163teeth "R2 只說「直接記」沒給數量也算" 's/^    return bool(qty or TRY_NOASK_RE.search(n) or book_entry(u))$/    return True/'
++t163teeth "R2 小句裡有「直接記」就算（不要直接記、老闆說直接記）" 's/^            m = TRY_DIRECT_CL_RE.fullmatch(c.strip())$/            m = TRY_DIRECT_CL_RE.search(c)/'
++t163teeth "R2 條件句、反悔的「直接記」也算" 's/^    if TRY_DIRECT_NO_RE.search(n) or /    if /'
++t163teeth "R2 問句的「直接記」也算" 's/ or TRY_DIRECT_Q_RE.search(n\[n.index("直接"):\]):$/:/'
++t163teeth "R2 問「之後再記嗎」回好也算" 's/^    if TRY_YES_WAIT_RE.search(q):/    if False:/'
++t163teeth "R2 回「是喔」也算" 's/^    if TRY_YES_OH_RE.fullmatch(n):$/    if False:/'
+ t163teeth "R2 帶試字、說下次的「直接記」也算" 's/ or len(n) > 300 or try_said(u) or TRY_LATER_RE.search(n):$/ or len(n) > 300:/'
+-t163teeth "R2 「不要直接記」也算" 's/^TRY_DIRECT_RE = LazyRe(r"(?<!不要)(?<!不用)/TRY_DIRECT_RE = LazyRe(r"(?<!不用)/'
++t163teeth "R2 「直接記」後面接別的字也算（直接記在副本、直接記 15 盒不對）" 's/^                          r"(?:就好了?|就可以了?|就行了?|就對了)?\[啦吧喔哦啊嘛呀\]\*" + TRY_NOASK_TAIL)$/                          r".*")/'
+ t163teeth "R2 理由沒寫被擋後照做、不辯解" 's/；照這條處理，不拿他先前說過的話辯解、不跟他提設定或規則//'
+ t163teeth "R2 提醒行沒接上" 's/^            for fn in (direct_book_hint,):  # T-163 R2/            for fn in ():/'
+ t163teeth "R2 他說直接記還提醒先問" 's/^    if try_direct(text):  # T-163 R2：他明說直接記，不再提醒先問/    if False:/'
