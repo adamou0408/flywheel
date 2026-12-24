@@ -17,7 +17,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | flywheel main | session_01W8bP5KQfcH6JzUy8q6aqFi | A | lead | — | claude/clever-hamilton-gvmzti | 12-12 16:34 | 進行中 |
 | flywheel T-163 | session_01W8bP5GqQoGF32bduZWfGSv | A | implementer | T-163 | claude/T-163-kit | 12-24 10:00 | 進行中 |
-| flywheel T-164 | session_01W8bP5Gw5rfNshPYqdqFoxi | A | implementer | T-164 | claude/T-164-score | 12-24 10:00 | 進行中 |
+| flywheel T-164 | session_01W8bP5Gw5rfNshPYqdqFoxi | A | implementer | T-164 | claude/T-164-score | 12-24 10:00 | 待收（驗收中） |
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 進行中（12-22 恢復） |
 
 ## 下一步（依序）
