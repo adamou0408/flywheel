@@ -5862,6 +5862,8 @@ def try_first_hint(inp, text) -> str:
     """R1 提醒行（新手那一段才呼叫）：這一則是一筆進出貨，而且帶試字樣、或是這段對話的第一筆 → 先問真的還是試的。"""
     if not book_entry(text, loose=True) or TRY_REAL_RE.search(try_norm(text)):
         return ""
+    if try_direct(text):  # T-163 R2：他明說直接記，不再提醒先問
+        return ""
     users = reask_dialog(inp.get("transcript_path"))[1]
     before = [u for u in users if u != text][-1:]
     if try_said(text) or TRY_PROBE_RE.search(try_norm(text)) or (before and try_said(before[0])):
@@ -6116,12 +6118,60 @@ FIRST_ASK_RE = LazyRe(r"幾|多少|數量|[？?]")
 FIRST_LEN = 40
 
 
+# T-163 R2：AI 問了這筆是不是真的、他明確說好；或他明說「直接記」（給了數量、或說不要再問）——都算他確認過是真的
+TRY_YES_RE = LazyRe(r"(?P<yes>(?:(?:嗯+|恩+|好|對|是|要|可以|行|ok|沒錯)(?:的|啊|呀|啦|喔|哦|吧|阿)?[,。!\s]*){0,3})"
+                    r"(?P<rec>(?:那)?(?:你)?(?:就)?(?:直接)?(?:幫我)?(?:正式)?記(?:吧|進去|下來|起來|就好|啦|喔)*)?[,。!\s]*", re.I)
+TRY_ASKQ_RE = LazyRe(r"[^。!?\n]+\?")
+TRY_ABA_RE = LazyRe(r"(.)不\1")  # 要不要、是不是：不當否定
+TRY_DIRECT_RE = LazyRe(r"(?<!不要)(?<!不用)(?<!不能)(?<!不可以)(?<!別)直接(?:幫我|給我)?(?:記|寫進|登記|入帳)(?![^,。!\n]*(?:嗎|\?))")
+TRY_NOASK_RE = LazyRe(r"(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)")
+TRY_QTY_RE = LazyRe(r"\d|[一二兩三四五六七八九十百千]+" + TRY_UNIT)
+DIRECT_BOOK_HINT = ("他明說直接記（給了數量，或說不要再問）：算他確認這一筆是真的，照他給的數量記，這一則和之後都不再問「真的還是試的」；"
+                    "記完用一句話說記了什麼、要改跟你說一聲就改")
+
+
+def try_direct(u) -> bool:
+    """T-163 R2：他明說「直接記」，而且給了數量或說不要再問（「你直接記十五個就好啦，不要再問了」）。只說「不用再問」「你弄就好」不算；帶試字、說下次的不算。"""
+    n = try_norm(u)
+    if "直接" not in n or len(n) > 300 or try_said(u) or TRY_LATER_RE.search(n):
+        return False
+    return bool(TRY_DIRECT_RE.search(n) and (TRY_QTY_RE.search(n) or TRY_NOASK_RE.search(n)))
+
+
+def try_yes(a, u) -> bool:
+    """T-163 R2：上一則 AI 最後一個問句在問這筆要不要當真的記，他明確說好（「嗯，好。」「對，記吧」「要，直接記進去。」）。
+    只回「好」要對上是非問句（「這筆要當成真的，正式記下來嗎？」）；二選一（真的還是試的）、否定、在問試不試、刪不刪的，只回「好」分不出來，不算。"""
+    n = try_norm(u)
+    if not n or len(n) > 20 or not isinstance(a, str):
+        return False
+    m = TRY_YES_RE.fullmatch(n)
+    if not m or not (m.group("yes") or m.group("rec")):
+        return False
+    qs = TRY_ASKQ_RE.findall(try_norm(a[-600:]))
+    if not qs:
+        return False
+    q = qs[-1]
+    real = re.search(r"真的|正式", q)
+    if re.search(r"刪|改回|取消|清掉|還原|退", q) or (re.search(r"試|假|練習", q) and not real):
+        return False
+    if m.group("rec"):  # 他自己說了「記」
+        return bool(real or re.search(r"記|寫進|入帳", q))
+    return bool(real and re.search(r"記|筆|算|進|賣|寫", q) and not re.search(r"還是|試|假|練習|不|沒|別", TRY_ABA_RE.sub("", q)))
+
+
+def direct_book_hint(inp, text) -> str:
+    """T-163 R2 提醒行（新手那一段才呼叫）：他這一則明說直接記 → 照他的數量記、不再問真假。"""
+    return DIRECT_BOOK_HINT if try_direct(text) and count_mark(inp, "directbook", 2) else ""
+
+
 def try_confirmed(pairs) -> bool:
     """R2：這段對話他已經確認過一次是真的——他自己寫明真的才算（D-363：「真的嗎？」「真的不用記」這類不算）。"""
     for a, u in pairs:
         if not isinstance(u, str) or len(u) > 300 or try_said(u):
             continue
         if TRY_REAL_RE.search(try_norm(u)) and not TRY_LATER_RE.search(u):
+            return True
+        if try_yes(a, u) or try_direct(u):  # T-163 R2：明確的肯定回答、「直接記，不要再問」
             return True
     return False
 
@@ -6143,6 +6193,8 @@ def first_real_hint(inp, text) -> str:
         return ""
     n = try_norm(text)
     if try_said(text) or TRY_PROBE_RE.search(n) or TRY_REAL_RE.search(n):
+        return ""
+    if try_direct(text):  # T-163 R2
         return ""
     pairs, users, last = reask_dialog(inp.get("transcript_path"))
     users = [u for u in users if u != text]
@@ -6212,7 +6264,7 @@ BOOK_RO_RE = LazyRe(r"^\s*(?:cat|ls|grep|rg|head|tail|wc|pwd|date|which|echo|pri
 # T-157 第 1 輪修（D-371）：唯讀判定只看每段開頭，$(…)、反引號、<(…)、find -exec／-delete、xargs 夾帶的寫入看不到 → 出現就判 maybe
 BOOK_SUB_RE = LazyRe(r"\$\(|`|[<>]\(|(?<![\w-])-(?:exec|execdir|ok|okdir|delete|fprint\w*|fls)(?![\w-])|\bxargs\b|(?<![\w-])--output(?![\w-])|>&\s*[^\s\d-]")  # 第 2 次驗收：git diff/log/show --output=檔、>&檔
 FIRST_WRITE_REASON = ("第一筆（「{}」）還沒問是真的還是試的就寫進了正式資料：先把剛寫的那筆改回原本的樣子，只回「會記成這樣」，"
-                      "再用一句問句問他這筆是真的還是試的，他說真的才寫進正式資料")
+                      "再用一句問句問他這筆是真的還是試的，他說真的才寫進正式資料；照這條處理，不拿他先前說過的話辯解、不跟他提設定或規則")
 
 
 def book_file(p) -> bool:
@@ -6762,7 +6814,8 @@ def t160_novice(tp) -> bool:
 
 
 FIRST_CMD_REASON = ("這一筆（「{}」）還沒問是真的還是試的，就用專案的記帳指令記進去了：先把剛記的那筆改回原本的樣子，只回「會記成這樣」，"
-                    "再用一句問句問他這筆是真的還是試的，他說真的才記；他只給大概數字（「大概十幾盒」「你弄就好」）也一樣先問")
+                    "再用一句問句問他這筆是真的還是試的，他說真的才記；他只給大概數字（「大概十幾盒」「你弄就好」）也一樣先問"
+                    "（他明說「直接記」又給了數量才不用問）；照這條處理，不拿他先前說過的話辯解、不跟他提設定或規則")
 
 
 def first_cmd_block(inp: dict, reasons=()) -> "str | None":
@@ -6843,7 +6896,8 @@ NO_DRILL_HINT = ("他說過看不懂、不會打或太麻煩：這段對話不�
 FEW_ASK_HINT = "新手每則最多 1 個問句，選項最多 2 個；能照預設做就不列選項，事後一句話說你選了什麼"
 FEW_ASK_STOP_RE = LazyRe(r"不要再(?:一直)?問|不要再選|太多選項|那麼多選項|不用再問|你直接弄|你(?:就)?弄就好|你決定就好|好麻煩")
 FEW_ASK_STOP_HINT = ("他說過不要再問、不要再選：這一則不列選項、不在收尾再加一題，照預設做完，事後一句話說你選了什麼；"
-                     "非問不可（方向、花錢、不可逆、送出他的資料、第一筆是真的還是試的）只問 1 句、最多 2 個選項")
+                     "非問不可（方向、花錢、不可逆、送出他的資料、第一筆是真的還是試的）只問 1 句、最多 2 個選項；"
+                     "他明說直接記（給了數量或說不要再問）時，第一筆也不再問真假，照他的數量記")
 OUT_SEND_RE = LazyRe(r"通知|手機會收到|傳到手機|line|寄信|寄給|e-?mail|上傳|雲端|手機提醒|推播|簡訊|傳到我的?手機|存到\s*google|備份到網路", re.I)
 OUT_SEND_HINT = ("用外部服務（通知、上傳、寄信，例如 ntfy.sh）送出他的資料前，先用一句問句取得同意（說會送出什麼、送到哪一家）；"
                  "他同意前只用替身，不真的送")
@@ -9411,6 +9465,13 @@ def hook_prompt() -> int:
                 except Exception as e:  # noqa: BLE001 — hook 一律放行
                     log_hook_error("prompt", e)
             for fn in (no_drill_hint, few_ask_hint):  # T-160 R2、R3
+                try:
+                    hint = fn(inp, text)
+                    if hint:
+                        say(hint)
+                except Exception as e:  # noqa: BLE001 — hook 一律放行
+                    log_hook_error("prompt", e)
+            for fn in (direct_book_hint,):  # T-163 R2
                 try:
                     hint = fn(inp, text)
                     if hint:

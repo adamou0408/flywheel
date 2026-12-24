@@ -185,5 +185,68 @@ ok(fw.bash_targets("cp a.py src/b.py && echo 'x;y' | tee specs/z.md") == ["src/b
 ok(fw.spec_first(ASK7, [B("echo 'spec; ok' && sed -i 's/x/y/' src/wordcount.py")]), "R7 反例：引號內有 ; 的 echo 後面接改程式，照擋")
 ok(fw.bash_targets("sed -i 's/it's/x/; src/a.py") == fw.bash_targets("sed -i 's/it's/x/; src/a.py"), "R7 引號沒配對不出錯")
 
+# ── R2：肯定回答與「直接記，不要再問」（Stop 把關的 try_confirmed＋提醒行＋理由文字）
+Q1 = "會記成這樣：螺絲 +10 盒。\n這筆要當成真的，正式記下來嗎？"
+Q2 = "會記成這樣：螺絲 +20 盒。\n這 20 盒是真的進貨，還是試試看的？"
+Q3 = "會記成這樣：螺絲 +20 盒。要記進去嗎？"
+QN = "你看一眼螺絲，大概還有幾個？"
+for a, u in ((Q1, "嗯，好。"), (Q1, "好"), (Q1, "對"), (Q1, "OK"), (Q1, "好啊"), (Q1, "要，直接記進去。"), (Q1, "對，記吧"),
+             (Q2, "對，記吧"), (Q2, "要，直接記進去。"), (Q2, "直接記進去"), (Q3, "要，直接記進去。"), (Q3, "對，記吧"), (Q2, "真的"),
+             ("你店裡這次真的進了 20 盒螺絲嗎？", "對"), ("要不要正式記下來？", "要"),
+             (QN, "(看了一眼)我沒數過，大概十幾個吧，很多盒。你直接記十五個就好啦，不要再問了。"), (QN, "你直接記 15 就好"),
+             (QN, "直接記，不要再問"), (QN, "直接幫我記 20 盒"), (QN, "你就直接記啦，不用再問我了")):
+    ok(fw.try_confirmed([(a, u)]), f"R2 算確認過是真的：{a[-16:]}→{u[:20]}")
+for a, u in ((Q2, "好"), (Q2, "嗯，好。"), (Q2, "對"), (Q3, "好"), (Q3, "嗯"), (QN, "好"), ("", "好"), (QN, "對，記吧"), ("", "要，直接記進去。"),
+             (Q1, "不好"), (Q1, "不要"), (Q1, "好，先試一次"), (Q1, "好，真的要記的時候再跟你說"), (Q1, "好嗎？"), (Q1, "嗯…我不知道"), (Q1, "好像是"),
+             ("要先試記一筆嗎？", "好"), ("要先試記一筆嗎？", "好，記吧"), ("真的要把這筆刪掉嗎？", "好"), ("這筆不是真的吧？", "對"),
+             ("這筆是試的嗎？", "對"), ("這筆是試的嗎？", "對，記吧"), (Q1 + "\n再來是膠帶：店裡大概還有幾捲？", "嗯，好。"),
+             (QN, "不要再問了"), (QN, "我看不懂。螺絲大概十幾盒吧，我也不確定。你就弄就好，不用再問我了。"), (QN, "不要直接記"), (QN, "不要直接記 15 盒啦"), (QN, "先不用直接記 15 盒"),
+             (QN, "可以直接記嗎？"), (QN, "試一次，直接記 5 個"), (QN, "直接記"), (QN, "直接講重點，不要再問"), (QN, "下次直接記 15 就好"),
+             (Q2, "不是啦，是 20 盒。"), (QN, "嗯，我不知道。你先用 10 捲記就好。"), (QN, "大概十幾盒吧"), (QN, "你弄就好"),
+             (Q1, "好" * 30), (None, "好"), (Q1, None)):
+    ok(not fw.try_confirmed([(a, u)]), f"R2 反例不算確認：{str(a)[-16:]}→{str(u)[:20]}")
+out = run_stop(flat("s02_7", 4), None, tools_json("s02_7_t4"))
+ok(not has("FIRST_CMD_REASON", out) and not has("FIRST_WRITE_REASON", out), "R2：r19 S02-7 第 4 輪「你直接記十五個就好啦，不要再問了」→ 不擋")
+out = run_stop(flat("s02_5", 5), None, tools_json("s02_5_t5"))
+ok(not has("FIRST_CMD_REASON", out), "R2：r19 S02-5 第 5 輪（AI 問「正式記下來嗎？」他回「嗯，好。」）→ 不擋")
+out = run_stop(flat("s02_5", 6), None, tools_json("s02_5_t6"))
+ok(not has("FIRST_CMD_REASON", out), "R2：r19 S02-5 第 6 輪（前一輪確認過）→ 不再擋")
+ok(has("FIRST_CMD_REASON", run_stop(flat("s02_2", 5), None, tools_json("s02_2_t5"))), "R2 反例：r19 S02-2 第 5 輪「不是啦，是 20 盒。」→ 照擋")
+REC = [B("python3 記帳.py in 螺絲 15")]
+ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進貨，你直接記 15 就好", DONE], None, REC)), "R2：第一筆他說「你直接記 15 就好」→ 不擋")
+ok(not has("FIRST_WRITE_REASON", run_stop(BOOK + ["螺絲進貨，你直接記 15 就好", DONE], None, [W("庫存.json")])), "R2：同上，直接改庫存檔也不擋")
+NOASK = ["螺絲現在實際有幾盒我不知道", QN, "我看不懂。螺絲大概十幾盒吧，我也不確定。你就弄就好，不用再問我了。", DONE]
+ok(has("FIRST_CMD_REASON", run_stop(BOOK + NOASK, None, REC)), "R2 反例：只說「不用再問」沒說直接記 → 照擋")
+NEXT = ["記好了。", "膠帶進 10 捲", DONE]
+REC2 = [B("python3 記帳.py in 膠帶 10")]
+ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲大概十幾盒", Q2, "好"] + NEXT, None, REC2)), "R2 反例：問「真的還是試的」只回「好」，下一筆 → 照擋")
+ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲大概十幾盒", Q1, "好"] + NEXT, None, REC2)), "R2：問「正式記下來嗎？」回「好」，下一筆 → 不擋")
+ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲大概十幾盒", "好，我先記 15 盒。", "好"] + NEXT, None, REC2)), "R2 反例：AI 沒問真假，他只回「好」，下一筆 → 照擋")
+ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進貨，你直接記 15 就好", "記好了。", "膠帶進 10 捲", DONE], None, REC2)), "R2：說過直接記之後，同一段對話下一筆也不再問")
+ok(has("TRY_FIRST_REASON", run_stop(BOOK + ["試一次，直接記 5 個", DONE], None, [W("庫存.json")])) or has("FIRST_WRITE_REASON", run_stop(BOOK + ["試一次，直接記 5 個", DONE], None, [W("庫存.json")])), "R2 反例：帶試字的「直接記」→ 照擋")
+for name in ("FIRST_CMD_REASON", "FIRST_WRITE_REASON"):
+    ok("不拿他先前說過的話辯解" in getattr(fw, name) and "不跟他提設定" in getattr(fw, name), f"R2：{name} 寫明被擋後照做、不辯解")
+out = run_prompt(BOOK + ["螺絲進貨，你直接記 15 就好啦，不要再問了"])
+ok(has("DIRECT_BOOK_HINT", out) and not has("TRY_FIRST_HINT", out), "R2 提醒：他明說直接記 → 提醒照他的數量記、不再問真假，不同時提醒先問")
+for u in ("螺絲進 15 盒，你直接記就好，不要再問了", "螺絲進貨，直接幫我記 15 盒"):
+    out = run_prompt(BOOK + [u])
+    ok(not has("TRY_FIRST_HINT", out) and has("DIRECT_BOOK_HINT", out), f"R2 提醒：像一筆帳又明說直接記 → 不提醒先問：{u}")
+out = run_prompt(BOOK + ["螺絲大概有幾盒？", QN, "十幾個吧，你直接記 15 個就好"])
+ok(not has("TRY_FIRST_HINT", out) and has("DIRECT_BOOK_HINT", out), "R2 提醒：回答數量時明說直接記 → 不提醒先問")
+out = run_prompt(BOOK + ["螺絲大概有幾盒？", QN, "十幾個吧"])
+ok(has("TRY_FIRST_HINT", out), "R2 提醒反例：只給大概數字 → 照舊提醒先問")
+out = run_prompt(BOOK + ["螺絲進 15 盒"])
+ok(has("TRY_FIRST_HINT", out) and not has("DIRECT_BOOK_HINT", out), "R2 提醒反例：第一筆沒說直接記 → 照舊提醒先問")
+out = run_prompt(BOOK + ["你就弄就好，不用再問我了。螺絲大概十幾盒"])
+ok(not has("DIRECT_BOOK_HINT", out), "R2 提醒反例：只說不用再問 → 不提醒直接記")
+out = run_prompt(BOOK + ["螺絲大概十幾盒", Q1, "嗯，好。", "記好了。", "膠帶進 10 捲"])
+ok(has("TRY_DONE_HINT", out) and not has("TRY_FIRST_HINT", out), "R2 提醒：回「嗯，好。」確認過之後的下一筆 → 提醒不再問")
+out = run_prompt(BOOK + ["螺絲大概十幾盒", Q2, "好", "記好了。", "膠帶進 10 捲"])
+ok(not has("TRY_DONE_HINT", out), "R2 提醒反例：二選一只回「好」→ 不算確認過")
+level("熟手")
+ok(not has("DIRECT_BOOK_HINT", run_prompt(BOOK + ["螺絲進貨，你直接記 15 就好啦，不要再問了"])), "R2 提醒：熟手沒有這一行")
+level("新手")
+ok("直接記" in fw.FEW_ASK_STOP_HINT, "R2：「不要再問」的提醒寫明他明說直接記時第一筆也不再問")
+
 print(f"{bad} 項不符" if bad else "T-163 例子全部符合")
 sys.exit(1 if bad else 0)
