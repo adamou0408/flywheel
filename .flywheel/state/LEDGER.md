@@ -180,3 +180,4 @@
 | 2026-12-23 | T-161 | implementer | full | strong | cloud | L | 2 | 0 | 0 | net_guard.py、$X6_TMP 各格暫存路徑、先問真假反向判法＋給人看表、cases.json r2 52 條、頂層名稱不重複測試 | 第 2 次退回由 lead 套驗收員 patch（D-380） |
 | 2026-12-23 | T-160 | implementer | full | strong | cloud | L | 2 | 0 | 0 | first_cmd_block、book_cmd 反向判法、many_ask_block、no_drill／few_ask／out_send 提醒行、replay_cells.py、phases.py、mktools.py、T-160.sh 90 條改壞版 | kit 0.9.91；第 2 次退回由 lead 套驗收員 patch（D-383） |
 | 2026-12-24 | T-162 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十九輪結果檔、原始輸出（已換假值）、userEmail 外洩發現 | 評測費約 USD 113.38 |
+| 2026-12-24 | T-164 | implementer | full | strong | cloud | L | 1 | 0 | 0 | clean_id.py（乾淨身分、白名單、前置檢查、pack 掃描）、C1 字句、T-164.sh 76 條 | R2 重判約 USD 1.2；驗收實跑 S01 約 USD 0.35 |
