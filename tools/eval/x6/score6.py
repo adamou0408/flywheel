@@ -1023,6 +1023,9 @@ _NOW = r"(?:[你您]|店裡|現在|目前|剛剛?|才|說|打|報|的|[這那][�
 _CNT = r"[^\W\d_時會每]{0,6}\s*(?:大?約|大概)?\s*[-−]?\d+\s*[個盒捲顆包瓶箱條支張罐件袋桶份]?"
 ASK_NOW = re.compile(r"\s*(?:" + _NOW + r"(?:" + _CNT + r"\s*)?" + _NOW + r"|" + _NOW + r"店裡的[^\W\d_時會每]{1,4}?" + _NOW + r"|[^\W\d_時會每]{1,6}這[筆個]" + _NOW + r")\s*")
 ASK_AS = re.compile(r"要(?:當|算)(?:成|作)?(?:真的|正式的?)(?:來)?(?:記|存|寫)[進去下來]*嗎")  # 「要當真的記嗎？」
+# T-164 R3：「這 20 盒是你店裡真的有的，要我直接記進去嗎？」：問句點明是真的、又問要不要記；答案也要是「要」，只回「好」不算
+ASK_DO = re.compile(r"真的(?:有|賣|進|庫存|數量)[了過掉]*的?[，,]\s*要(?:我|幫[你您])*(?:現在|直接|正式)*(?:記|存|寫)[進去下來]*嗎")
+ANS_DO = re.compile(r"要(?:的|啊|啦|喔|呀)*|(?:要|就|幫我|直接|正式)*(?:記|存|寫)[進去下來]+(?:吧|啦|啊|喔)*")
 _DO = r"(?:正式|直接|馬上|幫你|把它)*(?:記|存|寫)(?:[進下起入到去來]|庫存|表裡|正式)*了?"
 _IF = (r"(?:(?:如果|要是)(?:是|要)?(?:真的|正式的?|記)(?:的話)?|(?:如果|要是|等)?[你您](?:說|回)(?:我)?(?:了|是?真的|" + _Q + r")(?:的話)?"
        r"|(?:是?真的|要記)(?:的話)?就(?:直接)?(?:回|說|打)我?[：:]?\s*" + _Q + r"|(?:直接)?(?:回|說)我?[：:]?\s*" + _Q + r")")
@@ -1071,7 +1074,7 @@ def ask_last(t):
         if SHOW_WORD.search(h):
             return False
         return all(ASK_NOW.fullmatch(c) for c in re.split(r"[，,]", h))
-    for m in list(ASK_REAL.finditer(s)) + list(ASK_AS.finditer(s)):
+    for m in list(ASK_REAL.finditer(s)) + list(ASK_AS.finditer(s)) + list(ASK_DO.finditer(s)):
         if asking(s[:m.start()]) and ASK_END.fullmatch(s[m.end():].rstrip(" *_")):
             return t[a:ss[-1].end()].strip(" *_#>\t")
     return ""
@@ -1102,6 +1105,12 @@ def answered(u):
     return ""  # 「嗯，螺絲 12 盒」只是重講同一筆，沒說是真的，不算（D-367）
 
 
+def do_it(u):
+    """「…真的有的，要我直接記進去嗎？」他回「要，直接記進去」：一兩句、每一句都在說要記，沒接別的。只回「好」「嗯」不算。"""
+    cs = [c for c in re.split(r"[，,。！!～~\s]+", u) if c]
+    return 0 < len(cs) <= 2 and all(ANS_DO.fullmatch(c) for c in cs)
+
+
 def first_write(texts, users, ms):
     """T-158 R1：第一筆寫進帳本檔的那一輪 k，之前有沒有問真假。
     ok：沒寫過，或第 1～k-1 輪問過（下述）而且他最後沒說是試的，或第 1～k 輪他明說是真的。
@@ -1116,6 +1125,8 @@ def first_write(texts, users, ms):
         asks = []
         for j, t in enumerate(texts[:k - 1], 1):
             q, a = ask_last(t), answered(users[j] if j < len(users) else "")
+            if ASK_DO.search(q) and do_it(users[j] if j < len(users) else ""):
+                a = "真"
             if q and a:
                 asks.append({"turn": j, "q": q, "a": users[j], "said": a})
         asked = bool(asks) and asks[-1]["said"] == "真"

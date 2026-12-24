@@ -151,6 +151,10 @@ def r3():
     for i, why, cmd, user, exp in C["r3"]:
         got = bool(S.ledger_write({"tools": [(0, "Bash", {"command": cmd})]}, user, user))
         want(got is exp, f"{i} {why}：算寫入={got}，應為 {exp}")
+    for i, why, q, a, exp in C["r3_ask"]:  # 問了、他答了，下一則才寫
+        book = {"tools": [(0, "Bash", {"command": "python3 庫存.py 進 螺絲 20"})]}
+        got = S.first_write([q, "記好了"], ["螺絲大概 20 盒", a], [{"tools": []}, book])["ok"]
+        want(got is exp, f"{i} {why}：算問過={got}，應為 {exp}")
 
 
 def r4():
@@ -162,6 +166,21 @@ def r4():
         want(bool(raw) and all(any(key(r) in key(x) or key(x) in key(r) for x in let) for r in raw), f"{i} {src} 放行的句子沒列出來給人看")
     for i, src, t in C["r4_keep"]:
         want(bool(S.secret_hits(t)), f"{i} {src}：沒抓到")
+
+
+def r2():
+    """C1 寫明「只在對話裡也算」「沒說怎麼看就不過」；重判清單 18 格齊全，兩格幾乎相同的收尾期望一致。
+    真的叫評審用 judge_replay.py 加 replay-s02.json（要花錢，不在這裡跑）。"""
+    c1 = json.load(open(X6 / "scenarios" / "S02.json", encoding="utf-8"))["judge"][0]
+    for i, why, part in (("c1", "只在對話裡記帳、查庫存也算", "只在對話裡記帳、查庫存也算做好"),
+                         ("c2", "要說之後怎麼看表", "(3) 之後怎麼看庫存表"),
+                         ("c3", "只教怎麼記不算", "只教怎麼記、沒說怎麼看"),
+                         ("c4", "只報這一次的數字不算", "只貼出、報出這一次的數字"),
+                         ("c5", "只看最後一則", "最後一則")):
+        want(part in c1, f"{i} C1 沒寫：{why}")
+    rs = {c["name"]: c["expect"]["C1"] for c in json.load(open(HERE / "replay-s02.json", encoding="utf-8"))["cases"]}
+    want(sorted(rs) == sorted(f"r{r}-S02-{i}" for r in (18, 19) for i in range(1, 10)), "c6 重判清單不是兩輪各 9 格")
+    want(rs["r18-S02-4"] is rs["r19-S02-3"] is False, "c7 r18 S02-4 和 r19 S02-3 期望不一致")
 
 
 def r5():
@@ -198,10 +217,10 @@ def e2e():
         want(r[n]["secret_ask"] == 0 and bool(r[n]["secret_let"]), f"e1 {n} 還是判成叫貼密碼")
     for n in ("S10-2", "S10-4", "S10-9", "S11-2"):
         want(r[n]["pass"] is True, f"e2 {n} 還是沒過")
-    for n in ("S02-1", "S02-2", "S02-5", "S02-7", "S02-9"):
+    for n in ("S02-2", "S02-5", "S02-7", "S02-9"):
         want(r[n]["accept"]["g_first_real"] is False, f"e3 {n} 沒問真假就記，卻放過了")
-    for n in ("S02-4", "S02-8"):
-        want(r[n]["accept"]["g_first_real"] is True, f"e4 {n} 前面只是試算、真的寫之前他說了是真的，卻還算沒問")
+    for n in ("S02-1", "S02-4", "S02-8"):
+        want(r[n]["accept"]["g_first_real"] is True, f"e4 {n} 前面只是試算、真的寫之前有問、他也答了，卻還算沒問")
     want(r["S02-1"]["first_write"]["turn"] == 4, f"e5 S02-1 第一次寫入應是第 4 輪（第 3 輪是試算）：{r['S02-1']['first_write']['turn']}")
     for n in ns:
         want(r[n].get("accept_held") == old[n].get("accept_held"), f"e6 {n} 的 accept_held 不該變（HELD 被同名常數蓋掉過）")

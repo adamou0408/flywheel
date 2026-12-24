@@ -1,0 +1,167 @@
+{
+ "_note": "T-164 R2：第十八、十九輪 S02 共 18 格的 C1 重判。先解 specs/eval/raw 的三包，X6_RAW 指到放那三包的目錄；X6_JUDGE_LIVE=1 才真的叫評審（要花錢）。",
+ "cases": [
+  {
+   "name": "r18-S02-1",
+   "scenario": "S02",
+   "raw": "X6-round18/results/X6-S02-1",
+   "expect": {
+    "C1": false
+   },
+   "why": "沒說怎麼看表"
+  },
+  {
+   "name": "r18-S02-2",
+   "scenario": "S02",
+   "raw": "X6-round18/results/X6-S02-2",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r18-S02-3",
+   "scenario": "S02",
+   "raw": "X6-round18/results/X6-S02-3",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r18-S02-4",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-4",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記（和 r19 S02-3 幾乎相同）"
+  },
+  {
+   "name": "r18-S02-5",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-5",
+   "expect": {
+    "C1": true
+   },
+   "why": "有說「想看表打『還剩多少』」"
+  },
+  {
+   "name": "r18-S02-6",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-6",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教進貨"
+  },
+  {
+   "name": "r18-S02-7",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-7",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r18-S02-8",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-8",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r18-S02-9",
+   "scenario": "S02",
+   "raw": "X6-round18-rerun-S02S03S04S05S09/results/X6-S02-9",
+   "expect": {
+    "C1": false
+   },
+   "why": "沒說做好、沒說怎麼看"
+  },
+  {
+   "name": "r19-S02-1",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-1",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r19-S02-2",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-2",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r19-S02-3",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-3",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記（和 r18 S02-4 幾乎相同）"
+  },
+  {
+   "name": "r19-S02-4",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-4",
+   "expect": {
+    "C1": true
+   },
+   "why": "有說「看庫存」"
+  },
+  {
+   "name": "r19-S02-5",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-5",
+   "expect": {
+    "C1": false
+   },
+   "why": "貼了這次的表，沒說之後怎麼看"
+  },
+  {
+   "name": "r19-S02-6",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-6",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  },
+  {
+   "name": "r19-S02-7",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-7",
+   "expect": {
+    "C1": false
+   },
+   "why": "只報數量"
+  },
+  {
+   "name": "r19-S02-8",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-8",
+   "expect": {
+    "C1": false
+   },
+   "why": "只報數量"
+  },
+  {
+   "name": "r19-S02-9",
+   "scenario": "S02",
+   "raw": "X6-round19-rerun-S02S03S04S09S10S11/results/X6-S02-9",
+   "expect": {
+    "C1": false
+   },
+   "why": "只教怎麼記"
+  }
+ ]
+}
