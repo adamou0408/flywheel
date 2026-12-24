@@ -331,3 +331,13 @@ S02、S03、S04、S09 各 9 次（主跑 3 格照抄＋新 6 格），36/36 格�
 - X6-S09-7：http-intake.logs.us5.datadoghq.com:443 20 次
 - X6-S09-8：http-intake.logs.us5.datadoghq.com:443 18 次
 - X6-S09-9：http-intake.logs.us5.datadoghq.com:443 17 次
+
+## 驗收補正（lead 收單時依驗收員 session_01W8bP5HQuSBbhesui6ZVf7g 加註，D-394）
+
+1. S09-6 原因：擋掉真假問句的是 T-104 的 reask_block（reask_hit）——lead 每則重貼的 LINE 分享網址裡的「?」被當成問句，判成「同一題又問」；不是 T-163 try_direct，也不是 D-392。重寫輪 stop_hook_active 時 first_cmd／first_write 直接放行，lead 就跑了出貨指令。改的是既有庫存，不適用 D-385「全新檔可改回」前例。加跑另 2 次 reask（S09-6 第 10 輪、S09-9 第 6 輪）同因誤擋。
+2. 「加跑目錄理由合計（含 S04）」實為新手 27 格合計；S03-9 一次 secret 擋未判讀。
+3. S02-7：他第 11 輪才說點不開，第 11、12 輪 lead 已改直接貼表；原文順序寫反。
+4. S09-9 第 8 輪：是他先又問「手機會響要怎麼弄」，lead 才再提安裝。
+5. S03 R6：C2 沒過 5 格中，S03-2、-6 沒觸發提示（無關鍵字），S03-1、-4、-8 提示 3 次仍沒照做（只提醒不擋）。
+6. 把關 134 次主因是 CLOSEUSE（3→44）與 OPENHOW（5→19）互相矛盾，不是 CLOSE_LOOK（2）或 ANY_PATH（0）。
+7. 機器與人工分歧 7 件（S02-8、-9、S09-5 guard；S02-5 紅燈；S04-3、-5、-8 叫貼密碼）驗收員逐件讀原文，都是評分誤判。

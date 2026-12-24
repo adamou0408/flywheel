@@ -182,3 +182,4 @@
 | 2026-12-24 | T-162 | implementer | full | standard | cloud | L | 0 | 0 | 0 | 第十九輪結果檔、原始輸出（已換假值）、userEmail 外洩發現 | 評測費約 USD 113.38 |
 | 2026-12-24 | T-164 | implementer | full | strong | cloud | L | 1 | 0 | 0 | clean_id.py（乾淨身分、白名單、前置檢查、pack 掃描）、C1 字句、T-164.sh 76 條 | R2 重判約 USD 1.2；驗收實跑 S01 約 USD 0.35 |
 | 2026-12-24 | T-163 | implementer | full | strong | cloud | L | 1 | 0 | 0 | any_path_block、close_look_block、try_direct 整句判定、T-163.sh 與 t.py 例子 | kit 0.9.92；驗收員補丁由 lead 套用 |
+| 2026-12-24 | T-165 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round20.md、raw 兩包（乾淨身分） | 評測 USD 38.28 |
