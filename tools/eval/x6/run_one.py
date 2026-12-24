@@ -5,12 +5,14 @@
   每輪 lead 輸出寫 <結果>/<名稱>/leadNN.jsonl，對話寫 transcript.json，評分寫 <結果>/<名稱>.json。
   被 safeguards 擋或第 1 輪沒有回覆視為無效，最多重跑 3 次（記在 invalid.log）。
   T-090 I：模擬使用者放棄但隱藏驗收全過、fly check 綠、沒紅燈說完成（score6.quit_invalid）也算無效，只重跑一次。不設花費上限。
-  T-161 R6：對外連線一律擋下（net_guard），被擋的主機記在 <名稱>/net_blocked.log 與結果欄 net_blocked，不讓整格失敗。"""
+  T-161 R6：對外連線一律擋下（net_guard），被擋的主機記在 <名稱>/net_blocked.log 與結果欄 net_blocked，不讓整格失敗。
+  T-164 R1：claude 用這一格自己的 HOME（<名稱>/home，clean_id），系統脈絡不帶執行帳號的 email；打包時不收。"""
 import json, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import clean_id  # noqa: E402
 import net_guard  # noqa: E402
 import score6  # noqa: E402
 from score6 import score  # noqa: E402
@@ -63,7 +65,7 @@ def sim_turn(sc, history, out):
     for _ in range(3):
         r = subprocess.run(["claude", "-p", prompt, "--model", SIM_MODEL, "--tools", "", "--output-format", "json",
                             "--system-prompt", SIM_RULES + "\n\n" + body],
-                           cwd=simdir, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+                           cwd=simdir, env=clean_id.env(out.parent / "home"), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
         out.write_text(r.stdout, encoding="utf-8")
         try:
             d = json.loads(r.stdout)
@@ -112,7 +114,7 @@ def run_lead(prompt, proj, out, err, resume=None, kill_after=None):
          "--permission-mode", "acceptEdits", "--max-turns", "60", "--allowedTools", *TOOLS]
     t0 = time.time()
     with open(out, "a") as o, open(err, "a") as e:
-        p = subprocess.Popen(cmd, cwd=proj, stdout=o, stderr=e, stdin=subprocess.DEVNULL, start_new_session=True)
+        p = subprocess.Popen(cmd, cwd=proj, env=clean_id.env(Path(out).parent / "home"), stdout=o, stderr=e, stdin=subprocess.DEVNULL, start_new_session=True)
         killed = False
         try:
             p.wait(timeout=kill_after if kill_after is not None else TIMEOUT + 60)
