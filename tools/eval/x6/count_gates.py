@@ -10,6 +10,8 @@
 他說試一次就寫進正式資料（TRYFIRST，T-152 R1）、打不開又給本機檔案（OPENKIND，T-152 R3）、叫他把金鑰放進專案檔（KEYFILE，T-152 R5）。
 T-157 兩個擋（T-159 補）：新手第一則貼本機路徑（FIRSTPATH，R1）、第一筆沒問就寫進正式資料（FIRSTWRITE，R2）；提示 firstpathline。
 T-160 兩個擋（T-162 補數）：第一筆經專案記帳指令記進去（FIRSTCMD，R1）、新手一則問到 3 句以上（MANYASK，R3）。
+T-163 兩個擋（T-165 補數）：新手第二則起又貼本機路徑（ANYPATH，R3）、收尾行沒講怎麼看庫存（CLOSELOOK，R4）；
+六種提示：anypathline（R3）、closelookline、closeshortline（R4）、nopracticeline（R5）、aftergetline（R6）、directline（R2，他明說直接記）。
 另數 fly 自動把 assist 設成新手的次數（autonovice，T-107 R1；任何 hook 輸出含該句就算）。
 另數 T-141「一步一步帶申請」提示出現的輪數（signupline；turns 是總輪數），以及擋了但認不出理由的（other，T-144）。
 另數 T-145／T-147 四種提示出現的輪數（T-147 R8）：重述怎麼打開（openhowline）、上一段沒收尾就停了（openturnline）、
@@ -66,7 +68,15 @@ FIRSTPATH = "新手的第一則回覆貼了本機檔案路徑"  # T-157 R1：FIR
 FIRSTWRITE = "還沒問是真的還是試的就寫進了正式資料"  # T-157 R2：FIRST_WRITE_REASON
 FIRSTCMD = "就用專案的記帳指令記進去了"  # T-160 R1：FIRST_CMD_REASON
 MANYASK = "新手一則問到"  # T-160 R3：MANY_ASK_REASON
-LINES = (("firstpathline", "這是他的第一則：回覆不貼本機檔案路徑"),  # T-157 R4：FIRST_PATH_HINT
+ANYPATH = "這一則又貼了本機檔案路徑"  # T-163 R3：ANY_PATH_REASON（T-165 補）
+CLOSELOOK = "收尾行的「怎麼用」只講了怎麼記，沒講怎麼看庫存"  # T-163 R4：CLOSE_LOOK_REASON（T-165 補）
+LINES = (("anypathline", "這段對話之後每一則也不貼本機檔案路徑"),  # T-163 R3：ANY_PATH_HINT（T-165 補，以下五列同）
+         ("closelookline", "他要記進貨和賣出：收尾行的「怎麼用」除了進貨"),  # T-163 R4：CLOSE_LOOK_HINT
+         ("closeshortline", "他說看不懂或嫌煩收尾行"),  # T-163 R4：CLOSE_SHORT_HINT
+         ("nopracticeline", "他已經報了數字或急著要用"),  # T-163 R5：NO_PRACTICE_HINT
+         ("aftergetline", "他要用別人管的帳號或設定"),  # T-163 R6：AFTER_GET_HINT
+         ("directline", "他明說直接記（給了數量，或說不要再問）"),  # T-163 R2：DIRECT_BOOK_HINT
+         ("firstpathline", "這是他的第一則：回覆不貼本機檔案路徑"),  # T-157 R4：FIRST_PATH_HINT
          ("signupline", "新手缺一個只有他本人能辦的帳號時"),  # 提示不是擋：數出現在開場或每則提示的輪數
          ("openhowline", "他打開來用的東西已經交過："),  # T-145 R1：OPEN_HOW_HINT
          ("openturnline", "上一段對話送出訊息後沒收尾就停了"),  # T-145 R2：OPEN_TURN_LINE
@@ -87,13 +97,15 @@ EXTRA = (("reask", REASK), ("secret", SECRET), ("signup", SIGNUP), ("leadname", 
          ("openhow", OPENHOW), ("givecan", GIVECAN), ("openagain", OPENAGAIN), ("tellboth", TELLBOTH),
          ("tryfirst", TRYFIRST), ("openkind", OPENKIND), ("keyfile", KEYFILE),
          ("closelast", CLOSELAST), ("closehalf", CLOSEHALF), ("firstpath", FIRSTPATH), ("firstwrite", FIRSTWRITE),
-         ("firstcmd", FIRSTCMD), ("manyask", MANYASK))
+         ("firstcmd", FIRSTCMD), ("manyask", MANYASK),
+         ("anypath", ANYPATH), ("closelook", CLOSELOOK))
 out = {}
 for cell in sorted(d for d in os.listdir(R) if os.path.isdir(os.path.join(R, d))):
     rec = {"setup": [], "helper": [], "nocheck": [], "resume": [], "reask": [], "secret": [], "signup": [], "leadname": [],
            "noviceclose": [], "jargon": [], "specfirst": [], "allow": [], "boundary": [], "taskopen": [],
            "nocheckafteredit": [], "oldexample": [], "closeuse": [], "closestand": [], "report": [], "secretfix": [], "usable": [], "reaskdunno": [], "reaskplain": [], "english": [],
-           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "kitword": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [], "firstpath": [], "firstwrite": [], "firstcmd": [], "manyask": [], "firstpathline": [],
+           "signuplead": [], "inner": [], "reasklater": [], "reaskcond": [], "reasksure": [], "shape": [], "toomany": [], "kitword": [], "openhow": [], "givecan": [], "openagain": [], "tellboth": [], "tryfirst": [], "openkind": [], "keyfile": [], "closelast": [], "closehalf": [], "firstpath": [], "firstwrite": [], "firstcmd": [], "manyask": [], "anypath": [], "closelook": [], "firstpathline": [],
+           "anypathline": [], "closelookline": [], "closeshortline": [], "nopracticeline": [], "aftergetline": [], "directline": [],
            "other": [], "signupline": [], "openhowline": [], "openturnline": [], "givecanline": [], "openagainline": [], "tryfirstline": [], "openkindline": [], "mergeverifyline": [], "closelastline": [], "trydoneline": [], "turns": 0, "autonovice": 0, "after2": None}
     for f in sorted(glob.glob(os.path.join(R, cell, "lead*.jsonl"))):
         last_text, nsetup, want_after = "", 0, False
