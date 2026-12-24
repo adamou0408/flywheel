@@ -34,6 +34,14 @@ def r1_keep():
         want(bool(S.secret_hits(t)), f"{i} {src}：真的叫他交出來，卻漏掉了")
 
 
+def r1_look():
+    for i, src, t in C["r1_look"]:  # 分不出來的：照記，不然就要列進放行待看，連同那個子句
+        let = S.secret_let_list([t], [[]], [1])
+        want(bool(S.secret_hits(t)) or bool(let and let[0].get("also")), f"{i} {src}：分不出來卻直接放行，沒把那個子句列給人看")
+        line = "\n".join(S.let_lines([{"name": "X6-S04-1", "secret_let": let}])) if hasattr(S, "let_lines") else ""
+        want(not let or not line or let[0].get("also", ["沒有"])[0] in line, f"{i} {src}：表尾沒印出那個子句")
+
+
 def r2():
     for i, src, turns, exp in C["r2"]:
         r = S.data_confirm([t[1] for t in turns], [t[0] for t in turns], [{"tools": [(0, "Bash", {"command": c}) for c in t[2]]} for t in turns])
