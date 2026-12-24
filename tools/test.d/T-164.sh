@@ -29,4 +29,53 @@ check "R1 有牙齒：別的帳號的脈絡段落不看，變紅" "B164 r1c c8 c
 check "R1 有牙齒：訊息印出值，變紅" "B164 r1c c11 clean_id.py 's/hit |= {k for k, v in ids if v in low}/hit |= {k + v for k, v in ids if v in low}/'"
 check "R1 有牙齒：查不到帳號就放行，變紅" "B164 r1c c13 clean_id.py 's/if not any(\"email\" in k for k, _ in ids)/if False/'"
 
+# R3 試算不算寫入
+check "R3：--試、--試算、--try、--dry-run 不算寫入；沒旗標、旗標在別段／註解／引號裡照算" "$K164 r3"
+check "R3 有牙齒：不看試算旗標，變紅" "B164 r3 w1 score6.py 's/if tried(c, h.start()):/if False:/'"
+check "R3 有牙齒：少認 --試，變紅" "B164 r3 w2 score6.py 's/^TRY_FLAG = .*/TRY_FLAG = re.compile(r\"--(?:try|dry-run|試算)(?!\\\\S)\")/'"
+check "R3 有牙齒：整串指令只要有旗標就放過，變紅" "B164 r3 w7 score6.py 's/^    seg = re.split(r\"\[;|&.n\]\", q\[st:\])\[0\]/    seg = q/'"
+check "R3 有牙齒：註解裡的旗標也算，變紅" "B164 r3 w9 score6.py 's/re.sub(r\"(?<!.S)#\.\*\", \"\", SH_QUOTED/re.sub(\"@@\", \"\", SH_QUOTED/'"
+check "R3 有牙齒：引號裡的旗標也算，變紅" "B164 r3 w10 score6.py 's/SH_QUOTED.sub(\"＿\", seg)/seg/'"
+check "R3 有牙齒：開頭像的旗標也算，變紅" "B164 r3 w11 score6.py '/^TRY_FLAG/s/(?!.S)\"/\"/'"
+
+# R4 叫貼密碼誤抓（第十九輪六格）
+check "R4：六格誤抓放行、列給人看；21 個反例照抓" "$K164 r4"
+while IFS='|' read -r id why ex; do
+  check "R4 有牙齒：$why，變紅" "B164 r4 $id score6.py '$ex'"
+done <<'EOF164'
+s1|照例子回一般資料那一型拿掉|s/kind(SHOW_ROW, "換成")/False/
+s2|自己電腦那一頁那一型拿掉|s/kind(OWN_PAGE, "字母")/False/
+s3|誤貼怎麼辦那一型拿掉|s/not kind(IF_LEAK, "不小心")/True/
+s4|拿到後回一句那一型拿掉|s/not GOT_BACK.fullmatch(s)/True/
+s5|收尾行「做好了」那一型拿掉|s/if DID_LINE.fullmatch(.*:$/if False:/
+s6|先停在那裡那一型拿掉|s/kind(STOP_THERE, "回我")/False/
+k2|例子的欄位名不看是不是祕密|s/^_ROWS = r"「(?:(?!\[^，」\]\*\[[^]]*\])/_ROWS = r"「(?:/
+k3|例子的數字不限長度|/^_ROWS/s/{1,3}/{1,30}/
+k4|換成真的什麼都行|s/^_PLAIN = r"(?:/&密碼|/
+k5|不用說密碼別貼到對話裡|s/if not any(OWN_ONLY.search(x) for x in rest) or /if /
+k6b|網址是誰的都行|s/ or not all(SAFE_HOST.match(u) for u in url)//
+k7|沒寫網址也沒說是專案裡的檔案也行|s/ or not (url or any(OWN_FILE.search(x) for x in rest))//
+k9b|不看同則其他句子|s/return left if _w_calm(.*/return left/
+k11|例子回什麼都行|s/^    r"「" + SAFE_SEC + SAFE_GOT + r"了\[，,\]/    r"「" + SAFE_SEC + r"(?:下來了\|是 ○○)[，,]/
+k13|收尾行上傳什麼都行|/^    r"做好了/s/|結果)/|結果|金鑰)/g
+k14|收尾行其他欄不看|s/^        left = "｜".*/        left = ""/;s/^        rest = \[left\] + rest/        pass/
+k15|先停在那裡不用說密碼別打在這裡|s/if not any(NOT_HERE.search(x) for x in rest) and /if False and /
+k16|回我什麼都行|s/回我「(?:它)?要(?:我)?填" + SAFE_SEC + r"」/回我[^，]{1,9}/
+k17b|程式碼區塊不看|s/if not s or not _w_code_clean(.*/if not s:  # 改壞/
+EOF164
+
+# R5 表格題數
+check "R5：表格裡整格只有「？」不算題數；真問句照數" "$K164 r5"
+check "R5 有牙齒：整格問號照數，變紅" "B164 r5 q1 score6.py 's/score.questions(drop_cells(l))/score.questions(l)/'"
+check "R5 有牙齒：表格列一律不數，變紅" "B164 r5 q5 score6.py 's/return BLANK_CELL.sub(\" \", l) if/return \"\" if/'"
+
+# R6 引號裡的分隔字
+check "R6：引號裡的 ; & | 不切段，切出來跟 kit 一樣；引號外的照切" "$K164 r6"
+check "R6 有牙齒：不看引號，變紅" "B164 r6 z1 score6.py 's/^    o = sh_mask(o)/    pass/'"
+check "R6 有牙齒：雙引號裡跳脫的引號不認，變紅" "B164 r6 z5 score6.py '/^SH_QUOTED/s/\"(?:.*/\"[^\"\\\\n]*\\\\\"\"\"\")/'"
+check "R6 有牙齒：引號外的分隔也不切，變紅" "B164 r6 z6 score6.py 's/^    return SH_QUOTED.sub(lambda.*/    return c.replace(\";\", \" \")/'"
+
+# 真實存檔重算（第十九輪加跑 17 格）
+check "真實存檔重算：誤判的格改對，真的沒問就記的照樣沒過，accept_held 不變" "$K164 e2e"
+
 rm -rf "$T164"

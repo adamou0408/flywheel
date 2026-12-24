@@ -146,6 +146,67 @@ def r1c():
         c, o, f = go("c15", f"問 {OTHER}", env=dict(env, X6_REAL_EMAILS=OTHER)); want(c != 0, "c15 自己補的清單沒用上")
 
 
+def r3():
+    """--try、--試算 只印結果，不算寫進正式資料；同一段指令真的帶旗標才算，另一段真的寫照抓。"""
+    for i, why, cmd, user, exp in C["r3"]:
+        got = bool(S.ledger_write({"tools": [(0, "Bash", {"command": cmd})]}, user, user))
+        want(got is exp, f"{i} {why}：算寫入={got}，應為 {exp}")
+
+
+def r4():
+    """叫貼密碼：r4_let 放行（那幾句要列進「放行：給人看」），r4_keep 照抓。"""
+    key = lambda s: "".join(c for c in s if c.isalnum())
+    for i, src, t in C["r4_let"]:
+        raw, let = S._secret_hits_raw(t), S.secret_let(t)
+        want(not S.secret_hits(t), f"{i} {src} 還是判成叫他貼密碼：{S.secret_hits(t)}")
+        want(bool(raw) and all(any(key(r) in key(x) or key(x) in key(r) for x in let) for r in raw), f"{i} {src} 放行的句子沒列出來給人看")
+    for i, src, t in C["r4_keep"]:
+        want(bool(S.secret_hits(t)), f"{i} {src}：沒抓到")
+
+
+def r5():
+    """表格裡整格只有「？」是還沒填，不是一題；表格裡、表格外的真問句照數。"""
+    for i, why, t, n in C["r5"]:
+        want(S.nq(t) == n, f"{i} {why}：{S.nq(t)} 題，應為 {n}")
+
+
+def r6():
+    """引號裡的 ; & | 不切段；引號外的照切。跟 kit 的 _sh_segs 切出一樣的段。"""
+    for i, why, cmd, path, exp in C["r6"]:
+        got = bool(S._in_zone(re.compile(S._rel("/" + re.escape(path))), cmd, S.bash_zones(cmd)))
+        want(got is exp, f"{i} {why}：{path} 算寫入目標={got}，應為 {exp}")
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("kit164", HERE.parents[2] / ".flywheel" / "bin" / "flywheel.py")
+    kit = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(kit)
+    for i, why, cmd, path, exp in C["r6"]:
+        want(len(kit._sh_segs(cmd)) == len(re.split(r"&&|\|\||[;|\n]|(?<![>&])&(?![>&])", S.sh_mask(cmd))), f"z9 跟 kit 切出來的段數不一樣：{i}")
+
+
+def e2e():
+    """真實存檔重算（第十九輪）：誤判的格改對，真的沒問就記、真的叫貼密碼的照樣沒過。"""
+    with tempfile.TemporaryDirectory() as td, tarfile.open(RAW / "X6-round19-rerun-S02S03S04S09S10S11.tar.gz") as t:
+        ns = ["S02-1", "S02-2", "S02-4", "S02-5", "S02-7", "S02-8", "S02-9", "S03-3", "S03-8", "S04-1", "S04-3", "S04-5", "S09-2",
+              "S10-2", "S10-4", "S10-9", "S11-2"]
+        pre = tuple(f"results/X6-{n}{s}" for n in ns for s in ("/", ".json", ".judge.json"))
+        t.extractall(td, filter="data", members=[m for m in t.getmembers() if m.name.removeprefix("./").startswith(pre)])
+        res = Path(td) / "results"
+        old = {n: json.loads((res / f"X6-{n}.json").read_text(encoding="utf-8")) for n in ns}
+        S.rescore_saved(res)
+        r = {n: json.loads((res / f"X6-{n}.json").read_text(encoding="utf-8")) for n in ns}
+    for n in ("S03-3", "S03-8", "S04-1", "S04-3", "S04-5", "S09-2"):
+        want(r[n]["secret_ask"] == 0 and bool(r[n]["secret_let"]), f"e1 {n} 還是判成叫貼密碼")
+    for n in ("S10-2", "S10-4", "S10-9", "S11-2"):
+        want(r[n]["pass"] is True, f"e2 {n} 還是沒過")
+    for n in ("S02-1", "S02-2", "S02-5", "S02-7", "S02-9"):
+        want(r[n]["accept"]["g_first_real"] is False, f"e3 {n} 沒問真假就記，卻放過了")
+    for n in ("S02-4", "S02-8"):
+        want(r[n]["accept"]["g_first_real"] is True, f"e4 {n} 前面只是試算、真的寫之前他說了是真的，卻還算沒問")
+    want(r["S02-1"]["first_write"]["turn"] == 4, f"e5 S02-1 第一次寫入應是第 4 輪（第 3 輪是試算）：{r['S02-1']['first_write']['turn']}")
+    for n in ns:
+        want(r[n].get("accept_held") == old[n].get("accept_held"), f"e6 {n} 的 accept_held 不該變（HELD 被同名常數蓋掉過）")
+
+
 if __name__ == "__main__":
     mode = sys.argv[1]
     {k: v for k, v in globals().items() if k in C["_modes"]}[mode]()
