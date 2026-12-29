@@ -103,5 +103,5 @@ PY
 }
 t146_111 > "$T146/r5.txt" || true
 check "R5 有牙齒：T-111 拿掉檔內自備的定義，單獨跑就變紅" "grep -q 'PASS T-111' '$T146/r5.txt' && grep -Eq 'FAIL T-111|unbound variable' '$T146/r5.txt'"
-check "R5 沒刪弱斷言：T-111 的 check 數不少於原本的 24" "[ \$(grep -c '^ *check ' tools/test.d/T-111.sh) -ge 24 ]"
+check "R5 沒刪弱斷言：T-111 的 check 數不少於 13（原 24；T-168 刪掉測已刪把關的 11 個）" "[ \$(grep -c '^ *check ' tools/test.d/T-111.sh) -ge 13 ]"
 rm -rf "$T146"

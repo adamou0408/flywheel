@@ -25,7 +25,7 @@ skill 是為了彌補當時模型或流程的不足而寫的。模型變強之�
 
 ## 步驟二：比對 hook
 
-讀 `.flywheel/bin/flywheel.py` 裡擋回覆或提醒的函式（`*_block`、`asks_*`、`hook_prompt`、`cmd_evidence`），列出每個擋什麼、對哪些使用者等級有效。只有對所有等級都有效的才算「已由程式擋住」；只管新手的（如 `signup_block`）不算。
+讀 `.flywheel/bin/flywheel.py` 裡擋回覆或提醒的函式（`*_block`、`asks_*`、`hook_prompt`、`cmd_evidence`），列出每個擋什麼、對哪些使用者等級有效。只有對所有等級都有效的才算「已由程式擋住」；只管新手的不算。
 
 ## 步驟三：逐個 skill 判決
 

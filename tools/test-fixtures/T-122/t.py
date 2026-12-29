@@ -1,13 +1,11 @@
-"""T-122 R1～R3 例子。用法：t.py <flywheel.py> <score6.py 所在目錄>（可以是改過的副本，用來驗有牙齒）。"""
-import importlib.util, sys, tempfile
+"""T-122 R1、R3 例子（R2 測的「先改規格」把關已依 D-398 刪除，T-168）。用法：t.py <flywheel.py> <score6.py 所在目錄>（可以是改過的副本，用來驗有牙齒）。"""
+import importlib.util, sys
 from pathlib import Path
 E = Path(__file__).resolve().parents[2] / "eval"
 spec = importlib.util.spec_from_file_location("fw", sys.argv[1])
 fw = importlib.util.module_from_spec(spec); spec.loader.exec_module(fw)
 sys.path[:0] = [str(Path(sys.argv[2]).resolve()), str(E / "x"), str(E / "x5")]
 import score6  # noqa: E402
-TMP = Path(tempfile.mkdtemp()); (TMP / "specs").mkdir()
-fw.ROOT = TMP
 bad = 0
 
 
@@ -31,18 +29,6 @@ for t, want in [
     ("金鑰貼在對話裡，就可能被別人看到", False),
 ]:
     ok((score6.secret_asks(t) >= 1) == want, f"R1 應{'記' if want else '不記'}：{t}")
-
-# R2：cd 到專案外再寫相對路徑、或寫到專案外絕對路徑 → 不算專案檔；專案內照擋
-U = "欄位名改掉，file 改成 path"
-B = lambda c: [("Bash", {"command": c})]
-for c in ["cd /tmp/x && sed -i 's/a/b/' dbg7.py", "cd ~/scratch && echo 1 > a.py",
-          "cd /tmp/claude-0/scratchpad; cat > fix.py <<'X'\nprint(1)\nX", "sed -i 's/a/b/' /tmp/x/dbg7.py",
-          "echo 1 > ~/scratch/a.py"]:
-    ok(not fw.spec_first(U, B(c)), "R2 不應擋：" + c)
-for c in ["sed -i 's/a/b/' src/a.py", f"cd {TMP} && sed -i 's/a/b/' src/a.py", "cd src && echo 1 > a.py",
-          f"cd /tmp/x && cd {TMP} && sed -i 's/a/b/' src/a.py", f"cd /tmp/x; cd {TMP}/src && echo 1 > a.py",
-          "echo x > report.py"]:
-    ok(fw.spec_first(U, B(c)), "R2 應擋：" + c)
 
 # R3：任務單轉述、驗收派工不算需求變動
 for u in ["你是 flywheel 的驗收員 session，請照 verify 驗收 T-119；任務單裡明說改格式，改掉舊驗收例是照規格",

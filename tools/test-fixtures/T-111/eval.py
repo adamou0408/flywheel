@@ -2,9 +2,8 @@
 import json, sys
 sys.path.insert(0, sys.argv[1]); import flywheel as f
 F = sys.argv[2]
-fn = {"secret": f.asks_secret_paste, "signup": f.teaches_signup, "allow": f.asks_allow,
-      "boundary": lambda c: bool(f.boundary_hit(c["reply"], c["heads"], c["calls"])),
-      "reask": lambda s: bool(f.reask_questions(s))}
+fn = {"secret": f.asks_secret_paste,  # signup、allow、reask 三類的把關已依 D-398 刪除（T-168）
+      "boundary": lambda c: bool(f.boundary_hit(c["reply"], c["heads"], c["calls"]))}
 bad = 0
 for k in fn:
     d = json.load(open(f"{F}/{k}.json", encoding="utf-8"))

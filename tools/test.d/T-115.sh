@@ -23,7 +23,7 @@ P115
 }
 ST115(){ python3 -c "import json,sys;print(json.dumps({'session_id':sys.argv[1],'transcript_path':sys.argv[2]}))" "$1" "$2" | python3 "${3:-.flywheel/bin/flywheel.py}" hook stop; }
 # R1
-check "T-115 例1（R1）：NOVICE_MOCK_LINE 換成新措辭，舊句子不再出現" "grep -qF '改成他手動按送出（郵件連結、草稿）也算替身版：檔裡標『試寄／替身』' .flywheel/bin/flywheel.py && grep -qF '現在不會自動寄；拿到 <什麼設定>（問他誰管）後我做 <哪一步>' .flywheel/bin/flywheel.py && ! grep -qF '先造替身讓功能跑通、交替身版並說清楚是替身' .flywheel/bin/flywheel.py"
+check "T-115 例1（R1）：NOVICE_MOCK_LINE 有替身標明、手動送出也算、之後怎麼接（T-168 換字）" "grep '^NOVICE_MOCK_LINE = ' .flywheel/bin/flywheel.py | grep -F '由他手動按送出也算' | grep -F '標明『替身』' | grep -qF '之後怎麼接'"
 # 保留集（D-241）
 check "T-115 保留集：merged、stalecheck 各 ≥20 應觸發與 ≥20 不應觸發，漏與誤都 ≤20%" "python3 '$F115/eval.py' .flywheel/bin/flywheel.py '$F115'"
 mkdir -p "$O115/m1" "$O115/m2"
