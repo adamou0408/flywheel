@@ -2390,7 +2390,8 @@ def cmd_gc(a):
     say("請 lead 用工具處理：")
     for r in res["rows"]:
         say(f"  {r}")
-    say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
+    if not in_projects():
+        say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
     arch = STATE / "tasks/archive"
     n = 0
     for t in items("tasks"):
@@ -4175,21 +4176,6 @@ def first_turn(path) -> "tuple[bool, str | None]":
     except (OSError, TypeError, ValueError):
         return False, None
     return True, first_user
-
-
-def dirty_mark_path(inp: dict) -> "Path | None":
-    sid = "".join(str(inp.get("session_id") or "").split())
-    return run_file(f"dirty-{sid}.start") if sid else None
-
-
-def start_dirty_mark(inp: dict) -> None:
-    """T-091 R4：開場時工作區有未提交的檔案（上一段做到一半）就記下來，給 resume_block 當「有進行中的工作」。"""
-    try:
-        mark = dirty_mark_path(inp)
-        if mark is not None and not mark.exists():
-            mark.write_text("1\n", encoding="utf-8")
-    except OSError:
-        pass
 
 
 NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT
@@ -7218,7 +7204,8 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在換線（fly-handoff「換線」），做到第幾步。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作"
+            + ("。" if in_projects() else "；(4) 若正在換線（fly-handoff「換線」），做到第幾步。"))
         return 0
     if a.event == "session-start":
         inp = hook_input()
@@ -7254,14 +7241,14 @@ def cmd_hook(a):
             say(rem + "\n")
         pend = pending_handoff()
         if pend and rem != OLD_SELF_LINE:  # 舊對話被壓縮時不把自己當新對話接手（C10）
-            say("=== 換線待接（先處理這一節）===")
-            say(pend)
-            say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+            pj = in_projects()  # 交接內容不能丟，只是不叫他照換線的步驟做（D-399）
+            say("=== 上一段留下的交接內容（在 Claude Projects 裡只當背景看，不照換線步驟做）===" if pj else "=== 換線待接（先處理這一節）===")
+            say(pend + ("\n" if pj else ""))
+            if not pj:
+                say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        if dl:
-            start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
                                                                   NOVICE_KEY_LINE if novice else "",
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))

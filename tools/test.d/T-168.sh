@@ -32,6 +32,10 @@ for fn in other_lead parallel_line lead_lock_line watchdog_setup_line cmd_patrol
   t168teeth "R4 $fn 不讓位" "/^def $fn(/,/^def zz/{0,/in_projects()/s/in_projects()/False/}" projects
 done
 t168teeth "R4 換線提醒不讓位" 's/^        pj = in_projects()  # .*$/        pj = False/' projects
+t168teeth "R4 待接內容照叫他換線" 's/^            pj = in_projects()  # 交接.*$/            pj = False/' projects
+t168teeth "R4 待接內容整段丟掉" 's/^            say(pend + .*$/            pass/' projects
+t168teeth "R4 壓縮前照提換線" 's/("。" if in_projects() else "；(4)/("。" if False else "；(4)/' projects
+t168teeth "R4 gc 照提看門狗排程" 's/^    if not in_projects():$/    if True:/' projects
 t168teeth "R4 開場不說已交給平台" '/^        if in_projects():$/,+1s/say(PROJECTS_LINE)/pass/' projects
 # 上一段沒收尾（T-145 R2、T-147 R7）
 t168teeth "沒收尾：送出訊息不記號" 's/^        open_turn_start(inp)  # T-145 R2/        pass  # T-145 R2/'

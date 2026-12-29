@@ -316,6 +316,17 @@ def projects():
         rc, on = fly({"CLAUDE_CODE_PROJECTS_SESSION": "1"}, *cmd)
         ok(rc == 0 and fw.PROJECTS_LINE in on, f"R4：在 Projects 裡跑 {cmd[0]} → 只說已關閉、回 0")
         ok(fw.PROJECTS_LINE not in fly({}, *cmd)[1], f"R4：不在 Projects 裡跑 {cmd[0]} → 照舊")
+    st = proj / ".flywheel/state/STATE.md"
+    st.write_text(st.read_text(encoding="utf-8").replace("（無）", "- 做到一半：匯出按鈕"), encoding="utf-8")
+    fresh = dict(START, source="startup")
+    for env, inside in (({}, False), ({"CLAUDE_CODE_PROJECTS_SESSION": "1"}, True)):
+        w = "在 Projects 裡" if inside else "不在 Projects 裡"
+        on = fly(env, "hook", "session-start", stdin=fresh)[1]
+        ok(("=== 換線待接（先處理這一節）===" in on) != inside, f"R4：{w}，有待接內容 → 換線標題{'不印' if inside else '照印'}")
+        ok(("這一節改回（無）" in on) != inside, f"R4：{w} → 換線步驟{'不印' if inside else '照印'}")
+        ok(on.count("- 做到一半：匯出按鈕") == 2, f"R4：{w} → 交接內容照樣放在前面，不丟掉")
+        ok(("若正在換線" in fly(env, "hook", "pre-compact")[1]) != inside, f"R4：{w}，壓縮前 → 換線第幾步{'不提' if inside else '照提'}")
+        ok(("排程提醒：用 list_triggers" in fly(env, "gc")[1]) != inside, f"R4：{w}，fly gc → 看門狗排程{'不提' if inside else '照提'}")
     BLK = "把那組金鑰貼在這裡，做完回我「好了」"
     rc, on = fly({"CLAUDE_CODE_PROJECTS_SESSION": "1"}, "hook", "stop", stdin={"session_id": "cc33", "last_assistant_message": BLK})
     ok('"block"' in on, "R4：在 Projects 裡，安全底線照擋")

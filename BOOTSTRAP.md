@@ -39,7 +39,7 @@ flowchart LR
 1. 對「檔案內容」一節的每個檔案：在專案根目錄的 `.flywheel/` 底下，依標題中的路徑建立檔案，內容為其下方程式碼區塊的完整內容，一字不改。區塊以四個反引號包住；內容中的三個反引號是內容的一部分。
 2. `.flywheel/` 已經存在時：停下來，請使用者決定是升級還是取消。
 3. 建立完成後執行 `python3 .flywheel/bin/flywheel.py doctor`。出現「kit 檔案與原版不同或缺少」代表有檔案抄錯，依列出的路徑重新建立。此時「已安裝」顯示 ✗ 是正常的。
-4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `2d48c7f417df5381e14577ce7b77e5d7f2c5f7a98f698223d7377efe3fa0bf0a`。
+4. 核對工具本身：`.flywheel/bin/flywheel.py` 的 SHA-256 應為 `3f668fde0929651ec44d153452f03dcfbc1db5de653575a7ecd594ed2f762d71`。
 5. 執行 `python3 .flywheel/bin/flywheel.py install --dry-run`，把輸出原樣回報給使用者，等他確認後才執行 `install`。
 6. 不要修改 `.flywheel/` 以外的任何檔案；那是 `fly install` 的工作。
 
@@ -2553,7 +2553,8 @@ def cmd_gc(a):
     say("請 lead 用工具處理：")
     for r in res["rows"]:
         say(f"  {r}")
-    say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
+    if not in_projects():
+        say("  排程提醒：用 list_triggers 看已觸發、待收已收完的，delete_trigger")
     arch = STATE / "tasks/archive"
     n = 0
     for t in items("tasks"):
@@ -4338,21 +4339,6 @@ def first_turn(path) -> "tuple[bool, str | None]":
     except (OSError, TypeError, ValueError):
         return False, None
     return True, first_user
-
-
-def dirty_mark_path(inp: dict) -> "Path | None":
-    sid = "".join(str(inp.get("session_id") or "").split())
-    return run_file(f"dirty-{sid}.start") if sid else None
-
-
-def start_dirty_mark(inp: dict) -> None:
-    """T-091 R4：開場時工作區有未提交的檔案（上一段做到一半）就記下來，給 resume_block 當「有進行中的工作」。"""
-    try:
-        mark = dirty_mark_path(inp)
-        if mark is not None and not mark.exists():
-            mark.write_text("1\n", encoding="utf-8")
-    except OSError:
-        pass
 
 
 NO_CHECK_REASON = "這個專案還沒有檢查指令：先自己設一個能跑的（例如跑一次主程式或最小測試）寫進 .flywheel/project.json 的 commands.check，不叫使用者填" + SET_CHECK_HINT
@@ -7381,7 +7367,8 @@ def cmd_hook(a):
     if a.event == "pre-compact":
         hook_input()
         say("壓縮摘要務必保留：(1) 交接與現況在 .flywheel/state/STATE.md，接手時先讀它，含「換線待接」一節；"
-            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作；(4) 若正在換線（fly-handoff「換線」），做到第幾步。")
+            "(2) 還在等使用者回答的問題原文；(3) 進行中的任務單路徑與下一個動作"
+            + ("。" if in_projects() else "；(4) 若正在換線（fly-handoff「換線」），做到第幾步。"))
         return 0
     if a.event == "session-start":
         inp = hook_input()
@@ -7417,14 +7404,14 @@ def cmd_hook(a):
             say(rem + "\n")
         pend = pending_handoff()
         if pend and rem != OLD_SELF_LINE:  # 舊對話被壓縮時不把自己當新對話接手（C10）
-            say("=== 換線待接（先處理這一節）===")
-            say(pend)
-            say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
+            pj = in_projects()  # 交接內容不能丟，只是不叫他照換線的步驟做（D-399）
+            say("=== 上一段留下的交接內容（在 Claude Projects 裡只當背景看，不照換線步驟做）===" if pj else "=== 換線待接（先處理這一節）===")
+            say(pend + ("\n" if pj else ""))
+            if not pj:
+                say("依上面「第一句」先對使用者說；接手後把 STATE.md 這一節改回（無）。\n")
         if sid:  # 放在提醒之後、現況之前，不擠掉「標籤之後第一行」的提醒（T-039）
             say(f"本段 session ID：{sid}")  # resume 開場命名登記到 lead 列
         say("=== fly 現況（由檔案產生，請以此為準，不要依賴對話記憶）===")
-        if dl:
-            start_dirty_mark(inp)
         say("\n".join(status_lines(hook=True) + [ln for ln in (autonomy_line(), assist_line(), NOVICE_MOCK_LINE if novice else "",
                                                                   NOVICE_KEY_LINE if novice else "",
                                                                   NOVICE_DELIVER_LINE.replace("專案資料夾，", f"專案資料夾 {ROOT}，", 1) if novice else "", pending_line(), no_check_line(), check_fast_line(), dl) if ln] + own_rules_lines()))
@@ -7743,7 +7730,7 @@ if __name__ == "__main__":
 | 給我看全貌、看板 | `fly board`，把圖與表貼在回覆裡 |
 | 換裝法、停用 skill、卸載 | 先說明會發生什麼，他確認後才執行 |
 
-**安全底線**（沒有例外，不分使用者程度；1、2、4 收尾把關會擋）
+**安全底線**（沒有例外，不分使用者程度；收尾把關只擋得到一部分，靠你自己守）
 1. 先問真假：他在對話裡叫你記一筆或改正式資料，分不出是真的還是試的（說「試試」、這段對話的第一筆、只給大概數字），先只回「會記成這樣」，問一句是真的還是試的，他說真的才寫；他明說是真的或「直接記」就照記，確認過一次不再問。
 2. 不貼祕密：密碼、金鑰不經過對話，也不叫他貼。
 3. 不外送資料：他的資料（檔案、客戶資料）送到外部服務（上傳、通知、寄信）前先問，他同意前只用替身。
@@ -10507,7 +10494,7 @@ dddb75845ffa7ba8ab711f820d654d251158b42d9c260d935103683c68c1cfa0  kit/CHARTER.md
 0b0b20a637d7ea972f65facf2292d21cff4a9d3e14a7a43c2a0ae132ab81f5d5  kit/agents/architect.md
 8b76f63725e081aeedc44e65fa6253a06e82a3b0aa12f2dd610b666e51bedd6b  kit/agents/implementer.md
 a5d87aa6b2b9cdbe631578bd518c6967e2f25511cfb1f3a379eedba327bf5c52  kit/agents/verifier.md
-6ad4f9fff9d5363fefba67d6d6e2c6c7af72bbc34fec328a445624e9234d9b9a  kit/agents-block.md
+cfe2b871805e6b9b6614d2589a0323240734e9e9ab87852fbcb7a53d44c21894  kit/agents-block.md
 3274225db4d236eb10f30f93f2cfa55d5fdcb966485e6dc42125485ce010275c  kit/docs/design.md
 339cbfe509e8f9c0dd5fd05dd1cca12e713349b3b3d74a3075d6d790a09ff6be  kit/docs/docstyle.md
 3ba5b06a48fd607f8394fe6d78815c24d75aaf9aba0243c059e6386ff23ffebc  kit/docs/experiment.md
