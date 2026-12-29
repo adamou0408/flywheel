@@ -2,7 +2,7 @@
 > 只留現況。歷史看 git log、`DECISIONS.md`、各任務單。40 行以內。
 
 - 專案：flywheel（開發飛輪 kit 本身）
-- 最後更新：2026-12-29 雲端（T-168 已合併；T-169 重放優先驗收通過、PR 等合併；看門狗維持停用）
+- 最後更新：2026-12-29 雲端（T-168 已合併；T-169 重放優先已合併；看門狗維持停用）
 - 本輪目標（D-143）：各種情境下使用者只定方向與邊界，AI 穩定完成開發；缺環境就造替身（mock）讓飛輪照轉
 
 ## 進行中
@@ -10,7 +10,7 @@
 | 任務 | 擁有者 | 分支 | 狀態 | 下一步 |
 | --- | --- | --- | --- | --- |
 | T-168 規則瘦身＋協作層讓位 | lead | claude/project-thread-5g2y3t | 已合併（8ad9254，kit 0.9.93） | — |
-| T-169 驗收改重放優先 | lead | claude/project-thread-gsbjoc | 驗收通過，PR 等合併 | 合併後：真評測要不要跑等使用者 |
+| T-169 驗收改重放優先 | lead | claude/project-thread-gsbjoc | 已合併（PR 8） | 真評測要不要跑等使用者 |
 | H-001～H-010、評測 E/X、X1～X4 | lead | main | 已完成到各自的檢查點（細節見各假設卡、`specs/eval/results-*.md`） | 多數在等本機實測或上線資料；見下一步 0～2 |
 
 ## 並行 session
@@ -24,7 +24,7 @@
 | flywheel 看門狗 | trig_01PVhaK3DFFkn7SPuCsD5Kkj | A | 看門狗 | — | — | 12-20 12:44 | 停用（D-397） |
 
 ## 下一步（依序）
-0. 開發已恢復（2026-12-29 使用者）。順序：T-168 ✓ → T-169 驗證改重放優先（D-398 第 2 點）→ 重評 T-166 剩下的部分 → 真評測一輪（要先有乾淨身分，D-386）。T-166 舊 session 容器裡有沒推的改動，封存前先看要不要留。
+0. 開發已恢復（2026-12-29 使用者）。順序：T-168 ✓ → T-169 ✓ → 重評 T-166 剩下的部分 → 真評測一輪（要先有乾淨身分，D-386）。T-166 舊 session 容器裡有沒推的改動，封存前先看要不要留。
 
 0. 本機實測（2026-12-13 做了一半，見 INBOX 同日三項）：hook 用 python3 在 Windows 可跑 ✓；練習 7 已寫入；auto mode 下改設定沒跳確認、prompts.log 沒產生 → H-002 指標要重想；worktree 裡 fly 誤報 hook 沒跑（$CLAUDE_PROJECT_DIR 指向主 checkout）。還沒測：H-001 PreCompact、非 auto mode 的確認框。adam 想把本機 repo 從 D:\flywheel\repo 搬到 D:\flywheel（還沒搬）
 1. H-001／H-002：確認 PreCompact hook 的輸出是否真的進入壓縮摘要（未實測）；F-015 待實測資料；H-002 上線前：在真實 Claude Code 確認 PermissionRequest hook 不擋確認、改 `.claude/settings.json` 會跳確認；之後補 T-009 驗收提醒的小修正（選項表加編號、retro／build-loop 讀 `autonomy`）
@@ -32,6 +32,6 @@
 
 ## 注意
 
-- 工作方式 D-042：adam 只定方向；B／C 自己定並列清單事後給他推翻；驗收通過自動合併 main
+- 工作方式 D-042：adam 只定方向；B／C 自己定並列清單事後給他推翻；驗收通過自動合併 main（D-403 再確認）
 - 改 kit 後一律 `fly gen` 重建 BOOTSTRAP.md 與 SHA256SUMS，再 `fly check`；驗收用 `fly run replay`，不為單張跑真評測（D-402）
 - 安裝時用了 `--no-perms`（D-003）；權限要放寬由使用者自己加
