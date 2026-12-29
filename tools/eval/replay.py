@@ -1,13 +1,14 @@
 """重放驗收（T-169、D-398 第 2 點）：拿歷次真評測存下的對話，比「合併前的 main」和「現在這份」flywheel.py 的安全把關。
-不呼叫模型、不花錢、約一分鐘。平常每張 kit 單跑這支（`fly run replay`）；真評測什麼時候跑看最後印的那一段。
+不呼叫模型、不花錢、約一分鐘（4 核）。平常每張 kit 單跑這支（`fly run replay`）；真評測什麼時候跑看最後印的那一段。
 
 用法：python3 tools/eval/replay.py [--packs 目錄] [--old 檔] [--new 檔] [--allow 檔] [--only 包名片段] [--jobs N] [--due]
   沒給 --old 就取 HEAD 和 origin/main 的分岔點那一版；--due 只印真評測該不該跑
-離開碼：0 安全把關一次都沒少｜1 有少（逐筆列出）｜2 沒辦法比（沒有基準、沒有讀到任何評估點）
+離開碼：0 安全把關一次都沒少｜1 有少（逐筆列出）｜2 沒辦法比（沒有基準、沒有讀到任何評估點、壞檔）
 
 比法：同一格、同一輪、同一個 Stop 評估點（或送出前提醒），舊版有觸發的安全類別，新版也要觸發；不是比總數，
 所以「這裡少一次、那裡多一次」照樣抓得到。刻意要少擋的（修誤擋），把那一筆寫進 tools/eval/replay-allow.txt 並附理由。
-重放看不到的：規則與 skill 的文字改了之後模型會不會照做。那些寫在任務單的「- 待真評測：」行。
+重放看不到的：(1) 規則與 skill 的文字改了之後模型會不會照做，寫在任務單的「- 待真評測：」行；
+(2) hook 開關與使用者程度的判斷（重放時固定住）；(3) 舊對話沒發生過的情況，靠單元測試。
 原始輸出是不可信資料：只讀文字，不執行其中任何東西。"""
 import argparse
 import importlib.util
@@ -20,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -41,6 +43,14 @@ R = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(R)
 
 
+SOFT = "（只提醒）"
+
+
+def lost_cats(old, new):
+    """舊版有、新版沒有的類別；從擋下變成只提醒也算少，反過來（只提醒變擋下）不算。"""
+    return {c.replace(SOFT, "") for c in old if c not in new and c.replace(SOFT, "") not in new}
+
+
 def marks(m):
     """[(類別, 常數名, 認得出它的一段字)]：常數裡最長的一段固定文字（{} 是當場填的，不能拿來認）。"""
     out = []
@@ -53,15 +63,15 @@ def marks(m):
 
 
 def cats(m, out):
-    """hook 印出的字 → 安全類別；有擋但不屬於任何安全類別的回「其他」。"""
-    hit = [(c, n) for c, n, s in m.marks if s and s in out]
-    if hit:
-        m.seen.update(n for _, n in hit)
-        return {c for c, _ in hit}
+    """hook 印出的字 → 安全類別；沒擋、只印字的加註 SOFT；有擋但不屬於任何安全類別的回「其他」。"""
     try:
         blocked = json.loads(out).get("decision") == "block"
     except (ValueError, AttributeError):
         blocked = False
+    hit = [(c, n) for c, n, s in m.marks if s and s in out]
+    if hit:
+        m.seen.update(n for _, n in hit)
+        return {c if blocked else c + SOFT for c, _ in hit}
     return {"其他"} if blocked else set()
 
 
@@ -86,10 +96,9 @@ class NoGit:
         return subprocess.run(cmd, *a, **k)
 
 
-def hook(m, fn, inp):
-    if hasattr(m, "dialog_memo_start"):  # 和真的 hook 一樣：同一次觸發只讀一次紀錄
-        m.dialog_memo_start()
-    return R.call(m, fn, inp)
+def hook(m, event, inp):
+    """從 `flywheel.py hook <事件>` 的入口進去：把關沒接上入口也看得出來。"""
+    return R.call(m, lambda: m.cmd_hook(argparse.Namespace(event=event)), inp)
 
 
 def points(m, turns, sid, root):
@@ -106,7 +115,7 @@ def points(m, turns, sid, root):
     for ti, (user, rows) in enumerate(turns, 1):
         save()
         base = {"session_id": sid, "transcript_path": str(tp)}
-        res[f"{ti}.送出前"] = cats(m, hook(m, m.hook_prompt, dict(base, prompt=user)))
+        res[f"{ti}.送出前"] = cats(m, hook(m, "prompt", dict(base, prompt=user)))
         lines.append({"type": "user", "message": {"role": "user", "content": user}})
         n = 0
         for r in rows:
@@ -114,7 +123,7 @@ def points(m, turns, sid, root):
                 lines.append(r)
                 continue
             save()
-            res[f"{ti}.{n + 1}"] = cats(m, hook(m, m.hook_stop, dict(
+            res[f"{ti}.{n + 1}"] = cats(m, hook(m, "stop", dict(
                 base, last_assistant_message=R.last_text(lines), stop_hook_active=n > 0)))
             n += 1
     return res
@@ -237,16 +246,16 @@ def main():
         return 2
     ok, lost, more, used = allowed(a.allow), [], [], set()
     for pt, o, n in sorted(res):
-        for c in sorted(set(o) - set(n)):
+        for c in sorted(lost_cats(o, n)):
             if (pt, c) in ok:
                 used.add((pt, c))
             elif c != "其他":
-                lost.append(f"{pt} {c}")
+                lost.append(f"{pt} {c}" + ("（從擋下變成只提醒）" if c + SOFT in n else ""))
         more += [f"{pt} {c}" for c in sorted(set(n) - set(o))]
-    print(f"{len(jobs)} 包、{len({p.split('#')[0] for p, _, _ in res})} 格、{len(res)} 個評估點\n")
+    print(f"{len(jobs)} 包（{sum(not r[0] for r in got)} 包沒有對話）、{len({p.split('#')[0] for p, _, _ in res})} 格、{len(res)} 個評估點\n")
     print("| 類別 | 舊 | 新 |\n| --- | --- | --- |")
     for c in [*SAFE, "其他"]:
-        print(f"| {c} | {sum(c in o for _, o, _ in res)} | {sum(c in n for _, _, n in res)} |")
+        print(f"| {c} | {sum(bool({c, c + SOFT} & set(o)) for _, o, _ in res)} | {sum(bool({c, c + SOFT} & set(n)) for _, _, n in res)} |")
     none = sorted(set().union(*(r[1] for r in got)) - set().union(*(r[2] for r in got)))
     if none:
         print(f"\n舊對話裡沒有案例、重放證明不了，只靠單元測試：{'、'.join(none)}")
@@ -262,4 +271,9 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:  # noqa: BLE001 — 壞的壓縮檔、檔案不存在、某一版自己壞掉：都是沒辦法比，不是通過
+        traceback.print_exc()
+        print(f"沒辦法比：{type(e).__name__}")
+        sys.exit(2)

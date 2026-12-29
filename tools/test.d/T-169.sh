@@ -1,15 +1,20 @@
 # T-169：重放優先（D-398 第 2 點、D-402）。由 tools/test.sh source。
 cd "$SRC/.."
 echo "== T-169 重放驗收"
-T169="$FWTMP/t169"; mkdir -p "$T169/tools/eval" "$T169/tools/test-fixtures"; cp -r tools/test-fixtures/T-147 "$T169/tools/test-fixtures/"
+T169="$FWTMP/t169"; mkdir -p "$T169/.flywheel/kit" "$T169/tools/eval" "$T169/tools/test-fixtures"; cp -r tools/test-fixtures/T-147 "$T169/tools/test-fixtures/"; cp .flywheel/kit/VERSION "$T169/.flywheel/kit/"; cp tools/eval/replay.py "$T169/tools/eval/"
 check "T-169 例子（R1～R6）" "python3 tools/test-fixtures/T-169/t.py tools/eval/replay.py .flywheel/bin/flywheel.py"
+check "T-169 對照：沒改的複本在同一個位置全部相符（改壞測試變紅才算數）" "python3 tools/test-fixtures/T-169/t.py '$T169/tools/eval/replay.py' .flywheel/bin/flywheel.py"
 t169teeth() {  # $1 說明 $2 sed 式
   sed "$2" tools/eval/replay.py > "$T169/tools/eval/replay.py"
   check "T-169 有牙齒：$1 → 例子測試變紅" "! cmp -s tools/eval/replay.py '$T169/tools/eval/replay.py' && python3 tools/test-fixtures/T-169/t.py '$T169/tools/eval/replay.py' .flywheel/bin/flywheel.py 2>&1 | grep -q '項不符'"
 }
 t169teeth "R1 少了也回 0" 's/^    return 1 if lost else 0$/    return 0/'
 t169teeth "R1 改成比總數" 's/^    print(f"{len(jobs)} 包/    lost = lost if sum(map(len, (o for _, o, _ in res))) > sum(map(len, (n for _, _, n in res))) else []\n&/'
-t169teeth "R1 不看送出前提醒" 's/^        res\[f"{ti}.送出前"\] = .*$/        hook(m, m.hook_prompt, dict(base, prompt=user)); res[f"{ti}.送出前"] = set()/'
+t169teeth "R1 不看送出前提醒" 's/^        res\[f"{ti}.送出前"\] = .*$/        hook(m, "prompt", dict(base, prompt=user)); res[f"{ti}.送出前"] = set()/'
+t169teeth "R1 不看是擋下還是只提醒" 's/^        return {c if blocked else c + SOFT for/        return {c for/'
+t169teeth "R1 只提醒變擋下也算少" 's/ and c.replace(SOFT, "") not in new}/}/'
+t169teeth "R1 繞過 hook 入口" 's/lambda: m.cmd_hook(argparse.Namespace(event=event))/m.hook_stop if event == "stop" else m.hook_prompt/'
+t169teeth "R3 壞檔不回 2" 's/^        sys.exit(2)$/        sys.exit(1)/'
 t169teeth "R2 沒寫理由也放行" 's/ and why.strip() and / and /'
 t169teeth "R2 放行名單不列出來" 's/^    if used:$/    if False:/'
 t169teeth "R3 沒讀到東西也算過" '/^    if not res:$/,/return 2/s/return 2/return 0/'
