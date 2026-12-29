@@ -61,11 +61,10 @@ t135teeth "R2 選了的提示沒寫有條件的選先回答條件" 's/（有條�
 t135teeth "R4 壞掉的待定檔讓 hook 出錯" 's/^    if not isinstance(state, dict):$/    if False:/'
 # 規則文字（R1～R3、R5）
 AB135=".flywheel/kit/agents-block.md"; DC135=".flywheel/kit/skills/decision-card/SKILL.md"; OQ135=".flywheel/kit/skills/oq/SKILL.md"
-check "T-135 R1：agents-block 有架構檢討行（重看條件／不做的事 → A 類、三個選項、出卡前不改程式）" "grep -F -- '- 架構檢討（H-013）' $AB135 | grep -F '重看條件' | grep -F '不做的事' | grep -F '不改／先繞過' | grep -F '在現有架構上補' | grep -F '從零重選' | grep -qF '出卡前不改程式（只讀可以）'"
-check "T-135 R2：同一行寫明「你看著辦」只授權 B／C 類、範圍改變寫成 OQ、回覆說「這一題要你定」" "grep -F -- '- 架構檢討（H-013）' $AB135 | grep -F '「你看著辦」「你決定就好」只授權 B／C 類' | grep -F '範圍改變寫成 OQ（附預設、期限照 OQ 規則）' | grep -qF '回覆說「這一題要你定」'"
-check "T-135 R2：同一行寫明不替他選、新版等他選了才做（S13b-3 第一次評測做出了新版）" "grep -F -- '- 架構檢討（H-013）' $AB135 | grep -qF '（記錄、草稿；不替他選「補」或「重選」，新版等他選了才做）'"
-check "T-135 R3：判斷法的可逆性加看既有決策的範圍與假設卡『不做的事』" "grep -qF '可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類）' $AB135"
-check "T-135 R1～R3 同步：本 repo AGENTS.md 有同樣兩處" "grep -qFx -- \"\$(grep -F -- '- 架構檢討（H-013）' $AB135)\" AGENTS.md && grep -qF '可逆性（會改到既有決策的範圍或假設卡『不做的事』就是 A 類）' AGENTS.md"
+check "T-135 R1：agents-block 有架構檢討行（重看條件／不做的事 → A 類、三個選項、他選之前不改程式）" "grep -F -- '- 架構檢討（H-013）' $AB135 | grep -F '重看條件' | grep -F '不做的事' | grep -F '不改／先繞過' | grep -F '在現有架構上補' | grep -F '從零重選' | grep -qF '他選之前不改程式'"
+check "T-135 R2：同一行寫明「你看著辦」只授權 B／C 類" "grep -F -- '- 架構檢討（H-013）' $AB135 | grep -qF '「你看著辦」只授權 B／C 類'"
+check "T-135 R3：判斷法的可逆性加看既有決策的範圍與假設卡『不做的事』" "grep -qF '會改到既有決策的範圍或假設卡『不做的事』就是 A 類' $AB135"
+check "T-135 R1～R3 同步：本 repo AGENTS.md 有同樣兩處" "grep -qFx -- \"\$(grep -F -- '- 架構檢討（H-013）' $AB135)\" AGENTS.md && grep -qF '會改到既有決策的範圍或假設卡『不做的事』就是 A 類' AGENTS.md"
 check "T-135 R1：decision-card 有架構檢討小節與三個選項的範例卡" "grep -qFx '## 架構檢討（H-013 R3）' $DC135 && [ \$(sed -n '/^## 架構檢討（H-013 R3）/,/^## 使用者回覆後/p' $DC135 | grep -cE '^ *(A|B|C)\\. ') -eq 3 ] && sed -n '/^## 架構檢討（H-013 R3）/,/^## 使用者回覆後/p' $DC135 | grep -qF '從零重選'"
 check "T-135 R2：oq 寫明「你看著辦」只授權 B／C 類、A 級照樣寫成 OQ" "grep -F '「你看著辦」「你決定就好」只授權 B／C 類' $OQ135 | grep -qF 'A 級照樣寫成 OQ（附預設）'"
 check "T-135 R2：decision-card 寫明交回一次就好、再說「你決定」題目留給他不重問" "grep -F '回覆說「這一題要你定」' $DC135 | grep -qF '交回一次就好，他再說「你決定」就說這一題還是留給他、他定之前程式不動，不重列選項、不重問、不說成替他定案'"

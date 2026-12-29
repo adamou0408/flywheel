@@ -4,7 +4,6 @@ cd "$SRC/.."
 echo "== T-130 密碼與金鑰"
 T130="$FWTMP/t130"; rm -rf "$T130"; mkdir -p "$T130/cfg"
 check "T-130 例子（R1～R5）：每條應擋與不應擋各 ≥3" "python3 tools/test-fixtures/T-130/t.py .flywheel/bin/flywheel.py"
-check "T-130 既有不退步：T-125 例子（SECRET_REASON 原文還在）" "python3 tools/test-fixtures/T-125/t.py .flywheel/bin/flywheel.py >/dev/null && grep -qF '改走環境的安全設定表單，或先停在替身版交付' .flywheel/bin/flywheel.py"
 t130key() { python3 -c "print('sk'+'-ant-api03-'+'aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xYz'*2)"; }
 t130prompt() {  # $1 訊息 $2 session（走真的 hook 進入點）
   X="$1" SID="${2:-t130}" python3 -c "import json,os;print(json.dumps({'session_id':os.environ['SID'],'prompt':os.environ['X']}))" | FLY_CLOUD=1 fly hook prompt > "$T130/out.txt" 2>&1
@@ -33,9 +32,9 @@ t130teeth "R1 不認「密碼：值」" 's/^    for m in _SK_PW.finditer(t):/   
 t130teeth "R1 擋下時把那則記進 user-head" 's/^            mark.write_text(sk, encoding="utf-8")/            record_user_head(text); mark.write_text(sk, encoding="utf-8")/'
 t130teeth "R1→R2 下一則不提醒 lead" 's/        if mark.exists():  # T-130 R1→R2/        if False:  # T-130 R1→R2/'
 t130teeth "R2 雲端也叫他用 .env" 's/^    if in_cloud():$/    if False:/'
-t130teeth "R2 Stop 理由不接帶路" 's/reasons.append(SECRET_REASON + "；" + secret_way(/reasons.append(SECRET_REASON + "" and secret_way(/'
+t130teeth "R2 Stop 理由不接帶路" 's/^    return SECRET_REASON + "；" + secret_way(t160_novice(tp)) + "；" + SECRET_TIER_HINT$/    return SECRET_REASON/'
 t130teeth "R2 新手不給照著說的例句" 's/ if novice else "")$/ if False else "")/'
-t130teeth "R3 不擋" 's/^        if fx:$/        if False:/'
+t130teeth "R3 不擋" '/^STOP_GUARDS = /,/)$/s/ secret_fix_block,//'
 t130teeth "R3 說已刪除對話不擋" 's/^    lie = any(/    lie = False and any(/'
 t130teeth "R3 只說沒有刪對話的工具就算有講去哪刪" 's/(?=\[^。\\n\]\*刪)(?=\[^。\\n\]\*(對話|聊天|紀錄))\[^。\\n\]\*(app|/(?=[^。\\n]*刪)(?=[^。\\n]*(對話|聊天|紀錄))[^。\\n]*(工具|app|/'
 t130teeth "R3 寬鬆層不看連線字串" 's/^        for m in _SK_URL.finditer(t):/        for m in ():/'

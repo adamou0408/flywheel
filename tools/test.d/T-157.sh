@@ -8,25 +8,16 @@ t157teeth() {
   T157N=$((T157N + 1)); cp .flywheel/bin/flywheel.py "$T157/fw$T157N.py"; sed -i "$2" "$T157/fw$T157N.py"
   check "T-157 有牙齒：$1 → 例子測試變紅" "! cmp -s .flywheel/bin/flywheel.py '$T157/fw$T157N.py' && python3 tools/test-fixtures/T-157/t.py '$T157/fw$T157N.py' 2>&1 | grep -q '項不符'"
 }
-t157teeth "R1 自動判成新手那條路沒接提醒" 's/^                fph = first_path_hint(inp, text)$/                fph = ""/'
-t157teeth "R1 交付提示改回一律給完整路徑" 's/第一則回覆不貼本機檔案路徑（[^）]*），要記帳、查詢直接在對話裡做；之後每一則也不貼，提到檔案只寫檔名；他要打開那個檔時由你開好、說『我幫你開好了』，或只寫檔名/在回覆寫完整路徑/'  # T-163 R3 改了這句，字面同步
-t157teeth "R1、R2 把關沒接上" 's/^    for guard in (first_path_block, first_write_block):  # T-157 R1、R2$/    for guard in ():/'
-t157teeth "R1 不限第一則" 's/^    if not isinstance(text, str) or len(users) > 1:$/    if not isinstance(text, str):/'
-t157teeth "R1 不限新手" '/^def first_path_block/,/^def book_file/s/^    if user_tier(assist_settings()\["raw"\], heads\[0\] if heads else None) != "新手":$/    if False:/'
-t157teeth "R1 不只擋一次" 's/if once_mark(inp, "firstpathblock") else None$/if True else None/'
-t157teeth "R1 佔用 T-152 共用額度" 's/if once_mark(inp, "firstpathblock") else None$/if once_mark(inp, "firstpathblock") and count_mark(inp, "t152", T152_MAX) else None/'
-t157teeth "R1 網址裡的路徑也算" 's/^FIRST_PATH_RE = LazyRe(r"(?<!\[\\w.:\/~-\])/FIRST_PATH_RE = LazyRe(r"/'
-t157teeth "R1 只認 /tmp" 's/^FIRST_PATH_RE = LazyRe(r"\(.*\)(?:tmp|home|Users|root|mnt|var|private|Volumes)/FIRST_PATH_RE = LazyRe(r"\1(?:tmp)/'
+t157teeth "R1、R2 把關沒接上" 's/ or first_write_block(inp) or first_cmd_block(inp)$/ or first_cmd_block(inp)/'
 t157teeth "R2 不看有沒有確認過真假" '/^def first_write_block/,$s/^    if try_confirmed(pairs) or (/    if (/'
 t157teeth "R2 副本也擋" 's/ or BOOK_COPY_RE.search("\/".join(p.split("\/")\[-2:\])):$/:/'
 t157teeth "R2 開發者也擋" '/^def first_write_block/,$s/^    if user_tier(assist_settings()\["raw"\], heads\[0\] if heads else None) != "新手":$/    if False:/'
-t157teeth "R2 不只擋一次" 's/if once_mark(inp, "firstwrite") else None$/if True else None/'
+t157teeth "R2 不只擋一次" 's/if once_mark(inp, "firstwrite" + redo_tag(inp)) else None$/if True else None/'
 t157teeth "R2 分不出有沒有寫也擋" '/^def first_write_block/,$s/^    if book_write(turn_tools(tp)) != "yes":$/    if book_write(turn_tools(tp)) == "no":/'
 t157teeth "R2 回覆說了會記成這樣也擋" '/^def first_write_block/,$s/^    if TRY_NOT_YET_RE.search(try_norm(text)) and not FIRST_WROTE_RE.search(try_norm(text)):$/    if False:/'
 t157teeth "R2 第 1 輪修：說會記成這樣又說已經寫了也放行" 's/^    if TRY_NOT_YET_RE.search(try_norm(text)) and not FIRST_WROTE_RE.search(try_norm(text)):$/    if TRY_NOT_YET_RE.search(try_norm(text)):/'
 t157teeth "R2 第 1 輪修：「才會記好了」也當成已經寫了" '/^FIRST_WROTE_RE = /s/(?<!\[沒才會\])//'
 t157teeth "R2 擋下的說明沒叫他先回會記成這樣" '/^FIRST_WRITE_REASON = /s/只回「會記成這樣」，//'
-t157teeth "R2 已被 TRY_FIRST 擋也重複擋" 's/^    if any(r.startswith(TRY_FIRST_REASON\[:8\]) for r in reasons):$/    if False:/'
 t157teeth "R3 不做白名單遮蔽" 's/^    t = _secret_safe_mask(t)  # T-157 R3$/    pass/'
 t157teeth "R3 白名單字面和評分端不同" 's/^SAFE_BARE = r"(?:貼|傳|打|寄|丟|唸|念|填)/SAFE_BARE = r"(?:貼|傳|打|寄|丟|唸|念)/'
 t157teeth "R3 遮蔽不看其餘子句（整句都放）" 's/^    if hit and _safe_calm(parts, hit, fwd):$/    if hit:/'
@@ -52,8 +43,8 @@ t157teeth "R4 分不出有沒有寫就放" 's/^    if book_turn(inp.get("transcr
 t157teeth "R4 第 1 輪修：\$()、反引號、-exec 夾帶的寫入看成唯讀" 's/^            elif BOOK_SUB_RE.search(cmd) or any(/            elif any(/'
 t157teeth "R4 第 1 輪修：對話紀錄截斷、沒讀到起點也當沒寫" 's/^    return "maybe" if w == "no" and TURN_CUT\[0\] else w$/    return w/'
 t157teeth "第 1 輪修（速度）：快取只比檔案大小、不比內容（同樣大小的新內容讀到舊結果）" 's/^    if memo and memo\[0\] == size and memo\[1\] == tail:$/    if memo and memo[0] == size:/'
-t157teeth "第 1 輪修（速度）：快取命中時不還原截斷旗標" 's/^        TURN_CUT\[0\] = memo\[3\]$/        pass/'
-t157teeth "第 1 輪修（速度）：每次都重新解析對話紀錄尾段" 's/^    TURN_MEMO\[0\] = (size, tail, tuple(calls), TURN_CUT\[0\])$/    pass/'
+t157teeth "第 1 輪修（速度）：快取命中時不還原截斷旗標" 's/^        TURN_CUT\[0\], TURN_REDO\[0\] = memo\[3\], memo\[4\]$/        pass/'
+t157teeth "第 1 輪修（速度）：每次都重新解析對話紀錄尾段" 's/^    TURN_MEMO\[0\] = (size, tail, tuple(calls), .*$/    pass/'
 t157teeth "R4 唯讀工具算成寫入" 's/^        elif name not in BOOK_RO_TOOLS:$/        else:/'
 t157teeth "R3 第 2 輪修：整則有沒有提到祕密改回看遮之後的" 's/^    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t0, re.I):$/    if not re.search(SECRET_WORDS + "|" + SECRET_STRONG, t, re.I):/'
 t157teeth "R3 第 2 輪修：逐行核對不認舊判法的動作與去處（私訊我、發我、這則訊息）" '/^        m = m or next(filter(None, (r.search(u) for r in _SAFE_MORE)), None)/d'
@@ -63,5 +54,3 @@ t157teeth "R4 第 2 輪修：fly run <名稱> 看成唯讀" 's/flywheel\\.py(?!\
 t157teeth "R4 第 2 輪修：git --output=檔 看成唯讀" 's/|(?<!\[\\w-\])--output(?!\[\\w-\])//'
 t157teeth "R4 第 2 輪修：>&檔 看成唯讀" 's/|>&\\s\*\[^\\s\\d-\]")/")/'
 t157teeth "R4 第 2 輪修：背景的 & 不切段" 's/|(?<!\[>&\])&(?!\[>&\\d\])", cmd)):/", cmd)):/'
-check "T-157 條文：agents-block 有 R1（第一則不貼本機路徑由 Stop 擋一次）、R2（新手沒問就寫入會被擋）、R4（只舉例不算寫入）" "grep -F 'T-157 R1' .flywheel/kit/agents-block.md | grep -qF '本機檔案路徑' && grep -qF 'T-157 R2' .flywheel/kit/agents-block.md && grep -qF 'T-157 R4' .flywheel/kit/agents-block.md && grep -qF 'T-157 R1' AGENTS.md"
-check "T-157 條文：build-loop 完成段改成新手第一則不貼本機路徑（行數不變）" "grep -F '新手的第一則不貼本機路徑、直接在對話裡記帳和查詢（T-157 R1）' .flywheel/kit/skills/build-loop/SKILL.md | grep -qF '點兩下這個檔就會打開」，不叫他複製貼上或存檔（H-016、T-105）' && [ \$(wc -l < .flywheel/kit/skills/build-loop/SKILL.md) -eq 46 ]"

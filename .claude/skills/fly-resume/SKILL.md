@@ -11,7 +11,7 @@ description: 使用者說『我回來了』『上次做到哪』『你接手看�
 
 ## 步驟
 
-SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
+在 Claude Projects 裡執行時（開場會說），開場命名、搶 lead、封存舊對話、看門狗都略過，只讀檔案接著做（D-399）。SessionStart 有『專案自己的規則』那行時，先照它（語言、只寫哪個檔、先問我），再套本 skill 格式；專案規定只寫某個檔（例：`STATUS.md`）時，寫入照專案的。
 1. 先 `git fetch --prune`（失敗不擋），再讀 `.flywheel/state/STATE.md`。「換線待接」有內容時，這是換線後的新對話：照 `handoff` skill 的「新對話接手時」做。
    開場訊息有「執行者 session」：你不是 lead，跳過開場命名、換線待接與回報的「需要你決定」，只讀那張任務單照做；不換線，太長就把交接寫進任務單、狀態標「待收（未完）」。重派接手的：先 fetch 任務分支、讀進度行，從下一步做；標待收時 lead 不在又沒有看門狗，就推播通知使用者「T-… 待收，main 不在；開一段對話說『接手』就好」（沒有推播工具就寫成回覆最後一行）。
    SessionStart 說『不是 lead』而沒有任務單（直接對話的執行者）：第一句說「lead 是 <帳號> 的『<名稱>』；我在分支上做，做完待收；要把 lead 換過來請說『接 lead』」；開分支 `claude/<短題>`（或環境指定的分支），只寫 `tasks/T-draft-<短題>.md` 與程式碼（檔名照抄 draft，不要換成數字），決定、OQ、KNOWHOW 候選寫在任務單結果區（用 D-draft／OQ-draft 草稿號，由 lead 發號），問題 ≤3，推送後標待收，最後一行固定寫『已待收，回 lead 那邊收』，其他問題放在它前面，不改 main 與 STATE。但 lead 已封存或超過 `budget.lead_lock_minutes` 沒動靜且你不是執行者 session → 接 lead（只改 STATE lead 列：舊列標封存、加本段，提交後 `git push origin HEAD:main` 不加 force，被拒就重讀 STATE 重判；命名，第一句『上一段 main 在 HH:MM 後沒有動靜，已接手』）；不確定就不搶，第一句說「不確定上一段 main 是否還在；確定關了請說『接 lead』」。

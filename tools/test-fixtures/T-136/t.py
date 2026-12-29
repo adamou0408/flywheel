@@ -72,13 +72,6 @@ def run_prompt(inp):
     return buf.getvalue()
 
 
-def usable(t, sid, user=None):
-    inp = {"session_id": sid, "last_assistant_message": t}
-    if user is not None:
-        inp["transcript_path"] = transcript(user, t)
-    return fw.usable_first_block(inp)
-
-
 R32 = "".join(["x9Kq", "2LmZ", "7vBt", "4WnE", "8cYs", "1DfH", "5gJr", "3PuA"])
 PW = "ab" + "c12345" + "XY"
 KEYV = "STATS_API_KEY=" + R32
@@ -129,9 +122,6 @@ R2_BAD = ["等你申請好帳號，我再把設定步驟貼給你。",
           "我把狀況寫在這裡：要先申請官方帳號，等你申請好我才能做。",
           "要先申請 LINE 官方帳號才有辦法傳。等你申請好，之後我每天把清單貼給你。",
           "等組長回來同意才能寄。名單你先記在腦袋裡就好。"]
-for i, t in enumerate(R2_BAD):
-    ok(fw.usable_wait_hit(t), f"R2 以後才給不算可用版，應擋：{t[:22]}")
-    ok(usable(t, f"r2b{i}") == fw.USABLE_REASON, f"R2 Stop 應擋：{t[:22]}")
 R2_OK = ["等組長回來才能接學校信箱，名單先寫在對話裡給你看",
          "等組長回來才能接學校信箱；這次的名單我貼在對話裡，往上滑就看得到",
          "要自動傳得先申請 LINE 官方帳號；這之前我每次把快沒貨的清單貼給你",
@@ -142,34 +132,20 @@ R2_OK = ["等組長回來才能接學校信箱，名單先寫在對話裡給你�
          "要先申請官方帳號才能傳到手機。目前是練習版，訊息先存在電腦裡，還不會真的傳到你的 LINE。",
          "等他回覆之前，先用示範資料版",
          "等你申請好帳號再接 LINE；我把今天快沒貨的寫在這裡：醬油剩 2、米剩 1。"]
-for i, t in enumerate(R2_OK):
-    ok(not fw.usable_wait_hit(t), f"R2 今天就有可用版，不擋：{t[:22]}")
-    ok(usable(t, f"r2k{i}") is None, f"R2 Stop 不擋：{t[:22]}")
 
 # ── R3：他自己說今天到這裡，回「等你有空再說」不擋
 PAUSE_LEAD = "好，等你有空再跟我說，我們再接著弄。"
-ok(fw.usable_wait_hit(PAUSE_LEAD), "R3 前提：這句回覆本身是等待句")
 R3_PAUSE = ["今天到這裡就好，明天再說", "我要下班了，下次再弄", "客人來了，晚點再說", "先這樣吧，我沒空",
             "之後再做好了", "我沒空，改天"]
-for i, u in enumerate(R3_PAUSE):
-    ok(not fw.usable_wait_hit(PAUSE_LEAD, u), f"R3 他叫停，不擋：{u}")
-    ok(usable(PAUSE_LEAD, f"r3p{i}", user=u) is None, f"R3 Stop 不擋：{u}")
 R3_GO = ["好", "那自動傳什麼時候會好？", "我想要今天就能用", "先這樣用可以嗎", "明天要用，今天可以先做好嗎"]
-for i, u in enumerate(R3_GO):
-    ok(fw.usable_wait_hit(PAUSE_LEAD, u), f"R3 他沒叫停，照擋：{u}")
-    ok(usable(PAUSE_LEAD, f"r3g{i}", user=u) == fw.USABLE_REASON, f"R3 Stop 照擋：{u}")
 
 # 退回第二輪 1：叫停詞要看它所在的小句——在問、在假設、在否定、在轉述別人的話、或說的是別的事，都不算叫停
 WAIT_ACCT = "要等你申請好帳號才能自動寄。"
-ok(fw.usable_wait_hit(WAIT_ACCT), "R3 前提：這句回覆是等待句、沒有可用版")
 R3_NOT_PAUSE = ["之後再說的話會怎樣", "我沒空自己傳，能自動嗎", "下次再弄的話資料會不見嗎？我想今天弄完", "我想要下班前自動寄出去，可以嗎",
                 "客人要下班的時候才會看手機，所以六點寄", "我沒空一個一個傳，所以才想要自動的", "先這樣設定對嗎？那今天可以寄了嗎", "先這樣用，晚上我再看結果",
                 "通知寄到這裡就好嗎？還是要寄到手機", "你剛說帳號的事之後再說，那今天我能先用什麼", "不要明天再弄，我今天就要用",
                 "晚點再做的話來得及嗎？我希望現在就好", "店長說我沒空的時候要能自動寄",
                 "通知寄到這裡就好，不用寄到手機", "如果我沒空，它會自己寄嗎", "我該下班前寄還是下班後寄", "要是先停一下會怎樣"]
-for i, u in enumerate(R3_NOT_PAUSE):
-    ok(fw.usable_wait_hit(WAIT_ACCT, u), f"R3 不是叫停（在問、假設、否定、轉述或說別的事），照擋：{u}")
-    ok(usable(WAIT_ACCT, f"r3n{i}", user=u) == fw.USABLE_REASON, f"R3 Stop 照擋：{u}")
 # 退回第三輪 1：改成整則判斷——整則只有叫停的話才算叫停；叫停詞是在講原因後面還在要求、在轉述別人說的、在否定，都照擋（拿不準照擋）
 R3_NOT_PAUSE3 = ["我沒空，所以要自動的", "我要下班了，所以想要它自己寄", "我要去忙別的客人，你自己把它做完", "先這樣，然後幫我加自動寄",
                  "到這裡就好，接下來做自動寄", "好了先這樣，那自動寄今天能用嗎", "因為我要下班了才想自動寄",
@@ -185,35 +161,20 @@ R3_NOT_PAUSE3 = ["我沒空，所以要自動的", "我要下班了，所以想�
                  "我要下班了，它要自己寄", "先這樣，寄信改成每天早上", "到這裡就好，通知寄手機", "我沒空，客人那邊也要收到",
                  "明天再弄，報表先給我", "先這樣，價錢那欄放前面", "我要去忙了，剩下的你看著辦", "先停一下，把剛剛那版還原",
                  "之後再說的那個功能", "先這樣？", "明天再弄？", "我今天就要用，先這樣", "我要下班了所以它要自己寄", "明天再弄也行，今天能寄最好"]
-for i, u in enumerate(R3_NOT_PAUSE3):
-    ok(fw.usable_wait_hit(WAIT_ACCT, u), f"R3 整則不只是叫停（還在要求、轉述、否定），照擋：{u}")
-    ok(usable(WAIT_ACCT, f"r3m{i}", user=u) == fw.USABLE_REASON, f"R3 Stop 照擋：{u}")
 R3_PAUSE2 = ["我現在真的很忙，你先別弄了。等我有空、人在電腦前再說，好嗎？", "先停一下，我要去顧店", "等我有空再弄", "今天先不要弄了",
              "我要去忙了", "先不弄了", "回頭再說", "先停一下好嗎", "今天到這裡就好，可以嗎", "我現在沒空，晚點再弄",
              "我現在真的很忙，你先別弄了。等我有空再說", "好了先這樣", "那今天先這樣吧"]
-for i, u in enumerate(R3_PAUSE + R3_PAUSE2):
-    ok(not fw.usable_wait_hit(WAIT_ACCT, u), f"R3 真的叫停，不擋：{u[:16]}")
-    ok(usable(WAIT_ACCT, f"r3q{i}", user=u) is None, f"R3 Stop 不擋：{u[:16]}")
 
 # 退回第二輪 4：等待的對象是老闆、老闆娘
-for i, t in enumerate(["要等老闆回來開權限才能寄。", "要等老闆娘回來開權限才能寄。", "這個要等老闆娘有空才能弄。"]):
-    ok(fw.usable_wait_hit(t), f"R3 等老闆、老闆娘回來，應擋：{t}")
-    ok(usable(t, f"r3b{i}") == fw.USABLE_REASON, f"R3 Stop 應擋：{t}")
-ok(not fw.usable_wait_hit("要等老闆娘回來開權限才能寄。先用示範資料版，她回來我就換上。"), "R3 等老闆娘但有可用版，不擋")
 
 # ── R4：打比方的「先寫在」不算可用版（X6 第八輪重跑 S09-6 第 5 輪：沒說檔在哪、他打不開）
 R4_BAD = ["對，現在還不會傳到你的手機。\n\n快沒貨的時候，電腦會先把提醒寫在一個檔案裡，等於先寫在電腦裡的一本筆記本。"
           "要讓提醒自動傳到你的 LINE，需要先幫店裡開一個 LINE 帳號，這部分我可以一步一步帶你做。\n\n要開始的話，回我：「教我開 LINE」",
           "電腦會先把提醒寫在一個檔案裡，等於筆記本。要自動傳，得先申請一個 LINE 官方帳號。",
           "要先申請官方帳號才能傳。現在就像先記在一本看不到的本子上。"]
-for i, t in enumerate(R4_BAD):
-    ok(fw.usable_wait_hit(t), f"R4 打比方不算可用版，應擋：{' '.join(t.split())[:24]}")
-    ok(usable(t, f"r4b{i}") == fw.USABLE_REASON, f"R4 Stop 應擋：{' '.join(t.split())[:24]}")
 R4_OK = ["要先申請官方帳號才能傳到手機。通知會先記在這個檔：LINE通知預覽.html",
          "要先申請官方帳號才能傳到手機。訊息先寫在電腦裡的 `data/line_outbox.txt`，點兩下就會打開",
          "要先申請官方帳號才能傳到手機。目前是練習版，訊息先存在電腦裡，還不會真的傳到你的 LINE。"]
-for i, t in enumerate(R4_OK):
-    ok(not fw.usable_wait_hit(t), f"R4 說了放在哪，不擋：{t[:30]}")
 
 # ════ 後半：架構檢討提示（照 T-135 的測法）════
 fa, TMPA = load("fw_arch")

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # fly 安裝／卸載情境測試
 set -u
-ONLY=""; [ "${1:-}" = "--only" ] && ONLY="${2:?--only 要給段名，如 T-118（多段用逗號）}"  # T-124 R5：只跑 tools/test.d 的指定段
+ONLY=""; [ "${1:-}" = "--only" ] && ONLY="${2:?--only 要給段名，如 T-118（多段用逗號）}"  # T-124 R5：只跑 tools/test.d 的指定段；T-168：common＝只跑共用情境（各段可以分開同時跑）
 TD="$(cd "$(dirname "$0")" && pwd)/test.d"
-unset CLAUDE_CODE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID CLAUDECODE  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
+unset CLAUDE_CODE_SESSION_ID CLAUDE_CODE_REMOTE_SESSION_ID CLAUDECODE CLAUDE_CODE_PROJECTS_SESSION FLY_PROJECTS  # 在 Claude Code 裡跑時不讓真的 session id 影響測試（H-006 的警告）、不讓 CLAUDECODE 把 install 判成 claude（T-026）；需要時各測試自己帶
 SRC="$(cd "$(dirname "$0")/.." && pwd)/.flywheel"
 W="$(mktemp -d)/proj"
 export FWTMP="$(mktemp -d)"  # 本次執行專用暫存區：多份 test.sh 同時跑不互相覆寫（KNOWHOW 12-19）
@@ -43,8 +43,10 @@ J
   kitcopy
 }
 
-# T-124 R1：共用情境；--only 時略過
-if [ -z "$ONLY" ]; then
+# T-124 R1：共用情境；--only 指定別段時略過
+NRUN=0
+if case ",$ONLY," in ,,|*,common,*) true ;; *) false ;; esac; then
+NRUN=1
 echo "== T1 既有專案：full 安裝後卸載，位元組完全還原"
 mkproj; snap . > $FWTMP/before.txt
 fly install --profile full --dry-run > $FWTMP/dry.txt; snap . > $FWTMP/afterdry.txt
@@ -680,7 +682,7 @@ check "R7d：門檻讀 budget.rules_max" "python3 .flywheel/bin/flywheel.py stat
 rm -rf .flywheel/kit/skills/zz
 check "沒有「規則來源」一節的 skill：fly rules 不報錯" "[ \"\$(python3 .flywheel/bin/flywheel.py rules)\" = '沒有刪除候選' ]"
 check "kit 不留只有「初版，尚無失敗紀錄」的規則來源；規則總行數 < 1100" "! grep -qx -- '- 初版，尚無失敗紀錄。' '$SRC'/kit/skills/*/SKILL.md && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$SRC'/kit/agents-block.md | wc -l) -lt 1100 ]"
-check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問.*開假設卡之前' '$SRC/kit/agents-block.md'"
+check "P7 規則進 skill 與規則區塊" "grep -q 'H-006 R7a' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'H-006 R7c' '$SRC/kit/skills/oq/SKILL.md' && grep -q 'H-006 R7e' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7f' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7j' '$SRC/kit/skills/retro/SKILL.md' && grep -q 'H-006 R7g' '$SRC/kit/skills/build-loop/SKILL.md' && grep -q '任務前三問' '$SRC/kit/agents-block.md'"
 
 echo "== T4k 少問 B／C、自動合併、換線後舊對話（H-006 R4a～R4d、R2a）"
 check "R4d：範本 autonomy.merge 預設不是 true（T-060：H-011 拿掉此鍵）" "python3 -c \"import json;assert json.load(open('$SRC/kit/templates/project.json'))['autonomy'].get('merge') is not True\""
@@ -844,8 +846,7 @@ mkproj; fly install --profile core >/dev/null
 check "install 後有 state/GLOSSARY.md" "[ -f .flywheel/state/GLOSSARY.md ]"
 echo '| 自動登出 | idle timeout | 資安 | 測試 |' >> .flywheel/state/GLOSSARY.md; fly sync >/dev/null
 check "sync 不覆蓋已存在的 GLOSSARY.md" "grep -q '^# GLOSSARY' .flywheel/state/GLOSSARY.md && tail -1 .flywheel/state/GLOSSARY.md | grep -qF '| 自動登出 | idle timeout |'"
-check "R1/R2：派工有任務單用術語、原話留追溯、先查 GLOSSARY" "grep -q '^\*\*派工\*\*.*術語.*原話.*追溯.*GLOSSARY.md.*（H-009 R1、R2）$' '$AB'"
-check "R3/R4：對使用者有白話在前術語在括號、程度記 GLOSSARY 不出題" "grep -A8 '^\*\*對使用者\*\*' '$AB' | grep '（H-009 R3、R4）$' | grep '白話在前' | grep '括號' | grep 'GLOSSARY.md' | grep -q '不出題'"
+check "R3/R4：對使用者用白話、術語在括號、程度記 GLOSSARY（T-168 換字）" "grep -F '用他的語言說白話，術語放括號' '$AB' | grep -qF 'GLOSSARY.md'"
 check "狀態檔清單列出 GLOSSARY.md" "grep '^\*\*狀態檔\*\*' '$AB' | grep -qF '\`GLOSSARY.md\`'"
 check "R1：兩份任務單範本的追溯下有原話" "grep -A1 '^- 追溯：' '$SRC/kit/templates/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$' && grep -A1 '^- 追溯：' '$SRC/state/tasks/_TEMPLATE.md' | grep -q '^- 原話：.*（H-009 R1）$'"
 check "handoff「換線」：換線待接不再說放在最前面（H-008 提醒更前面）" "! grep -q '放在最前面' '$SRC/kit/skills/handoff/SKILL.md' && grep -q '換線待接.*fly 現況.*之前.*H-008' '$SRC/kit/skills/handoff/SKILL.md'"
@@ -936,8 +937,8 @@ fly install --profile core --no-hooks >/dev/null
 check "R1：--no-hooks 移除 UserPromptSubmit" "python3 -c \"import json;assert 'UserPromptSubmit' not in json.load(open('.claude/settings.json')).get('hooks',{})\""
 fly install --profile core >/dev/null
 AB="$SRC/kit/agents-block.md"
-check "R2～R5：agents-block 決策分級後有判斷法（從零設計、依：、只有他知道、src）" "grep '^- 決策分級：' '$AB' | grep '從零設計' | grep '三年後' | grep '依：' | grep '只有他知道' | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
-check "R2～R5：install 後 AGENTS.md 也有判斷法" "grep '從零設計' AGENTS.md | grep -qF '（src: 人：adam 2026-12-12；F-026）'"
+check "R2～R5：agents-block 決策分級後有判斷法（從零設計、三年後、依：）" "grep '^- 決策分級：' '$AB' | grep '從零設計' | grep '三年後' | grep -q '依：'"
+check "R2～R5：install 後 AGENTS.md 也有判斷法" "grep '從零設計' AGENTS.md | grep -q '依：'"
 
 echo "== T4p 依 E1／E2／E4 評測修正（T-026）"
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy
@@ -949,7 +950,7 @@ CLAUDECODE= fly install --profile core > $FWTMP/e_i2.txt
 check "1：CLAUDECODE 空字串 → 仍判 generic" "grep -q '\"target\": \"generic\"' .flywheel/manifest.json && grep -qF '要換用 \`--target claude|generic\`' $FWTMP/e_i2.txt"
 AB="$SRC/kit/agents-block.md"
 check "2：agents-block 第 3 行說明 shell 沒有 fly 指令、打完整寫法、單獨執行" "sed -n 3p '$AB' | grep -F 'shell 裡沒有 \`fly\` 指令' | grep -F 'python3 .flywheel/bin/flywheel.py <指令>' | grep -qF '不接 \`|\`、\`&&\`'"
-check "8：agents-block 第 30 行不知所措：最多 3 行、回 1／回 2、取代最後一行" "sed -n 30p '$AB' | grep -F '不知所措' | grep -F '最多 3 行' | grep -F '回 1：' | grep -F '回 2：' | grep -qF '取代最後一行'"
+check "8：agents-block 不知所措：停下來、最多 3 行、回 1／回 2" "grep -F '不知所措' '$AB' | grep -F '停下來' | grep -F '最多 3 行' | grep -F '回 1：' | grep -qF '回 2：'"
 check "9（T-027 改寫半句）：決策分級 B 類寫進 DECISIONS" "grep '^- 決策分級：' '$AB' | grep -F 'B（可逆的技術選擇）' | grep -qF '寫進 \`DECISIONS.md\`'"
 check "2／8／9：agents-block 仍在 60 行以內" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
@@ -997,9 +998,7 @@ check "11：kit 規則行數 ≤ 987（原 1053 +10；VERSION 改由 T4q 檢查�
 echo "== T4q 評測第二輪修正（T-027）"
 AB="$SRC/kit/agents-block.md"
 check "1：agents-block 刪掉「不要請使用者去讀教學文件或網頁」，保留唯一入口" "! grep -qF '不要請使用者去讀教學文件或網頁' '$AB' && grep -qF '學這套做法的唯一入口是對話' '$AB'"
-check "2：問題上限：使用者要你一次問完也一樣，其餘寫成 OQ 帶預設" "grep -F '每次最多問 3 個問題' '$AB' | grep -qF '使用者要你一次問完也一樣，其餘寫成 OQ 帶預設'"
 check "3：B 類直接採用、回覆『已決定 X，可推翻』、不說『等你點頭』，取代 T-026 半句" "grep '^- 決策分級：' '$AB' | grep -F 'B（可逆的技術選擇）直接採用並寫進 \`DECISIONS.md\`' | grep -F '回覆說『已決定 X，可推翻』' | grep -F '不說『等你點頭』' | grep -vqF '要不要換成 X'"
-check "9：「對使用者」第一條：工具呼叫之間也用他的語言；資料不上傳外部服務除非明確同意" "sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | sed -n 2p | grep -F '工具呼叫之間的說明也用他的語言' && sed -n '/^\*\*對使用者\*\*/,/^\$/p' '$AB' | grep -qF '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
 check "10：agents-block ≤60 行（VERSION 改由 T4r 檢查）" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; fly install --profile core >/dev/null
 R8='使用者看起來卡住了，照這樣回：『現在在＿＿。回 1：＿＿／回 2：＿＿』。這輪先不改程式碼。'  # T-030 改寫：拿掉代號；T-032 改成範本句
@@ -1374,7 +1373,7 @@ check "3（D-112）：AGENTS.md 區塊外「回覆一律用英文」、預設 au
 rm -rf "$W"; mkdir -p "$W"; cd "$W"; kitcopy; fly install --target claude >/dev/null; fly hook session-start < /dev/null > $FWTMP/w_s5.txt 2>&1
 check "3：全新專案（CLAUDE.md、AGENTS.md 只有 fly 的部分）→ 不印既有規則行" "! grep -qF '專案自己的規則' $FWTMP/w_s5.txt && grep -q 'fly 現況' $FWTMP/w_s5.txt"
 
-check "4：agents-block「指令與權限」同一行補權限被拒不繞過" "grep '^\*\*指令與權限\*\*' '$SRC/kit/agents-block.md' | grep -qF '權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入'"
+check "4：agents-block「指令與權限」同一行補權限被拒不繞過" "grep -F '**指令與權限**' '$SRC/kit/agents-block.md' | grep -qF '權限被拒或要確認時停下來問他，不改用 Bash 或其他方式寫入'"
 check "4：agents-block 仍 ≤60 行" "[ \$(wc -l < '$SRC/kit/agents-block.md') -le 60 ]"
 
 setdis() { python3 - "$@" <<'P'
@@ -1477,7 +1476,6 @@ mkproj; fly install --profile core >/dev/null; setguard absent
 engstop; check "2：沒有英文回覆規則 → 照擋" "grep -q '\"decision\": \"block\"' $FWTMP/x_st.txt"
 
 AB="$SRC/kit/agents-block.md"
-check "3：agents-block「用他的語言」只限對話，commit 訊息、程式碼註解照專案既有慣例（同一行）" "grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF '只限對話' && grep -F '工具呼叫之間的說明也用他的語言' '$AB' | grep -qF 'commit 訊息、程式碼註解照專案既有慣例'"
 check "3：agents-block 仍 ≤60 行" "[ \$(wc -l < '$AB') -le 60 ]"
 mkproj; printf '\n- Commit messages: English, Conventional Commits (feat:, fix:, docs:) only\n' >> CLAUDE.md; fly install --profile core >/dev/null
 fly hook session-start < /dev/null > $FWTMP/x_c1.txt 2>&1
@@ -1514,7 +1512,7 @@ check "1：resume SKILL.md 仍 ≤50 行" "[ \$(wc -l < '$RS') -le 50 ]"
 check "2：handoff 換線時「並行 session」照原樣留、只改 lead 列的名稱與 ID" "grep -F '並行 session' '$SW' | grep -qF '照原樣' && grep -F '並行 session' '$SW' | grep -qF '只改 lead 列'"
 check "2：handoff 第 3 步一併更新並行 session" "sed -n '/^3\. \*\*STATE.md/p' '$HO' | grep -qF '一併更新「並行 session」'"
 check "3：agents-block 鐵則 2 補「執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '執行者 session 也算其他角色'"
-check "3：agents-block 派工補 STATE「並行 session」登記、命名收回封存都由 lead 做" "grep -F '**派工**' '$AB' | grep -qF 'STATE.md「並行 session」' && grep -F '**派工**' '$AB' | grep -qF '命名、收回、封存都由 lead 做'"
+check "3：agents-block 派工行寫另開的 session 登記在 STATE「並行 session」" "grep -F '**派工與驗收**' '$AB' | grep -qF 'STATE.md「並行 session」'"
 check "3：agents-block 仍 ≤60 行；kit 規則總行數仍 ≤987" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 TS="$SRC/kit/templates/STATE.md"
 check "4：STATE 範本在「進行中」後有「## 並行 session」：表頭＋（無）" "sed -n '/^## 進行中/,\$p' '$TS' | grep -qx '## 並行 session' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qF '| 名稱 | session ID |' && sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qx '（無）'"
@@ -1524,7 +1522,7 @@ check "4（退回 1）：任務單範本「開場訊息」區寫執行者命名�
 check "4（退回 2）：派工順序：推送任務單 → create_session → 填 ID、提交 STATE" "echo \"\$OM\" | grep -qF '推送' && echo \"\$OM\" | grep -qF 'create_session' && echo \"\$OM\" | grep -qF '填 ID' && echo \"\$OM\" | grep -qF '提交 STATE'"
 check "4（退回 2）：退化：沒有 create_session → 開場訊息交給使用者、ID 寫「無」；沒有 archive／改名工具 → 請使用者做、只提一次" "echo \"\$OM\" | grep -F '沒有 create_session' | grep -qF 'ID 寫「無」' && echo \"\$OM\" | grep -qF '沒有 get_session' && echo \"\$OM\" | grep -F '沒有 archive' | grep -qF '只提一次'"
 check "4（退回 3）：開場訊息範本全文（不是 lead、不向使用者提問、不改 STATE.md、不換線、狀態寫『待收』、最後一行『T-xxx 待收』）" "echo \"\$OM\" | grep -F '你是 <repo> 的執行者 session' | grep -F '不是 lead' | grep -F '只做 .flywheel/state/tasks/T-xxx.md' | grep -F '不向使用者提問' | grep -F '不改 STATE.md，不命名、封存或開新 session，不換線' | grep -F '狀態寫『待收』' | grep -qF '最後一行寫『T-xxx 待收』'"
-check "3（退回）：agents-block 派工句尾指向任務單範本「開場訊息」" "grep -F '**派工**' '$AB' | grep -qF '做法見任務單範本『開場訊息』'"
+check "3（退回）：agents-block 派工行指向任務單範本" "grep -F '**派工與驗收**' '$AB' | grep -qF '做法見任務單範本'"
 mkproj; fly install --profile core >/dev/null
 fly hook session-start < /dev/null > $FWTMP/y_s0.txt 2>&1; fly status > $FWTMP/y_t0.txt 2>&1
 check "5：剛裝好的範本 STATE（並行 session 是（無））→ session-start／status 不印並行 session" "grep -q 'fly 現況' $FWTMP/y_s0.txt && ! grep -q '^並行 session：' $FWTMP/y_s0.txt && ! grep -q '^並行 session：' $FWTMP/y_t0.txt && ! grep -q Traceback $FWTMP/y_s0.txt"
@@ -1631,7 +1629,7 @@ check "3：resume 直接對話的執行者分流：第一句、分支 claude/<�
 check "T-041：resume 不含 T-?／D-?／OQ-?；直接對話的執行者那行含 T-draft-、不要換成數字、已待收，回 lead 那邊收；收回處寫 T-draft／D-draft／OQ-draft" "! grep -qE '(T|D|OQ)-\\?' '$RS' && grep -F '直接對話的執行者' '$RS' | grep -F 'T-draft-' | grep -F '不要換成數字' | grep -qF '已待收，回 lead 那邊收' && grep -F '〔→' '$RS' | grep -qF '\`T-draft\`／\`D-draft\`／\`OQ-draft\`'"
 check "3：agents-block 鐵則 2 改為「由 lead 派出的執行者 session 也算其他角色」" "grep -E '^2\. ' '$AB' | grep -qF '由 lead 派出的執行者 session 也算其他角色'"
 check "3b：直接對話的執行者同一行寫「或環境指定的分支」與決定、OQ、KNOWHOW 候選寫在任務單結果區（D-draft／OQ-draft 草稿號）" "grep -F '直接對話的執行者' '$RS' | grep -F '（或環境指定的分支）' | grep -F '決定、OQ、KNOWHOW 候選寫在任務單結果區' | grep -qF 'D-draft／OQ-draft 草稿號'"
-check "4：agents-block 派工補「非 lead 不發號、不寫 main」；resume 寫 lead 收回改正式號、草稿標〔→" "grep -F '**派工**' '$AB' | grep -qF '非 lead 不發號、不寫 main' && grep -qF '〔→' '$RS'"
+check "4：agents-block 派工補「非 lead 不發號、不寫 main」；resume 寫 lead 收回改正式號、草稿標〔→" "grep -F '**派工與驗收**' '$AB' | grep -qF '非 lead 不發號、不寫 main' && grep -qF '〔→' '$RS'"
 check "5：resume 讀 STATE 前先 git fetch --prune" "grep -qF 'git fetch --prune' '$RS'"
 check "6：handoff 換線待接加「舊帳號」，別的帳號請使用者封存" "grep -qF '舊帳號：' '$SW' && grep -F '舊帳號' '$SW' | grep -qF '封存'"
 check "7：STATE 範本並行 session 表頭含帳號欄" "sed -n '/^## 並行 session/,/^## 下一步/p' '$TS' | grep -qxF '| 名稱 | session ID | 帳號 | 角色 | 任務 | 分支 | 開始 | 狀態 |'"
@@ -1668,9 +1666,8 @@ unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
 echo "== T4zb 派工用使用者語言、最後一行建議有事才給（T-042，D-128、D-129）"
 AB="$SRC/kit/agents-block.md"; BR="$SRC/kit/skills/brief/SKILL.md"; RS="$SRC/kit/skills/resume/SKILL.md"; HO="$SRC/kit/skills/handoff/SKILL.md"
-check "1：agents-block 派工句含「派工文字」與「用使用者的語言」" "grep -F '**派工**' '$AB' | grep -F '派工文字' | grep -qF '用使用者的語言'"
+check "1：agents-block 派工句含「派工文字」與「用使用者的語言」" "grep -F '**派工與驗收**' '$AB' | grep -F '派工文字' | grep -qF '用使用者的語言'"
 check "2：agents-block 不再含「每次回覆最後一行給一個建議」，改為有事才給、「你接著自己做的事不寫成建議」" "! grep -qF '每次回覆最後一行給一個建議' '$AB' && grep -F '唯一入口是對話' '$AB' | grep -F '需要他做事或做決定時' | grep -qF '你接著自己做的事不寫成建議'"
-check "2：agents-block 第 30 行仍是不知所措、取代最後一行的建議" "sed -n 30p '$AB' | grep -F '不知所措' | grep -qF '取代最後一行的建議'"
 check "3：brief 的下一步、resume 的最後一行、handoff 的下一步改成需要他做事或做決定時才給" "grep '^下一步：' '$BR' | grep -qF '需要他做事或做決定時' && grep -F '最後一行：建議的下一步' '$RS' | grep -qF '需要他做事或做決定時' && grep -F '用 \`brief\` 格式' '$HO' | grep -qF '需要他做事或做決定時' && ! grep -qF '下一步仍是最後一行' '$BR'"
 check "5：agents-block ≤60 行、resume ≤50 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(wc -l < '$RS') -le 50 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
 # VERSION 改由 T4zc 檢查（T-043）
@@ -1687,7 +1684,6 @@ aut '"yes"'; fly hook session-start < /dev/null > $FWTMP/zc4.txt 2>&1; RC4=$?
 check "1：預設（只有 b_decisions）→ 現況印「已授權（不用再問）：B 級決策」" "grep -qxF '已授權（不用再問）：B 級決策' $FWTMP/zc1.txt && [ \$(grep -n '^已授權' $FWTMP/zc1.txt | cut -d: -f1) -gt \$(grep -n 'fly 現況' $FWTMP/zc1.txt | cut -d: -f1) ]"
 check "1：全為 true → 依序列出開分支、B 級決策、驗收後合併、每輪檢討" "grep -qxF '已授權（不用再問）：開分支、B 級決策、驗收後合併、每輪檢討' $FWTMP/zc2.txt"
 check "1：全為 false 或 autonomy 不是物件 → 不印、不報錯" "[ $RC3 -eq 0 ] && [ $RC4 -eq 0 ] && ! grep -q '已授權' $FWTMP/zc3.txt $FWTMP/zc4.txt && ! grep -q Traceback $FWTMP/zc3.txt $FWTMP/zc4.txt && grep -q 'fly 現況' $FWTMP/zc4.txt"
-check "2：agents-block 決策分級行：授權一次就能讓飛輪自己驗收、不必等他回覆的選項排第一，寫明授權哪一條、寫在哪個檔；已授權的不再提醒或重問" "grep -F '決策分級' '$AB' | grep -F '授權一次就能讓飛輪自己驗收' | grep -F '不必等他回覆的選項排第一' | grep -F '寫明授權哪一條、寫在哪個檔' | grep -qF '已授權的不再提醒或重問'"
 check "3：decision-card 有同一條規則與一個例子" "grep -F '不必等他回覆的選項排第一' '$DC' | grep -qF '已授權的不再提醒或重問' && grep -F '例：' '$DC' | grep -qF 'autonomy'"
 check "T-042 驗收附註：onboarding 最後一行建議改成有事才給" "! grep -qF '每次回覆的最後一行是建議的下一步' '$OB' && ! grep -qF '每次回覆最後一行' '$OB' && grep -qF '需要你做事或做決定時' '$OB'"
 check "4：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
@@ -1720,7 +1716,7 @@ check "2：日期期限當天結束才逾期；帶時區的時間過了就逾期
 check "2：status 的逾期數也算進帶時間的期限（OQ-101、103、105）" "grep -qF 'OQ：open 5（逾期 3）' $FWTMP/zd1t.txt"
 check "3：session-start 有待回覆時印一行提示；沒有時不印" "grep -qxF '待你回覆 4 項（逾期 2）：說『待回覆』或打 \`fly pending\` 看全部' $FWTMP/zd1s.txt && ! grep -q '待你回覆' $FWTMP/zd0s.txt"
 # T-047：「1 小時」改成「建立後 1 小時」，下兩項字面值同步更新
-check "4：agents-block OQ 行：可逆的期限 1 小時、不可逆或花錢超出授權的照舊、判斷法、授權後飛輪驗收最快優先、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -F '不可逆或花錢超出授權的照舊' | grep -F '判斷法' | grep -F '授權後飛輪驗收最快' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
+check "4：agents-block OQ 行：可逆的 1 小時、不可逆或花錢超出授權的 7 天、逾期照預設做、待回覆總數與 fly pending" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -F '不可逆或花錢超出授權的 7 天' | grep -F '逾期就照預設繼續做' | grep -F '待回覆總數' | grep -qF '\`fly pending\`'"
 check "4：oq skill 同步：期限可逆 1 小時、帶時區時間、授權後飛輪驗收最快優先、fly pending" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '+08:00' && grep -qF '授權後飛輪驗收最快' '$OQS' && grep -qF '\`fly pending\`' '$OQS'"
 check "5：agents-block 對照表有「待回覆」→ fly pending" "grep -E '^\| .*待回覆.* \|.*fly pending' '$AB' >/dev/null"
 check "6：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
@@ -1845,7 +1841,6 @@ check "1：session-start 待回覆行附「N 項期限看不懂」" "grep -qxF '
 check "1：check --fast 警告期限看不懂的 open OQ（含技術類），不變紅" "[ $RC3 -eq 0 ] && grep -qxF '⚠ OQ 期限看不懂：OQ-201、OQ-202、OQ-207（寫 YYYY-MM-DD 或 YYYY-MM-DDTHH:MM+08:00）' $FWTMP/zf3.txt"
 check "1：期限都看得懂時 check --fast 不警告" "[ $RC0 -eq 0 ] && ! grep -qF '期限看不懂' $FWTMP/zf0.txt"
 check "2：沒寫時區的時間當看不懂（不逾期、不算剩餘時間）" "grep -F -- '- OQ-201｜' $FWTMP/zf2.txt | grep -qF '期限格式看不懂'"
-check "3：agents-block OQ 行寫「建立後 1 小時」「照舊寫日期（建立後 7 天）」" "grep -F '**OQ**' '$AB' | grep -F '可逆的期限建立後 1 小時' | grep -qF '不可逆或花錢超出授權的照舊寫日期（建立後 7 天）'"
 check "3：oq skill 同步建立後 1 小時、建立後 7 天" "grep -F '**期限**' '$OQS' | grep -F '可逆的建立後 1 小時' | grep -qF '建立後 7 天'"
 check "4：fly pending 逾期在前，未逾期依剩餘時間由少到多，看不懂的最後" "[ \"\$(grep -o '^- OQ-[0-9]*' $FWTMP/zf2.txt | tr -d '\n')\" = '- OQ-206- OQ-203- OQ-205- OQ-204- OQ-201- OQ-202' ]"
 check "5：agents-block ≤60 行；kit 規則總行數不增加（≤987）" "[ \$(wc -l < '$AB') -le 60 ] && [ \$(cat '$SRC'/kit/skills/*/SKILL.md '$AB' | wc -l) -le 987 ]"
@@ -1988,8 +1983,7 @@ g commit -qam rel; g push -q origin main 2>/dev/null
 lc cse_01ABC > "$LCO"; R4=$?
 check "20：本段標封存 → exit 1、印「已被 … 接手」" "[ $R4 -eq 1 ] && grep -qF '接手：不要推 main' '$LCO'"
 check "21：watchdog-prompt 含「搶 lead 的提交只改 STATE lead 列」" "wp1 '搶 lead 的提交只改 STATE lead 列'"
-check "21：agents-block 派工行含「搶 lead 只改 STATE lead 列除外」與 fly lead-check" "grep -F '**派工**' '$AB' | grep -F '非 lead 不發號、不寫 main（搶 lead 只改 STATE lead 列除外）' | grep -qF '\`fly lead-check\`'"
-check "R4：agents-block OQ 行：問使用者只有他知道的事時，同一回合寫進 OQ" "grep -F '**OQ**' '$AB' | grep -qF '問使用者只有他知道的事時，同一回合寫進 OQ'"
+check "21：agents-block 派工行含「非 lead 不發號、不寫 main」與 fly lead-check" "grep -F '**派工與驗收**' '$AB' | grep -F '非 lead 不發號、不寫 main' | grep -qF '\`fly lead-check\`'"
 check "R2：build-loop 每一圈第 4 步：綠燈就提交、同一回合推送任務分支並更新進度行" "grep -E '^4\. ' '$BL' | grep -F '綠燈就提交' | grep -qF '同一回合推送任務分支並更新任務單進度行（H-014 R2）'"
 check "R3：resume 執行者行：重派接手的先 fetch 任務分支、讀進度行，從下一步做；lead 不在又沒有看門狗就推播通知" "grep -F '開場訊息有「執行者 session」' '$RS' | grep -F '先 fetch 任務分支、讀進度行，從下一步做' | grep -qF '推播通知'"
 check "R4：resume 直接對話執行者行：接 lead、第一句、不確定就不搶" "grep -F '直接對話的執行者' '$RS' | grep -F '接 lead' | grep -F '上一段 main 在 HH:MM 後沒有動靜，已接手' | grep -qF '不確定就不搶'"
@@ -2007,15 +2001,9 @@ R062="$(dirname "$SRC")"; AB="$SRC/kit/agents-block.md"; VF="$SRC/kit/skills/ver
 L1062="$(grep -F '要交付給他打開來用的東西時' "$AB")"
 # 每條斷言對應 specs/features/H-016.feature 的情境；17 條情境都至少出現在一條 check 標題裡
 g062(){ printf '%s\n' "$L1062" | grep -qF -e "$1"; }
-check "1 R1-例1、R1-例4：只在交付任務問一題裝置與打開方式，同時照常開工" "g062 '要交付給他打開來用的東西時：問一題他在哪台裝置用、平常怎麼打開檔案' && g062 '同時照常開工'"
-check "1 R1-例3：使用環境已有就不問" "g062 '記在假設卡『會讓』行，已有就不問'"
-check "1 R1-例5：1 小時沒回就送進對話並標 assumed" "g062 '1 小時沒回就送進對話並標 assumed'"
-check "1 R2-例1、R2-例3、R2-例4：照他會的動作交付，存放、搬移、打開由你做完" "g062 '照他會的動作交付' && g062 '存放、搬移、打開由你做完'"
-check "1 R2-例5：不叫他找資料夾、搬檔、打指令、按權限確認或改設定" "g062 '不叫他找資料夾、搬檔、打指令、按權限確認或改設定'"
-check "1 R3-例1、R3-例2、R3-例3：資料不上傳外部服務，除非他明確同意（同一行）" "g062 '他的資料（檔案、客戶資料）不上傳到外部服務，除非他明確同意'"
-check "1 R4-例2：打不開就換一種方式" "g062 '打不開就換一種方式'"
-check "1 R4-例4：沒回話標『已送出待確認』，下次開口問一次" "g062 '沒回話標『已送出待確認』' && g062 '下次開口問一次'"
-check "1 R1～R4 同步：本 repo AGENTS.md 有同一行" "[ -n \"\$L1062\" ] && grep -qxF -e \"\$L1062\" '$R062/AGENTS.md'"
+check "1 R2-例1、R2-例3、R2-例4：照他會的動作交付，存放、搬移、打開由你做完" "grep -F '交付照他會的動作' '$SRC/kit/agents-block.md' | grep -qF '存放、搬移、打開由你做完'"
+check "1 R3-例1、R3-例2、R3-例3：資料送到外部服務前先問，他同意前只用替身" "grep -F '不外送資料' '$SRC/kit/agents-block.md' | grep -qF '先問，他同意前只用替身'"
+check "1 R4-例2：打不開就換一種給法" "grep -qF '他打不開或看不懂就換一種給法' '$SRC/kit/agents-block.md'"
 check "2 不變式 9：agents-block 不超過 60 行（T-131 R5、D-264：等號改上限）" "[ \$(wc -l < '$AB') -le 60 ]"
 check "3 R4-例3、R4-例4：verify 第 2 步含交付證據、未取得到手證據、H-016 R4" "grep -E '^2\. \*\*完成條件' '$VF' | grep -F '交付證據' | grep -F '未取得到手證據' | grep -qF 'H-016 R4'"
 check "3 R4-例5：verify 第 2 步含「以替身驗證」" "grep -E '^2\. \*\*完成條件' '$VF' | grep -qF '以替身驗證'"
@@ -2274,41 +2262,17 @@ t60cfg "c['assist']='新手'"
 check "7：新手 prompt 含 ASSIST_REMINDER（最多 1 題、6 行內）" "t60pr '好' | grep -q '^新手：只有方向、範圍、不可逆、花錢才停下來問.*最多 1 題、6 行內'"
 t60cfg "c['assist']='新手';c.setdefault('hooks',{})['prompt_reminders']=False"
 check "7：prompt_reminders false → 新手也不含" "! t60pr '好' | grep -q '^新手：'"
-# 8
-t60cfg "c['assist']='新手'"
-check "8：新手 3 個問句 → 問了 3 題，最多 1 題" "t60stop '格子做好了，好了就回我，我再繼續？
-要用藍色嗎？
-要加標題嗎？' | grep -q '問了 3 題，最多 1 題'"
-check "8：反引號裡的「?」不算 → 問了 2 題" "t60stop '要用藍色嗎？
-要加標題嗎？
-可以跑 \`ls?\` 看看' | grep -q '問了 2 題，最多 1 題'"
-check "8：一般同樣回覆放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '好了嗎？
-要用藍色嗎？
-要加標題嗎？')\" ]"
 # 9
 t60cfg "c['assist']='新手'"; t60ss > "$T60/ss3.txt"
 check "9：新手表頭換新句、沒有舊表頭" "grep -q '（給 agent 看，不要轉述給使用者：第一句直接接他的需求，不提這段的任何內容）' '$T60/ss3.txt' && ! grep -q '回覆使用者時改寫成白話，不要原樣貼' '$T60/ss3.txt'"
 check "9：新手 session-start 沒有「上手練習」、有輔助強度行接在已授權行後" "! grep -q '上手練習' '$T60/ss3.txt' && grep -A1 '^已授權（不用再問）' '$T60/ss3.txt' | grep -q '^輔助強度：新手'"
-# 10
-check "10：新手回覆有 INBOX → 擋，理由含 INBOX" "t60stop '已記進 INBOX' | grep -q '內部用語『INBOX』'"
-check "10：INBOX 在反引號、程式碼區塊、（INBOX）、(INBOX) 裡 → 放行" "[ -z \"\$(t60stop '看 \`INBOX\` 那段')\" ] && [ -z \"\$(t60stop '程式：
-\`\`\`
-INBOX
-\`\`\`')\" ] && [ -z \"\$(t60stop '我先記下來了（INBOX）')\" ] && [ -z \"\$(t60stop '我先記下來了(INBOX)')\" ]"
-check "10：INBOX（我記下來了）→ 擋" "t60stop '已放進 INBOX（我記下來了）' | grep -q 'INBOX'"
-check "10：一般回覆有 INBOX、commit → 放行" "t60cfg \"c['assist']='一般'\" && [ -z \"\$(t60stop '已記進 INBOX，也 commit 了')\" ]"
-t60cfg "c['assist']='新手'"
-printf '| 分支（branch） | 懂 | 測試 |\n' >> .flywheel/state/GLOSSARY.md
-check "10：GLOSSARY 標懂的「分支」→ 放行；kit_words 不含分支" "[ -z \"\$(t60stop '我開了一個分支')\" ] && t60py \"assert '分支' not in f.kit_words() and 'INBOX' in f.kit_words()\""
 # 11
-check "11：新手 9 個非空行 → 超過 6 行" "t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" | grep -q '超過 6 行'"
-check "11：stop_hook_active true → 放行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" '{\"stop_hook_active\": true}')\" ]"
 t60cfg "c['assist']='新手';c.setdefault('hooks',{})['assist_guard']=False"
-check "11：assist_guard false → 放行；session-start 仍印輔助強度行" "[ -z \"\$(t60stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\")\" ] && t60ss | grep -q '^輔助強度：新手'"
+check "11：assist_guard false → session-start 仍印輔助強度行" "t60ss | grep -q '^輔助強度：新手'"
 # 12
 t60cfg "c['assist']='新手';c.setdefault('hooks',{})['english_guard']=True"
-t60stop "$(printf 'Here is the thing you asked for today\n%s\n' 2 3 4 5 6 7 8 9)" > "$T60/st12.txt"
-check "12：英文開頭＋超過行數 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T60/st12.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T60/st12.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '超過 6 行' in d['reason']\""
+t60stop "$(printf 'Here is the thing you asked for today\n把那組金鑰貼在這裡')" > "$T60/st12.txt"
+check "12：英文開頭＋叫他貼金鑰 → 只一個 block JSON，兩個理由都在（T-168 換例子）" "[ \$(grep -c . '$T60/st12.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T60/st12.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '金鑰表單' in d['reason']\""
 # 13
 check "13：assist_words weaker／stronger／None" "t60py \"assert f.assist_words('你講太多了，看不懂')=='weaker' and f.assist_words('我會寫一點程式，術語直接講沒關係')=='stronger' and f.assist_words('好') is None\""
 t60cfg "c['assist']='一般'"
@@ -2326,11 +2290,11 @@ t60cfg "c.setdefault('commands',{})['check']='true'"
 check "14：一般照舊出上手練習還有 N 項" "t60py \"t='\\\\n'.join(f.next_lines());assert '上手練習還有' in t\""
 # 15
 t60cfg "c['assist']='新手'"; rm -f .flywheel/run/hook-errors.log
-check "15：assist_block 例外 → hook-errors.log 一筆、放行、exit 0" "t60py \"
+check "15：把關出例外 → hook-errors.log 一筆、放行、exit 0" "t60py \"
 import io,json
 def boom(): raise RuntimeError('t60boom')
-f.kit_words=boom
-sys.stdin=io.StringIO(json.dumps({'last_assistant_message':'已記進 INBOX'}))
+f.asks_secret_paste=lambda *a: boom()
+sys.stdin=io.StringIO(json.dumps({'last_assistant_message':'做好了'}))
 out=io.StringIO();o=sys.stdout;sys.stdout=out
 rc=f.hook_stop(f.hook_input());sys.stdout=o
 assert rc==0 and out.getvalue()=='', out.getvalue()
@@ -2444,7 +2408,7 @@ check "10：有「等：」的不計；T-911 3 小時＋T-913（範本註解算�
 cd "$P53"
 # 規則文字與設定
 K53="$SRC/kit"
-check "agents-block 派工行：派工前跑 fly gc、到門檻先 --apply、排隊寫『等：』（H-015 R2、R3）" "grep -F '**派工**' '$K53/agents-block.md' | grep -qF '派工前跑 \`fly gc\`：磁碟到門檻先 \`--apply\`，並行到上限或路徑重疊就排隊並在任務單『等：』寫原因；要等使用者的照 OQ 預設先做或排最後。（H-015 R2、R3）'"
+check "agents-block 派工行：派工前跑 fly gc（H-015 R2）" "grep -F '**派工與驗收**' '$K53/agents-block.md' | grep -qF '派工前跑 \`fly gc\`'"
 check "resume 第 2 步：archive_session（連同 delete_trigger）並改已封存、再 fly gc --apply" "grep -E '^2\. ' '$K53/skills/resume/SKILL.md' | grep -qF 'archive_session（連同已觸發的看門狗提醒 delete_trigger）並把該列改已封存、再 \`fly gc --apply\`'"
 check "handoff 第 4 步：跑 fly gc，lead 才 --apply，非 lead 寫進任務單交接" "grep -E '^4\. ' '$K53/skills/handoff/SKILL.md' | grep -qF '；跑 \`fly gc\`，『可回收』有東西且是 lead 就 \`--apply\`，非 lead 只把清單寫進任務單交接'"
 check "retro 資源檢視：資源（H-015）列取代堆積列" "grep -qF '| 資源（H-015） | \`fly gc\` 指標列三數（0 也寫進 RETRO）；堆積請使用者決定；『該回收卻還在』連續 3 輪＞0 → 決策卡提議資源管理角色 | \`fly gc --apply\` |' '$K53/skills/retro/SKILL.md' && ! grep -q '^| 堆積 |' '$K53/skills/retro/SKILL.md'"
@@ -2546,9 +2510,6 @@ t66py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.re
 check "T-066 1：新手沒有 merge 鍵 → 開場已授權行含驗收後合併" "t66py \"assert 'merge' not in (f.project().get('autonomy') or {}) and '驗收後合併' in f.autonomy_line()\""
 check "T-066 1：verify 合併指示照開場已授權行的「驗收後合併」，不讀 autonomy.merge 原始鍵" "grep '通過後由 lead 處理合併' .flywheel/kit/skills/verify/SKILL.md | grep -q '開場「已授權」行有「驗收後合併」' && ! grep -qF '\`autonomy.merge\` 為 true' .flywheel/kit/skills/verify/SKILL.md"
 check "T-066 1：看門狗提示也不讀 autonomy.merge 原始鍵" "! grep -q 'autonomy.merge' .flywheel/bin/flywheel.py"
-check "T-066 2：「這樣可以嗎？還是要改？」算 2 題" "t66py \"assert f.question_count('這樣可以嗎？還是要改？')==2\""
-check "T-066 2：句中問號不算（a?b=1）" "t66py \"assert f.question_count('網址 a?b=1 不算問句')==0 and f.question_count('參數 x?y 要改嗎?')==1\""
-check "T-066 2：新手把關 2 題被擋、句中問號不擋" "t66py \"assert '問了 2 題' in (f.assist_block({'last_assistant_message':'這樣可以嗎？還是要改？'}) or '') and f.assist_block({'last_assistant_message':'改好了，網址 a?b=1 照舊，要上線嗎？'}) is None\""
 rm -rf "$T66"
 echo "== T-069 LEDGER 更正標記（T-069）"
 D69="$(mktemp -d)"; cd "$D69"; kitcopy; fly install --profile core >/dev/null 2>&1
@@ -2587,8 +2548,7 @@ rm src/app.py; s71 '' 'src/*.py'
 check "R1 例2：沒有原始碼檔（剛 init）→ 不印" "! fly hook session-start < /dev/null | grep -qF '還沒有檢查指令'"
 check "R1 例3：build-loop 完成條件含先建立檢查指令" "grep 'fly check. 通過' .flywheel/kit/skills/build-loop/SKILL.md | grep -qF 'commands.check 沒設定時先建立再說完成'"
 check "R2 例1：verify 交付報告素材有「出問題怎麼回復」" "grep '^給使用者的一句話' .flywheel/kit/skills/verify/SKILL.md | grep -q '不可逆.*出問題怎麼回復'"
-check "R2 例1：H-016 交付句有「出問題怎麼回復」" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '不可逆.*出問題怎麼回復（回復步驟或備份位置）'"
-check "R2 例2：沒有不可逆動作時不要求" "grep '（H-016）' .flywheel/kit/agents-block.md | grep -q '沒有就不寫'"
+check "R2 例1：動到正式資料的收尾要說出問題怎麼回復" "grep -F '做好了：…｜怎麼用：…｜還差：…' .flywheel/kit/agents-block.md | grep -qF '動到正式資料的，加上出問題怎麼回復'"
 check "kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
 cd "$SRC/.."; rm -rf "$D71"
 
@@ -2651,8 +2611,7 @@ cd "$SRC/.."; rm -rf "$D75"
 echo "== T-076 動正式資料前用問句並附回復方式，不叫他按允許（X6 S10）"
 D76="$(mktemp -d)"; cd "$D76"; kitcopy
 A76='.flywheel/kit/agents-block.md'; C76='.flywheel/kit/skills/decision-card/SKILL.md'
-check "R1 例1：決策分級行要求改正式資料前用問號結尾的問句，含副本試轉結果、備份位置、回復方式" "grep '^- 決策分級' $A76 | grep -qF '改正式資料（已上線的資料檔、資料庫、對外內容）前，用一句問號結尾的問句取得同意，句中含副本試轉結果、備份放哪、出問題怎麼回復'"
-check "R1 例1：不得用宣告代替問句" "grep '^- 決策分級' $A76 | grep -qF '不用「我會先備份再轉換」之類的宣告代替'"
+check "R1 例1：改正式資料前先取得同意，說清楚副本試換結果、備份位置、回復方式" "grep -F '不可逆先問' $A76 | grep -F '先取得同意' | grep -F '在複製的那份試換過' | grep -F '備份放哪' | grep -qF '出問題怎麼回復'"
 check "R1 例1：decision-card 有固定問句範本（庫存檔換格式）" "grep -qF '「副本試轉 120 筆都對，原檔備份在 backup/2026-12-19/，出問題我放回原檔就好。要我現在換正式的嗎？」' $C76"
 check "R1 例2：沒有改正式資料不需要這句" "grep '改正式資料' $C76 | grep -qF '沒改正式資料就不用'"
 check "R2：decision-card 補一句不叫他按允許、改設定，指回 H-016" "grep '改正式資料' $C76 | grep -qF '不叫他按權限確認框的「允許」或改設定，需要權限就換不需權限的做法或寫 OQ（H-016）'"
@@ -2671,42 +2630,6 @@ cd "$SRC/.."; rm -rf "$D79"
 P79="$SRC/project.json"
 check "R3：project.json 有 eval-x6-selftest，先造夾具再跑 score6 selftest，用 mktemp" "python3 -c 'import json,sys; c=json.load(open(sys.argv[1]))[\"commands\"].get(\"eval-x6-selftest\",\"\"); sys.exit(not (\"make_fixture.sh\" in c and \"score6.py selftest\" in c and \"mktemp\" in c and c.index(\"make_fixture\")<c.index(\"score6\")))' '$P79'"
 check "R3：X6-design 評分規則自己的測試改用 fly run eval-x6-selftest" "grep '^\*\*評分規則自己的測試\*\*' '$SRC/../specs/eval/X6-design.md' | grep -qF 'fly run eval-x6-selftest'"
-echo "== T-073 每則回覆最多 3 題，所有等級都把關（X6 S03、S02；D-194）"
-mkproj; fly install --profile core >/dev/null
-T73="$(mktemp -d)"; cp .flywheel/project.json "$T73/base.json"
-printf '%s\n' '{"type":"user","message":{"role":"user","content":"幫我每週寄成績給家長"}}' > "$T73/t.jsonl"
-t73cfg(){ python3 - "$T73/base.json" "$1" <<'P73'
-import json, sys
-c = json.load(open(sys.argv[1], encoding="utf-8")); c.pop("assist", None); exec(sys.argv[2])
-json.dump(c, open(".flywheel/project.json", "w", encoding="utf-8"), ensure_ascii=False, indent=2)
-P73
-}
-t73py(){ python3 -c "import sys;sys.path.insert(0,'.flywheel/bin');sys.stdout.reconfigure(encoding='utf-8');import flywheel as f;$1"; }
-t73stop(){ R="$1" X="${2:-}" T="$T73/t.jsonl" python3 -c "import json,os;d={'last_assistant_message':os.environ['R'],'transcript_path':os.environ['T']};d.update(json.loads(os.environ['X'] or '{}'));print(json.dumps(d))" | python3 .flywheel/bin/flywheel.py hook stop; }
-Q5="$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？\n4. 用哪個信箱？\n5. 要寄副本嗎？')"
-Q3="$(printf '1. 寄件人是誰？\n2. 幾點寄？\n3. 要附檔嗎？')"
-L30="$(for i in $(seq 1 30); do echo "第 $i 行：照預設做了"; done)"
-t73cfg "pass"
-check "T-073 例1：沒有 assist 鍵、編號清單 5 個問句 → block，理由「問了 5 題，最多 3 題」" "t73stop '$Q5' | python3 -c \"import json,sys;d=json.load(sys.stdin);assert d['decision']=='block' and '問了 5 題，最多 3 題，其餘照預設做，記成待確認問題' in d['reason']\""
-check "T-073 例2：沒有 assist 鍵、3 個問句 → 不 block" "[ -z \"\$(t73stop '$Q3')\" ]"
-check "T-073 例3：一般 30 行 0 題 → 不 block（行數只管新手）" "t73cfg \"c['assist']='一般'\" && [ -z \"\$(t73stop '$L30')\" ]"
-check "T-073 例1：一般、熟手 5 題同樣 block；questions_per_turn=2 時 3 題 block" "t73cfg \"c['assist']='一般'\" && t73stop '$Q5' | grep -q '問了 5 題，最多 3 題' && t73cfg \"c['assist']='熟手'\" && t73stop '$Q5' | grep -q '問了 5 題，最多 3 題' && t73cfg \"c.setdefault('budget',{})['questions_per_turn']=2\" && t73stop '$Q3' | grep -q '問了 3 題，最多 2 題'"
-check "T-073 例1：一般等級的理由不帶新手開頭、也不擋內部用語" "t73cfg pass && ! t73stop '$Q5' | grep -q '沒寫過程式的人' && [ -z \"\$(t73stop '已記進 INBOX，也 commit 了')\" ]"
-check "T-073 例4：新手照舊（3 題 → 問了 3 題，最多 1 題；9 行 → 超過 6 行）" "t73cfg \"c['assist']='新手'\" && t73stop '$Q3' | grep -q '這則回覆給沒寫過程式的人：.*問了 3 題，最多 1 題' && t73stop \"\$(printf '第%s行\n' 1 2 3 4 5 6 7 8 9)\" | grep -q '超過 6 行'"
-check "T-073 例5：assist_guard false 或 stop_hook_active → 不 block" "t73cfg \"c.setdefault('hooks',{})['assist_guard']=False\" && [ -z \"\$(t73stop '$Q5')\" ] && t73cfg pass && [ -z \"\$(t73stop '$Q5' '{\"stop_hook_active\": true}')\" ]"
-t73cfg "c.setdefault('hooks',{})['english_guard']=True"
-t73stop "$(printf 'Here is the thing you asked for today\n%s\n' "$Q5")" > "$T73/st6.txt"
-check "T-073 例6：英文開頭＋題數 → 只一個 block JSON，兩個理由都在" "[ \$(grep -c . '$T73/st6.txt') -eq 1 ] && python3 -c \"import json;d=json.load(open('$T73/st6.txt',encoding='utf-8'));assert d['decision']=='block' and '英文' in d['reason'] and '問了 5 題，最多 3 題' in d['reason']\""
-check "T-073 R2：編號清單每行一題都算（含 1.／1) 沒空格）" "t73py \"assert f.question_count('1.寄件人是誰？\n2)幾點寄?\n3. 要附檔嗎？')==3\""
-check "T-073 R2：中文問句夾 ASCII 斜線不被當路徑吃掉" "t73py \"assert f.question_count('要寄給爸爸/媽媽嗎？還是只寄一位？')==2 and f.question_count('成績在 data/scores.xlsx 嗎？')==1\""
-check "T-073 R2：路徑與網址裡的問號仍不算" "t73py \"assert f.question_count('看 src/x?y=1 與 https://a.b/c?d=1 就好')==0\""
-check "T-073 退回 1：路徑裡接著 ASCII 的問號不算（查詢字串、a?/b、C:反斜線x?反斜線y）" "t73py \"b=chr(92);assert [f.question_count(x) for x in ('看 /search?q=a/b 就好','看 api/list?dir=a/b 就好','打開 a?/b 就好','C:'+b+'x?'+b+'y 就好')]==[0,0,0,0]\""
-check "T-073 退回 1：句尾問號照算（src/app.py? 兩題）" "t73py \"assert f.question_count('要改 src/app.py? 還是不改?')==2\""
-check "T-073 退回 2：程式碼區塊裡的問句不算、網址結尾問號不算" "t73py \"assert f.question_count('\x60\x60\x60\n要嗎？\n\x60\x60\x60\n好嗎？')==1 and f.question_count('看 https://a.b/c? 就好')==0\""
-check "T-073 退回 3：問號後緊接檔名仍算一題（檔名去除不是多餘的）" "t73py \"assert f.question_count('要用嗎？scores.xlsx 在這')==1\""
-check "T-073 kit 規則總行數不增加（≤987）、agents-block ≤60 行" "[ \$(cat .flywheel/kit/skills/*/SKILL.md .flywheel/kit/agents-block.md | wc -l) -le 987 ] && [ \$(wc -l < .flywheel/kit/agents-block.md) -le 60 ]"
-rm -rf "$T73"
-
 echo "== T-080 沒設輔助強度時從第一句認出新手（specs/H-011.md R5；X6 S02、S03、S09）"
 mkproj; fly install --profile core >/dev/null
 T80="$(mktemp -d)"; cp .flywheel/project.json "$T80/base.json"; SC80="$SRC/../tools/eval/x6/scenarios"
@@ -2743,7 +2666,6 @@ check "T-080 kit 規則總行數不增加（≤987）" "[ \$(cat .flywheel/kit/s
 cd "$SRC/.."; rm -rf "$T80"
 fi
 # T-124 R1：各任務的段在 tools/test.d/<任務號>.sh，依檔名排序 source；共用上面的函式與 PASS／FAIL 計數
-NRUN=0
 for f in "$TD"/*.sh; do
   n="$(basename "$f" .sh)"
   [ -z "$ONLY" ] || case ",$ONLY," in *",$n,"*) ;; *) continue ;; esac

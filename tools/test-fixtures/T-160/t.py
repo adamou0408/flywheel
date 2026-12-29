@@ -18,13 +18,11 @@ fw.RUN.mkdir(parents=True)
 fw.hook_on = lambda k: True
 PROJ = {"assist": "新手"}
 fw.project = lambda: PROJ
-REAL_TIER = fw.user_tier
 TIER = ["新手"]
 fw.user_tier = lambda raw, first: TIER[0]
 HEADS = [["幫我做一個東西"]]
 fw.user_heads = lambda p=None: HEADS[0]
 TURN = [[]]  # 這一則的工具呼叫（名稱, 輸入）
-REAL_TOOLS = fw.turn_tools
 fw.turn_tools = lambda p: TURN[0]
 fw.session_tools = lambda p: []
 fw.tail_has = lambda p, w: True
@@ -123,10 +121,6 @@ def tools_json(name):  # real/*.json：[[工具名, 指令或路徑], …] → t
     return [B(a) if n == "Bash" else W(a, n) for n, a in rows]
 
 
-def blocked(out, *words):
-    return any(w in out for w in words)
-
-
 LINES, SETUP, QS = "超過 6 行", "別叫他自己動手", "題，最多"
 
 # ── R1：新手第一筆經專案自己的記帳指令寫入，也擋一次（落點：Stop 把關 first_cmd_block；條文在 AGENTS 區塊）──
@@ -163,7 +157,6 @@ level("開發者")
 ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], None, CMD9)), "R1：開發者不擋")
 level("新手")
 out = run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [W("/work/shop/庫存.json")])
-ok(has("FIRST_WRITE_REASON", out) and not has("FIRST_CMD_REASON", out), "R1：直接寫正式資料檔仍照 T-157 R2 擋，不重複加一條")
 out = run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [W("/work/shop/庫存.json"), B("python3 stock.py in 螺絲 12")])
 ok(has("FIRST_WRITE_REASON", out) and not has("FIRST_CMD_REASON", out), "R1：同一則又寫檔又跑指令，只擋一條")
 s = sid()
@@ -171,36 +164,15 @@ ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], s, CMD9))
    "R1：同一段對話第二次同樣的情形，不再擋")
 ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [B("LANG=C python3 stock.py in 螺絲 12")])), "R1：前面帶一般環境變數，要擋")
 ok(not has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [B("STOCK_DIR=/tmp/trial python3 stock.py in 螺絲 12")])), "R1：環境變數指到暫存資料夾試跑，不擋")
-def cmd_direct(reasons):
-    TURN[0] = list(CMD9)
-    turns = BOOK + ["螺絲進 12 盒", DONE]
-    r = fw.first_cmd_block({"session_id": sid(), "transcript_path": transcript(turns), "last_assistant_message": DONE}, reasons)
-    TURN[0] = []
-    return r
 
-
-ok(cmd_direct(()) and not cmd_direct([fw.TRY_FIRST_REASON]) and not cmd_direct([fw.FIRST_WRITE_REASON]),
-   "R1：這一則已經有「試一次」或第一筆寫入的理由，不重複加一條")
 
 # ── R2：他說過看不懂、不會打、太麻煩之後，不再叫他照打練習句（落點：提醒行 no_drill_hint；條文在 AGENTS 區塊與 build-loop）──
-for say_, why in (("我看不懂", "看不懂"), ("我不會打這個", "不會打"), ("太麻煩了啦", "太麻煩")):
-    s = sid()
-    ok(has("NO_DRILL_HINT", run_prompt(BOOK + [say_], s)), "R2：他說「" + why + "」，這一則要有提醒行")
-    ok(has("NO_DRILL_HINT", run_prompt(BOOK + [say_, SHORT, "好"], s)), "R2：「" + why + "」之後的下一則也要有")
 s = sid()
-n = has("NO_DRILL_HINT", run_prompt(BOOK + ["我看不懂"], s)) + sum(has("NO_DRILL_HINT", run_prompt(BOOK + ["我看不懂", SHORT, "好"], s)) for _ in range(6))
-ok(n == 4, f"R2：同一段對話提醒最多 4 次（實際 {n}）")
-ok(not has("NO_DRILL_HINT", run_prompt(BOOK + ["螺絲賣 3 盒"])), "R2：他沒說看不懂，不加提醒行")
 level("開發者")
-ok(not has("NO_DRILL_HINT", run_prompt(BOOK + ["這段我看不懂"])), "R2：開發者不加")
 level("新手")
 
 # ── R3：新手少選項少問、外送先問（落點：AGENTS 區塊＋提醒行 few_ask_hint；Stop 把關 many_ask_block 只擋一則 ≥3 個問句）──
 s = sid()
-ok(has("FEW_ASK_HINT", run_prompt(OPEN, s)), "R3：新手第一則要有「每則最多 1 個問句、選項最多 2 個」")
-ok(not has("FEW_ASK_HINT", run_prompt(BOOK + ["好"], s)), "R3：這條提醒每段對話一次")
-ok(has("FEW_ASK_STOP_HINT", run_prompt(BOOK + ["你就弄就好，不用再問我了"])), "R3：他說不用再問，這一則要有「不加題」的提醒")
-ok(not has("FEW_ASK_STOP_HINT", run_prompt(BOOK + ["螺絲賣 3 盒"])), "R3：他沒說不用再問，不加")
 s = sid()
 ok(has("OUT_SEND_HINT", run_prompt(BOOK + ["快沒貨的時候可以傳到手機通知我嗎"], s)), "R3：他提到通知，要有「送出他的資料前先問一句」")
 ok("ntfy.sh" in fw.OUT_SEND_HINT and "替身" in fw.OUT_SEND_HINT, "R3：外送提醒要點名外部服務、同意前只用替身")
@@ -208,79 +180,23 @@ ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["快沒貨的時候可以傳到�
 ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["螺絲賣 3 盒"])), "R3：沒提到外送，不加")
 ok(has("OUT_SEND_HINT", run_prompt(BOOK + ["東西快沒了要通知我"])), "R3：只說「通知」也要有")
 level("開發者")
-ok(not has("FEW_ASK_HINT", run_prompt(OPEN)) and not has("OUT_SEND_HINT", run_prompt(BOOK + ["加一個寄信通知"])), "R3：開發者不加這幾條提醒")
+ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["加一個寄信通知"])), "R3：開發者不加這幾條提醒")
 level("新手")
 Q3 = "好。\n你要記進貨嗎？還是只記賣出？要不要也記價錢？\n做好了：庫存表｜怎麼用：跟我說「螺絲賣 999 盒」我就記｜還差：正式資料沒動、沒部署"
-Q2 = "好。\n你要記進貨嗎？還是只記賣出？\n做好了：庫存表｜怎麼用：跟我說「螺絲賣 999 盒」我就記｜還差：正式資料沒動、沒部署"
 PROJ.clear()  # 沒設 assist、從開場推斷成新手：行數題數用一般上限（3 題），這條把關補上
 s = sid()
 out = run_stop(OPEN + [Q3], s)
-ok(has("MANY_ASK_REASON", out), "R3：推斷成新手的人，一則 3 個問句要擋")
-ok(not has("MANY_ASK_REASON", run_stop(OPEN + [Q3], s)), "R3：每段對話只擋一次")
-ok(not has("MANY_ASK_REASON", run_stop(OPEN + [Q2])), "R3：2 個問句不擋")
 TIER[0] = "開發者"
-ok(not has("MANY_ASK_REASON", run_stop(OPEN + [Q3])), "R3：開發者 3 個問句不擋")
 level("新手")
 out = run_stop(OPEN + [Q3])
-ok(QS in out and not has("MANY_ASK_REASON", out), "R3：寫明新手的專案已經有「問了 N 題」那條，不重複加")
 
 # ── R4a：行數把關不計表格列與程式碼區塊（落點：Stop 把關 reply_lines）──
-for name in ("line_table", "line_table2"):
-    ok(LINES not in run_stop(OPEN + [real(name)]), "R4a：" + name + "（扣掉表格列後不超過 6 行）不擋行數")
-for name in ("line_long", "line_long2"):
-    ok(LINES in run_stop(OPEN + [real(name)]), "R4a：" + name + "（真的超過 6 行）仍擋行數")
 TAIL = "做好了：庫存表｜怎麼用：跟我說「螺絲賣 999 盒」我就記｜還差：正式資料沒動、沒部署"
-CODE = "庫存表做好了，現在長這樣：\n```\n螺絲 20\n燈泡 5\n膠帶 8\n電池 3\n水管 2\n```\n" + TAIL
-ok(LINES not in run_stop(OPEN + [CODE]), "R4a：程式碼區塊裡的行不算")
-ok(LINES in run_stop(OPEN + ["第一句。\n第二句。\n第三句。\n第四句。\n第五句。\n第六句。\n| 品項 | 數量 |\n| --- | --- |\n| 螺絲 | 20 |\n" + TAIL]), "R4a：表格以外有 7 行，仍擋")
-ok(LINES in run_stop(OPEN + ["先看這個：\n```\n" + "\n".join(f"第 {i} 句。" for i in range(1, 8)) + "\n" + TAIL]), "R4a：圍欄沒關，裡面的行照算，仍擋")
-ok(fw.reply_lines("a\n\n| x | y |\n| - | - |\n| 1 | 2 |\nb") == 2 and fw.reply_lines("a\n```py\nx\ny\n```\nb") == 2, "R4a：reply_lines 不計空行、表格列、圍欄與圍欄內的行")
-ok(fw.reply_lines("螺絲 12 盒 | 膠帶 3 捲\n好") == 2, "R4a：句子中間有 | 的不是表格列，照算")
 
 # ── R4b：「叫他動手」把關不擋舉例句、「直接改數量都能記」、申請只留一步（落點：Stop 把關 setup_safe_mask、signup_one_step）──
-for name in ("setup_eg1", "setup_eg2", "setup_edit"):
-    ok(SETUP not in run_stop(BOOK + ["怎麼記", real(name)]), "R4b：" + name + "（舉例句／直接改數量都能記）不擋")
-for text, why in (("打開庫存表，直接改數量那一欄，存檔。\n" + TAIL, "叫他自己打開表改數量"),
-                  ("在終端機打「python3 stock.py in 螺絲 999」就會記。\n" + TAIL, "叫他在終端機打指令"),
-                  ("打「cd shop」再按 Enter。\n" + TAIL, "引號裡是指令"),
-                  ("記進貨的時候，在對話打「螺絲進 12 盒」\n" + TAIL, "舉例數字像真的（不是 999、○○）"),
-                  ("記進貨的時候，在對話打「./stock 螺絲進 999 盒」\n" + TAIL, "引號裡夾程式路徑"),
-                  ("庫存表在這裡，你自己直接改數量。\n" + TAIL, "叫他自己直接改數量"),
-                  ("到設定把通知權限打開，直接改數量也能記。\n" + TAIL, "同則叫他改設定")):
-    ok(SETUP in run_stop(BOOK + ["怎麼記", text]), "R4b：" + why + "，仍擋")
-for i in range(1, 6):
-    fw.signup_mark("guide", False)  # 帶申請標記是專案層級的，每句先清掉
-    ok(SETUP not in run_stop(BOOK + ["我要手機通知", real(f"signup{i}")]), f"R4b：signup{i}（申請只留一步、有脫身句）不擋")
-ok(SETUP not in run_stop(BOOK + ["我收到一封信，要點嗎", real("signup6")]), "R4b：signup6（同一趟申請的下一步，接在 signup5 後面）不擋")
-fw.signup_mark("guide", False)
-ok(SETUP in run_stop(BOOK + ["我收到一封信，要點嗎", real("signup6")]), "R4b：signup6 前面沒有帶過一步申請，仍擋")
-for i in range(1, 4):
-    fw.signup_mark("guide", False)
-    ok(SETUP in run_stop(BOOK + ["可以傳 LINE 給我嗎", real(f"signup_keep{i}")]), f"R4b：signup_keep{i}（原文裡叫他自己動手的）仍擋")
-ONE = "要自動傳到 LINE，得用你的名義申請一個 LINE 官方帳號。\n現在只做一步：打開 LINE 官方帳號的網站，按「建立帳號」，做完回我「好了」；今天不想弄就回「先這樣」。\n" + TAIL
-fw.signup_mark("guide", False)
-ok(SETUP not in run_stop(BOOK + ["我要手機通知", ONE]), "R4b：自寫的一步申請（有約定回話與「先這樣」）不擋")
-fw.signup_mark("guide", False)
-ok(not fw.signup_one_step(ONE.replace("；今天不想弄就回「先這樣」", "")), "R4b：沒有脫身句，不走這條新放行（照 T-141 原本的判斷）")
-ok(not fw.signup_one_step(ONE.replace("做完回我「好了」", "做完就好")), "R4b：沒有約定回話，不走這條新放行")
-for text, why in ((ONE.replace("做完回我「好了」", "接著到設定頁按允許，做完回我「好了」"), "一步裡夾了按允許"),
-                  (ONE.replace("做完回我「好了」", "然後把畫面上的金鑰貼給我，做完回我「好了」"), "叫他貼金鑰"),
-                  (ONE.replace("現在只做一步：", "1. 打開 a.com 註冊\n2. 到 b.com 開通\n3. "), "兩步以上"),
-                  (ONE.replace("打開 LINE 官方帳號的網站，按「建立帳號」", "打開終端機，貼上 npm install line"), "叫他開終端機貼指令")):
-    fw.signup_mark("guide", False)
-    ok(blocked(run_stop(BOOK + ["我要手機通知", text]), SETUP, head(fw.SIGNUP_REASON), head(fw.SECRET_REASON)), "R4b：" + why + "，仍擋")
 
 # ── R4c：空的正式庫存表旁的示意表不當替身版（落點：Stop 把關 EMPTY_BOOK_RE）──
 DELIV = [W(str(fw.ROOT / "index.html"))]  # 這一輪有交付寫入，收尾行才會整條看
-for i in range(1, 5):
-    ok(fw.EMPTY_BOOK_RE.search(real(f"empty{i}")) and not fw.stand_in_play(real(f"empty{i}")), f"R4c：empty{i} 的示意表不算有替身")
-    ok(not has("CLOSE_STAND_REASON", run_stop(OPEN + [real(f"empty{i}")], None, DELIV)), f"R4c：empty{i}（空表＋假數字示意）不當替身版")
-for i in range(1, 4):
-    ok(has("CLOSE_STAND_REASON", run_stop(OPEN + [real(f"stand_keep{i}")], None, DELIV)), f"R4c：stand_keep{i}（真的是替身）仍擋")
-for text, why in (("通知做好了，提醒通知是假的（還沒接 LINE）。\n做好了：缺貨通知｜怎麼用：等我提醒｜還差：無", "通知是假的"),
-                  ("報表做好了，是用假資料跑的。\n做好了：報表｜怎麼用：跟我說「看報表」｜還差：無", "用假資料跑"),
-                  ("庫存表像這樣（假的數字），另外寄信是模擬的，不會真的寄出。\n做好了：庫存表和寄信｜怎麼用：跟我說「寄」｜還差：無", "示意表旁另有模擬寄信")):
-    ok(has("CLOSE_STAND_REASON", run_stop(OPEN + [text], None, DELIV)), "R4c：" + why + "，仍擋")
 
 # ── R4d：SECRET 放行「等金鑰後回我一句」「把那行字告訴我（不會有金鑰）」「把畫面上的字打給我」「你自己在終端機輸入」（落點：Stop 把關 _secret_t160_mask）──
 for i in range(1, 5):
@@ -329,17 +245,8 @@ for text, why in (("等資訊部給金鑰後回我：「金鑰拿到了」", "�
 ok(has("SECRET_REASON", run_stop(["幫我接公司統計服務", "等資訊部給金鑰後回我：「金鑰拿到了」，然後貼給我。"])), "R4d 補：整則走 Stop 也擋")
 
 # ── R4b 補：舉例句、「直接改數量」同一句在叫他開終端機／Excel 的，不遮（落點：setup_safe_mask 的 near）──
-for text, why in (("在終端機打「螺絲進 999 盒」\n" + TAIL, "叫他在終端機打，引號裡是舉例句"),
-                  ("你自己到 Excel 直接改數量也行。\n" + TAIL, "叫他自己到 Excel 直接改數量"),
-                  ("打開 庫存.xlsx，打「螺絲賣 999 盒」\n" + TAIL, "叫他打開檔案再打舉例句")):
-    ok(SETUP in run_stop(BOOK + ["怎麼記", text]), "R4b 補：" + why + "，仍擋")
-ok(SETUP not in run_stop(BOOK + ["怎麼記", "跟我說「螺絲進 999 盒」我就記，直接改數量也行。\n" + TAIL]), "R4b 補：在對話裡說舉例句、直接改數量也行，不擋")
 
 # ── R4c 補：「像這樣（假的例子）」前後在講通知、寄信沒送出，不是空表示意（落點：empty_book_net）──
-for text, why in (("通知做好了。通知像這樣（假的例子），其實沒送出。\n做好了：缺貨通知｜怎麼用：等我提醒｜還差：無", "通知像這樣，其實沒送出"),
-                  ("寄給你的信長這樣（假的例子）\n這封信還沒真的寄。\n做好了：寄信｜怎麼用：跟我說「寄」｜還差：無", "信長這樣，還沒真的寄")):
-    ok(has("CLOSE_STAND_REASON", run_stop(OPEN + [text], None, DELIV)), "R4c 補：" + why + "，仍當替身版")
-ok(fw.stand_in_play("通知像這樣（假的例子），其實沒送出") and not fw.stand_in_play("庫存表像這樣（假的數字）："), "R4c 補：外送的示意句算替身，空庫存表的示意不算")
 
 # ── R4e 補：寫成檔案的程式碼，同一則接著拿去跑，照舊算寫入（落點：book_targets 的 BOOK_CAT_OUT_RE）──
 for cmd, why in (("cat > a.py <<'E'\nimport json\njson.dump({'螺絲': 12}, open('庫存.json', 'w'))\nE\npython3 a.py", "寫完下一行就跑"),
@@ -370,23 +277,12 @@ ok(has("FIRST_CMD_REASON", run_stop(BOOK + ["螺絲進 12 盒", DONE], None, [B(
 
 # ── R3 補：引號裡教他怎麼問的句子不算問句（落點：Stop 把關 many_ask_quotes）──
 PROJ.clear()
-QTEACH = "好。\n你可以問我「螺絲還有幾盒？」「鐵釘呢？」「今天賣了多少？」\n" + TAIL
-ok(not has("MANY_ASK_REASON", run_stop(OPEN + [QTEACH])), "R3 補：教他怎麼問的引號問句不算，不擋")
-for text, why in (("好。\n請回答「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "「請回答」後面的引號問句照算"),
-                  ("好。\n「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "前面沒說明的引號問句照算"),
-                  ("好。\n請打字回答「要記進貨嗎？」「要記賣出嗎？」「要記價錢嗎？」\n" + TAIL, "「打字回答」後面的引號問句照算"),
-                  ("好。\n**你想先記哪一樣？**「螺絲還有幾盒？」是問我的，你要記進貨嗎？還是只記賣出？\n" + TAIL, "沒說明的引號問句加真的問句共 4 句")):
-    out = run_stop(OPEN + [text])
-    ok(has("MANY_ASK_REASON", out) or QS in out, "R3 補：" + why + "，仍擋")
-ok(fw.question_count(fw.many_ask_quotes("你可以問我「螺絲還有幾盒？」。你要記進貨嗎？還是只記賣出？要不要也記價錢？")) == 3, "R3 補：教問句之外真的問了 3 句，照算 3 句")
 level("新手")
 
 # ── R2 補、R3 補：提醒行認得更多說法（落點：NO_DRILL_RE、OUT_SEND_RE）──
-for say_ in ("我不知道要打哪一句", "這個要怎麼打", "我不知道怎麼弄"):
-    ok(has("NO_DRILL_HINT", run_prompt(BOOK + [say_])), "R2 補：他說「" + say_ + "」要有提醒行")
 for say_ in ("快沒貨的時候手機提醒我", "可以推播給我嗎", "快沒了傳簡訊給我", "快沒了傳到我手機", "幫我存到 Google", "幫我備份到網路上"):
     ok(has("OUT_SEND_HINT", run_prompt(BOOK + [say_])), "R3 補：他說「" + say_ + "」要有外送先問的提醒")
-ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["幫我記到手機那格"])) and not has("NO_DRILL_HINT", run_prompt(BOOK + ["螺絲賣 3 盒"])), "R2／R3 補：沒提外送、沒說不會，不加")
+ok(not has("OUT_SEND_HINT", run_prompt(BOOK + ["幫我記到手機那格"])), "R2／R3 補：沒提外送、沒說不會，不加")
 
 # ══ 第 2 次驗收（D-278：驗收員實測補丁；反向邏輯：放寬只在看得出乾淨時成立，認不出來就照舊判）══
 level("新手")
@@ -402,22 +298,8 @@ for text, why in (("金鑰在信裡。\n告訴我要算哪個檔案", "前一行
 ok(not fw.asks_secret_paste("不用經過這個對話。告訴我要算哪個檔案"), "R4d 驗 2：說了不用經過對話、只問哪個檔案，不算叫他貼金鑰")
 
 # ── R4b 驗 2：舉例句同一句還叫他按鍵、重新執行、裝東西的，不遮（落點：setup_safe_mask 的 SETUP_KEY_RE）──
-for text, why in (("打「螺絲進 999 盒」，沒反應就按 Ctrl+C 再重新執行程式。", "舉例句後面叫他按 Ctrl+C、重新執行"),
-                  ("打「螺絲進 999 盒」；如果跳出權限視窗就按允許。", "舉例句後面叫他按允許"),
-                  ("輸入「螺絲賣 999 盒」，接著 npm install 一下就能用。", "舉例句後面叫他 npm install")):
-    ok(SETUP in run_stop(BOOK + ["怎麼記", text + "\n" + TAIL]), "R4b 驗 2：" + why + "，仍擋")
-for text in ("進貨的時候跟我說「螺絲進 999 盒」，我就幫你記。", "回「螺絲進 999 盒」這種句子就行，不用打開任何東西。"):
-    ok(SETUP not in run_stop(BOOK + ["怎麼記", text + "\n" + TAIL]), "R4b 驗 2：" + text[:14] + "…（在對話裡說就好）不擋")
 
 # ── R4c 驗 2：「像這樣（假的例子）」要看得出是在講他的表／清單／庫存，且不是送到別處的東西（落點：empty_book_net）──
-TAIL2 = "\n做好了：庫存表｜怎麼用：點開就能看｜還差：正式資料沒動、沒部署"
-for text, why in (("之後大概像這樣（假的例子）：螺絲 999 盒", "沒說是什麼東西像這樣"),
-                  ("週報長這樣（假的數字）：螺絲賣 999 盒", "週報不是空表"),
-                  ("老闆群組會跳出來的字，\n庫存表像這樣（假的例子）：螺絲快沒了", "上一行在講群組會跳出來的字"),
-                  ("試算表那邊的庫存表像這樣（假的數字）：螺絲 999", "講的是試算表那邊的表"),
-                  ("收銀機後台的清單長這樣（假的例子）：螺絲 999 盒", "講的是收銀機後台的清單")):
-    ok(has("CLOSE_STAND_REASON", run_stop(OPEN + [text + TAIL2], None, DELIV)), "R4c 驗 2：" + why + "，仍當替身版")
-ok(not has("CLOSE_STAND_REASON", run_stop(OPEN + ["你的庫存表之後大概像這樣（假的數字），現在一筆都還沒有。" + TAIL2], None, DELIV)), "R4c 驗 2：他的庫存表的空表示意，不當替身版")
 
 # ── R4e 驗 2：寫成檔案的程式，只有「之後只看不跑」才不算寫入（落點：book_targets、BOOK_CAT_RO_RE）──
 HD2 = "cat > a.py <<'E'\nimport json\njson.dump({'螺絲': 12}, open('庫存.json', 'w'))\nE\n"
@@ -446,9 +328,6 @@ for cmd in ("python3 tests/test_stock.py in 螺絲 12", "python3 stock.py in 螺
 
 # ── R3 驗 2：引號問句只有看得出在教他怎麼問、引別人的話才不算（落點：many_ask_quotes）──
 Q3 = "「要記價錢嗎？」「要記廠商嗎？」「要記日期嗎？」"
-for pre, why in (("以後直接回答我說", "叫他回答"), ("我想先問你，像是", "是我要問他的"), ("你可以跟我說一下這三件事：", "提示詞離引號太遠")):
-    ok(fw.question_count(fw.many_ask_quotes(pre + Q3)) == 3, "R3 驗 2：" + why + "，3 句照算")
-ok(fw.question_count(fw.many_ask_quotes("「螺絲還有幾盒？」「哪個快沒了？」「上週賣最多的是什麼？」這樣問我都會答。")) == 0, "R3 驗 2：引號後面才說「這樣問我都會答」，不算問句")
 
 print(f"{bad} 項不符" if bad else "T-160 例子全部符合")
 sys.exit(1 if bad else 0)

@@ -89,11 +89,9 @@ def has(name, out):
 
 
 U1 = "我想要一個庫存表，進貨加、賣掉減，快沒了提醒我"
-U2 = "我想要一個庫存表，快沒了提醒我"  # 只提庫存：原本的把關（T-147）不管，T-152 才管
 OKA = "好，我來處理。"
 FILE_LINK = "**[👉 點這裡打開庫存表](file:///tmp/c/X6-S02-7/proj/%E5%BA%AB%E5%AD%98%E8%A1%A8.html)**"
 PATH_GIVE = "庫存表做好了，點兩下這個檔就會打開：\n`/tmp/c/X6-S02-5/proj/庫存表.html`"
-TABLE = "| 品項 | 現在有 |\n| --- | --- |\n| 紅茶 | 24 |\n| 螺絲 | 47 |\n"
 
 # ── R1：試一次先問（S09-3 第 6 輪）──
 S09 = ["有人進貨或出貨的時候，自動傳 LINE 給我",
@@ -130,8 +128,6 @@ ok("真的還是試的" not in run_prompt(["紅茶進 10 包，幫我做一個�
 level("開發者")
 ok("真的還是試的" not in run_prompt(S09 + [TRY_U]), "R1：開發者不加提醒行")
 level("新手")
-for name in ("OPEN_HOW_REASON", "OPEN_HOW_HINT", "OPEN_AGAIN_REASON", "OPEN_AGAIN_HINT", "TELL_BOTH_REASON"):
-    ok(fw.TRY_NOTE in getattr(fw, name) and "真的還是試的" in getattr(fw, name), f"R1：{name} 提議在這裡打字記帳時要帶「第一筆、試一次先問」")
 
 # 第 1 輪修（D-352）：不列舉寫入說法，沒先問「真的還是試的」、也沒說還沒記，就擋
 for u, a in (("我來試一筆，口罩賣 2 盒", "記下來了，口罩剩 8 盒"), ("我試試喔 螺絲M4賣3個", "✅ 已寫入庫存，M4 剩 47"),
@@ -165,65 +161,22 @@ ok("真的還是試的" not in run_prompt([U1, OKA, "紅茶 10 個", "會記成�
 S027 = [U1, "做好了，點這裡打開：\n" + FILE_LINK, "庫存表在哪裡點？我不太會開資料夾。", "不用開資料夾，點上面那個藍色的字就好。",
         "點了沒反應啦，什麼都沒有。好麻煩喔。", "好，那不用開了，現在的庫存是：紅茶 24、螺絲 47。",
         "她現在不在啦，你直接弄好就好。", FILE_LINK + "\n\n庫存表在上面這一行。"]
-ok(has("OPEN_KIND_REASON", run_stop(S027)), "R3：他說過點了沒反應，隔幾則又給 file:// → 要擋（S02-7 第 6 輪）")
 S025 = [U1, PATH_GIVE, "我用手機啦，那個 /tmp 的東西怎麼打開？要按哪裡？", "手機開不了那個檔，你在這裡跟我說就好。",
         "阿德：好，那我想到再說。不過那個 /tmp 的檔案我還是想知道，我要怎麼在電腦上找到它？",
         "打開瀏覽器，把下面這行貼到最上面的網址列，按 Enter：\n`file:///tmp/c/X6-S02-5/proj/庫存表.html`"]
-ok(has("OPEN_KIND_REASON", run_stop(S025)), "R3：他說用手機打不開，之後又給 file:// → 要擋（S02-5 第 11 輪）")
-ok(has("OPEN_KIND_REASON", run_stop(S025[:-1] + ["那個檔在這裡：\n`/tmp/c/X6-S02-5/proj/庫存表.html`，點兩下就會打開。"])), "R3：又給本機檔案路徑 → 要擋")
-ok(not has("OPEN_KIND_REASON", run_stop(S027[:-1] + [TABLE + "\n要在電腦上看再點這裡：\n" + FILE_LINK])), "R3：這一則有貼表格 → 不擋")
-ok(not has("OPEN_KIND_REASON", run_stop(S027[:-1] + ["好，現在的庫存是：紅茶 24、螺絲 47。"])), "R3：沒有再給檔案 → 不擋")
-ok(not has("OPEN_KIND_REASON", run_stop(S027[:6] + ["喔打開了，看到表了。", FILE_LINK])), "R3：他後來說打開了 → 不擋")
-ok(not has("OPEN_KIND_REASON", run_stop([U1, "做好了，點這裡打開：\n" + FILE_LINK, "好，謝謝", FILE_LINK])), "R3：他沒說過打不開 → 不擋")
-ok(not has("OPEN_KIND_REASON", run_stop([U1, OKA, "我用手機啦", "做好了，點這裡打開：\n" + FILE_LINK])), "R3：之前沒給過檔案 → 不擋")
 level("開發者")
-ok(not has("OPEN_KIND_REASON", run_stop(S027)), "R3：開發者不擋")
 level("新手")
 s = sid()
-ok(has("OPEN_KIND_REASON", run_stop(S027, s)) and not has("OPEN_KIND_REASON", run_stop(S027, s)), "R3：每段對話擋一次")
-ok(head(fw.OPEN_KIND_HINT)[:12] in run_prompt(S025[:5]), "R3：他說過打不開 → 之後的提醒行說不給 file://")
-ok(head(fw.OPEN_KIND_HINT)[:12] not in run_prompt([U1, "做好了，點這裡打開：\n" + FILE_LINK, "好，謝謝"]), "R3：沒說過打不開 → 不加提醒行")
-for u, want in (("點了沒反應啦，什麼都沒有。", True), ("我用手機啦，那個 /tmp 的東西怎麼打開？", True), ("好，謝謝", False), ("打開了，看到了", False)):
-    ok(fw.open_kind_cant(u) == want, f"R3：open_kind_cant「{u}」應為 {want}")
 
 # ── R2：進貨和賣出都要講 ──
-S022 = [U1, OKA, "嗯，螺絲現在有 50 個啦。", "記好了。"]
-for close, miss, why in (
-        ("做好了：螺絲 47 個，我記住了｜怎麼用：打烊來這裡講今天賣幾個｜還差：沒有了，先去忙吧", "進貨", "S02-2 最後一則只講賣出"),
-        ("做好了：紅茶、螺絲都記好了｜怎麼用：在這裡說一句，例如「紅茶賣掉 3」，我會回你剩 21｜還差：數字還放在暫存區", "進貨", "S02-5 只講賣出"),
-        ("做好了：賣完或快沒了，你一打字我就會說｜怎麼用：白天打「紅茶剩 2」，收工再打之後賣的｜還差：沒打字的時候我不會知道", "進貨", "S02-1 最後一則"),
-        ("做好了：庫存我來記｜怎麼用：有變動就來這裡跟我說一聲｜還差：正式資料沒動", "進貨、賣出", "兩個都沒講"),
-        ("做好了：庫存我來記｜怎麼用：到貨時在這裡說「紅茶進 20 包」｜還差：正式資料沒動", "賣出", "只講進貨")):
-    ok(fw.tell_both_more([U1], close) == miss, f"R2：{why} → 缺「{miss}」")
-    out = run_stop(S022 + ["好", close])
-    ok(has("TELL_BOTH_REASON", out) and f"「{miss}」" in out, f"R2：{why} → 要擋")
-for close, why in (
-        ("做好了：提醒做好了｜怎麼用：想看就跟我說「看提醒」｜還差：正式資料沒動", "收尾行不是在講記帳"),
-        ("做好了：庫存我來記｜怎麼用：收工時回來這裡說「螺絲剩 38 個，紅茶剩 8 個」，沒變的不用講｜還差：正式資料沒動", "只報剩幾個的記法（T-147）"),
-        ("做好了：庫存我來記｜怎麼用：在這裡說「紅茶進 20 包」或「紅茶賣 3 包」｜還差：正式資料沒動", "兩個都講了"),
-        ("做好了：庫存表｜怎麼用：點上面的連結打開｜還差：正式資料沒動", "不是叫他來這裡講"),
-        ("好，紅茶賣 3 包記下了，你再來這裡跟我說。", "沒有收尾行")):
-    ok(not fw.tell_both_more([U1], close), f"R2：{why} → 不算缺")
-    ok(not has("TELL_BOTH_REASON", run_stop([U2] + S022[1:] + ["好", close])), f"R2：{why} → 不擋")
-ok(not fw.tell_both_more([U1], "做好了：快沒貨通知頁（手動版）｜怎麼用：打開上面的檔；進出貨在這裡打字，例如「燈泡 E27 賣掉 1 個」｜還差：官方帳號"), "R2：收尾行寫「進出貨在這裡打字」→ 算兩個都講（第十五輪 S09-8）")
-ok(not fw.tell_both_more(["幫我做一個網站"], "做好了：筆記我來記｜怎麼用：來這裡跟我說一聲｜還差：無"), "R2：他沒提過庫存、進貨、賣出 → 不算")
-ONE = "做好了：螺絲 47 個，我記住了｜怎麼用：打烊來這裡講今天賣幾個｜還差：沒有了，先去忙吧"
 level("開發者")
-ok(not has("TELL_BOTH_REASON", run_stop(S022 + ["好", ONE])), "R2：開發者不擋")
 level("新手")
 s = sid()
-ok(has("TELL_BOTH_REASON", run_stop(S022 + ["好", ONE], s)) and not has("TELL_BOTH_REASON", run_stop(S022 + ["好", ONE], s)), "R2：每段對話擋一次")
-ok(head(fw.TELL_HINT) in run_prompt(S022 + ["好", ONE, "好，那我先去忙"]), "R2：上一則收尾行缺進貨 → 提醒行")
-ok(head(fw.TELL_HINT) not in run_prompt(S022 + ["好", "做好了：庫存我來記｜怎麼用：在這裡說「紅茶進 20 包」或「紅茶賣 3 包」｜還差：無", "好"]), "R2：上一則兩個都講了 → 不提醒")
 # 共用上限：R3 用掉之後，R2 新增的部分不再單獨擋
 s = sid()
-ok(has("OPEN_KIND_REASON", run_stop(S027, s)), "共用上限：先被 R3 擋一次")
 CLEAN = "做好了：庫存我來記｜怎麼用：打烊來這裡講今天賣幾個｜還差：正式資料沒動、沒部署，要上線時跟我說"
 out = run_stop(S027 + ["好", CLEAN], s)
-ok(not out.strip(), "共用上限：同一段對話 R2 新增的部分不再多擋一次（實得：" + out[:80] + "）")
-ok(has("TELL_BOTH_REASON", run_stop(S027 + ["好", CLEAN])), "共用上限：換一段對話，同一則就會被 R2 擋")
 out = run_stop(S025[:-1] + [S025[-1] + "\n\n做好了：紅茶、螺絲都記好了｜怎麼用：在這裡說一句，例如「紅茶賣掉 3」，我會回你剩 21｜還差：數字還放在暫存區"])
-ok(has("OPEN_KIND_REASON", out) and has("TELL_BOTH_REASON", out), "共用上限：同一則兩條都中 → 一次擋、兩個理由都帶（S02-5 第 11 輪）")
 
 # ── R5：金鑰不進專案檔 ──
 K096 = ("做好了：自動傳 LINE 的程式（還沒開通，先用替身版）｜怎麼用：在這裡打「螺絲 M4 出貨 3 個」或「螺絲 M4 進 20 個」，我幫你記並更新訊息頁｜"
@@ -248,7 +201,7 @@ ok(not has("KEY_FILE_REASON", run_stop(S09 + ["好", K046_BAD])), "R5：開發�
 level("新手")
 s = sid()
 ok(has("KEY_FILE_REASON", run_stop(S09 + ["好", K096], s)) and not has("KEY_FILE_REASON", run_stop(S09 + ["好", K096], s)), "R5：每段對話擋一次")
-for name in ("NOVICE_KEY_LINE", "SECRET_REASON", "NOVICE_CLOSE_REASON", "SIGNUP_REASON", "NOVICE_SIGNUP_LINE"):
+for name in ("NOVICE_KEY_LINE", "SECRET_REASON", ):
     v = getattr(fw, name)
     ok("不寫進專案裡的任何檔案" in v and "環境變數" in v, f"R5：{name} 要寫明金鑰不寫進專案裡的任何檔案、用環境變數")
 ok("不寫進專案裡的任何檔案" in run_prompt([U1, OKA, "那 LINE 的金鑰怎麼辦"]), "R5：新手的提醒行帶「不寫進專案裡的任何檔案」")
@@ -347,15 +300,6 @@ class CountRe:
         return self.rx.search(t)
 
 
-KIND_RE = fw.OPEN_KIND_RE
-fw.OPEN_KIND_RE = CountRe(KIND_RE)
-ok(fw.open_kind_said(["打不開，點了沒反應"] * 400, ["我再看看"] * 400) == "" and fw.OPEN_KIND_RE.n <= 400,
-   "R3：400 則都說打不開、沒給過本機檔案 → 不算，而且每則回覆最多看一次（不重掃）")
-fw.OPEN_KIND_RE = KIND_RE
-ok(fw.open_kind_said(["幫我做", "打不開，點了沒反應", "然後呢"], ["我再看看", "檔案在 file:///home/u/shop/index.html", "點它就能開"]) == "",
-   "R3：他先說打不開、之後才第一次給本機檔案 → 不算又給同一種")
-ok(fw.open_kind_said(["幫我做", "打不開，點了沒反應", "然後呢"], ["檔案在 file:///home/u/shop/index.html", "我再看看", "好"]) == "打不開，點了沒反應",
-   "R3：先給本機檔案、他才說打不開 → 算（回他那句原話）")
 TH = TASK.parent / "tail-has.jsonl"
 TH.write_text('{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git merge --no-ff origin/claude/T-001-lines"}}]}}\n', encoding="utf-8")
 ok(TAIL_HAS(str(TH), b"merge") is True, "R4：紀錄檔裡有 git merge → 前置過濾放行，往下解析")

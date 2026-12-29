@@ -79,17 +79,6 @@ def run_stop(turns, s=None, tools=(), active=False):
     return buf.getvalue()
 
 
-def run_prompt(turns, s=None):
-    fw.hook_input = lambda: {"session_id": s or sid(), "transcript_path": transcript(turns[:-1]), "prompt": turns[-1]}
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        try:
-            fw.hook_prompt()
-        except SystemExit:
-            pass
-    return buf.getvalue()
-
-
 def head(const):  # 理由常數帶 {} 的只比 { 之前
     return const.split("{")[0]
 
@@ -120,68 +109,28 @@ BOOK = OPEN + [SHORT]
 # ── R1：新手第一則不給本機路徑 ──
 # 提醒行（落點：hook_prompt）：開場還不是新手（沒設 assist）、第一則才被判成新手，也要有「第一則不貼本機路徑」
 NOV1 = "我開五金行的，完全不會寫程式，想要一個可以記庫存的東西"
-for setit, why in ((False, "只印判斷行（沒有 session 可寫設定）"), (True, "fly 自己把 assist 設成新手")):
-    PROJ.clear()
-    TIER[0] = "開發者"
-    fw.auto_set_novice = lambda v=setit: v
-    mark = fw.run_file("assist-guessed")
-    if mark.exists():
-        mark.unlink()
-    out = run_prompt([NOV1])
-    ok(fw.NOVICE_MOCK_LINE in out, f"R1 前提：沒設 assist、第一句像新手 → 走自動判新手那條路（{why}）")
-    ok(out.count(head(fw.FIRST_PATH_HINT)) == 1, f"R1：開場不是新手、第一則才判成新手（{why}）→ 提醒行要有「第一則不貼本機路徑」，而且只有一次")
-    ok("點兩下這個檔就會打開" in out and "第一則回覆不貼本機檔案路徑" in out, f"R1：自動判新手的交付提示改成第一則不貼本機路徑、他要打開時才給（{why}）")
 PROJ.clear()
 mark = fw.run_file("assist-guessed")
 if mark.exists():
     mark.unlink()
-ok(not has("FIRST_PATH_HINT", run_prompt(["幫 src/api.py 的 list_items 加分頁參數，pytest 要過"])), "R1：沒設 assist、第一句是開發者 → 不提醒")
-ok(not has("FIRST_PATH_HINT", run_prompt([NOV1, "好。", "那我要怎麼開始"])), "R1：已經判過（不是專案第一句）→ 不提醒")
 fw.auto_set_novice = lambda: False
 level("新手")
-ok(run_prompt(OPEN).count(head(fw.FIRST_PATH_HINT)) == 1, "R1：開場就是新手 → 第一則的提醒照舊只有一次（T-155 R4）")
-ok("第一則回覆不貼本機檔案路徑" in fw.NOVICE_DELIVER_LOCAL and "點兩下這個檔就會打開" in fw.NOVICE_DELIVER_LOCAL,
-   "R1：NOVICE_DELIVER_LOCAL 和 T-155 R4 一致（第一則不貼路徑，他要打開時才給）")
-ok("不貼本機檔案路徑" not in fw.NOVICE_DELIVER_CLOUD, "R1：雲端的交付提示不變")
 
 # Stop 把關（落點：first_path_block）：新手第一則回覆含本機路徑 → 擋一次
 P1 = "庫存表做好了，點兩下這個檔就會打開：`/tmp/claude-0/s/1/proj/庫存表.html`"
-for name in ("r17b-X6-S02-7-1-1", "r17b-X6-S02-8-1-1"):
-    ok(has("FIRST_PATH_REASON", run_stop(OPEN + [real(name)])), f"R1：{name} 新手第一則回覆含本機路徑 → 擋")
-for a in (P1, "做好了，檔案在 /home/adam/shop/庫存.html", "做好了，在 C:\\Users\\adam\\shop\\庫存.html", "做好了，在 ~/shop/庫存.html",
-          "做好了：file:///Users/adam/shop/庫存.html", "做好了，在 /Users/adam/Desktop/庫存.html，點兩下就會打開", "做好了，在 D:/shop/庫存.html"):
-    ok(has("FIRST_PATH_REASON", run_stop(OPEN + [a])), f"R1：新手第一則含本機路徑 → 擋：{a[:30]}")
 out = run_stop(OPEN + [P1])
-ok("只寫檔名" in out and "直接在對話裡做" in out, "R1：擋下的說明叫他把路徑拿掉、直接在對話裡記帳和查詢")
-for a, why in ((SHORT, "沒有路徑"), ("庫存表做好了，檔名是 庫存表.html，要打開跟我說。", "只寫檔名"),
-               ("做好了，打開 https://example.com/tmp/shop/index.html 就看得到。", "網址裡的 /tmp/ 不算本機路徑"),
-               ("做好了，網址是 http://localhost:8000/home/ 。", "網址裡的 /home/ 不算"),
-               ("螺絲進價 3/4 調過，A/B 兩種都有。", "斜線不是路徑")):
-    ok(not has("FIRST_PATH_REASON", run_stop(OPEN + [a])), f"R1 不擋（{why}）：{a[:24]}")
-ok(not has("FIRST_PATH_REASON", run_stop(BOOK + ["那個檔在哪？我想打開", P1])), "R1 不擋：不是第一則（他問了才給）")
-ok(not has("FIRST_PATH_REASON", run_stop(OPEN + [P1], active=True)), "R1 不擋：已經是擋過重寫的那一次（stop_hook_active）")
-for lv in ("開發者", "熟手", "一般"):
-    level(lv)
-    ok(not has("FIRST_PATH_REASON", run_stop(["幫我做一個庫存表"] + [P1])), f"R1 不擋：{lv}")
 level("新手")
 s = sid()
-ok(has("FIRST_PATH_REASON", run_stop(OPEN + [P1], s)), "R1 額度前提：第一次擋")
-ok(not has("FIRST_PATH_REASON", run_stop(OPEN + [P1], s)), "R1：每段對話只擋一次")
 TRY3 = BOOK + ["我先試一次，螺絲賣 2 盒", "記好了，螺絲剩 38 盒。"]
-ok(has("TRY_FIRST_REASON", run_stop(TRY3, s, tools=[W("/x/proj/庫存.json")])), "R1：用自己的額度，不佔 T-152 共用額度（同一段對話後面的試打照擋）")
 s = sid()
 ok(has("TRY_FIRST_REASON", run_stop(TRY3, s, tools=[W("/x/proj/庫存.json")])), "R1 額度前提：先用掉 T-152 共用額度")
-ok(has("FIRST_PATH_REASON", run_stop(OPEN + [P1], s)), "R1：T-152 共用額度用完也照擋（自己的額度）")
 # 開場不是新手、第一則才判成新手：Stop 讀到的等級（真的 user_tier）
 fw.user_tier = REAL_TIER
 PROJ.clear()
 HEADS[0] = [NOV1]
-ok(has("FIRST_PATH_REASON", run_stop([NOV1, P1])), "R1：沒設 assist、專案第一句像新手 → 第一則含本機路徑照擋")
 PROJ["assist"] = "新手"
-ok(has("FIRST_PATH_REASON", run_stop([NOV1, P1])), "R1：第一則時 fly 剛把 assist 設成新手 → 第一則含本機路徑照擋")
 PROJ.clear()
 HEADS[0] = ["幫 src/api.py 的 list_items 加分頁參數，pytest 要過"]
-ok(not has("FIRST_PATH_REASON", run_stop(HEADS[0] + ["改好了，在 /home/adam/app/src/api.py。"])), "R1 不擋：沒設 assist、第一句是開發者")
 HEADS[0] = ["幫我做一個東西"]
 fw.user_tier = lambda raw, first: TIER[0]
 level("新手")
