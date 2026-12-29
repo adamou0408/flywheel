@@ -185,3 +185,4 @@
 | 2026-12-24 | T-165 | implementer | full | standard | cloud | L | 0 | 0 | 0 | results-X6-round20.md、raw 兩包（乾淨身分） | 評測 USD 38.28 |
 | 2026-12-24 | T-167 | implementer | full | strong | cloud | M | 1 | 0 | 0 | score6.py 名單外寫入列量不到、T-167 cases.json 與 T-167.sh | 重算不重跑；驗收員補丁由 lead 套用 |
 | 2026-12-29 | T-168 | lead | full | strong | cloud | L | 1 | 0 | 0 | test.sh --only common、T-168 例子與改壞測試、results-T-168.md（刪除對照） | kit 0.9.93；不呼叫模型的重放，沒跑真評測 |
+| 2026-12-29 | T-169 | lead | full | strong | cloud | M | 1 | 0 | 0 | fly run replay（逐點比安全把關、真評測該不該跑）、T-169 例子與 16 個改壞測試 | 不呼叫模型、不花評測費；沒改 kit |
