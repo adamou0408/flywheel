@@ -4455,6 +4455,13 @@ TRY_ENTRY_RE = LazyRe(r"(?:賣|入庫|買|領(?![域導先])|到貨|補貨|叫�
                       + r"|" + TRY_QTY + r"[^,。!?;\n]{0,6}?(?:賣|進貨|出貨|入庫|售出|到貨|補貨)")
 TRY_BARE_RE = LazyRe(r"(?m)^\s*[^\s\d,。!?]{1,10}\s*\d+\s*" + TRY_UNIT + r"?\s*$")
 TRY_HAVE_RE = LazyRe(r"(?:現在|目前|還)?(?:有|剩)\s*\d")
+# T-170 R2：只有品名和數量、數量用中文數字或「半」寫（螺絲半箱、螺絲 兩箱、20盒螺絲）；「20 盒是不是太多」是在問；
+# 中文數字只配裝東西的單位（半箱、兩包）：「兩個按鈕、三個欄位、共用一台、一人一張」是平常說話。認錯會把「第一筆先問」的提醒提早用掉
+TRY_BOX = r"(?:盒|包|箱|瓶|罐|打|袋|捲|斤)"
+TRY_QUOTE_RE = LazyRe(r"[「」『』“”‘’\"']")
+TRY_BARE_CN_RE = LazyRe(r"[^\s,。!?]{1,10}?(?<![第前每另])\s*[+\-]?(?:(?<!\d)\d+(?:幾|多|來)?\s*" + TRY_UNIT + r"|[一二兩三四五六七八九十百千廿半]+(?:幾|多|來)?\s*" + TRY_BOX + r"[多半]?)")
+TRY_BARE_REV_RE = LazyRe(r"[+\-]?(?:\d+|[二兩三四五六七八九十百千廿半]+)\s*" + TRY_BOX + r"半?(?:的)?\s*[^\s\d,。!?是不太嗎夠會能錯問檔月小我你他這那都還就也要]{1,8}")
+TRY_CLAUSE_RE = LazyRe(r"[,。、;!\n]")
 # 放行只有這些：回覆明說「會記成這樣／還沒記／先不記／記在副本」。有真假問句、沒這些話也照擋（第 2 輪修，不再列舉寫入說法）
 TRY_NOT_YET_RE = LazyRe(r"會記成|還沒(?:有)?(?:記|寫|算|動|扣)|沒(?:有)?(?:記|寫|算|扣)進|先不(?:記|算|扣|寫|動)|不會(?:記|算|寫)進"
                         r"|(?:記|寫|放|存)(?:在|到|進)(?:了)?(?:副本|練習)|先放(?:在|到|進)?(?:副本|練習)"
@@ -4468,7 +4475,12 @@ def book_entry(u, loose=False) -> bool:
         return False
     if TRY_ENTRY_RE.search(u):
         return True
-    return bool(loose and (TRY_HAVE_RE.search(u) or TRY_BARE_RE.search(u)))
+    if not loose:
+        return False
+    if TRY_HAVE_RE.search(u) or TRY_BARE_RE.search(u):
+        return True
+    cs = [c.strip() for c in TRY_CLAUSE_RE.split(TRY_QUOTE_RE.sub("", u))]  # T-170 R2：逐句看，一次報好幾樣也認得
+    return any(TRY_BARE_CN_RE.fullmatch(c) or TRY_BARE_REV_RE.fullmatch(c) for c in cs if 2 < len(c) < 25)
 
 
 def try_said(u) -> bool:
@@ -4543,7 +4555,7 @@ TRY_LATER_RE = LazyRe(r"的時候|到時|再(?:跟你|和你|告訴你)說|之�
 TRY_DONE_HINT = "他前面已經確認過這裡記的是真的：這一筆照常記，不再問「真的還是試的」；這一則裡他自己說試一次才當試的"
 TRY_DONE_HINT_MAX = 2
 FIRST_NEW_NOTE = "；全新專案剛建的庫存檔也算正式資料"
-FIRST_QTY_RE = LazyRe(r"(?:\d+|[一二兩三四五六七八九十百千]+)\s*(?:幾|多|來)?\s*" + TRY_UNIT)
+FIRST_QTY_RE = LazyRe(r"(?:\d+|[一二兩三四五六七八九十百千廿半]+)\s*(?:幾|多|來)?\s*" + TRY_UNIT)
 FIRST_ASK_RE = LazyRe(r"幾|多少|數量|[？?]")
 FIRST_LEN = 40
 
@@ -4562,7 +4574,7 @@ TRY_NOASK_RE = LazyRe(r"(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)
 TRY_NOASK_TAIL = r"(?:(?:不要|不用|別|不必)再(?:一直)?(?:問|確認)我?了?[啦吧喔哦啊嘛呀]*)?"
 TRY_DIRECT_CL_RE = LazyRe(TRY_NOASK_TAIL + r"(?:那|啊|欸|好啦|好|嗯|對|你|妳|您|就|都|請|拜託|麻煩|幫我|給我|這筆|這次)*"
                           r"直接(?:幫我|給我)?(?:記|寫進去|登記|入帳)(?:進去|下來|起來|上去)?"
-                          r"(?P<qty>\s*(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)\s*" + TRY_UNIT + r"?)?"
+                          r"(?P<qty>\s*(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千廿半]+)\s*" + TRY_UNIT + r"?)?"
                           r"(?:就好了?|就可以了?|就行了?|就對了)?[啦吧喔哦啊嘛呀]*" + TRY_NOASK_TAIL)
 TRY_DIRECT_SPLIT_RE = LazyRe(r"[,。!?;、\n]")
 TRY_DIRECT_NO_RE = LazyRe(r"如果|要是|假如|假設|萬一|的話|除非|可是|但是|不過|等我|等你|等一下|等等|先不要|先別|算了|開玩笑|亂講|亂說|亂打|騙你|才怪|刪掉|改回|取消")  # 整則有條件、轉折、先等、反悔：不算
@@ -4996,17 +5008,39 @@ BOOK_CMD_TRIAL_RE = LazyRe(r"示範|demo|試跑|trial|dry-?run|test|試|練習|�
 
 
 BOOK_CMD_CNT_RE = LazyRe(r"count|total|check|status|剩\w*|庫存|還有\w*|盤\w*")  # T-163 R1：講「現在有幾個」的子命令（list、history、search 這類只列不改的不在內）
-BOOK_QTY_TOK_RE = LazyRe(r"(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)" + TRY_UNIT + r"?")
+# 舊判法（T-163）留著當下限：它說是就是，新寫法只能多認、不能少認（T-170 第 1 次驗收 F1）
+BOOK_QTY_OLD_RE = LazyRe(r"(?:\d+(?:\.\d+)?|[一二兩三四五六七八九十百千]+)" + TRY_UNIT + r"?")
 BOOK_PAIR_TOK_RE = LazyRe(r"[^\d=:\s]+[=:]\d+(?:\.\d+)?" + TRY_UNIT + r"?")
+BOOK_UNIT = (r"(?:" + TRY_UNIT + r"|公斤|台斤|公克|克|串|束|把|本|雙|對|套|份|塊|粒|桶|籃|板|卷|根|枝|隻|批|疊|排|kg|pcs?|ea)")
+BOOK_NUM = r"(?:\d+(?:\.\d+|/\d+(?![\d/]|$))?|[一二兩三四五六七八九十百千廿半]+)(?:幾|多|來)?"
+# T-170 R1：數量的寫法——正負號或乘號開頭（+20、-3、x20）、半箱、一箱半、十來盒、1/2 箱
+BOOK_QTY_TOK_RE = LazyRe(r"[+\-x*×]?" + BOOK_NUM + BOOK_UNIT + r"?半?", re.I)
+# 品名和數量黏在一起：螺絲20盒、螺絲半箱、螺絲+20、螺絲20；20盒螺絲、+20螺絲。M8螺絲、零件A20、M8x20、可樂500ml、三盒裝是品名，不算
+BOOK_X_RE = LazyRe(r"x\d+", re.I)  # X100 可能是型號，也可能是「乘 100」
+BOOK_TIME_RE = LazyRe(r"\d+(?:月|日|號|年|天|週|分|時|點).*")
+BOOK_JOIN_RE = LazyRe(r".*[^\W\d_].*?(?:(?<!第)" + BOOK_NUM + BOOK_UNIT + r"半?|\+\d+(?:\.\d+)?|(?<=[\u4e00-\u9fff)])[\-x*×]?\d+(?:\.\d+)?)"
+                       r"|(?:[+\-]\d+(?:\.\d+)?|[+\-]?" + BOOK_NUM + BOOK_UNIT + r"半?)(?![裝入式組])[^\W\d_]{2,}.*", re.I)
 BOOK_OPT_LIMIT_RE = LazyRe(r"limit|last|top|days?|weeks?|months?|years?|tail|head|recent|since|page|width|max|min|n|l|w|low|threshold|門檻")
+BOOK_TOK_SPLIT_RE = LazyRe(r"\s+|(?<!\d)[:=,、;]|[,、;]")
+
+
+def _book_tokens(x: str) -> list:
+    """一個參數拆成幾個詞：引號包住的「螺絲 20 盒」、「20」這種括號、全形的＋、螺絲=20。"""
+    x = re.sub(r"[()【】\[\]]", " ", TRY_QUOTE_RE.sub(" ", x.translate({c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)})))
+    return [t for t in BOOK_TOK_SPLIT_RE.split(x) if t]
 
 
 def _book_named_qty(args) -> bool:
-    """T-163 R1：子命令後面有沒有「品名＋數量」（count 螺絲 20、--item 螺絲 --qty 20、螺絲=20）。--limit 20 這類選項的值、檔名不算；沒把握的選項值照算。"""
+    """T-163 R1：子命令後面有沒有「品名＋數量」（count 螺絲 20、--item 螺絲 --qty 20、螺絲=20）。--limit 20 這類選項的值、檔名不算；沒把握的選項值照算。
+    T-170 R1：黏在一起、帶正負號、半箱、引號包住的也認得。"""
     name = qty = False
+    name2 = qty2 = False
+    either = 0
     opt = ""
+    if args and re.match(r"[\u4e00-\u9fff]", args[0]) and any(BOOK_JOIN_RE.fullmatch(t) for t in _book_tokens(args[0])):
+        return True  # 盤點螺絲20盒：子命令也黏在一起
     for x in args[1:] if args and not args[0].startswith("-") else args:
-        if x.startswith("-"):
+        if x.startswith("-") and not re.match(r"-\d", x):
             opt, _, v = x.lstrip("-").partition("=")
             if not v:
                 continue
@@ -5016,10 +5050,23 @@ def _book_named_qty(args) -> bool:
             continue
         if BOOK_PAIR_TOK_RE.fullmatch(x):
             return True
-        if BOOK_QTY_TOK_RE.fullmatch(x):
+        if BOOK_QTY_OLD_RE.fullmatch(x):
             qty = True
         elif not re.search(r"/|\.\w{1,5}$|^\d", x) and re.search(r"[^\W\d_]", x):
             name = True
+        for t in _book_tokens(x):
+            if BOOK_X_RE.fullmatch(t):
+                either += 1
+            elif BOOK_QTY_TOK_RE.fullmatch(t):
+                qty2 = True
+            elif re.search(r"/|\.[A-Za-z]\w{0,4}$", t):
+                continue
+            elif len(t) <= 40 and BOOK_JOIN_RE.fullmatch(t):
+                return True
+            elif re.search(r"[^\W\d_]", t) and not BOOK_TIME_RE.fullmatch(t):
+                name2 = True
+    if name2 and (qty2 or either) or qty2 and either:
+        return True
     return name and qty
 
 
@@ -5095,6 +5142,7 @@ def _book_cmd_seg(seg: str, fed: bool = False) -> bool:
         base = prog.rsplit("/", 1)[-1]
         if len(pos) == 1 or all(re.search(r"/|\.\w{1,5}$", x) for x in pos):  # 只有一個參數、或全是檔名：照原判法（有記帳字樣才算），外加「品名帶數量」
             return bool(BOOK_CMD_WORD_RE.search(base) or BOOK_CMD_WORD_RE.search(" ".join(args))
+                        or not re.search(r"\d", pos[0]) and _book_named_qty(["", *pos])  # T-170 R1：記帳程式後面直接接「螺絲半箱」，沒有數字也算
                         or any(re.search(r"\d", x) and re.search(r"[^\x00-\x7f]", x) for x in pos))
         return True  # 兩個以上的參數、第一個不是唯讀子命令：認不出來的子命令也算（不確定就擋）
     opts = [x.lstrip("-").split("=", 1)[0] for x in args]
