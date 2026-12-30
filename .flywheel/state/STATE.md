@@ -12,7 +12,7 @@
 | T-168 規則瘦身＋協作層讓位 | lead | claude/project-thread-5g2y3t | 已合併（8ad9254，kit 0.9.93） | — |
 | T-169 驗收改重放優先 | lead | claude/project-thread-gsbjoc | 已合併（PR 8） | 真評測要不要跑等使用者 |
 | T-170 認得更多數量寫法（螺絲20盒、+20、半箱） | lead | claude/project-thread-iahs84 | 已合併（kit 0.9.94） | 驗收留下的 N1 併入下一張 kit 單 |
-| T-171 評測認得沒登入、受測模型寫死 | lead | claude/project-thread-f52ksn | 待驗收 | 真評測（S02、S03、S09 各 9 次，使用者已同意花費）等使用者選在哪裡跑：雲端 thread 沒登入 |
+| T-171 評測認得沒登入、受測模型寫死 | lead | claude/project-thread-f52ksn | 已合併（PR 10） | 真評測（S02、S03、S09 各 9 次）：使用者選用他的電腦跑，等他按允許、確認 WSL 與登入 |
 | H-001～H-010、評測 E/X、X1～X4 | lead | main | 已完成到各自的檢查點（細節見各假設卡、`specs/eval/results-*.md`） | 多數在等本機實測或上線資料；見下一步 0～2 |
 
 ## 並行 session
