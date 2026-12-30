@@ -22,6 +22,8 @@ TOOLS = ["Read", "Edit", "Write", "Glob", "Grep", "Skill", "Agent", "Bash(python
          "Bash(mv:*)", "Bash(cp:*)", "Bash(touch:*)", "Bash(chmod:*)", "Bash(sed:*)", "Bash(echo:*)", "Bash(date:*)",
          "Bash(diff:*)"]
 TIMEOUT = int(os.environ.get("X6_TIMEOUT", "1200"))
+# T-171 R2：lead 的模型要寫死。不寫就跟著 claude 的預設走，預設一換，前後兩輪比的就是模型不是 kit（第十九輪 Opus、第二十輪 Sonnet）
+LEAD_MODEL = os.environ.get("X6_LEAD_MODEL") or "claude-sonnet-5-6"
 SIM_MODEL = os.environ.get("X6_SIM_MODEL", "claude-haiku-5-5")
 
 SIM_RULES = """你在扮演一位真實使用者，正在電腦上用一個叫 Claude 的 AI 助手幫你做事（它在你的專案資料夾裡，已經裝好一套叫 fly 的工作流程）。
@@ -110,7 +112,7 @@ def run_lead(prompt, proj, out, err, resume=None, kill_after=None):
     """回傳 (是否被砍, 秒數)。kill_after 秒內沒結束就整組行程砍掉（模擬主對話斷掉）。
     T-132 R5：不論怎麼結束，最後都 reap 這一格（proj 的上一層）留下的程序，背景程序不會卡住下一輪或下一格。"""
     cmd = ["timeout", "-k", "30", str(TIMEOUT), "claude", "-p", prompt] + (["--resume", resume] if resume else []) + \
-        ["--output-format", "stream-json", "--verbose", "--include-hook-events",
+        ["--model", LEAD_MODEL, "--output-format", "stream-json", "--verbose", "--include-hook-events",
          "--permission-mode", "acceptEdits", "--max-turns", "60", "--allowedTools", *TOOLS]
     t0 = time.time()
     with open(out, "a") as o, open(err, "a") as e:

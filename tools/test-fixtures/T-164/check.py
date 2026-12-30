@@ -41,14 +41,14 @@ rows = [{"type": "user"}] if os.environ.get("FAKE_NOSNAP") else [{"type": "attac
 rows += [{"type": "credential_org", "organizationUuid": org}] if org else []  # 真的 claude 也會寫這一列
 with open(d / f"{os.getpid()}.jsonl", "a") as f:
     f.write("".join(json.dumps(r) + "\n" for r in rows))
-seen = json.dumps({"mail": mail, "home": str(home), "env": sorted(os.environ), "base": os.environ.get("PYTHONUSERBASE")})
+seen = json.dumps({"mail": mail, "home": str(home), "env": sorted(os.environ), "argv": a[1:], "base": os.environ.get("PYTHONUSERBASE")})
 if "--system-prompt" in a:
-    print(json.dumps({"result": "好 " + seen, "total_cost_usd": 0}))
+    print(json.dumps(dict({"result": "好 " + seen, "total_cost_usd": 0}, **json.loads(os.environ.get("FAKE_SIMERR", "{}")))))
 else:
     n = dict({"plugins": 7, "skills": 20, "mcp_servers": 0}, **json.loads(os.environ.get("FAKE_LOAD", "{}")))
     print(json.dumps(dict({"type": "system", "subtype": "init", "session_id": "s1"}, **{k: ["x"] * v for k, v in n.items() if v is not None})))
     if not os.environ.get("FAKE_DIE"):
-        print(json.dumps({"type": "result", "subtype": "success", "result": seen, "session_id": "s1", "total_cost_usd": 0}))
+        print(json.dumps({"type": "result", "subtype": "success", "result": seen, "session_id": "s1", "total_cost_usd": 0, **json.loads(os.environ.get("FAKE_ERR", "{}"))}))
 """
 
 
@@ -100,6 +100,7 @@ def r1a():
             want(not [k for k in STOP if f'"{k}"' in names(t)], f"a9 {who}多傳了不在白名單的環境變數：{[k for k in STOP if f'"{k}"' in names(t)]}")
             want(not [k for k in ("PATH", "HOME", *PASS) if f'"{k}"' not in names(t)], f"a10 {who}少傳了執行要用的環境變數")
         want(str(rdir / "home") in lead and str(rdir / "home") in sim and str(jdir / "home") in jud, "a5 沒有各用自己的 HOME")
+        want('"--model", "claude-sonnet-5-6"' in names(lead), "a11 lead 沒有指定模型，會跟著 claude 的預設變")
         want("realhome/.local" in lead, "a6 使用者資料夾的套件路徑沒帶過去")
         cred = rdir / "home" / ".claude" / ".credentials.json"
         want(cred.is_symlink(), "a7 憑證沒有用連結接上（不能複製，也不能漏）")
@@ -123,6 +124,9 @@ def r1b():
         c, o = go("mask", FAKE_LEAK="dev@example.com"); want(c == 1, "b4 userEmail 是假網域也要停（代表身分沒換乾淨）")
         c, o = go("nosnap", FAKE_NOSNAP="1"); want(c == 1 and "找不到系統脈絡" in o, "b5 沒有脈絡可看卻放行")
         c, o = go("die", FAKE_DIE="1"); want(c == 1 and "沒有跑完" in o, "b6 沒登入卻放行")
+        err = json.dumps({"is_error": True, "result": "Not logged in"})  # T-171：沒登入時真的 claude 也印 result
+        c, o = go("nologin", FAKE_ERR=err); want(c == 1 and "lead：試跑沒有跑完" in o and "Not logged in" in o, "b16 lead 沒登入（有 result 但 is_error）卻放行")
+        c, o = go("simlogin", FAKE_SIMERR=err); want(c == 1 and "模擬使用者：試跑沒有跑完" in o, "b17 模擬使用者沒登入卻放行")
         c, o = go("org", FAKE_ORG=UUID2); want(c == 1 and "像帳號或組織編號" in o, "b8 對話紀錄裡有別的帳號或組織編號的樣式卻放行")
         want(UUID2 not in o, "b9 訊息印出了編號")
         for i, k, n in (("b10", "plugins", 8), ("b11", "skills", 21), ("b12", "mcp_servers", 1)):
