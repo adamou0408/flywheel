@@ -148,6 +148,21 @@ def loaded(js):
     return {}
 
 
+def unfinished(js):
+    """這份輸出沒有正常跑完的原因，跑完回空字串。T-171 R1：沒登入時 claude 照樣印 result，只是 is_error 為 true。"""
+    end = None
+    for l in js.splitlines():
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and "result" in d:
+            end = d
+    if end is None:
+        return "沒有結果"
+    return (str(end.get("result") or "")[:80] or "回報錯誤") if end.get("is_error") else ""
+
+
 def leaks(rdir, homes, ids=None):
     """前置檢查的判定：rdir 是試跑的輸出、homes 是用到的乾淨 HOME。回傳問題清單，空的才可以開跑。"""
     ids, bad = identities() if ids is None else ids, []
@@ -202,8 +217,9 @@ def preflight(tmp):
     said, _ = run_one.sim_turn(sc, [("lead", "你好，要做什麼？")], rdir / "sim1.json")
     (tmp / "judge.txt").write_text(judge.ask(say, jdir)[0] or "", encoding="utf-8")
     bad = env_leaks(env(rdir / "home"), identities()) + leaks(rdir, [("lead", rdir / "home"), ("模擬使用者", rdir / "home"), ("評審", jdir / "home")])
-    if '"type":"result"' not in first.replace(": ", ":"):
-        bad.append("lead：試跑沒有跑完（可能沒登入）")
+    for who, p in (("lead", rdir / "lead1.jsonl"), ("模擬使用者", rdir / "sim1.json")):
+        if why := unfinished(p.read_text(encoding="utf-8")):
+            bad.append(f"{who}：試跑沒有跑完（可能沒登入）：{why}")
     for b in bad:
         print("✗ " + b)
     print(f"乾淨身分前置檢查：{len(bad)} 項沒過，不開跑" if bad else "乾淨身分前置檢查：通過")

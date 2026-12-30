@@ -187,3 +187,4 @@
 | 2026-12-29 | T-168 | lead | full | strong | cloud | L | 1 | 0 | 0 | test.sh --only common、T-168 例子與改壞測試、results-T-168.md（刪除對照） | kit 0.9.93；不呼叫模型的重放，沒跑真評測 |
 | 2026-12-29 | T-169 | lead | full | strong | cloud | M | 1 | 0 | 0 | fly run replay（逐點比安全把關、真評測該不該跑）、T-169 例子與 16 個改壞測試 | 不呼叫模型、不花評測費；沒改 kit |
 | 2026-12-30 | T-170 | lead | full | strong | cloud | M | 1 | 0 | 0 | T-170 例子與 18 個改壞測試、新舊隨機對照的做法（KNOWHOW） | kit 0.9.94；不呼叫模型的重放，沒跑真評測 |
+| 2026-12-30 | T-171 | lead | full | strong | cloud | S | 0 | 1 | 0 | T-171 測試（沒登入不開跑、模型寫死）、KNOWHOW 一筆 | 真評測還沒跑：雲端 thread 沒登入 |
